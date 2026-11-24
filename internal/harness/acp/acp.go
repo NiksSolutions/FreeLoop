@@ -532,6 +532,19 @@ func (s *session) Close() error {
 // cancelWait is how long an agent has to end a turn after a cancel.
 var cancelWait = 10 * time.Second
 
+// exitWait is how long a failed prompt waits for the connection to say whether the
+// agent is gone.
+var exitWait = 2 * time.Second
+
+// exited is the error of a prompt whose agent exited, with the last line it wrote
+// to stderr when there is one.
+func (s *session) exited() error {
+	if tail := strings.TrimSpace(environment.StderrAfterExit(s.proc)); tail != "" {
+		return fmt.Errorf("%w: %s", harness.ErrAgentExited, lastLine(tail))
+	}
+	return harness.ErrAgentExited
+}
+
 // Prompt sends one user turn. Cancelling ctx sends session/cancel and waits
 // briefly for the agent to end the turn, as the protocol asks.
 func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopReason, error) {
@@ -583,6 +596,16 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	answered, stopped := true, false
 	select {
 	case a = <-done:
+		// A prompt written to an agent that has just exited fails on the closed pipe
+		// before the connection says the agent is gone: that is the agent exiting
+		// too, and the engine starts it again for the next message (NFR-REL-002).
+		if a.err != nil {
+			select {
+			case <-s.conn.Done():
+				a.err = s.exited()
+			case <-time.After(exitWait):
+			}
+		}
 	case <-ctx.Done():
 		s.conn.Cancel(context.Background(), sdk.CancelNotification{SessionId: s.id})
 		s.stopTerminals(turn)
@@ -598,10 +621,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 			stopped = true
 		}
 	case <-s.conn.Done():
-		a.err = harness.ErrAgentExited
-		if tail := strings.TrimSpace(environment.StderrAfterExit(s.proc)); tail != "" {
-			a.err = fmt.Errorf("%w: %s", harness.ErrAgentExited, lastLine(tail))
-		}
+		a.err = s.exited()
 	}
 	if ctx.Err() != nil {
 		s.stopTerminals(turn)
@@ -778,10 +798,8 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 		}
 	}
 	command := ""
-	if in, ok := r.ToolCall.RawInput.(map[string]any); ok {
-		if c, ok := in["command"].(string); ok && kind == permission.KindExecute {
-			command = c
-		}
+	if kind == permission.KindExecute {
+		command = agentCommand(r.ToolCall.RawInput)
 	}
 	var options []permission.Option
 	for _, o := range r.Options {
@@ -802,9 +820,11 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 			}
 		}
 	}
+	// The agent runs this call itself and names what it touches only if it chooses to:
+	// a read that names nothing is not taken to stay in the project (External).
 	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, permission.Request{
 		SessionID: s.p.SessionID, ToolCallID: string(r.ToolCall.ToolCallId), Tool: toolName(string(kind)), Kind: kind,
-		Title: title, Input: input, Paths: paths, Command: judged, Options: options, RewrittenReadOnly: readOnly,
+		Title: title, Input: input, Paths: paths, Command: judged, Options: options, RewrittenReadOnly: readOnly, External: true,
 	})
 	pick := func(kinds ...sdk.PermissionOptionKind) (sdk.RequestPermissionResponse, error) {
 		if d.OptionID != "" {
@@ -857,6 +877,33 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 		return pick(sdk.PermissionOptionKindRejectOnce, sdk.PermissionOptionKindRejectAlways)
 	}
 	return sdk.RequestPermissionResponse{Outcome: sdk.NewRequestPermissionOutcomeCancelled()}, nil
+}
+
+// agentCommand is the line an agent's execute request says it runs: its input's
+// command, given as one string (Claude Code, Gemini CLI) or as the words of one
+// (Codex), each word then quoted as a shell reads it, as for terminal/create. Any other
+// shape is "", which the broker counts as hiding its command from a shell deny rule
+// (issue 079).
+func agentCommand(raw any) string {
+	in, ok := raw.(map[string]any)
+	if !ok {
+		return ""
+	}
+	switch c := in["command"].(type) {
+	case string:
+		return c
+	case []any:
+		words := make([]string, 0, len(c))
+		for _, w := range c {
+			s, ok := w.(string)
+			if !ok {
+				return ""
+			}
+			words = append(words, shellWord(s))
+		}
+		return strings.Join(words, " ")
+	}
+	return ""
 }
 
 // covered reports whether a just-approved request of one of these kinds
