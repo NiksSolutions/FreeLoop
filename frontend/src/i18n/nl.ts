@@ -217,6 +217,7 @@ export const nl = translationOf<typeof en>()({
   "pending.group.addresses": "Waarheen dingen zouden worden gestuurd",
   "pending.kind.hook": "Hook-opdracht ({event})",
   "pending.kind.projectHooks": "Gewijzigde hook-opdrachten van een vertrouwd project",
+  "pending.kind.projectWorktree": "Gewijzigde worktree-scripts van een vertrouwd project",
   "pending.kind.agent": "Agent",
   "pending.kind.optimizer": "Token-optimalisator",
   "pending.kind.mcp": "MCP-server",
@@ -781,6 +782,8 @@ export const nl = translationOf<typeof en>()({
   "session.palette.rewindLast": "Terugspoelen tot vóór het laatste bericht…",
   "session.palette.rewindTo": "Terugspoelen tot vóór ‘{text}’…",
   "session.rewindConfirm": "De bestanden terugzetten naar vóór dit bericht en vanaf daar verdergaan?",
+  "session.rewindBusy": "De sessie ‘{title}’ werkt nu in deze map. Terugspoelen kan pas als haar beurt klaar of gestopt is.",
+  "session.rewindOthers": "Andere sessies hebben sinds dit bericht bestanden in deze map gewijzigd, en terugspoelen zet ook hun wijzigingen terug: {titles}. Toch terugspoelen?",
   "session.palette.forkLast": "Aftakken vóór het laatste bericht",
   "session.palette.continueWith": "Verdergaan met {name}",
   "session.openWindow": "Openen in een nieuw venster",
@@ -925,6 +928,7 @@ export const nl = translationOf<typeof en>()({
   "transcript.handedOffAnother": "Verdergegaan in ‘{title}’ met een ander profiel.",
   "transcript.rewound": "Teruggezet naar vóór de gedimde beurten: de bestanden zijn hersteld en het gesprek gaat vanaf daar verder.",
   "transcript.rewoundFiles": "Bestanden teruggezet naar vóór de gedimde beurten; de agent herinnert zich die nog.",
+  "transcript.rewoundBy": "De sessie ‘{title}’ heeft de bestanden van deze map teruggezet naar vóór een van haar berichten: wat deze sessie sindsdien heeft gewijzigd, is mogelijk ongedaan gemaakt.",
   "transcript.env.ready": "Omgeving gereed.",
   "transcript.env.readyDetail": "Omgeving gereed: {detail}.",
   "transcript.env.unhealthy": "Omgeving niet in orde: {detail}",
@@ -1415,6 +1419,8 @@ export const nl = translationOf<typeof en>()({
   "phone.note": "Vanaf een telefoon kan een verzoek alleen één keer worden toegestaan of geweigerd; formulieren, plannen, regels en instellingen wachten op deze computer.",
   "phone.session.earlier": "Eerdere berichten staan op de computer.",
   "phone.loading": "Laden…",
+  "phone.unreachable": "De computer is niet bereikbaar. Controleren of Tailscale op deze telefoon en op de computer verbonden is en Freeloop daar draait.",
+  "phone.unreachable.retry": "Opnieuw proberen",
   "phone.tabs": "Weergaven",
   "phone.needs": "Wacht op actie",
   "phone.needs.none": "Er wacht nu niets.",
@@ -1883,6 +1889,8 @@ export const nl = translationOf<typeof en>()({
   "attention.waitingSince": "{ago} gevraagd",
   "attention.input": "Invoer",
   "attention.savesRule": "Slaat een regel op",
+  "attention.planInSession": "Een plan wordt in de eigen sessie goedgekeurd of teruggestuurd, waar het te lezen en te becommentariëren is.",
+  "attention.reviewPlan": "Plan bekijken",
 
   "workflows.intro":
     "Een werkstroom is een manier van werken in fasen. Elke fase is een slash-opdracht in een sessie: die stuurt een prompt die een vaardigheid noemt, wisselt de modus, of start een AFK-run, een review of een opruimronde. Elke tool-aanroep gaat nog steeds door het beleid; een AFK-run vraagt vooraf om de opdrachten die hij nodig heeft, en al het andere wat hij wil, wacht in ‘Vraagt aandacht’.",
@@ -2433,6 +2441,7 @@ export const nl = translationOf<typeof en>()({
   "worktreeScripts.edit": "Bewerken…",
   "worktreeScripts.intro":
     "Waarden hier gaan voor op {file} van het project; een leeg veld gebruikt de waarde uit het bestand. Opdrachten draaien in de worktree met de variabelen van de omgeving en {port}, {root} en {worktree}: op deze computer, of in een Docker-omgeving in de container van de sessie, waar de bestanden van de hoofdcheckout niet beschikbaar zijn. Kopieën komen altijd uit de hoofdcheckout op deze computer.",
+  "worktreeScripts.waiting": "De scripts in {file} zijn veranderd sinds ze zijn goedgekeurd, dus geen van hun opdrachten draait en er wordt niets gekopieerd tot ze zijn goedgekeurd in Instellingen → Toestemmingen.",
   "worktreeScripts.copy": "Uit de hoofdcheckout kopiëren",
   "worktreeScripts.copyHint": "(één pad per regel, zoals .env)",
 

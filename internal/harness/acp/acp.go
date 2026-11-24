@@ -17,10 +17,12 @@ import (
 	"maps"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	sdk "github.com/coder/acp-go-sdk"
 
@@ -86,7 +88,9 @@ type session struct {
 	owedRecap string
 	// turn is the context of the prompt running, or of one the agent never
 	// answered after it was stopped; what the agent asks during it ends with it.
-	turn  context.Context
+	turn context.Context
+	// turns counts the prompts, so a terminal knows the turn it was started in.
+	turns int
 	terms map[string]*terminal
 	next  int
 	// options are what the agent reports it can change (PRV-014).
@@ -197,7 +201,7 @@ func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.Initia
 		return sdk.InitializeResponse{}, err
 	}
 	s.proc = proc
-	s.conn = sdk.NewClientSideConnection(s, proc.Stdin(), proc.Stdout())
+	s.conn = sdk.NewClientSideConnection(guarded{s}, proc.Stdin(), proc.Stdout())
 	init, err := s.conn.Initialize(ctx, sdk.InitializeRequest{
 		ProtocolVersion: sdk.ProtocolVersionNumber,
 		// Forms (HRN-021): an agent's questions to the user, Claude Code's AskUserQuestion
@@ -533,6 +537,8 @@ var cancelWait = 10 * time.Second
 func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopReason, error) {
 	s.mu.Lock()
 	s.turn = ctx
+	s.turns++
+	turn := s.turns
 	s.mu.Unlock()
 	s.p.Emit(event.TurnStarted, struct{}{})
 	s.p.Emit(event.SessionStatus, event.SessionStatusData{Status: "running"})
@@ -579,6 +585,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	case a = <-done:
 	case <-ctx.Done():
 		s.conn.Cancel(context.Background(), sdk.CancelNotification{SessionId: s.id})
+		s.stopTerminals(turn)
 		select {
 		case a = <-done:
 		case <-time.After(cancelWait):
@@ -595,6 +602,9 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		if tail := strings.TrimSpace(environment.StderrAfterExit(s.proc)); tail != "" {
 			a.err = fmt.Errorf("%w: %s", harness.ErrAgentExited, lastLine(tail))
 		}
+	}
+	if ctx.Err() != nil {
+		s.stopTerminals(turn)
 	}
 	if answered {
 		// Between turns an agent may still ask, for work of its own.
@@ -930,6 +940,76 @@ func (s *session) ask(ctx context.Context, kind permission.Kind, title, path, co
 	return nil
 }
 
+// guarded answers the agent for a session. The protocol library runs each of the
+// agent's requests in a goroutine of its own with no recover, so a panic in a handler
+// would end the app and every session in it: here it is logged with its stack and
+// answered as an error (NFR-REL-002). A handler the session has and guarded lacks is
+// not offered to the agent at all (TestEveryHandlerIsGuarded).
+type guarded struct{ s *session }
+
+// recovered, deferred, turns a panic in the work for method into *err and a log line.
+func recovered(method string, err *error) {
+	if v := recover(); v != nil {
+		log.Printf("acp: %s panicked, and the app went on without it: %v\n%s", method, v, debug.Stack())
+		*err = fmt.Errorf("the client failed on %s", method)
+	}
+}
+
+func (g guarded) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (_ sdk.ReadTextFileResponse, err error) {
+	defer recovered(sdk.ClientMethodFsReadTextFile, &err)
+	return g.s.ReadTextFile(ctx, r)
+}
+
+func (g guarded) WriteTextFile(ctx context.Context, r sdk.WriteTextFileRequest) (_ sdk.WriteTextFileResponse, err error) {
+	defer recovered(sdk.ClientMethodFsWriteTextFile, &err)
+	return g.s.WriteTextFile(ctx, r)
+}
+
+func (g guarded) RequestPermission(ctx context.Context, r sdk.RequestPermissionRequest) (_ sdk.RequestPermissionResponse, err error) {
+	defer recovered(sdk.ClientMethodSessionRequestPermission, &err)
+	return g.s.RequestPermission(ctx, r)
+}
+
+func (g guarded) SessionUpdate(ctx context.Context, n sdk.SessionNotification) (err error) {
+	defer recovered(sdk.ClientMethodSessionUpdate, &err)
+	return g.s.SessionUpdate(ctx, n)
+}
+
+func (g guarded) CreateTerminal(ctx context.Context, r sdk.CreateTerminalRequest) (_ sdk.CreateTerminalResponse, err error) {
+	defer recovered(sdk.ClientMethodTerminalCreate, &err)
+	return g.s.CreateTerminal(ctx, r)
+}
+
+func (g guarded) KillTerminal(ctx context.Context, r sdk.KillTerminalRequest) (_ sdk.KillTerminalResponse, err error) {
+	defer recovered(sdk.ClientMethodTerminalKill, &err)
+	return g.s.KillTerminal(ctx, r)
+}
+
+func (g guarded) TerminalOutput(ctx context.Context, r sdk.TerminalOutputRequest) (_ sdk.TerminalOutputResponse, err error) {
+	defer recovered(sdk.ClientMethodTerminalOutput, &err)
+	return g.s.TerminalOutput(ctx, r)
+}
+
+func (g guarded) ReleaseTerminal(ctx context.Context, r sdk.ReleaseTerminalRequest) (_ sdk.ReleaseTerminalResponse, err error) {
+	defer recovered(sdk.ClientMethodTerminalRelease, &err)
+	return g.s.ReleaseTerminal(ctx, r)
+}
+
+func (g guarded) WaitForTerminalExit(ctx context.Context, r sdk.WaitForTerminalExitRequest) (_ sdk.WaitForTerminalExitResponse, err error) {
+	defer recovered(sdk.ClientMethodTerminalWaitForExit, &err)
+	return g.s.WaitForTerminalExit(ctx, r)
+}
+
+func (g guarded) UnstableCreateElicitation(ctx context.Context, r sdk.UnstableCreateElicitationRequest) (_ sdk.UnstableCreateElicitationResponse, err error) {
+	defer recovered(sdk.ClientMethodElicitationCreate, &err)
+	return g.s.UnstableCreateElicitation(ctx, r)
+}
+
+func (g guarded) HandleExtensionMethod(ctx context.Context, method string, params json.RawMessage) (_ any, err error) {
+	defer recovered(method, &err)
+	return g.s.HandleExtensionMethod(ctx, method, params)
+}
+
 // ReadTextFile reads through the environment. Reads inside the project are
 // allowed by policy; outside it the broker asks.
 func (s *session) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (sdk.ReadTextFileResponse, error) {
@@ -961,7 +1041,8 @@ func (s *session) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (
 			start = min(*r.Line-1, len(lines))
 		}
 		end := len(lines)
-		if r.Limit != nil && *r.Limit > 0 && start+*r.Limit < end {
+		// Against what is left: start plus a limit near the largest int overflows.
+		if r.Limit != nil && *r.Limit > 0 && *r.Limit < end-start {
 			end = start + *r.Limit
 		}
 		content = strings.Join(lines[start:end], "\n")
@@ -984,12 +1065,67 @@ func (s *session) WriteTextFile(ctx context.Context, r sdk.WriteTextFileRequest)
 	return sdk.WriteTextFileResponse{}, s.env.FS().WriteFile(path, []byte(r.Content))
 }
 
+// maxTerminalOutput caps the output a terminal keeps, whatever outputByteLimit the
+// agent asks for: the output is held in memory until the agent reads it.
+const maxTerminalOutput = 1 << 20
+
 // terminal is one command the agent runs through the environment.
 type terminal struct {
 	cancel context.CancelFunc
 	done   chan struct{}
-	res    environment.ExecResult
-	err    error
+	// turn is the turn it was started in; 0 between turns.
+	turn int
+	out  *termOutput
+	res  environment.ExecResult
+	err  error
+}
+
+// termOutput is what a terminal's command has printed so far, for terminal/output
+// while it runs. Past its limit it keeps the latest output and drops from the start,
+// as the protocol asks.
+type termOutput struct {
+	mu        sync.Mutex
+	buf       []byte
+	limit     int
+	truncated bool
+}
+
+func (o *termOutput) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.buf = append(o.buf, p...)
+	// Dropping the start at every write past the limit would copy the whole
+	// buffer each time; do it once it holds twice the limit.
+	if len(o.buf) > 2*o.limit {
+		o.buf = append(o.buf[:0], o.buf[len(o.buf)-o.limit:]...)
+		o.truncated = true
+	}
+	return len(p), nil
+}
+
+// text is the output kept, cut at whole characters, as the protocol asks: a character
+// cut at the start is dropped, one still being written is left for the next read.
+func (o *termOutput) text() (string, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	b, truncated := o.buf, o.truncated
+	if over := len(b) - o.limit; over > 0 {
+		b, truncated = b[over:], true
+	}
+	if truncated {
+		for i := 0; i < utf8.UTFMax && len(b) > 0 && !utf8.RuneStart(b[0]); i++ {
+			b = b[1:]
+		}
+	}
+	for i := len(b) - 1; i >= max(0, len(b)-utf8.UTFMax); i-- {
+		if utf8.RuneStart(b[i]) {
+			if !utf8.FullRune(b[i:]) {
+				b = b[:i]
+			}
+			break
+		}
+	}
+	return string(b), truncated
 }
 
 func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalRequest) (sdk.CreateTerminalResponse, error) {
@@ -1048,22 +1184,52 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 	if r.Cwd != nil {
 		spec.Cwd = *r.Cwd
 	}
+	// The agent reads the output as it comes; the result's own copy is kept within
+	// the same limit.
+	out := &termOutput{limit: environment.DefaultMaxOutput}
 	if r.OutputByteLimit != nil && *r.OutputByteLimit > 0 {
-		spec.MaxOutput = *r.OutputByteLimit
+		out.limit = min(*r.OutputByteLimit, maxTerminalOutput)
+		spec.MaxOutput = out.limit
 	}
+	spec.Live = out
 	spec.ReadOnly = readOnly
+	// A command outlives the request and may outlive the turn: an agent can start a
+	// dev server in one turn and read it in the next. A turn that is stopped stops the
+	// commands started in it (stopTerminals), and one started after the stop does not
+	// run; the check and the record are under one lock, so none slips between them.
 	tctx, cancel := context.WithCancel(context.Background())
-	t := &terminal{cancel: cancel, done: make(chan struct{})}
-	go func() {
-		t.res, t.err = s.env.Exec(tctx, spec)
-		close(t.done)
-	}()
+	t := &terminal{cancel: cancel, done: make(chan struct{}), out: out}
 	s.mu.Lock()
+	if s.turn != nil && s.turn.Err() != nil {
+		s.mu.Unlock()
+		cancel()
+		return sdk.CreateTerminalResponse{}, errors.New("the turn was stopped")
+	}
+	if s.turn != nil {
+		t.turn = s.turns
+	}
 	s.next++
 	id := fmt.Sprintf("term-%d", s.next)
 	s.terms[id] = t
 	s.mu.Unlock()
+	go func() {
+		defer close(t.done)
+		defer recovered(sdk.ClientMethodTerminalCreate, &t.err)
+		t.res, t.err = s.env.Exec(tctx, spec)
+	}()
 	return sdk.CreateTerminalResponse{TerminalId: id}, nil
+}
+
+// stopTerminals ends the commands started in a turn that was stopped. They stay
+// listed, so the agent can still read what they printed and release them.
+func (s *session) stopTerminals(turn int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.terms {
+		if t.turn == turn {
+			t.cancel()
+		}
+	}
 }
 
 func (s *session) terminal(id string) (*terminal, error) {
@@ -1086,12 +1252,14 @@ func (s *session) TerminalOutput(_ context.Context, r sdk.TerminalOutputRequest)
 	if err != nil {
 		return sdk.TerminalOutputResponse{}, err
 	}
+	var status *sdk.TerminalExitStatus
 	select {
 	case <-t.done:
-		return sdk.TerminalOutputResponse{Output: t.res.Output, Truncated: t.res.Truncated, ExitStatus: exitStatus(t)}, nil
+		status = exitStatus(t)
 	default:
-		return sdk.TerminalOutputResponse{}, nil
 	}
+	output, truncated := t.out.text()
+	return sdk.TerminalOutputResponse{Output: output, Truncated: truncated, ExitStatus: status}, nil
 }
 
 func (s *session) WaitForTerminalExit(ctx context.Context, r sdk.WaitForTerminalExitRequest) (sdk.WaitForTerminalExitResponse, error) {

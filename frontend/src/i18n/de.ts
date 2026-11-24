@@ -218,6 +218,7 @@ export const de = translationOf<typeof en>()({
   "pending.group.addresses": "Wohin etwas gesendet würde",
   "pending.kind.hook": "Hook-Befehl ({event})",
   "pending.kind.projectHooks": "Geänderte Hook-Befehle eines vertrauenswürdigen Projekts",
+  "pending.kind.projectWorktree": "Geänderte Worktree-Skripte eines vertrauenswürdigen Projekts",
   "pending.kind.agent": "Agent",
   "pending.kind.optimizer": "Token-Optimierer",
   "pending.kind.mcp": "MCP-Server",
@@ -782,6 +783,8 @@ export const de = translationOf<typeof en>()({
   "session.palette.rewindLast": "Vor die letzte Nachricht zurückspulen…",
   "session.palette.rewindTo": "Vor „{text}“ zurückspulen…",
   "session.rewindConfirm": "Die Dateien auf den Stand vor dieser Nachricht zurücksetzen und von dort weitermachen?",
+  "session.rewindBusy": "Die Sitzung „{title}“ arbeitet gerade in diesem Ordner. Erst wenn ihr Durchgang beendet oder gestoppt ist, lässt sich zurückspulen.",
+  "session.rewindOthers": "Andere Sitzungen haben seit dieser Nachricht Dateien in diesem Ordner geändert, und das Zurückspulen setzt auch ihre Änderungen zurück: {titles}. Trotzdem zurückspulen?",
   "session.palette.forkLast": "Vor der letzten Nachricht abzweigen",
   "session.palette.continueWith": "Mit {name} fortfahren",
   "session.openWindow": "In neuem Fenster öffnen",
@@ -926,6 +929,7 @@ export const de = translationOf<typeof en>()({
   "transcript.handedOffAnother": "Fortgesetzt in „{title}“ mit einem anderen Profil.",
   "transcript.rewound": "Auf den Stand vor den abgeblendeten Runden zurückgesetzt: Die Dateien sind wiederhergestellt, und das Gespräch geht von dort weiter.",
   "transcript.rewoundFiles": "Dateien auf den Stand vor den abgeblendeten Runden zurückgesetzt; der Agent erinnert sich weiterhin an sie.",
+  "transcript.rewoundBy": "Die Sitzung „{title}“ hat die Dateien dieses Ordners auf den Stand vor einer ihrer Nachrichten zurückgesetzt: Was diese Sitzung seitdem geändert hat, ist möglicherweise rückgängig gemacht.",
   "transcript.env.ready": "Umgebung bereit.",
   "transcript.env.readyDetail": "Umgebung bereit: {detail}.",
   "transcript.env.unhealthy": "Umgebung gestört: {detail}",
@@ -1417,6 +1421,8 @@ export const de = translationOf<typeof en>()({
   "phone.note": "Vom Telefon lässt sich eine Anfrage nur einmal erlauben oder ablehnen; Formulare, Pläne, Regeln und Einstellungen warten auf diesen Computer.",
   "phone.session.earlier": "Frühere Nachrichten sind auf dem Computer.",
   "phone.loading": "Wird geladen…",
+  "phone.unreachable": "Der Computer ist nicht erreichbar. Prüfen, ob Tailscale auf diesem Telefon und auf dem Computer verbunden ist und Freeloop dort läuft.",
+  "phone.unreachable.retry": "Erneut versuchen",
   "phone.tabs": "Ansichten",
   "phone.needs": "Zu erledigen",
   "phone.needs.none": "Gerade wartet nichts.",
@@ -1890,6 +1896,8 @@ export const de = translationOf<typeof en>()({
   "attention.waitingSince": "angefragt {ago}",
   "attention.input": "Eingabe",
   "attention.savesRule": "Speichert eine Regel",
+  "attention.planInSession": "Ein Plan wird in seiner Sitzung freigegeben oder zurückgegeben, wo er sich lesen und kommentieren lässt.",
+  "attention.reviewPlan": "Plan prüfen",
 
   "workflows.intro":
     "Ein Arbeitsablauf ist eine Arbeitsweise in Schritten. Jeder Schritt ist ein Slash-Befehl in einer Sitzung: Er sendet einen Prompt, der eine Fähigkeit nennt, wechselt den Modus oder startet einen AFK-Lauf, ein Review oder ein Aufräumen. Jeder Werkzeugaufruf geht weiterhin durch die Richtlinie; ein AFK-Lauf fragt vorab nach den Befehlen, die er brauchen wird, und alles andere, was er will, wartet unter „Braucht Aufmerksamkeit“.",
@@ -2439,6 +2447,7 @@ export const de = translationOf<typeof en>()({
   "worktreeScripts.edit": "Bearbeiten…",
   "worktreeScripts.intro":
     "Werte hier haben Vorrang vor {file} des Projekts; ein leeres Feld übernimmt den Wert aus der Datei. Befehle laufen im Worktree mit den Variablen der Umgebung und {port}, {root} und {worktree}: auf diesem Computer oder, in einer Docker-Umgebung, im Container der Sitzung, wo die Dateien des Haupt-Checkouts nicht verfügbar sind. Kopien kommen immer aus dem Haupt-Checkout auf diesem Computer.",
+  "worktreeScripts.waiting": "Die Skripte in {file} haben sich seit der Freigabe geändert, daher läuft keiner ihrer Befehle und nichts wird kopiert, bis sie in Einstellungen → Berechtigungen freigegeben sind.",
   "worktreeScripts.copy": "Aus dem Haupt-Checkout kopieren",
   "worktreeScripts.copyHint": "(ein Pfad pro Zeile, etwa .env)",
 
