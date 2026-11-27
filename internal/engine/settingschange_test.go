@@ -1,12 +1,19 @@
 package engine
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 )
 
@@ -114,5 +121,95 @@ func TestSettingsChangesAtOnceAreAllKept(t *testing.T) {
 		if !slices.Contains(c.Skills.Disabled, fmt.Sprintf("skill-%d", i)) {
 			t.Errorf("skill-%d was dropped", i)
 		}
+	}
+}
+
+// SET-001: config.yaml edited by hand a moment ago, before the watch applied it, is not
+// written over by the next change made in the app.
+func TestAHandEditIsNotWrittenOver(t *testing.T) {
+	dir := t.TempDir()
+	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if _, err := e.ChangeSettings(`{"ui":{"language":"de"}}`); err != nil {
+		t.Fatal(err)
+	}
+	byHand := e.Config()
+	byHand.UI.Language = "nl"
+	if err := config.Save(dir, byHand); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Second)
+	os.Chtimes(filepath.Join(dir, config.FileName), later, later)
+	got, err := e.ChangeSettings(`{"ui":{"fontSize":17}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.UI.Language != "nl" || got.UI.FontSize != 17 {
+		t.Errorf("after a change in the app: language %q, size %d", got.UI.Language, got.UI.FontSize)
+	}
+	if c, _, _ := config.Load(dir); c.UI.Language != "nl" {
+		t.Errorf("the file says %q", c.UI.Language)
+	}
+}
+
+// The merge the window's changes go through never panics, gives JSON, removes what a
+// patch sets to null, and applied twice gives what it gave once.
+func FuzzMergePatch(f *testing.F) {
+	f.Add([]byte(`{"ui":{"fontSize":14,"shortcuts":{"a":"b"}},"hooks":[1]}`), []byte(`{"ui":{"shortcuts":{"a":null,"c":"d"}},"hooks":null}`))
+	f.Add([]byte(`{"n":9007199254740993}`), []byte(`{"n":{"m":[]}}`))
+	f.Add([]byte(`[]`), []byte(`{}`))
+	f.Fuzz(func(t *testing.T, doc, patch []byte) {
+		once, err := mergePatch(doc, patch)
+		if err != nil {
+			return
+		}
+		if !json.Valid(once) {
+			t.Fatalf("not JSON: %s", once)
+		}
+		twice, err := mergePatch(once, patch)
+		if err != nil || !bytes.Equal(once, twice) {
+			t.Fatalf("applied twice: %s, then %s (%v)", once, twice, err)
+		}
+		var p, out map[string]any
+		if json.Unmarshal(patch, &p) == nil && json.Unmarshal(once, &out) == nil {
+			for k, v := range p {
+				if _, kept := out[k]; v == nil && kept {
+					t.Fatalf("%q set to null was kept: %s", k, once)
+				}
+			}
+		}
+	})
+}
+
+// config.yaml broken by hand a moment ago is not written over by a change in the app,
+// which says why, and the settings in force stay as they were.
+func TestABrokenHandEditIsNotWrittenOver(t *testing.T) {
+	dir := t.TempDir()
+	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if _, err := e.ChangeSettings(`{"ui":{"language":"de"}}`); err != nil {
+		t.Fatal(err)
+	}
+	broken := []byte("version: 1\nui: [half typed\n")
+	file := filepath.Join(dir, config.FileName)
+	if err := os.WriteFile(file, broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Second)
+	os.Chtimes(file, later, later)
+	if _, err := e.ChangeSettings(`{"ui":{"fontSize":17}}`); err == nil || !strings.Contains(err.Error(), "cannot be read") {
+		t.Errorf("a change over a broken file: %v", err)
+	}
+	if b, _ := os.ReadFile(file); string(b) != string(broken) {
+		t.Errorf("the file was written over: %q", b)
+	}
+	if e.Config().UI.Language != "de" {
+		t.Errorf("the settings in force: %+v", e.Config().UI)
 	}
 }

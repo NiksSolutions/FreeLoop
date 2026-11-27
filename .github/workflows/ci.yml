@@ -96,7 +96,9 @@ jobs:
       - name: Engine tests, every event checked against the schema
         env:
           FREELOOP_CHECK_EVENTS: ${{ github.workspace }}/schemas/events.json
-        run: go test -race ./internal/... ./cmd/freeloop-sbom
+        # The engine's tests take about four and a half minutes here; twenty leaves
+        # room for a slow runner before go test's own limit fails the run.
+        run: go test -race -timeout 20m ./internal/... ./cmd/freeloop-sbom
 
       - name: Frontend tests
         run: make frontend-test
@@ -114,12 +116,13 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Fuzz the rules, the protected paths and the transcripts
+      - name: Fuzz the rules, the protected paths, the transcripts and settings changes
         run: |
           for target in FuzzDenyRuleHoldsThroughWrappers FuzzRulesNeverPanic FuzzProtectedPathsHoldInAnyCase; do
             go test ./internal/permission/ -run '^$' -fuzz "^${target}\$" -fuzztime 3m || exit 1
           done
-          go test ./internal/store/ -run '^$' -fuzz '^FuzzParseEvents$' -fuzztime 3m
+          go test ./internal/store/ -run '^$' -fuzz '^FuzzParseEvents$' -fuzztime 3m || exit 1
+          go test ./internal/engine/ -run '^$' -fuzz '^FuzzMergePatch$' -fuzztime 2m
 
       - name: Keep the input that failed
         if: failure()
