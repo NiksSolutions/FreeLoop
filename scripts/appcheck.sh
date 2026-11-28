@@ -83,6 +83,7 @@ export APPCHECK_SHOTS="$OUT/shots"
 cleanup() {
   [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
   cp "$DATA/app.log" "$OUT/app.log" 2>/dev/null || true
+  cp "$DATA/app-phone.log" "$OUT/app-phone.log" 2>/dev/null || true
   cp "$DATA/lived-in.log" "$OUT/app-lived-in.log" 2>/dev/null || true
   rm -rf "$DATA"
 }
