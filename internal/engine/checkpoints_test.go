@@ -286,6 +286,13 @@ func TestRewindWaitsForATurnThatIsEnding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The turn's end is published before the runtime lets go of the turn;
+	// holding the session before that, the runtime would close this test's
+	// channel.
+	r.mu.Lock()
+	ended := r.done
+	r.mu.Unlock()
+	<-ended
 	hold := func() chan struct{} {
 		r.mu.Lock()
 		defer r.mu.Unlock()
