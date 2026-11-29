@@ -9,8 +9,13 @@ cd "$(dirname "$0")/.."
 dir="${FREELOOP_AGENTS_DIR:-${TMPDIR:-/tmp}/freeloop-agents}"
 goose_version="1.57.0"
 
-pinned() { # the npm package@version a preset names
-	grep -oE "\"$1@[0-9][^\"]*\"" internal/config/presets.go | tr -d '"'
+pinned() { # the npm package@version a preset names; its signIn may name it again
+	spec="$(grep -oE "\"$1@[0-9][^\"]*\"" internal/config/presets.go | tr -d '"' | sort -u)"
+	if [ "$(printf '%s\n' "$spec" | grep -c .)" -ne 1 ]; then
+		echo "internal/config/presets.go pins $1 $(printf '%s' "$spec" | tr '\n' ' '); it must name one version" >&2
+		exit 1
+	fi
+	echo "$spec"
 }
 npm_agent() { # folder, package
 	spec="$(pinned "$2")"
