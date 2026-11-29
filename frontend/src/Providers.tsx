@@ -4,6 +4,7 @@ import { ask } from "./ask.ts";
 import { keyMoves, plainRemote } from "./addresses.ts";
 import { EngineService, errorText, type HarnessInfo, type ModelInfo, type PresetInfo, type ProviderInfo } from "./api.ts";
 import { t } from "./i18n.ts";
+import { NodeInstalled, NodeOffer, useNode } from "./NodeInstall.tsx";
 
 interface Props {
   providers: ProviderInfo[];
@@ -15,6 +16,9 @@ interface Props {
   agents?: HarnessInfo[];
   defaultProfileId?: string;
   onStartWith?: (profileId: string) => void;
+  // onAgentsChanged looks at the agents again, once the Node.js Freeloop
+  // downloads for them is there or gone (HRN-022).
+  onAgentsChanged?: () => void;
 }
 
 interface Form {
@@ -38,7 +42,8 @@ function presetOf(p: ProviderInfo): string {
   return p.type === "openai_compat" ? p.preset || "custom" : p.type;
 }
 
-export default function Providers({ providers, onChanged, onError, agents, defaultProfileId, onStartWith }: Props) {
+export default function Providers({ providers, onChanged, onError, agents, defaultProfileId, onStartWith, onAgentsChanged }: Props) {
+  const node = useNode(() => onAgentsChanged?.(), onError);
   const [presets, setPresets] = useState<PresetInfo[]>([]);
   const [form, setForm] = useState<Form | null>(null);
   const [tests, setTests] = useState<Record<string, TestState>>({});
@@ -125,10 +130,11 @@ export default function Providers({ providers, onChanged, onError, agents, defau
               <li key={h.id} className="agent-choice">
                 <div>
                   <strong>{h.name}</strong>
-                  {h.missing ? <span className="error-text"> · {h.missing}</span> : <span className="ok"> · {t("providers.agents.ready")}</span>}
+                  {h.node ? null : h.missing ? <span className="error-text"> · {h.missing}</span> : <span className="ok"> · {t("providers.agents.ready")}</span>}
                   {defaultProfileId === h.id && <span className="muted"> · {t("providers.agents.default")}</span>}
                   {h.description && <p>{h.description}</p>}
                   {h.notes && <p className="muted">{h.notes}</p>}
+                  {h.node && <NodeOffer need={h.node} node={node} />}
                 </div>
                 {!h.missing && onStartWith && (
                   <button className="primary" onClick={() => onStartWith(h.id)}>
@@ -138,6 +144,7 @@ export default function Providers({ providers, onChanged, onError, agents, defau
               </li>
             ))}
           </ul>
+          <NodeInstalled node={node} />
         </section>
       )}
       {agents && agents.length > 0 && <h3>{t("providers.keys.title")}</h3>}

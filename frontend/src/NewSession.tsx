@@ -27,6 +27,7 @@ import { trustLines } from "./trust.ts";
 import type { Defaults } from "../bindings/github.com/FinanceNik/Freeloop/internal/config/models";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { NodeOffer, useNode } from "./NodeInstall.tsx";
 
 interface Props {
   providers: ProviderInfo[];
@@ -50,6 +51,8 @@ interface Props {
   onImport?: () => void;
   onManageProviders: () => void;
   onProvidersChanged: () => void;
+  // Looks at the agents again once Freeloop's Node.js for them is there (HRN-022).
+  onAgentsChanged: () => void;
   onError: (err: unknown) => void;
 }
 
@@ -72,7 +75,8 @@ const GIT_STATUS = "git status";
 const WORKTREE_YAML = ".freeloop/worktree.yaml";
 const HOOKS_YAML = ".freeloop/hooks.yaml";
 
-export default function NewSession({ providers, projects, environments, profiles, harnesses, sessions, defaults, initialRoot, initialWorkflow, onCreated, onCompare, onProjectsChanged, onImport, onManageProviders, onProvidersChanged, onError }: Props) {
+export default function NewSession({ providers, projects, environments, profiles, harnesses, sessions, defaults, initialRoot, initialWorkflow, onCreated, onCompare, onProjectsChanged, onImport, onManageProviders, onProvidersChanged, onAgentsChanged, onError }: Props) {
+  const node = useNode(onAgentsChanged, onError);
   // SET-004: the configured defaults, else the first provider.
   const initial = providers.find((p) => p.id === defaults?.providerId) ?? providers.find((p) => !p.builtin) ?? providers[0];
   // An agent that signs in by itself (Claude Code with a subscription)
@@ -511,10 +515,14 @@ export default function NewSession({ providers, projects, environments, profiles
             </span>
           )}
         </label>
-        {harness?.missing && (
-          <p className="error-text" role="alert">
-            {t("newSession.harness.missing", { name: harness.name, reason: harness.missing })}
-          </p>
+        {harness?.node ? (
+          <NodeOffer need={harness.node} node={node} />
+        ) : (
+          harness?.missing && (
+            <p className="error-text" role="alert">
+              {t("newSession.harness.missing", { name: harness.name, reason: harness.missing })}
+            </p>
+          )
         )}
         {harness && !harness.usesProvider && (
           <p className="muted harness-note">

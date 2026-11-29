@@ -40,6 +40,9 @@ type HarnessInfo struct {
 	// Missing says why the agent cannot start here, such as its command
 	// not being on the login PATH (Node.js for npx); empty when it can.
 	Missing string `json:"missing,omitempty"`
+	// Node is set when what is missing is a Node.js the app can download for
+	// it (HRN-022).
+	Node *NodeNeed `json:"node,omitempty"`
 	// Custom marks a harness made from a template, whose source the user
 	// edits (HRN-011).
 	Custom bool `json:"custom"`
@@ -72,10 +75,11 @@ func (e *Engine) ListHarnesses() []HarnessInfo {
 	e.mu.Unlock()
 	for _, p := range presets {
 		missing := e.presetBlocked(p)
+		var need *NodeNeed
 		if missing == "" {
-			missing = e.missingCommand(p.Command)
+			_, missing, need = e.agentNode(p)
 		}
-		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Missing: missing, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook()})
+		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook()})
 	}
 	return out
 }
@@ -111,7 +115,7 @@ func (e *Engine) missingCommand(cmd string) string {
 			missing = fmt.Sprintf("%s is not on your login PATH", cmd)
 			switch filepath.Base(cmd) {
 			case "npx", "node", "npm":
-				missing += "; " + nodeHint(goruntime.GOOS)
+				missing += "; " + nodeHint(goruntime.GOOS, 0)
 			case "uvx", "uv":
 				missing += "; " + uvHint(goruntime.GOOS)
 			}
@@ -126,16 +130,21 @@ func (e *Engine) missingCommand(cmd string) string {
 	return missing
 }
 
-// nodeHint says how to install Node.js on goos: Homebrew on a Mac, winget on
-// Windows, the system's packages elsewhere.
-func nodeHint(goos string) string {
+// nodeHint says how to install Node.js on goos, at version needs or later (0 for
+// any): Homebrew on a Mac, winget on Windows. On Linux a distribution's own package
+// may be older, and Debian's and Ubuntu's leave npx out, so the snap is named.
+func nodeHint(goos string, needs int) string {
+	which := "Node.js"
+	if needs > 0 {
+		which = fmt.Sprintf("Node.js %d or later", needs)
+	}
 	switch goos {
 	case "darwin":
-		return "install Node.js (for example with Homebrew: brew install node)"
+		return "install " + which + " (for example with Homebrew: brew install node)"
 	case "windows":
-		return "install Node.js (for example with winget install OpenJS.NodeJS.LTS) and restart Freeloop"
+		return "install " + which + " (for example with winget install OpenJS.NodeJS.LTS) and restart Freeloop"
 	}
-	return "install Node.js with your package manager"
+	return "install " + which + " with npm (a distribution's own package may be older or lack npx; sudo snap install node --classic has the current one)"
 }
 
 // uvHint says how to install uv on goos.

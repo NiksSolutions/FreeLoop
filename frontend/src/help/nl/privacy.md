@@ -27,11 +27,13 @@ Wat een aanbieder met de gegevens doet, regelen zijn eigen voorwaarden. Een mode
 
 ## Andere verbindingen
 
-Naast wat wordt ingesteld of gevraagd, zoals aanbieders, MCP-servers, agents, SSH-machines, het git-adres van een vaardigheid of een pagina die de agent met goedkeuring ophaalt, maakt Freeloop verbinding met vijf dingen, en alleen als ze worden gebruikt:
+Naast wat wordt ingesteld of gevraagd, zoals aanbieders, MCP-servers, agents, SSH-machines, het git-adres van een vaardigheid of een pagina die de agent met goedkeuring ophaalt, maakt Freeloop verbinding met zeven dingen, en alleen als ze worden gebruikt:
 
 - De updatecontrole staat uit tot **Eén keer per dag op een nieuwere versie controleren** wordt aangezet in Instellingen → Netwerk. Ze vraagt GitHub naar de nieuwste uitgave en stuurt niets over deze kopie van de app. **Nu controleren** voert haar één keer uit. Een nieuwere versie wordt pas gedownload na een klik op **Downloaden en installeren**, van GitHub, en alleen bewaard als het Freeloop-project haar heeft ondertekend.
 - De download van een token-optimalisator gebeurt alleen bij een klik op de installatieknop ervan, zoals **RTK installeren**, in Instellingen → Token-optimalisatoren. Hij komt van GitHub, in een vastgezette versie, en wordt gecontroleerd tegen een bekende checksum.
 - Het spraakmodel van spraakinvoer wordt alleen gedownload bij een klik op **Downloaden**, in het berichtvak of in Instellingen → Spraakinvoer. Het komt van Hugging Face, en op Windows en Linux whisper.cpp van GitHub, elk vastgezet en gecontroleerd tegen een bekende checksum. Wat je zegt wordt op deze computer tekst en wordt nergens heen gestuurd.
+- Node.js voor de agents die het nodig hebben wordt alleen gedownload bij een klik op **Node.js installeren** op de kaart van een agent. Het komt van nodejs.org, in een vastgezette versie, en wordt gecontroleerd tegen een bekende checksum. Alleen die agents draaien erop.
+- Het logo van een aanbieder of agent wordt alleen opgehaald bij een klik op **Officieel logo** bij zijn merkteken in Instellingen → Weergave, van de eigen website van de maker, en op deze computer bewaard.
 - Het MCP-register wordt alleen benaderd als het wordt doorzocht via **Een register doorzoeken…** op de pagina MCP-servers. Het krijgt de zoekwoorden op het gekozen registeradres.
 - Een melding voor een telefoon gaat naar de pushdienst van die telefoon (die van Apple, Google of Mozilla, afhankelijk van welke de browser gebruikt), en alleen voor een telefoon waar **Waarschuw mij** aanstaat. Het bericht is zo versleuteld dat alleen die telefoon het kan lezen, en bevat alleen wat er gebeurde en het ID van een sessie, nooit de inhoud. De pushdienst ziet dat er een bericht is verstuurd en wanneer. De Alleen-lokaal-modus verstuurt er geen.
 

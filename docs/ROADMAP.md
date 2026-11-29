@@ -662,6 +662,10 @@ A review of the permission path, the engine and the window on 2026-11-11 found h
 
 *Not in:* splitting `Engine`, `App.tsx` and `SessionView.tsx`; one usage fold in place of four; the app check's fixed waits; a second security reading of what this one did not reach (Docker, bubblewrap, Windows, redaction, MCP sign-ins). After going public. *(The second reading was done on 2026-11-15, with the pull side of the SSH sync: 14 holes fixed, two small ones in the SSH sync left open; SECURITY.md, "Review, 2026-11-15".)*
 
+## Node.js for the agents (built 2026-11-29, at the user's request, inside the freeze)
+
+Testing in an Ubuntu VM showed an agent could not start without Node.js, and that Ubuntu 24.04's own is too old for Claude Code and leaves out npx (OQ-062). Now the agents' cards say what is there and what each needs, and **Install Node.js** downloads the pinned official build from nodejs.org into the app's caches, on which those agents run; **Sign in** in a session runs the agent's own sign-in in a terminal tab (HRN-022). `internal/config/node.go`, `internal/engine/node.go`, `agentsignin.go`, `environment.UnpackTree` and `PathFirst`, `frontend/src/NodeInstall.tsx`. *Tested in Go with a stand-in build and server, a login shell that reorders PATH, and archives that try to leave their folder; the real 26.13.1 build for a Mac unpacked and ran node, npx and npm. Not done: a download and a Claude Code sign-in in the packaged app on Linux and Windows.*
+
 ## Later (unscheduled)
 
 PRV-013, HRN-015, SKL-009, EXT-006, EXT-007, a native Windows sandbox (OQ-044), general work agents beyond coding, team features.

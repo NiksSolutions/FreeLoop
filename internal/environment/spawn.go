@@ -22,6 +22,10 @@ type SpawnSpec struct {
 	// `exec "$0" "$@"`, so commands such as npx resolve on the user's login
 	// PATH while the arguments stay exactly as given.
 	LoginShell bool
+	// PathFirst is a folder put first on PATH, after the login shell set it:
+	// the Node.js the app downloaded for an agent (HRN-022). On this computer
+	// only; a container has its own.
+	PathFirst string
 }
 
 // Process is a spawned process.
@@ -88,7 +92,11 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	}
 	argv := l.viaShellIfBatch(spec.Argv)
 	if spec.LoginShell {
-		argv = append(append(append([]string{}, l.shell...), `exec "$0" "$@"`), spec.Argv...)
+		script := `exec "$0" "$@"`
+		if spec.PathFirst != "" {
+			script = PathFirst(spec.PathFirst) + script
+		}
+		argv = append(append(append([]string{}, l.shell...), script), spec.Argv...)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = l.root
@@ -101,6 +109,9 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	}
 	for k, v := range spec.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	if spec.PathFirst != "" && !spec.LoginShell {
+		cmd.Env = pathFirstEnv(cmd.Env, spec.PathFirst)
 	}
 	setProcessGroup(cmd)
 	stdin, err := cmd.StdinPipe()

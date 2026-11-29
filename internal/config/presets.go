@@ -36,6 +36,14 @@ type HarnessPreset struct {
 	Modes map[string]string `yaml:"modes,omitempty" json:"modes"`
 	// Notes are shown where the preset is chosen, such as how to sign in.
 	Notes string `yaml:"notes,omitempty" json:"notes"`
+	// Node is the oldest Node.js major the agent's package runs on, for a
+	// Command of npx, node or npm (HRN-022); 0 takes any. With an older one on
+	// the login PATH the app says so and offers the Node.js it can download.
+	Node int `yaml:"node,omitempty" json:"node,omitempty"`
+	// SignIn is the agent's own command to sign in to its account, run in a
+	// terminal tab when the agent says it is not signed in (HRN-022). The
+	// agent signs in by itself; the app passes nothing on (HRN-008).
+	SignIn []string `yaml:"signIn,omitempty" json:"signIn,omitempty"`
 	// Watch is a folder whose changes restart the agent for idle sessions
 	// on their next message: the source of a custom harness (HRN-011).
 	Watch string `yaml:"watch,omitempty" json:"watch"`
@@ -121,11 +129,15 @@ func BuiltinPresets() []HarnessPreset {
 		Description: "Use your Claude subscription or Anthropic account. Freeloop starts Claude Code, which signs in by itself.",
 		Command:     "npx",
 		Args:        []string{"-y", "@agentclientprotocol/claude-agent-acp@0.99.1"},
+		// The adapter and Claude Code both need Node.js 22. Claude Code asks to sign
+		// in when it first starts.
+		Node:   22,
+		SignIn: []string{"npx", "-y", "@anthropic-ai/claude-code@2.1.332"},
 		// Accept edits and bypass are the broker's to apply: in Claude Code's own
 		// acceptEdits and bypassPermissions it approves for itself, and wrote into .git/
 		// in bypass (SEC-005, SEC-015). Auto stays the agent's, as OQ-032 chose.
 		Modes:  map[string]string{"ask": "default", "accept_edits": "default", "plan": "plan", "auto": "auto", "bypass": "default"},
-		Notes:  "Needs Node.js. Sign in once by running claude in a terminal; Freeloop never sees or stores the login.",
+		Notes:  "Needs Node.js 22 or later, which Freeloop can download for it. When it asks you to sign in, click Sign in in the session, or run claude in a terminal; Freeloop never sees or stores the login.",
 		Skills: SkillsClaudePlugin,
 		DecidesItself: []AgentNote{{
 			Mode: "auto",
@@ -138,8 +150,9 @@ func BuiltinPresets() []HarnessPreset {
 		Description: "Google's agent, with a Gemini API key.",
 		Command:     "npx",
 		Args:        []string{"-y", "@google/gemini-cli@0.66.0", "--acp"},
+		Node:        20,
 		Modes:       askingModes("default", "plan"),
-		Notes:       "Needs Node.js and a Gemini API key: add GEMINI_API_KEY as a secret of the session's environment. Do not use a Google login with it: individuals' sign-in no longer works, and Google's terms treat third-party access through one as grounds for suspending an account.",
+		Notes:       "Needs Node.js 20 or later, which Freeloop can download for it, and a Gemini API key: add GEMINI_API_KEY as a secret of the session's environment. Do not use a Google login with it: individuals' sign-in no longer works, and Google's terms treat third-party access through one as grounds for suspending an account.",
 		SignInCheck: &SignInCheck{
 			File:  filepath.Join(".gemini", "settings.json"),
 			Keys:  [][]string{{"security", "auth", "selectedType"}, {"selectedAuthType"}},
@@ -160,12 +173,13 @@ func BuiltinPresets() []HarnessPreset {
 		Description: "OpenAI's agent, with an API key or your ChatGPT plan.",
 		Command:     "npx",
 		Args:        []string{"-y", "@agentclientprotocol/codex-acp@2.5.0"},
+		SignIn:      []string{"npx", "-y", "@openai/codex@0.172.0", "login"},
 		// Its read-only mode is the one that asks before an edit, and the app
 		// decides what to allow; its default asks only about what it finds
 		// unsafe.
 		Modes:   askingModes("read-only", "read-only"),
 		Env:     map[string]string{"NO_BROWSER": "1", "DEFAULT_AUTH_REQUEST": `{"methodId":"api-key"}`},
-		Notes:   "Needs Node.js. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once by running codex login in a terminal; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
+		Notes:   "Needs Node.js, which Freeloop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: click Sign in in the session when it asks, or run codex login in a terminal; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
 		Builtin: true,
 	}, {
 		ID:          "goose",
@@ -184,10 +198,11 @@ func BuiltinPresets() []HarnessPreset {
 		Description: "The open-source agent, on the providers you set up for it.",
 		Command:     "npx",
 		Args:        []string{"-y", "opencode-ai@1.19.5", "acp"},
+		SignIn:      []string{"npx", "-y", "opencode-ai@1.19.5", "auth", "login"},
 		Modes:       askingModes("build", "plan"),
 		// Its default allows every tool without asking.
 		Env:     map[string]string{"OPENCODE_PERMISSION": `{"*":"ask"}`},
-		Notes:   "Needs Node.js. Add a provider once by running opencode auth login in a terminal, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there.",
+		Notes:   "Needs Node.js, which Freeloop can download for it. Add a provider once by running opencode auth login in a terminal, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there.",
 		Builtin: true,
 	}, {
 		// GitHub's own agent, which GitHub offers over ACP for other apps to start;
@@ -197,11 +212,12 @@ func BuiltinPresets() []HarnessPreset {
 		Description: "GitHub's agent, with your Copilot plan.",
 		Command:     "npx",
 		Args:        []string{"-y", "@github/copilot@1.0.109", "--acp"},
+		SignIn:      []string{"npx", "-y", "@github/copilot@1.0.109", "login"},
 		// Its autopilot mode turns on its own allow-all, so no app mode maps to it.
 		Modes: askingModes("https://agentclientprotocol.com/protocol/session-modes#agent", "https://agentclientprotocol.com/protocol/session-modes#plan"),
 		// A COPILOT_ALLOW_ALL in the user's shell would approve every tool call.
 		Env:   map[string]string{"COPILOT_ALLOW_ALL": "false"},
-		Notes: "Needs Node.js and a Copilot plan, your own or one an organization gives you. Sign in once by running npx @github/copilot login in a terminal; Freeloop never sees or stores the login. Each message uses the plan's premium requests as it would in a terminal, and an organization's Copilot policy must allow Copilot CLI.",
+		Notes: "Needs Node.js, which Freeloop can download for it, and a Copilot plan, your own or one an organization gives you. Sign in once: click Sign in in the session when it asks, or run npx @github/copilot login in a terminal; Freeloop never sees or stores the login. Each message uses the plan's premium requests as it would in a terminal, and an organization's Copilot policy must allow Copilot CLI.",
 		DecidesItself: []AgentNote{
 			{Text: "Copilot CLI runs commands it recognizes as read-only without asking, and what you once allowed for a folder in its terminal (\"don't ask again\") it allows here too."},
 			{Text: "A trusted project's hooks for Copilot CLI run without asking and can approve its tool calls. In a project you have not trusted, Copilot CLI does not start while it has any."},

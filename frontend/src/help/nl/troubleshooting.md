@@ -16,8 +16,8 @@ Sleutels gaan via de Secret Service naar de sleutelbos van het systeem, zoals GN
 
 Instellingen → Aanbieders openen. Onder **Aangemelde agents** toont elke externe agent **gereed** of de reden waarom hij niet kan starten.
 
-- „Is not on your login PATH” betekent dat de opdracht van de agent niet is geïnstalleerd of dat de login-shell hem niet vindt. De agent installeren, en voor Node.js-agents eerst Node.js.
-- Een externe agent meldt zich zelf aan, en Freeloop ziet die aanmelding nooit. De agent één keer in een terminal starten en daar aanmelden, voor Claude Code bijvoorbeeld met `claude`.
+- „Is not on your login PATH” betekent dat de opdracht van de agent niet is geïnstalleerd of dat de login-shell hem niet vindt. De agent installeren. Voor een agent die op Node.js draait, biedt de kaart **Node.js installeren** aan als het login-PATH er geen of een te oude heeft; of Node.js zelf installeren.
+- Een externe agent meldt zich zelf aan, en Freeloop ziet die aanmelding nooit. Meldt een sessie dat de agent niet is aangemeld, dan daar op **Aanmelden** klikken: dat voert de eigen aanmelding van de agent uit in een terminaltabblad. Of de agent één keer in een terminal starten en daar aanmelden, voor Claude Code bijvoorbeeld met `claude`.
 - Een met de hand bewerkte agent-voorinstelling start pas nadat die is goedgekeurd in Instellingen → Toestemmingen, onder **Wacht op goedkeuring**.
 
 Start de omgeving van een sessie niet, dan ook die controleren:

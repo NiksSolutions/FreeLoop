@@ -617,6 +617,33 @@ func (s *EngineService) RemoveVoice() error {
 	return s.eng.RemoveVoice()
 }
 
+// NodeStatus says whether the Node.js the app downloads for agents is there and how
+// its download goes (HRN-022).
+func (s *EngineService) NodeStatus() engine.NodeStatus {
+	return s.eng.NodeStatus()
+}
+
+// InstallNode starts downloading Node.js from nodejs.org, on the user's click.
+func (s *EngineService) InstallNode() error {
+	return s.eng.InstallNode()
+}
+
+// CancelNodeInstall stops that download.
+func (s *EngineService) CancelNodeInstall() {
+	s.eng.CancelNodeInstall()
+}
+
+// RemoveNode deletes the app's Node.js.
+func (s *EngineService) RemoveNode() error {
+	return s.eng.RemoveNode()
+}
+
+// SignInAgent opens a terminal tab in the session running its agent's own command
+// to sign in (HRN-022).
+func (s *EngineService) SignInAgent(ctx context.Context, sid string) (engine.TerminalInfo, error) {
+	return s.eng.SignInAgent(ctx, sid)
+}
+
 // StartDictation starts the speech program for a recording that starts now; window
 // is the language the window is in.
 func (s *EngineService) StartDictation(window string) (string, error) {

@@ -46,6 +46,9 @@ var errBrowsing = errors.New("this agent was started only to read its sessions")
 // Harness runs the agent a preset names.
 type Harness struct {
 	Preset config.HarnessPreset
+	// PathFirst is put first on the agent's PATH: the Node.js the app downloaded,
+	// for an agent the login PATH has none new enough for (HRN-022).
+	PathFirst string
 }
 
 func (h Harness) Info() harness.Info {
@@ -53,13 +56,14 @@ func (h Harness) Info() harness.Info {
 }
 
 type session struct {
-	p      harness.Params
-	preset config.HarnessPreset
-	env    environment.Environment
-	proc   environment.Process
-	conn   *sdk.ClientSideConnection
-	id     sdk.SessionId
-	caps   sdk.AgentCapabilities
+	p         harness.Params
+	preset    config.HarnessPreset
+	pathFirst string
+	env       environment.Environment
+	proc      environment.Process
+	conn      *sdk.ClientSideConnection
+	id        sdk.SessionId
+	caps      sdk.AgentCapabilities
 
 	mu   sync.Mutex
 	mode permission.Mode
@@ -128,7 +132,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			return nil, fmt.Errorf("%s would run this project's hooks by itself, without asking: %s. Trust the project to let them run, or remove them", h.Preset.Name, strings.Join(found, ", "))
 		}
 	}
-	s := &session{p: p, preset: h.Preset, env: p.Env, mode: mode, terms: map[string]*terminal{}}
+	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, env: p.Env, mode: mode, terms: map[string]*terminal{}}
 	ctx, cancel := context.WithTimeout(ctx, StartTimeout)
 	defer cancel()
 	init, err := s.start(ctx, sp)
@@ -152,7 +156,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			if s.preset.Notes != "" {
 				how = s.preset.Notes
 			}
-			err = fmt.Errorf("%w; %s", err, how)
+			err = signInError(fmt.Sprintf("%v; %s", err, how))
 		}
 		return nil, s.startFailed("new session", err)
 	}
@@ -195,7 +199,7 @@ func repoHooks(fsys environment.FileSystem, places []string) []string {
 // start spawns the agent and initializes it.
 func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.InitializeResponse, error) {
 	proc, err := sp.Spawn(context.Background(), environment.SpawnSpec{
-		Argv: append([]string{s.preset.Command}, s.preset.Args...), Env: s.preset.Env, LoginShell: true,
+		Argv: append([]string{s.preset.Command}, s.preset.Args...), Env: s.preset.Env, LoginShell: true, PathFirst: s.pathFirst,
 	})
 	if err != nil {
 		return sdk.InitializeResponse{}, err
@@ -223,6 +227,9 @@ func (s *session) startFailed(step string, err error) error {
 	msg := fmt.Sprintf("%s: %s: %v", s.preset.Name, step, err)
 	if tail := strings.TrimSpace(environment.StderrAfterExit(s.proc)); tail != "" {
 		msg += " (" + tellingLine(tail) + ")"
+	}
+	if errors.Is(err, harness.ErrSignIn) {
+		return signInError(msg)
 	}
 	return errors.New(msg)
 }
@@ -638,7 +645,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	if a.err != nil {
 		stop = harness.StopError
 		a.err = s.explain(a.err)
-		s.p.Emit(event.Error, event.ErrorData{Message: a.err.Error()})
+		s.p.Emit(event.Error, event.ErrorData{Message: a.err.Error(), SignIn: errors.Is(a.err, harness.ErrSignIn) && len(s.preset.SignIn) > 0})
 	} else if ctx.Err() != nil {
 		stop = harness.StopCancelled
 	}

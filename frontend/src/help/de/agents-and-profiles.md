@@ -17,13 +17,15 @@ Freeloop gibt einem externen Agenten nie die Schlüssel der Anbieter oder eine A
 
 Ein Agent mit Abonnement wie Claude Code meldet sich über sein eigenes Programm an, in einem Terminal. Freeloop startet das unveränderte Programm und liest, speichert oder überträgt diese Anmeldung nie.
 
+Die meisten dieser Agenten laufen mit Node.js. Fehlt es im Login-PATH oder ist es für einen Agenten zu alt, bietet seine Karte **Node.js installieren** an: Freeloop lädt den offiziellen Build von nodejs.org herunter, behält ihn nur, wenn es der Build ist, den Freeloop kennt, und lässt diese Agenten damit laufen. Sonst nutzt ihn nichts auf dem Computer, und Einstellungen → Anbieter entfernt ihn wieder. Meldet ein Agent, dass er nicht angemeldet ist, zeigt die Sitzung **Anmelden**, das die eigene Anmeldung des Agenten in einem Terminal-Tab ausführt.
+
 **Einstellungen → Anbieter** und das Formular für neue Sitzungen zeigen, was jeder Agent braucht:
 
 | Agent | Was er braucht |
 | --- | --- |
-| Claude Code | Einmal `claude` ausführen und anmelden. |
-| Codex CLI | `codex login` ausführen oder `CODEX_API_KEY` oder `OPENAI_API_KEY` als Geheimnis der Umgebung der Sitzung hinzufügen. |
-| Copilot CLI | Ein Copilot-Abo, ein eigenes oder eines von einer Organisation. Einmal `npx @github/copilot login` ausführen. Jede Nachricht verbraucht Premium-Anfragen des Abos, und die Copilot-Richtlinie der Organisation muss Copilot CLI erlauben. In einem nicht vertrauenswürdigen Projekt startet es nicht, solange das Projekt Hooks dafür hat (`.github/hooks` oder Hooks in `.github/copilot/settings.json` oder `.claude/settings.json`), da es sie ohne Rückfrage ausführen würde. |
+| Claude Code | Einmal `claude` ausführen und anmelden, oder in der Sitzung auf **Anmelden** klicken, wenn er danach fragt. |
+| Codex CLI | `codex login` ausführen oder in der Sitzung auf **Anmelden** klicken, wenn er danach fragt, oder `CODEX_API_KEY` oder `OPENAI_API_KEY` als Geheimnis der Umgebung der Sitzung hinzufügen. |
+| Copilot CLI | Ein Copilot-Abo, ein eigenes oder eines von einer Organisation. Einmal `npx @github/copilot login` ausführen, oder in der Sitzung auf **Anmelden** klicken, wenn er danach fragt. Jede Nachricht verbraucht Premium-Anfragen des Abos, und die Copilot-Richtlinie der Organisation muss Copilot CLI erlauben. In einem nicht vertrauenswürdigen Projekt startet es nicht, solange das Projekt Hooks dafür hat (`.github/hooks` oder Hooks in `.github/copilot/settings.json` oder `.claude/settings.json`), da es sie ohne Rückfrage ausführen würde. |
 | OpenCode | `opencode auth login` ausführen oder seinen API-Key als Geheimnis der Umgebung hinzufügen. Ohne beides nutzt es die gehosteten kostenlosen Modelle von OpenCode, sodass Prompts und Code dorthin gehen. |
 | goose | Installieren, dann `goose configure` ausführen. |
 | Gemini CLI | Einen API-Key als `GEMINI_API_KEY` in den Geheimnissen der Umgebung hinzufügen. Keine Google-Anmeldung damit verwenden. |

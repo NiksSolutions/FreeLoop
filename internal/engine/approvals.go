@@ -483,17 +483,24 @@ func describePreset(p config.HarnessPreset) string {
 		}
 		return s
 	}
-	parts := []string{quoted(p.Command)}
-	for _, a := range p.Args {
-		parts = append(parts, quoted(a))
+	line := func(argv []string) string {
+		parts := make([]string, len(argv))
+		for i, a := range argv {
+			parts[i] = quoted(a)
+		}
+		return strings.Join(parts, " ")
 	}
-	out := strings.Join(parts, " ")
+	out := line(append([]string{p.Command}, p.Args...))
 	var vars []string
 	for _, k := range slices.Sorted(maps.Keys(p.Env)) {
 		vars = append(vars, k+"="+p.Env[k])
 	}
 	if len(vars) > 0 {
 		out += ", with " + strings.Join(vars, ", ") + " set"
+	}
+	// Run in a terminal tab when the user clicks Sign in (HRN-022).
+	if len(p.SignIn) > 0 {
+		out += "; signs in with " + line(p.SignIn)
 	}
 	return out
 }

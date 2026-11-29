@@ -425,6 +425,9 @@ type CommandInput struct {
 // ErrorData is the payload of error.
 type ErrorData struct {
 	Message string `json:"message"`
+	// SignIn marks an agent that is not signed in, whose own command to sign in
+	// the window can run in a terminal tab (HRN-022).
+	SignIn bool `json:"signIn,omitempty"`
 }
 
 // PullRequestData is the payload of pull_request: where the pull request

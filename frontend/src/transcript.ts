@@ -192,7 +192,8 @@ type ItemKinds =
       via?: string;
     }
   | { kind: "turn_end"; key: string; rev: number; stopReason: string; ts: string; calls: ModelCall[] }
-  | { kind: "error"; key: string; rev: number; message: string }
+  // signIn: the agent is not signed in, and the window can run its own command to (HRN-022).
+  | { kind: "error"; key: string; rev: number; message: string; signIn?: boolean }
   | { kind: "mode"; key: string; rev: number; mode: string }
   // A stage of the session's workflow starting (WFL-008).
   | { kind: "stage"; key: string; rev: number; command: string; title: string }
@@ -783,7 +784,7 @@ function newFold(): Fold {
         git = { repo: !!d.repo, branch: d.branch ?? "", head: d.head ?? "", dirty: d.dirty ?? 0, baseCommit: d.baseCommit ?? "" };
         break;
       case "error":
-        push({ kind: "error", key, rev, message: d.message ?? t("transcript.unknownError") });
+        push({ kind: "error", key, rev, message: d.message ?? t("transcript.unknownError"), signIn: d.signIn === true || undefined });
         break;
     }
   };

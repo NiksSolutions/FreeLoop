@@ -84,33 +84,12 @@ func (e *Engine) openTerminal(ctx context.Context, sid, command string) (Termina
 }
 
 func (e *Engine) openTerminalSized(ctx context.Context, sid, command string, cols, rows int) (TerminalInfo, error) {
-	ses, err := e.store.GetSession(ctx, sid)
-	if err != nil {
+	if err := e.terminalRoom(ctx, sid); err != nil {
 		return TerminalInfo{}, err
-	}
-	if ses.Status == session.StatusArchived {
-		return TerminalInfo{}, errors.New("unarchive the session to open a terminal in it")
-	}
-	e.terms.mu.Lock()
-	n := 0
-	for _, t := range e.terms.open {
-		t.mu.Lock()
-		if !t.exited {
-			n++
-		}
-		t.mu.Unlock()
-	}
-	e.terms.mu.Unlock()
-	if n >= maxTerminals {
-		return TerminalInfo{}, fmt.Errorf("%d terminals are open; close one first", n)
 	}
 	r, err := e.runtimeFor(ctx, sid)
 	if err != nil {
 		return TerminalInfo{}, err
-	}
-	opener, ok := r.env.(environment.Terminals)
-	if !ok {
-		return TerminalInfo{}, errors.New("this session's environment has no terminal")
 	}
 	// The terminal outlives the call that opened it; Close or the
 	// session's end stops it.
@@ -125,6 +104,40 @@ func (e *Engine) openTerminalSized(ctx context.Context, sid, command string, col
 			}
 		}
 	}
+	return e.startTerminal(ctx, sid, r.env, spec)
+}
+
+// terminalRoom refuses a terminal in an archived session, or past maxTerminals.
+func (e *Engine) terminalRoom(ctx context.Context, sid string) error {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return err
+	}
+	if ses.Status == session.StatusArchived {
+		return errors.New("unarchive the session to open a terminal in it")
+	}
+	e.terms.mu.Lock()
+	n := 0
+	for _, t := range e.terms.open {
+		t.mu.Lock()
+		if !t.exited {
+			n++
+		}
+		t.mu.Unlock()
+	}
+	e.terms.mu.Unlock()
+	if n >= maxTerminals {
+		return fmt.Errorf("%d terminals are open; close one first", n)
+	}
+	return nil
+}
+
+// startTerminal opens spec in env and keeps it as one of the session's terminals.
+func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.Environment, spec environment.TerminalSpec) (TerminalInfo, error) {
+	opener, ok := env.(environment.Terminals)
+	if !ok {
+		return TerminalInfo{}, errors.New("this session's environment has no terminal")
+	}
 	// With TERM_PROGRAM, which every terminal gets, a shell's configuration
 	// can tell it runs in this app and which version (GUI-054).
 	if spec.Env == nil {
@@ -135,8 +148,8 @@ func (e *Engine) openTerminalSized(ctx context.Context, sid, command string, col
 	if err != nil {
 		return TerminalInfo{}, err
 	}
-	where := r.env.Root()
-	if _, docker := r.env.(*environment.Docker); docker {
+	where := env.Root()
+	if _, docker := env.(*environment.Docker); docker {
 		where = "container · " + where
 	}
 	e.terms.mu.Lock()

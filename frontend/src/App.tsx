@@ -1965,6 +1965,7 @@ export default function App() {
             initialWorkflow={screen.workflow}
             onManageProviders={() => setScreen({ kind: "providers" })}
             onProvidersChanged={refreshProviders}
+            onAgentsChanged={refreshProfiles}
             onProjectsChanged={refreshProjects}
             onImport={() => setScreen({ kind: "import" })}
             onCompare={(tag) => {
@@ -1986,6 +1987,7 @@ export default function App() {
             harnesses={harnesses}
             onProvidersChanged={refreshProviders}
             onProjectsChanged={refreshProjects}
+            onAgentsChanged={refreshProfiles}
             onDemo={(sid) => {
               refreshSessions();
               openSession(sid);
@@ -2005,6 +2007,7 @@ export default function App() {
                   onChanged={() => (refreshProviders(), refreshConfig())}
                   onError={report}
                   agents={harnesses.filter((h) => h.kind === "acp")}
+                  onAgentsChanged={refreshProfiles}
                   defaultProfileId={config?.defaults?.profileId}
                   onStartWith={(profileId) => {
                     // The agent becomes the default, so the form comes up with it.

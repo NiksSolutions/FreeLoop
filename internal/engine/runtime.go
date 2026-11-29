@@ -399,7 +399,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		if why := e.signInWarning(preset); why != "" {
 			e.emit(sid, event.Notice, event.NoticeData{Message: why})
 		}
-		hs, err = acp.Harness{Preset: preset}.NewSession(ctx, params)
+		hs, err = acp.Harness{Preset: preset, PathFirst: e.agentPath(preset, env)}.NewSession(ctx, params)
 	}
 	if err != nil {
 		return nil, err
@@ -567,7 +567,7 @@ func (e *Engine) startFailed(sid string, err error) error {
 	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errClosing) || e.isClosing() {
 		return err
 	}
-	e.emit(sid, event.Error, event.ErrorData{Message: err.Error()})
+	e.emit(sid, event.Error, event.ErrorData{Message: err.Error(), SignIn: errors.Is(err, harness.ErrSignIn) && e.canSignIn(sid)})
 	e.emit(sid, event.SessionStatus, event.SessionStatusData{Status: string(session.StatusError)})
 	return err
 }

@@ -6,6 +6,7 @@ import Providers from "./Providers.tsx";
 import ClaudeImport from "./ClaudeImport.tsx";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { NodeOffer, useNode } from "./NodeInstall.tsx";
 
 // The files and the command a trusted project's sessions use, named as they are.
 const AGENTS_MD = "AGENTS.md";
@@ -25,6 +26,8 @@ interface Props {
   harnesses: HarnessInfo[];
   onProvidersChanged: () => void;
   onProjectsChanged: () => void;
+  // Looks at the agents again once Freeloop's Node.js for them is there (HRN-022).
+  onAgentsChanged: () => void;
   // Called with the chosen folder ("" when skipped); the app then opens the
   // new-session form.
   onDone: (root: string) => void;
@@ -35,7 +38,8 @@ interface Props {
 
 type Step = "provider" | "import" | "project";
 
-export default function Onboarding({ config, providers, harnesses, onProvidersChanged, onProjectsChanged, onDone, onDemo, onError }: Props) {
+export default function Onboarding({ config, providers, harnesses, onProvidersChanged, onProjectsChanged, onAgentsChanged, onDone, onDemo, onError }: Props) {
+  const node = useNode(onAgentsChanged, onError);
   const [step, setStep] = useState<Step>("provider");
   const [root, setRoot] = useState("");
   const [trust, setTrust] = useState(false);
@@ -110,7 +114,9 @@ export default function Onboarding({ config, providers, harnesses, onProvidersCh
                       {h.description && <p>{h.description}</p>}
                       {h.notes && <p className="muted">{h.notes}</p>}
                     </div>
-                    {h.missing ? (
+                    {h.node ? (
+                      <NodeOffer need={h.node} node={node} />
+                    ) : h.missing ? (
                       <span className="error-text">{h.missing}</span>
                     ) : (
                       <button className="primary" onClick={() => chooseAgent(h)}>

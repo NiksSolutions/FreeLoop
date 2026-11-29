@@ -32,7 +32,7 @@ func (h Harness) Browse(ctx context.Context, env environment.Environment) (*Brow
 	if !ok {
 		return nil, errors.New("acp: this environment cannot start processes")
 	}
-	s := &session{preset: h.Preset, env: env, browsing: true, terms: map[string]*terminal{}}
+	s := &session{preset: h.Preset, pathFirst: h.PathFirst, env: env, browsing: true, terms: map[string]*terminal{}}
 	ctx, cancel := context.WithTimeout(ctx, StartTimeout)
 	defer cancel()
 	if _, err := s.start(ctx, sp); err != nil {

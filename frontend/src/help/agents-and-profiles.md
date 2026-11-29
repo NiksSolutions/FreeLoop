@@ -17,13 +17,15 @@ Freeloop never passes an external agent your providers' keys or a vendor login. 
 
 A subscription agent such as Claude Code signs in through its own program, in a terminal. Freeloop starts the unmodified program and never reads, stores or forwards that login.
 
+Most of these agents run on Node.js. When your login PATH has none, or one too old for an agent, its card offers **Install Node.js**: Freeloop downloads the official build from nodejs.org, keeps it only if it is the build Freeloop knows, and runs those agents on it. Nothing else on your computer uses it, and Settings → Providers removes it. When an agent says it isn't signed in, the session shows **Sign in**, which runs the agent's own sign-in in a terminal tab.
+
 **Settings → Providers** and the new-session form show what each agent needs:
 
 | Agent | What it needs |
 | --- | --- |
-| Claude Code | Run `claude` once and sign in. |
-| Codex CLI | Run `codex login`, or add `CODEX_API_KEY` or `OPENAI_API_KEY` as a secret of the session's environment. |
-| Copilot CLI | A Copilot plan, your own or one an organization gives you. Run `npx @github/copilot login` once. Each message uses the plan's premium requests, and the organization's Copilot policy must allow Copilot CLI. In a project you haven't trusted, it doesn't start while the project has hooks for it (`.github/hooks`, or hooks in `.github/copilot/settings.json` or `.claude/settings.json`), since it would run them without asking. |
+| Claude Code | Run `claude` once and sign in, or click **Sign in** in the session when it asks. |
+| Codex CLI | Run `codex login` or click **Sign in** in the session when it asks, or add `CODEX_API_KEY` or `OPENAI_API_KEY` as a secret of the session's environment. |
+| Copilot CLI | A Copilot plan, your own or one an organization gives you. Run `npx @github/copilot login` once, or click **Sign in** in the session when it asks. Each message uses the plan's premium requests, and the organization's Copilot policy must allow Copilot CLI. In a project you haven't trusted, it doesn't start while the project has hooks for it (`.github/hooks`, or hooks in `.github/copilot/settings.json` or `.claude/settings.json`), since it would run them without asking. |
 | OpenCode | Run `opencode auth login`, or add its API key as a secret of the environment. Without either it uses OpenCode's hosted free models, so your prompts and code go there. |
 | goose | Install it, then run `goose configure`. |
 | Gemini CLI | Add an API key as `GEMINI_API_KEY` in the environment's secrets. Don't use a Google login with it. |

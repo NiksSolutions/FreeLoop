@@ -220,8 +220,12 @@ func TestSystemGitConfigOnWindows(t *testing.T) {
 }
 
 func TestInstallHints(t *testing.T) {
-	if !strings.Contains(nodeHint("windows"), "winget") || !strings.Contains(nodeHint("darwin"), "brew") || strings.Contains(nodeHint("linux"), "brew") {
-		t.Errorf("nodeHint: %q %q %q", nodeHint("windows"), nodeHint("darwin"), nodeHint("linux"))
+	if !strings.Contains(nodeHint("windows", 0), "winget") || !strings.Contains(nodeHint("darwin", 0), "brew") || strings.Contains(nodeHint("linux", 0), "brew") {
+		t.Errorf("nodeHint: %q %q %q", nodeHint("windows", 0), nodeHint("darwin", 0), nodeHint("linux", 0))
+	}
+	// HRN-022: the version an agent needs, and on Linux where a current one is.
+	if h := nodeHint("linux", 22); !strings.Contains(h, "Node.js 22 or later") || !strings.Contains(h, "snap") || !strings.Contains(h, "npx") {
+		t.Errorf("nodeHint on Linux for 22: %q", h)
 	}
 	if !strings.Contains(uvHint("windows"), "winget") || !strings.Contains(uvHint("darwin"), "brew") {
 		t.Error("uvHint")

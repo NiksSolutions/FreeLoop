@@ -17,13 +17,15 @@ Freeloop geeft een externe agent nooit de sleutels van de aanbieders of een aanm
 
 Een agent met een abonnement, zoals Claude Code, meldt zich aan via zijn eigen programma, in een terminal. Freeloop start het ongewijzigde programma en leest, bewaart of stuurt die aanmelding nooit door.
 
+De meeste van deze agents draaien op Node.js. Ontbreekt het in het login-PATH, of is het te oud voor een agent, dan biedt de kaart van die agent **Node.js installeren** aan: Freeloop downloadt de officiële build van nodejs.org, houdt die alleen als het de build is die Freeloop kent, en laat die agents erop draaien. Verder gebruikt niets op de computer hem, en Instellingen → Aanbieders verwijdert hem weer. Meldt een agent dat hij niet is aangemeld, dan toont de sessie **Aanmelden**, dat de eigen aanmelding van de agent in een terminaltabblad uitvoert.
+
 **Instellingen → Aanbieders** en het formulier voor een nieuwe sessie tonen wat elke agent nodig heeft:
 
 | Agent | Wat hij nodig heeft |
 | --- | --- |
-| Claude Code | Eén keer `claude` uitvoeren en aanmelden. |
-| Codex CLI | `codex login` uitvoeren, of `CODEX_API_KEY` of `OPENAI_API_KEY` toevoegen als geheim van de omgeving van de sessie. |
-| Copilot CLI | Een Copilot-abonnement, een eigen of een dat een organisatie verstrekt. Eén keer `npx @github/copilot login` uitvoeren. Elk bericht verbruikt premium requests van het abonnement, en het Copilot-beleid van de organisatie moet Copilot CLI toestaan. In een project dat niet wordt vertrouwd start het niet zolang het project hooks ervoor heeft (`.github/hooks`, of hooks in `.github/copilot/settings.json` of `.claude/settings.json`), omdat het die zonder te vragen zou uitvoeren. |
+| Claude Code | Eén keer `claude` uitvoeren en aanmelden, of in de sessie op **Aanmelden** klikken als hij erom vraagt. |
+| Codex CLI | `codex login` uitvoeren of in de sessie op **Aanmelden** klikken als hij erom vraagt, of `CODEX_API_KEY` of `OPENAI_API_KEY` toevoegen als geheim van de omgeving van de sessie. |
+| Copilot CLI | Een Copilot-abonnement, een eigen of een dat een organisatie verstrekt. Eén keer `npx @github/copilot login` uitvoeren, of in de sessie op **Aanmelden** klikken als hij erom vraagt. Elk bericht verbruikt premium requests van het abonnement, en het Copilot-beleid van de organisatie moet Copilot CLI toestaan. In een project dat niet wordt vertrouwd start het niet zolang het project hooks ervoor heeft (`.github/hooks`, of hooks in `.github/copilot/settings.json` of `.claude/settings.json`), omdat het die zonder te vragen zou uitvoeren. |
 | OpenCode | `opencode auth login` uitvoeren, of de API-key ervan toevoegen als geheim van de omgeving. Zonder een van beide gebruikt het de gehoste gratis modellen van OpenCode, zodat prompts en code daarheen gaan. |
 | goose | Installeren en daarna `goose configure` uitvoeren. |
 | Gemini CLI | Een API-key als `GEMINI_API_KEY` toevoegen aan de geheimen van de omgeving. Er geen Google-aanmelding mee gebruiken. |

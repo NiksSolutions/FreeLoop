@@ -1111,15 +1111,24 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   };
   // What an item calls is the same functions from one render to the next, each going to
   // the latest, so ItemView can compare them and still skip an item that did not change.
-  const latestActions = useRef({ onError, rewind, fork });
+  // The agent's own command to sign in, in a terminal tab (HRN-022).
+  const signIn = () =>
+    EngineService.SignInAgent(session.id)
+      .then(() => {
+        setTerminalNonce((n) => n + 1);
+        showPanel("terminal");
+      })
+      .catch(onError);
+  const latestActions = useRef({ onError, rewind, fork, signIn });
   useLayoutEffect(() => {
-    latestActions.current = { onError, rewind, fork };
+    latestActions.current = { onError, rewind, fork, signIn };
   });
   const itemActions = useMemo(
     () => ({
       onError: (err: unknown) => latestActions.current.onError(err),
       onRewind: (seq: number, text: string) => void latestActions.current.rewind(seq, text),
       onFork: (seq: number) => void latestActions.current.fork(seq),
+      onSignIn: () => void latestActions.current.signIn(),
     }),
     [],
   );
@@ -1632,7 +1641,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
           )}
           {drawnRuns.map((run) => {
             const one = (item: Item) => (
-              <ItemView key={item.key} sid={session.id} item={item} focused={item.key === focused} cost={turnCost(item)} locale={loc} roots={roots} onError={itemActions.onError} onRewind={itemActions.onRewind} onFork={itemActions.onFork} />
+              <ItemView key={item.key} sid={session.id} item={item} focused={item.key === focused} cost={turnCost(item)} locale={loc} roots={roots} onError={itemActions.onError} onRewind={itemActions.onRewind} onFork={itemActions.onFork} onSignIn={itemActions.onSignIn} />
             );
             if (run.items.length === 1) return one(run.items[0]);
             return (
@@ -2082,6 +2091,7 @@ const ItemView = memo(
     onError,
     onRewind,
     onFork,
+    onSignIn,
   }: {
     sid: string;
     item: Item;
@@ -2092,12 +2102,13 @@ const ItemView = memo(
     onError: (err: unknown) => void;
     onRewind: (seq: number, text: string) => void;
     onFork: (seq: number) => void;
+    onSignIn: () => void;
   }) {
     const cls = [item.rewound && "rewound", focused && "found"].filter(Boolean).join(" ");
     return (
       <div data-item={item.key} className={cls || undefined}>
         {item.rewound && <span className="sr-only">{t("session.item.rewound")}</span>}
-        <ItemBody sid={sid} item={item} cost={cost} roots={roots} onError={onError} onRewind={onRewind} onFork={onFork} />
+        <ItemBody sid={sid} item={item} cost={cost} roots={roots} onError={onError} onRewind={onRewind} onFork={onFork} onSignIn={onSignIn} />
       </div>
     );
   },
@@ -2111,7 +2122,8 @@ const ItemView = memo(
     a.roots === b.roots &&
     a.onError === b.onError &&
     a.onRewind === b.onRewind &&
-    a.onFork === b.onFork,
+    a.onFork === b.onFork &&
+    a.onSignIn === b.onSignIn,
 );
 
 function ItemBody({
@@ -2122,6 +2134,7 @@ function ItemBody({
   onError,
   onRewind,
   onFork,
+  onSignIn,
 }: {
   sid: string;
   item: Item;
@@ -2130,6 +2143,7 @@ function ItemBody({
   onError: (err: unknown) => void;
   onRewind: (seq: number, text: string) => void;
   onFork: (seq: number) => void;
+  onSignIn: () => void;
 }) {
   switch (item.kind) {
     case "user":
@@ -2183,7 +2197,18 @@ function ItemBody({
         </div>
       );
     case "error":
-      return <div className="banner error">{item.message}</div>;
+      return (
+        <div className="banner error">
+          {item.message}
+          {item.signIn && (
+            <p className="row">
+              <button className="primary" title={t("session.signIn.tip")} onClick={onSignIn}>
+                {t("session.signIn")}
+              </button>
+            </p>
+          )}
+        </div>
+      );
     case "stage":
       return <div className="workflow-stage-marker">{t("session.item.stage", { title: item.title })}</div>;
     case "mode":

@@ -16,8 +16,8 @@ Schlüssel gehen über den Secret Service in den Schlüsselbund des Systems, etw
 
 Einstellungen → Anbieter öffnen. Unter **Angemeldete Agenten** zeigt jeder externe Agent **bereit** oder den Grund, warum er nicht starten kann.
 
-- „Is not on your login PATH“ heißt, dass der Befehl des Agenten nicht installiert ist oder die Login-Shell ihn nicht findet. Den Agenten installieren, bei Node.js-Agenten zuerst Node.js.
-- Ein externer Agent meldet sich selbst an, und Freeloop sieht diese Anmeldung nie. Den Agenten einmal in einem Terminal starten und dort anmelden, für Claude Code etwa mit `claude`.
+- „Is not on your login PATH“ heißt, dass der Befehl des Agenten nicht installiert ist oder die Login-Shell ihn nicht findet. Den Agenten installieren. Für einen Agenten, der mit Node.js läuft, bietet seine Karte **Node.js installieren** an, wenn im Login-PATH keins oder ein zu altes ist; oder Node.js selbst installieren.
+- Ein externer Agent meldet sich selbst an, und Freeloop sieht diese Anmeldung nie. Meldet eine Sitzung, dass der Agent nicht angemeldet ist, dort auf **Anmelden** klicken: Das führt die eigene Anmeldung des Agenten in einem Terminal-Tab aus. Oder den Agenten einmal in einem Terminal starten und dort anmelden, für Claude Code etwa mit `claude`.
 - Eine von Hand bearbeitete Agent-Vorlage startet erst, wenn sie unter Einstellungen → Berechtigungen bei **Wartet auf Freigabe** freigegeben ist.
 
 Startet die Umgebung einer Sitzung nicht, auch diese prüfen:
