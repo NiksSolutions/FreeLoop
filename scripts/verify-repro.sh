@@ -33,6 +33,7 @@ run_make() { # folder under $work, then make's arguments
 	# was reported reproducible over those two files.
 	if ! (cd "$work/$dir" && GOCACHE="$work/cache-$dir" GOFLAGS=-modcacherw make "$@") >>"$work/$dir.log" 2>&1; then
 		tail -20 "$work/$dir.log"
+		df -h "$work" >&2
 		echo "the build in $dir failed: make $*" >&2
 		exit 1
 	fi
@@ -68,10 +69,18 @@ sha="shasum -a 256"
 command -v shasum >/dev/null 2>&1 || sha=sha256sum
 echo "building $commit twice; this takes some minutes"
 build first
+# Only the first build's sums and build information are kept for the second: the
+# clone and its Go cache, 3.4 GB, are gone before it starts. With both on disk at
+# once, the second build's hdiutil create failed on CI's macOS runner (14 GB) in two
+# runs of the v0.1.0-beta.3 tag (2026-11-30), most likely for want of room: the same
+# check passed on a Mac with room. A failed build now shows the room left.
+cp "$work/first/bin/release/BUILDINFO.txt" "$work/first.buildinfo" 2>/dev/null || true
+chmod -R u+w "$work/first" "$work/cache-first" 2>/dev/null || true
+rm -rf "$work/first" "$work/cache-first"
 build a-second-folder-with-a-longer-name
 if diff "$work/first.sums" "$work/a-second-folder-with-a-longer-name.sums"; then
 	echo "reproducible: $(wc -l <"$work/first.sums" | tr -d ' ') files match"
-	if [ -f "$work/first/bin/release/BUILDINFO.txt" ]; then cat "$work/first/bin/release/BUILDINFO.txt"; fi
+	if [ -f "$work/first.buildinfo" ]; then cat "$work/first.buildinfo"; fi
 else
 	echo "NOT reproducible: the files above differ" >&2
 	exit 1
