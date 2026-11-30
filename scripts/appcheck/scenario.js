@@ -29,9 +29,12 @@ await step("a session shows what it runs on", async () => {
   check("two providers differ in letters", mark("Check alpha").textContent !== mark("Check agent").textContent, `${mark("Check alpha").textContent} and ${mark("Check agent").textContent}`);
   check("its colour stays once the list has arrived", getComputedStyle(mark("Check agent")).backgroundColor === startColour, `${startColour} became ${getComputedStyle(mark("Check agent")).backgroundColor}`);
   check("two providers differ in colour", getComputedStyle(mark("Check alpha")).backgroundColor !== getComputedStyle(mark("Check agent")).backgroundColor, getComputedStyle(mark("Check alpha")).backgroundColor);
-  // The providers' list comes on its own; the colours settle once it has.
-  const same = await until("one provider's colour", () => getComputedStyle(demo).backgroundColor === getComputedStyle(mark("Check long")).backgroundColor, 5000).catch(() => false);
-  check("the sessions of one provider match", same, `${getComputedStyle(demo).backgroundColor} and ${getComputedStyle(mark("Check long")).backgroundColor}`);
+  // The providers' list comes on its own; the colours settle once it has. Both marks
+  // are looked up now: the sidebar may have drawn the rows again since (CI, 2026-11-29,
+  // read the first one's colour off a row no longer in the page).
+  const colour = (title) => getComputedStyle(mark(title)).backgroundColor;
+  const same = await until("one provider's colour", () => colour("Check alpha") === colour("Check long"), 5000).catch(() => false);
+  check("the sessions of one provider match", same, `${colour("Check alpha")} and ${colour("Check long")}`);
 
   openSession("Check alpha");
   // DIAGNOSIS (CI): how long opening a session takes there, which once ran past 15 s.

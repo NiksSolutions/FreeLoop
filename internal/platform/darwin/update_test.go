@@ -227,7 +227,10 @@ func TestAttachTriesABusyImageAgain(t *testing.T) {
 	if err := attach(context.Background(), run(busy, busy), "/m", "/f.dmg"); err != nil || calls != 3 {
 		t.Errorf("busy twice: %v after %d tries", err, calls)
 	}
-	if err := attach(context.Background(), run(busy, busy, busy), "/m", "/f.dmg"); !errors.Is(err, busy) || calls != 3 {
+	if err := attach(context.Background(), run(busy, busy, busy, busy), "/m", "/f.dmg"); err != nil || calls != 5 {
+		t.Errorf("busy four times: %v after %d tries", err, calls)
+	}
+	if err := attach(context.Background(), run(busy, busy, busy, busy, busy), "/m", "/f.dmg"); !errors.Is(err, busy) || calls != 5 {
 		t.Errorf("busy each time: %v after %d tries", err, calls)
 	}
 	other := errors.New("hdiutil: attach failed - image not recognized")

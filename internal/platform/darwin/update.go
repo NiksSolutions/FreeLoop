@@ -82,22 +82,23 @@ func previous(bundle string) string {
 	return filepath.Join(filepath.Dir(bundle), ".Freeloop-previous.app")
 }
 
-// attachRetryDelay is the wait before attaching a busy disk image again, and twice that
-// before the last try.
+// attachRetryDelay is the first wait before attaching a busy disk image again; each
+// wait after it is twice the one before.
 var attachRetryDelay = time.Second
 
 // attach mounts the disk image file at mount: read-only, not shown in the Finder, and
 // nothing in it opened. hdiutil answers "Resource temporarily unavailable" while the
-// system's disk images are busy, as CI's runner showed on 2026-11-27, so that answer
-// is tried again, twice; any other is not.
+// system's disk images are busy, as CI's runner showed on 2026-11-27, and for longer
+// than three seconds on 2026-11-29, so that answer is tried again, four times over
+// 15 seconds; any other is not.
 func attach(ctx context.Context, run runner, mount, file string) error {
 	var err error
-	for try := range 3 {
+	for try := range 5 {
 		if try > 0 {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(time.Duration(try) * attachRetryDelay):
+			case <-time.After(attachRetryDelay << (try - 1)):
 			}
 		}
 		_, err = run(ctx, []string{"/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-noverify", "-mountpoint", mount, file})
