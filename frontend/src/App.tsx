@@ -628,16 +628,29 @@ export default function App() {
   // chosen with ⌘+ or ⌘- or fonts and a style chosen, which are sent a moment later.
   // A config object only replaces the current one when it differs, so an unrelated
   // reload does not reset a half-edited settings form.
+  const unsaved = (c: Config) => {
+    let out = settingsSaver.withPending(c);
+    if (fontPending.current !== null) out = { ...out, ui: { ...out.ui, fontSize: fontPending.current } };
+    if (fontsPending.current) out = { ...out, ui: { ...out.ui, ...fontsPending.current } };
+    return out;
+  };
   const takeConfig = (disk: Config) => {
-    let c = settingsSaver.withPending(disk);
-    if (fontPending.current !== null) c = { ...c, ui: { ...c.ui, fontSize: fontPending.current } };
-    if (fontsPending.current) c = { ...c, ui: { ...c.ui, ...fontsPending.current } };
+    const c = unsaved(disk);
     // One older than the config shown, which a newer answer already replaced (the
     // engine counts them), is not taken up.
     setConfig((old) => (old && (c.revision < old.revision || JSON.stringify(old) === JSON.stringify(c)) ? old : c));
   };
   const savedByWindow = useEffectEvent((c: Config) => takeConfig(c));
-  const queuedByWindow = useEffectEvent(() => config && takeConfig(config));
+  // A change waiting to be saved shows on the config as it is by now, not as last drawn:
+  // an answer taken up but not drawn yet is newer, and a change put on the one drawn lost
+  // to it until the change's own answer came (a shortcut's Reset, on CI, 2026-11-30).
+  // A merge patch put on twice is put on once.
+  const queuedByWindow = useEffectEvent(() =>
+    setConfig((old) => {
+      const c = old && unsaved(old);
+      return c && JSON.stringify(c) !== JSON.stringify(old) ? c : old;
+    }),
+  );
   const failedInWindow = useEffectEvent(() => refreshConfig());
   useEffect(() => onSettings({ saved: (c) => savedByWindow(c), queued: () => queuedByWindow(), failed: () => failedInWindow() }), []);
   const refreshConfig = () => {
@@ -822,10 +835,13 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [work, failedPanes]);
   // A pane whose session was deleted is emptied: the sessions gone are read from this
-  // render's panes and list, which agree, and only those are taken out (ws.gone).
+  // render's panes and list, which agree, and only those are taken out (ws.gone). One the
+  // list has never held is new, not deleted: a fork opens before the list holds it.
+  const listedIds = useRef(new Set<string>());
   useEffect(() => {
     if (!sessionsLoaded) return;
-    const missing = ws.gone(work, (sid) => sessions.some((x) => x.id === sid));
+    for (const s of sessions) listedIds.current.add(s.id);
+    const missing = ws.gone(work, (sid) => sessions.some((x) => x.id === sid), (sid) => listedIds.current.has(sid));
     if (missing.length > 0) setWork((w) => ws.forget(w, (sid) => !missing.includes(sid)));
   }, [sessions, sessionsLoaded, work]);
   useEffect(() => {
@@ -961,7 +977,7 @@ export default function App() {
       textSizeNoteTimer.current = setTimeout(() => setTextSizeNote(""), 1500);
       if (next === current) return;
       fontPending.current = next;
-      setConfig({ ...now, ui: { ...now.ui, fontSize: next } });
+      setConfig((old) => old && { ...old, ui: { ...old.ui, fontSize: next } });
       clearTimeout(fontSave.current);
       fontSave.current = setTimeout(() => {
         // Sent as the one change it is; waiting, takeConfig keeps it on top (issue 091).
@@ -982,7 +998,7 @@ export default function App() {
     if (!now) return;
     const next = { ...fontsPending.current, ...change };
     fontsPending.current = next;
-    setConfig({ ...now, ui: { ...now.ui, ...next } });
+    setConfig((old) => old && { ...old, ui: { ...old.ui, ...next } });
     clearTimeout(fontsSave.current);
     fontsSave.current = setTimeout(() => {
       settingsSaver.change({ ui: { ...next } })?.catch(report);
@@ -2085,7 +2101,7 @@ export default function App() {
           <Usage onShowInPane={STANDALONE ? undefined : () => showWork(ws.openIn(workRef.current, ws.USAGE_PANE, "new"))} projects={projects} providers={providers} harnesses={harnesses} onOpenSession={(id) => openSession(id)} onOpenPrices={() => {
             setScreen({ kind: "costs" });
             requestAnimationFrame(() => document.getElementById("prices")?.scrollIntoView({ block: "start" }));
-          }} onError={report} />
+          }} onError={report} settingsRevision={config?.revision} />
         )}
         {screen.kind === "queue" && <Queue projects={projects} profiles={profiles} onOpen={openSession} onError={report} />}
         {screen.kind === "board" && (

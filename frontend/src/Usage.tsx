@@ -34,6 +34,8 @@ interface Props {
   onOpenSession: (id: string) => void;
   onOpenPrices: () => void;
   onError: (err: unknown) => void;
+  // The settings in force, counted by the engine: a budget just saved shows.
+  settingsRevision?: number;
 }
 
 const RANGES = [7, 30, 90, 365];
@@ -75,7 +77,7 @@ const SERIES = 5; // colours; a sixth group and beyond fold into Other
 
 const month = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
 
-export default function Usage({ onShowInPane, projects, providers, harnesses, onOpenSession, onOpenPrices, onError }: Props) {
+export default function Usage({ onShowInPane, projects, providers, harnesses, onOpenSession, onOpenPrices, onError, settingsRevision }: Props) {
   const [range, setRange] = useState(30);
   const [group, setGroup] = useState<GroupID>("type");
   const [metric, setMetric] = useState<Metric>("tokens");
@@ -366,7 +368,7 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                 <p className="muted">{t("usagePage.noneNote")}</p>
               </div>
             )}
-            <Budgets onOpenPrices={onOpenPrices} />
+            <Budgets onOpenPrices={onOpenPrices} settingsRevision={settingsRevision} />
             {reporting.map((note) => (
               <p key={note} className="muted usage-note usage-reporting">
                 {note}

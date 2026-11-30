@@ -134,14 +134,22 @@ test("a pane that failed is left out of what is saved, the rest kept in place", 
 
 test("a pane is emptied only for a session its own list no longer holds", () => {
   const exists = (list: string[]) => (sid: string) => list.includes(sid);
+  const listed = exists(["a", "b", "work30"]);
   // Deleted: the list of the same moment does not hold it.
-  assert.deepEqual(gone(w(2, ["a", "b"]), exists(["a"])), ["b"]);
-  assert.deepEqual(gone(w(2, ["a", USAGE_PANE]), exists([])), ["a"]);
+  assert.deepEqual(gone(w(2, ["a", "b"]), exists(["a"]), listed), ["b"]);
+  assert.deepEqual(gone(w(2, ["a", USAGE_PANE]), exists([]), listed), ["a"]);
   // The demo on a slow computer: a render whose list did not hold the demo yet asks for
   // its panes to be checked; meanwhile the demo is put in the pane. Only what that
   // render's own panes held is taken out, so the demo stays.
   const before = w(1, ["work30"]);
-  const missing = gone(before, exists(["work30"]));
+  const missing = gone(before, exists(["work30"]), listed);
   const now = openIn(before, "demo", "active");
   assert.deepEqual(forget(now, (sid) => !missing.includes(sid)).panes, ["demo"]);
+  // A fork opens in its pane before the list holds it; the pane kept the session the
+  // list had never held only until the render with the two, which emptied it for good
+  // (check-app, 2026-11-30). A session never listed is not one deleted.
+  const forked = openIn(w(1, ["a"]), "fork", "active");
+  assert.deepEqual(gone(forked, exists(["a"]), listed), []);
+  // Once listed, and then deleted, it goes.
+  assert.deepEqual(gone(forked, exists(["a"]), exists(["a", "fork"])), ["fork"]);
 });

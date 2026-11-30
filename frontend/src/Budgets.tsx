@@ -3,8 +3,11 @@ import { EngineService, type BudgetState } from "./api.ts";
 import { budgetLine, budgetName } from "./budgets.ts";
 import { t } from "./i18n.ts";
 
-// The budgets and what this period has spent of each (PRV-017).
-export default function Budgets({ onOpenPrices, profileName }: { onOpenPrices?: () => void; profileName?: (id: string) => string }) {
+// The budgets and what this period has spent of each (PRV-017), read again when the
+// engine has saved a change to the settings: Settings counts a change saved once it is
+// sent, so the usage page opened right after read the budgets from before it, for a
+// minute (check-app on CI, 2026-11-30).
+export default function Budgets({ onOpenPrices, profileName, settingsRevision }: { onOpenPrices?: () => void; profileName?: (id: string) => string; settingsRevision?: number }) {
   const [list, setList] = useState<BudgetState[] | null>(null);
   useEffect(() => {
     const load = () =>
@@ -14,7 +17,7 @@ export default function Budgets({ onOpenPrices, profileName }: { onOpenPrices?: 
     load();
     const every = setInterval(load, 60_000);
     return () => clearInterval(every);
-  }, []);
+  }, [settingsRevision]);
   if (!list) return null;
   if (list.length === 0) {
     return onOpenPrices ? (
