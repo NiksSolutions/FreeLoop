@@ -27,15 +27,49 @@ permissions:
 # Chosen while the repository was private, where a macOS minute counted ten; public since
 # 2026-11-13, its minutes are free and the split stays for the time a push takes: the
 # tests on Linux and on Windows for every push that changes more than documents, the
-# macOS build, lint and real-app check on tags and from the Actions page, where the
-# Windows and Linux packages are built too (NFR-XPLAT-003), and the real agents weekly,
-# on tags and in a dry run (docs/ROADMAP.md, "From here to 0.1.0").
+# macOS build and lint, real-app check and reproducibility check, each a job of its own
+# on its own runner, on tags and from the Actions page, where the Windows and Linux
+# packages are built too (NFR-XPLAT-003), and the real agents weekly, on tags and in a
+# dry run (docs/ROADMAP.md, "From here to 0.1.0").
 #
 # A release (SEC-012, SEC-021, NFR-SEC-004) is built only after every check has passed,
 # by jobs that restore no cache and check the modules against go.sum first; its
 # checksums are signed in a job that runs nothing but the signing tool, and the key
-# reaches only a tag's run (issue 065; docs/DEVELOPING.md, "Making a release").
+# reaches only a tag's run (issue 065; docs/DEVELOPING.md, "Making a release"). A tag's
+# run takes the checks from a dry run of the same commit that passed (`proven`): the
+# release files are still built anew, the reproducibility check still runs, and the
+# signing is the tag's alone.
 jobs:
+  # A dry run of this very commit that got as far as its release job, which waits for
+  # every check, already ran them all on the same code; a tag's run then skips them
+  # rather than run them a second time. Without one, or if asking fails, every check
+  # runs, as before.
+  proven:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - name: A dry run of this commit that passed
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run=""
+          for id in $(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?event=workflow_dispatch&head_sha=$GITHUB_SHA&status=success&per_page=100" --jq '.workflow_runs[].id' || true); do
+            passed=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "release" and .conclusion == "success")] | length' || echo 0)
+            if [ "$passed" = 1 ]; then run=$id; break; fi
+          done
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then
+            echo "The checks passed in the dry run $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run of $GITHUB_SHA; this run builds, checks reproducibility and signs." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No dry run of $GITHUB_SHA passed: every check runs." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   # Every commit of a pull request carries a Developer Certificate of Origin sign-off
   # by its author, as CONTRIBUTING.md asks (OQ-017).
   dco:
@@ -61,7 +95,8 @@ jobs:
           exit $missing
 
   test:
-    if: github.event_name != 'schedule'
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -168,7 +203,8 @@ jobs:
   # The same tests on Windows for every push (NFR-XPLAT-003), and the app compiled for
   # both Windows architectures the way `make windows-exe` does it.
   windows:
-    if: github.event_name != 'schedule'
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' && github.event_name != 'schedule' }}
     runs-on: windows-latest
     defaults:
       run:
@@ -232,10 +268,15 @@ jobs:
           for arch in amd64 arm64; do ARCH=$arch wails3 task windows:build:exe SHIPPED=1; done
           file bin/windows-*/Freeloop.exe || true
 
-  # The Mac on tags and from the Actions page: the build, the tests, lint and the real
-  # app in WebKit, and on tags the reproducibility check.
+  # The Mac on tags and from the Actions page, in three jobs on three runners at once: the
+  # build, the tests and lint here, the real app in WebKit in appcheck, and the
+  # reproducibility check in repro. Apart, each takes a third of the time, a failure is
+  # run again on its own, and repro's two clean builds have a runner's disk to themselves
+  # (with the build and the app check before them, the second build's disk image failed
+  # on the v0.1.0-beta.3 tag twice).
   build:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -267,7 +308,31 @@ jobs:
           go vet ./cmd/...
           make lint
 
-      # The real interface in a real WebKit view, on scratch data (GUI-030).
+  # The real interface in a real WebKit view, on scratch data (GUI-030).
+  appcheck:
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') }}
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install wails3
+        run: make tools
+
+      # The check builds the frontend and the app itself, from these.
+      - name: The frontend's packages and the bindings
+        run: make frontend/node_modules bindings
+
       - name: The app works in WebKit
         run: make check-app
 
@@ -280,9 +345,27 @@ jobs:
           path: bin/appcheck
           retention-days: 7
 
-      # Two clean builds are slow, so only for what becomes a release.
-      - name: A tag builds reproducibly
-        if: startsWith(github.ref, 'refs/tags/')
+  # Two clean builds of the commit, compared file by file (NFR-SEC-004): for what becomes
+  # a release, so on a tag, and in a dry run, so that a tag is made only on a commit that
+  # passed it. A tag's run does it even with a dry run behind it.
+  repro:
+    if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Install wails3
+        run: make tools
+
+      - name: The commit builds reproducibly
         run: make verify-repro
 
   # Each preset's real agent on a stand-in model, a hostile repository included (HRN-007),
@@ -290,7 +373,8 @@ jobs:
   # from elsewhere: it neither restores nor saves a cache, so nothing they write can reach
   # a job that builds release files, and its checkout keeps no token.
   agents:
-    if: github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' && (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -397,13 +481,21 @@ jobs:
   # A tag v<version> makes a release in three jobs, each starting once the one before has
   # passed: `release` builds the Mac's files and puts every platform's under one
   # SHA256SUMS, `sign` signs that list, and `publish` makes a draft pre-release of exactly
-  # the files it lists. `release` starts only once every check above has passed, the tests
-  # on Linux and Windows and the real agents included. Nothing is published until someone
-  # reads the draft and presses Publish. A dry run from the Actions page builds the same
-  # files and keeps them as an artifact, unsigned, instead.
+  # the files it lists. `release` starts only once the packages are built, the
+  # reproducibility check has passed and every check above has passed, here or in the dry
+  # run of the same commit `proven` found: the tests on Linux and Windows, the build and
+  # lint, the app check and the real agents. Nothing is published until someone reads the
+  # draft and presses Publish. A dry run from the Actions page builds the same files and
+  # keeps them as an artifact, unsigned, instead.
   release:
-    needs: [test, windows, build, agents, package-windows, package-linux]
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    needs: [proven, test, windows, build, appcheck, agents, repro, package-windows, package-linux]
+    if: >-
+      !cancelled()
+      && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.dry_run))
+      && needs.package-windows.result == 'success' && needs.package-linux.result == 'success' && needs.repro.result == 'success'
+      && (needs.proven.outputs.run != ''
+        || (needs.test.result == 'success' && needs.windows.result == 'success' && needs.build.result == 'success'
+          && needs.appcheck.result == 'success' && needs.agents.result == 'success'))
     runs-on: macos-15
     outputs:
       version: ${{ steps.version.outputs.version }}
