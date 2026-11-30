@@ -55,7 +55,9 @@ install: ## Quit Freeloop, rebuild it from this commit and leave that as the onl
 # which reads no development switch (FREELOOP_DEV, FREELOOP_DEV_*, FREELOOP_HOME,
 # FREELOOP_RELEASE_API; cmd/freeloop/devenv.go). make passes SHIPPED on to the
 # package it builds for the DMG, and so for a release; `make package` alone,
-# which memcheck and local rebuilds use, keeps the switches.
+# which memcheck and local rebuilds use, keeps the switches. hdiutil create
+# now and then finds its disk busy (it failed a tag's build so on 2026-11-30),
+# so it is tried three times, its error shown: -quiet would hide it.
 dmg: SHIPPED := 1
 dmg: package notices ## Build bin/Freeloop.dmg from bin/Freeloop.app
 	rm -rf bin/dmg bin/Freeloop.dmg
@@ -63,7 +65,10 @@ dmg: package notices ## Build bin/Freeloop.dmg from bin/Freeloop.app
 	cp -R bin/Freeloop.app bin/dmg/
 	cp bin/THIRD_PARTY_NOTICES.txt bin/dmg/
 	ln -s /Applications bin/dmg/Applications
-	hdiutil create -volname Freeloop -srcfolder bin/dmg -ov -format UDZO -quiet bin/Freeloop.dmg
+	@for try in 1 2 3; do \
+		hdiutil create -volname Freeloop -srcfolder bin/dmg -ov -format UDZO bin/Freeloop.dmg >/dev/null && break; \
+		[ $$try -lt 3 ] || exit 1; echo "  hdiutil create failed; trying again in 10 seconds"; sleep 10; \
+	done
 	rm -rf bin/dmg
 	@if [ -n "$(SIGN_IDENTITY)" ]; then codesign --force --timestamp --sign "$(SIGN_IDENTITY)" bin/Freeloop.dmg || exit 1; \
 		else echo "  the app and the disk image are signed ad hoc (no SIGN_IDENTITY): macOS asks before opening a download"; fi
