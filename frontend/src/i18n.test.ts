@@ -204,6 +204,7 @@ const SAME_WORD = {
   ]),
   nl: new Set([
     "voice.megabytes",
+    "transcript.picture.zoom",
     "voice.dialog.progress",
     "phone.pair.code",
     "work.commits",

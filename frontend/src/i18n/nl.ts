@@ -977,6 +977,11 @@ export const nl = translationOf<typeof en>()({
   "transcript.picture.dialog": "Afbeelding",
   "transcript.picture.full": "Bijgevoegde afbeelding op ware grootte",
   "transcript.picture.close": "Sluiten",
+  "transcript.picture.zoomIn": "Inzoomen",
+  "transcript.picture.zoomOut": "Uitzoomen",
+  "transcript.picture.zoom": "{percent}%",
+  "transcript.picture.fit": "Aan venster aanpassen",
+  "transcript.picture.hint": "Scroll of knijp om te zoomen waar de aanwijzer is · sleep om te verplaatsen · dubbelklik voor ware grootte",
 
   "tool.via": "via {name}",
   "tool.viaCommand": "via {name}: {command}",

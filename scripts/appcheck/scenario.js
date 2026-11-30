@@ -2827,4 +2827,100 @@ await step("a fork's message waits in its box once", async () => {
   check("cleared, its box stays clear when the fork is opened again", box()?.value === "", box()?.value);
 });
 
+// SES-015: a picture in a message opens over the whole window, to be read to its
+// corners: the old view sat inside the message's own box, which content-visibility
+// clips (found by the user on 2026-11-30). Scrolling zooms where the pointer is, a drag
+// moves the picture, a double-click goes between fitted and its own size. Last, as it
+// adds a turn to a session; in "Check alpha" or its fork, whichever is listed first.
+await step("a picture opens over the whole window, and zooms where the pointer is", async () => {
+  openSession("Check alpha");
+  const pane = await until("a session's pane", () => { const p = activePane(); return p.querySelector(".composer textarea") && p; }, 8000);
+  const title = pane.querySelector(".session-header h2")?.textContent.trim() || "Check alpha";
+  const mouse = (...a) => window.webkit.messageHandlers.mouse.postMessage(a);
+  // A screenshot-like picture, white with a red mark in its lower right corner.
+  const canvas = document.createElement("canvas");
+  canvas.width = 1800;
+  canvas.height = 1100;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 0, 1800, 1100);
+  g.fillStyle = "#cc0000";
+  g.fillRect(1700, 1000, 100, 100);
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+  const box = await until("the message box", () => pane.querySelector(".composer textarea"));
+  box.focus();
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { files: [new File([blob], "corner.png", { type: "image/png" })], getData: () => "" } });
+  box.dispatchEvent(paste);
+  await until("the picture in the composer", () => pane.querySelector(".picture-strip img"), 8000);
+  await turn(title, () => {}, "what is in the corner?");
+  const thumb = await until("the picture in the conversation", () => all(".msg-picture", pane).at(-1)?.tagName === "BUTTON" && all(".msg-picture", pane).at(-1), 8000);
+  thumb.click();
+  const view = await until("the picture's view", () => document.querySelector(".picture-view"), 5000);
+  const img = await until("the picture drawn", () => { const i = view.querySelector(".picture-stage img"); return i && i.style.visibility !== "hidden" && i.getBoundingClientRect().width > 0 && i; }, 5000);
+  const r = view.getBoundingClientRect();
+  check("the picture opens over the whole window, outside the session", view.parentElement === document.body && r.left === 0 && r.top === 0 && r.width === innerWidth && r.height === innerHeight, JSON.stringify([view.parentElement?.tagName, r.left, r.top, r.width, r.height]));
+  const nw = img.naturalWidth;
+  const nh = img.naturalHeight;
+  const scale = (b) => b.width / nw;
+  const fitted = img.getBoundingClientRect();
+  const fit = Math.min(1, (innerWidth - 48) / nw, (innerHeight - 48) / nh);
+  check("it opens fitted to the window, whole and centred", Math.abs(scale(fitted) - fit) < 0.01 && fitted.top >= 23 && fitted.bottom <= innerHeight - 23 && Math.abs(fitted.left + fitted.width / 2 - innerWidth / 2) < 2, JSON.stringify([nw, nh, fitted.left, fitted.top, fitted.width, fitted.height]));
+  const zoomText = () => view.querySelector(".picture-zoom")?.textContent ?? "";
+  check("the toolbar says the zoom", zoomText() === `${Math.round(fit * 100)}%`, zoomText());
+  // Scrolling up near the lower right corner: the picture's point under the pointer stays.
+  const at = { x: fitted.left + fitted.width * 0.9, y: fitted.top + fitted.height * 0.9 };
+  const under = (b) => [(at.x - b.left) / scale(b), (at.y - b.top) / scale(b)];
+  const [ux, uy] = under(fitted);
+  const stage = view.querySelector(".picture-stage");
+  for (let i = 0; i < 5; i++) {
+    stage.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: at.x, clientY: at.y, bubbles: true, cancelable: true }));
+    await sleep(30);
+  }
+  await sleep(100);
+  const zoomed = img.getBoundingClientRect();
+  const [zx, zy] = under(zoomed);
+  check("scrolling up zooms in where the pointer is", scale(zoomed) > scale(fitted) * 2 && Math.abs(zx - ux) < 2 && Math.abs(zy - uy) < 2, JSON.stringify([scale(fitted), scale(zoomed), ux, uy, zx, zy]));
+  const mark = { left: zoomed.left + 1700 * scale(zoomed), top: zoomed.top + 1000 * scale(zoomed) };
+  check("the corner's mark is in view, enlarged", mark.left < innerWidth && mark.top < innerHeight && mark.left > 0 && mark.top > 0, JSON.stringify(mark));
+  // A real drag moves it by as much.
+  await mouse(500, 300, 1, 800, 500);
+  await sleep(150);
+  const moved = img.getBoundingClientRect();
+  check("a drag moves the picture", Math.abs(moved.left - zoomed.left - 300) < 2 && Math.abs(moved.top - zoomed.top - 200) < 2 && moved.width === zoomed.width, JSON.stringify([moved.left - zoomed.left, moved.top - zoomed.top]));
+  // A real double-click: zoomed, back to fitted; fitted, to the picture's own size.
+  await mouse(700, 360, 2);
+  await sleep(150);
+  check("a double-click goes back to fitted", Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, scale(img.getBoundingClientRect()));
+  await mouse(700, 360, 2);
+  await sleep(150);
+  check("and another to the picture's own size", Math.abs(img.getBoundingClientRect().width - nw) < 1, img.getBoundingClientRect().width);
+  // The keys and the toolbar.
+  const key = (k) => view.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+  key("0");
+  await sleep(50);
+  check("0 fits it again", Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, scale(img.getBoundingClientRect()));
+  named(".picture-tools button", "Zoom in").click();
+  await sleep(50);
+  check("Zoom in zooms in by a step", Math.abs(scale(img.getBoundingClientRect()) - fit * 1.25) < 0.01 && zoomText() === `${Math.round(fit * 125)}%`, zoomText());
+  key("-");
+  await sleep(50);
+  check("- zooms out again, no further than fitted", Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, scale(img.getBoundingClientRect()));
+  key("Escape");
+  await until("the view closed", () => !document.querySelector(".picture-view"), 3000).catch(() => {});
+  check("Escape closes it", !document.querySelector(".picture-view"));
+  // A click beside the picture closes it too; one on it does not.
+  thumb.click();
+  const again = await until("the view again", () => { const v = document.querySelector(".picture-view"); const i = v?.querySelector(".picture-stage img"); return i && i.style.visibility !== "hidden" && i.getBoundingClientRect().width > 0 && v; }, 5000);
+  const shown = again.querySelector(".picture-stage img").getBoundingClientRect();
+  await mouse(shown.left + shown.width / 2, shown.top + shown.height / 2, 1);
+  await sleep(150);
+  check("a click on the picture leaves it open", !!document.querySelector(".picture-view"));
+  const beside = { x: Math.max(4, shown.left / 2), y: innerHeight / 2 };
+  const there = document.elementFromPoint(beside.x, beside.y);
+  await mouse(beside.x, beside.y, 1);
+  await until("the view closed by the click", () => !document.querySelector(".picture-view"), 3000).catch(() => {});
+  check("a click beside it closes it", !document.querySelector(".picture-view"), `${JSON.stringify(beside)} on ${there?.tagName}.${there?.className}`);
+});
+
 return results;

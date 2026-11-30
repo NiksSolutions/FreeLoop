@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { EngineService } from "./api.ts";
 import { keptPicture, readPicture } from "./images.ts";
 import { t } from "./i18n.ts";
+import PictureViewer from "./PictureViewer.tsx";
 
 // The pictures a user message carried (SES-015), loaded from the session's
 // attachments once and kept for the rest of the app's run (images.ts). They are
@@ -11,21 +12,9 @@ export default function AttachedImages({ sid, images }: { sid: string; images: {
   const [, setLoaded] = useState(0);
   // Those that could not be read, for as long as this view is shown; the next one tries again.
   const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
+  // The picture shown over the whole window (PictureViewer), which takes the focus
+  // and gives it back on closing.
   const [open, setOpen] = useState<string | null>(null);
-  // The full-size view takes the focus, so Escape reaches it, and gives it
-  // back to the picture it came from.
-  const closer = useRef<HTMLButtonElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (open) {
-      opener.current = document.activeElement as HTMLElement | null;
-      closer.current?.focus();
-    }
-  }, [open]);
-  const close = () => {
-    setOpen(null);
-    opener.current?.focus();
-  };
   useEffect(() => {
     let live = true;
     for (const img of images) {
@@ -52,25 +41,7 @@ export default function AttachedImages({ sid, images }: { sid: string; images: {
           </button>
         );
       })}
-      {open && (
-        <div
-          className="picture-view"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("transcript.picture.dialog")}
-          onClick={close}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") close();
-            // Its only control: the focus stays in the dialog.
-            if (e.key === "Tab") e.preventDefault();
-          }}
-        >
-          <img src={open} alt={t("transcript.picture.full")} />
-          <button ref={closer} className="picture-close" onClick={close}>
-            {t("transcript.picture.close")}
-          </button>
-        </div>
-      )}
+      {open && <PictureViewer src={open} alt={t("transcript.picture.full")} onClose={() => setOpen(null)} />}
     </div>
   );
 }

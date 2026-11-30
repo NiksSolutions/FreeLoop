@@ -978,6 +978,11 @@ export const de = translationOf<typeof en>()({
   "transcript.picture.dialog": "Bild",
   "transcript.picture.full": "Angehängtes Bild in voller Größe",
   "transcript.picture.close": "Schließen",
+  "transcript.picture.zoomIn": "Vergrößern",
+  "transcript.picture.zoomOut": "Verkleinern",
+  "transcript.picture.zoom": "{percent} %",
+  "transcript.picture.fit": "An Fenster anpassen",
+  "transcript.picture.hint": "Scrollen oder mit zwei Fingern zoomen, wo der Zeiger ist · ziehen zum Verschieben · Doppelklick für volle Größe",
 
   "tool.via": "über {name}",
   "tool.viaCommand": "über {name}: {command}",

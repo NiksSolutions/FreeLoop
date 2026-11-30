@@ -5008,29 +5008,85 @@ table.hooks .hook-command {
   background: var(--surface-2);
 }
 
+/* A picture over the whole window, zoomed and moved by the user (PictureViewer.tsx).
+   Drawn on the document's body, so no transcript item or pane confines it. */
 .picture-view {
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-  background: rgba(0, 0, 0, 0.72);
-  cursor: zoom-out;
+  background: rgba(0, 0, 0, 0.85);
+  outline: none;
 }
 
-.picture-close {
+.picture-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.picture-stage img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+}
+
+.picture-movable img {
+  cursor: grab;
+}
+
+.picture-dragging,
+.picture-dragging img {
+  cursor: grabbing;
+}
+
+.picture-tools {
   position: absolute;
   top: 12px;
   right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: rgba(20, 20, 24, 0.75);
+  color: #f2f2f2;
 }
 
-.picture-view img {
-  max-width: 100%;
-  max-height: 100%;
+.picture-tools button {
+  min-width: 30px;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+
+.picture-tools button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.picture-zoom {
+  min-width: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.picture-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  margin: 0;
+  padding: 3px 10px;
   border-radius: var(--r-md);
-  box-shadow: var(--shadow);
+  background: rgba(20, 20, 24, 0.6);
+  color: #d8d8d8;
+  font-size: calc(12rem / 14);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 /* Worktree setup and scripts (SES-016). */

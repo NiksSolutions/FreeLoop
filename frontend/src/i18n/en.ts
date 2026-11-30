@@ -1059,6 +1059,11 @@ export const en = {
   "transcript.picture.dialog": "Picture",
   "transcript.picture.full": "Attached picture, full size",
   "transcript.picture.close": "Close",
+  "transcript.picture.zoomIn": "Zoom in",
+  "transcript.picture.zoomOut": "Zoom out",
+  "transcript.picture.zoom": "{percent}%",
+  "transcript.picture.fit": "Fit to window",
+  "transcript.picture.hint": "Scroll or pinch to zoom where the pointer is · drag to move · double-click for full size",
 
   // A tool call (ToolView.tsx). The token optimizer that ran a command, by its name.
   "tool.via": "via {name}",
