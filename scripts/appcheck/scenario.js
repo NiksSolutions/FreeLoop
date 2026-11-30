@@ -2419,12 +2419,13 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   // WFL-010, WFL-011: the issues can go to another model than the profile's, on any
   // provider that can be called unasked, here the second demo provider.
   const smallModel = async (d) => {
+    // Demo small's model itself, not just a list: the profile's models arrive after
+    // the profile is chosen, and an answer for the one chosen before must not count.
     const sel = await until("the issues' models", () => {
       const el = all("label", d).find((l) => l.textContent.startsWith("Model for the issues"))?.querySelector("select");
-      return el && el.options.length > 1 && el;
+      return el && [...el.querySelectorAll('optgroup[label="Demo small"] option')].some((o) => o.value === "demo-small\nsmall") && el;
     }, 8000);
-    const small = [...sel.querySelectorAll('optgroup[label="Demo small"] option')].find((o) => o.value === "demo-small\nsmall");
-    if (small) setSelect(sel, small.value);
+    setSelect(sel, "demo-small\nsmall");
     // WFL-012: Demo small's models take an effort; the run's issues go at low.
     const effort = await until("the issues' efforts", () => {
       const el = all("label", d).find((l) => l.textContent.startsWith("Effort for the issues"))?.querySelector("select");

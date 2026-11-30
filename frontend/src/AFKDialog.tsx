@@ -252,12 +252,18 @@ function ModelPicker({ label, root, profileId, value, onChange, fromSet, onReset
   const [models, setModels] = useState<ProfileModels | null>(null);
   const failed = useEffectEvent((err: unknown) => onError(err));
   const blockedNow = useEffectEvent((b: boolean) => onBlocked(b));
+  // The answer for a profile chosen away from is dropped: it can come after the new
+  // one's, and would hold Start with the old profile's models (dry run of 5ee438d).
   useEffect(() => {
     setModels(null);
     if (!profileId) return;
+    let live = true;
     EngineService.ProfileModels(root, profileId)
-      .then(setModels)
+      .then((m) => live && setModels(m))
       .catch(failed);
+    return () => {
+      live = false;
+    };
   }, [root, profileId]);
   // What stands in the way: the set's model gone or without its key, or one the
   // profile cannot have, as with an external agent.
