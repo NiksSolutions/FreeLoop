@@ -52,12 +52,20 @@ const turn = async (title, afterSend = () => {}, text = "go") => {
   (await until("Send to be enabled", () => { const b = named(".composer-actions button.primary", "Send", pane); return b && !b.disabled && b; })).click();
   afterSend();
   let waitingLine = "";
+  let cardAt = 0;
   await until("the turn to end", () => {
     const allow = pane.querySelector(".approval-buttons button.primary");
     if (allow) {
-      waitingLine = waitingLine || withText(".session-row", title)?.title || "";
-      waitingDot = waitingDot || withText(".session-row", title)?.querySelector(".status-dot")?.getAttribute("aria-label") || "";
+      // The row follows the session's status, which can come a moment after the request's
+      // card: on CI's runner the row still said what ran (dry run of 5b1640e). What it says
+      // is read once its dot shows the session waiting, or after three seconds without.
+      const row = withText(".session-row", title);
+      cardAt = cardAt || Date.now();
+      if (!waitingLine && !row?.querySelector(".status-waiting_permission") && Date.now() - cardAt < 3000) return false;
+      waitingLine = waitingLine || row?.title || "";
+      waitingDot = waitingDot || row?.querySelector(".status-dot")?.getAttribute("aria-label") || "";
       allow.click();
+      cardAt = 0;
     }
     return ended() > before;
   }, 30000);
