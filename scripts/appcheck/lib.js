@@ -19,6 +19,15 @@ const until = async (what, fn, ms = 15000) => {
     await sleep(50);
   }
 };
+// soon checks what an action brings about, once it has: it waits up to ms for ok and
+// then checks, with detail read at the end. A fixed pause read once failed on a slow
+// runner and wasted time on a fast one. A check that something does not happen keeps
+// its pause: waiting for it would pass at once.
+const soon = async (name, ok, detail = () => "", ms = 3000) => {
+  const end = Date.now() + ms;
+  while (!ok() && Date.now() < end) await sleep(50);
+  check(name, ok(), detail());
+};
 const all = (sel, root = document) => [...root.querySelectorAll(sel)];
 const withText = (sel, text, root = document) => all(sel, root).find((e) => e.textContent.includes(text));
 // Icon-only controls are found by their accessible name, as VoiceOver finds them (GUI-041).

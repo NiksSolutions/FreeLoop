@@ -77,11 +77,9 @@ await step("the message box is one row and grows with what is typed", async () =
   check("Send stands beside the box", send && box(send).top < box(field).bottom && box(send).left > box(field).left, send && `${Math.round(box(send).left)}, ${Math.round(box(send).top)}`);
   const before = box(field).height;
   type(field, "one\ntwo\nthree\nfour");
-  await sleep(100);
-  check("it grows as lines are typed", box(field).height > before + 20, `${Math.round(before)} to ${Math.round(box(field).height)} px`);
+  await soon("it grows as lines are typed", () => box(field).height > before + 20, () => `${Math.round(before)} to ${Math.round(box(field).height)} px`);
   type(field, "");
-  await sleep(100);
-  check("and shrinks again when emptied", Math.abs(box(field).height - before) < 2, `${Math.round(box(field).height)} px`);
+  await soon("and shrinks again when emptied", () => Math.abs(box(field).height - before) < 2, () => `${Math.round(box(field).height)} px`);
 });
 
 // Issue 059: on a real iPhone the newest message slipped under the message box when the
@@ -96,16 +94,16 @@ await step("the newest message stays in view while the reader is at the end", as
   const where = () => `newest ends at ${Math.round(box(newest()).bottom)} px, the message box starts at ${Math.round(box(composer).top)}`;
   const tall = innerHeight;
   window.scrollTo(0, document.scrollingElement.scrollHeight);
-  await sleep(300);
-  check("at the end, the newest message shows above the message box", shows(), where());
+  await soon("at the end, the newest message shows above the message box", () => shows(), () => where());
   await resize(tall - 300);
-  await sleep(400);
-  check("the keyboard opening keeps it in view", shows(), where());
+  await soon("the keyboard opening keeps it in view", () => shows(), () => where());
   type(field, "one\ntwo\nthree\nfour");
-  await sleep(300);
-  check("so does the message box growing", shows(), where());
+  await soon("so does the message box growing", () => shows(), () => where());
   type(field, "");
   await resize(tall);
+  // A pause, not a wait: grown, the window shows the newest at once, and a scroll before
+  // the page has heard of the new size is one it ignores (PhoneApp.tsx), so the step
+  // after would start with the reader still taken to be at the end.
   await sleep(400);
   check("and the keyboard closing", shows(), where());
   // Scrolled up to read, the reader stays where they are.
@@ -127,14 +125,11 @@ await step("typing, the message box sits on the keyboard", async () => {
   const field = composer.querySelector("textarea");
   const room = () => parseFloat(getComputedStyle(composer).paddingBottom);
   document.documentElement.style.setProperty("--safe-bottom", "34px");
-  await sleep(100);
-  check("not typing, it keeps the home bar's room", room() >= 40, `${room()} px`);
+  await soon("not typing, it keeps the home bar's room", () => room() >= 40, () => `${room()} px`);
   field.focus();
-  await sleep(100);
-  check("typing, that room goes, as the keyboard covers the home bar", room() <= 10, `${room()} px`);
+  await soon("typing, that room goes, as the keyboard covers the home bar", () => room() <= 10, () => `${room()} px`);
   field.blur();
-  await sleep(100);
-  check("and comes back when typing ends", room() >= 40, `${room()} px`);
+  await soon("and comes back when typing ends", () => room() >= 40, () => `${room()} px`);
   document.documentElement.style.removeProperty("--safe-bottom");
 });
 
@@ -165,8 +160,7 @@ await step("hidden, the app closes its streams and opens them again when shown",
     check("shown again, the lists' and the session's streams open again", !!both && streams.some((x) => x.url.endsWith("/api/stream")) && !!session, streams.map((x) => x.url).join(", "));
     check("the session's stream goes on from where it was", !!session?.last, session?.last);
     set("hidden");
-    await sleep(300);
-    check("hidden, both streams are closed", streams.length >= 2 && streams.every((x) => x.signal?.aborted), streams.map((x) => `${x.url}: ${x.signal?.aborted}`).join(", "));
+    await soon("hidden, both streams are closed", () => streams.length >= 2 && streams.every((x) => x.signal?.aborted), () => streams.map((x) => `${x.url}: ${x.signal?.aborted}`).join(", "));
     check("and the app does not say the computer is out of reach", !document.querySelector(".phone-unreachable"));
   } finally {
     set("visible");

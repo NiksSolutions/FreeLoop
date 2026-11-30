@@ -79,8 +79,7 @@ await step("a session shows what it runs on", async () => {
   await sleep(800);
   document.querySelector(".settings-nav .settings-back").click();
   await until("the sidebar row", () => mark("Check agent"));
-  await sleep(200);
-  check("chosen letters apply", mark("Check agent").textContent === "Zz", mark("Check agent").textContent);
+  await soon("chosen letters apply", () => mark("Check agent").textContent === "Zz", () => mark("Check agent").textContent);
   check("a chosen colour applies", getComputedStyle(mark("Check agent")).backgroundColor === chosen, getComputedStyle(mark("Check agent")).backgroundColor);
 });
 
@@ -496,11 +495,9 @@ await step("a draft stays until sent or deleted", async () => {
   check("a draft belongs to its session", box().value === "", `it reads "${box().value}"`);
   openSession("Check alpha");
   await until("the session again", () => document.querySelector(".session-header h2")?.textContent.includes("Check alpha"));
-  await sleep(200);
-  check("it is there on coming back", box().value === "a draft to keep", `it reads "${box().value}"`);
+  await soon("it is there on coming back", () => box().value === "a draft to keep", () => `it reads "${box().value}"`);
   type(box(), "");
-  await sleep(100);
-  check("emptying the box deletes the draft", !Object.keys(localStorage).some((k) => k.startsWith("freeloop.draft.")));
+  await soon("emptying the box deletes the draft", () => !Object.keys(localStorage).some((k) => k.startsWith("freeloop.draft.")));
   type(box(), "this one gets sent");
   await until("the draft to be stored", () => Object.keys(localStorage).some((k) => k.startsWith("freeloop.draft.")), 5000);
   check("typing stores it again", true);
@@ -615,11 +612,9 @@ await step("earlier prompts come back, and @ puts the session's files first", as
   box.focus();
   await sleep(50);
   key("ArrowUp");
-  await sleep(150);
-  check("↑ in an empty box recalls it", box.value === "go and read the notes", `it reads "${box.value}"`);
+  await soon("↑ in an empty box recalls it", () => box.value === "go and read the notes", () => `it reads "${box.value}"`);
   key("ArrowDown");
-  await sleep(150);
-  check("↓ past the newest gives the empty box back", box.value === "", `it reads "${box.value}"`);
+  await soon("↓ past the newest gives the empty box back", () => box.value === "", () => `it reads "${box.value}"`);
   type(box, "go and");
   const ghost = await until("the grey rest", () => pane.querySelector(".composer-ghost"), 3000);
   check("the grey text is the rest of the earlier prompt", ghost.textContent === "go and read the notes", ghost.textContent);
@@ -628,20 +623,17 @@ await step("earlier prompts come back, and @ puts the session's files first", as
   const boxAt = box.getBoundingClientRect();
   check("the grey text starts where the box's text does", Math.abs(typed.left - boxAt.left - parseFloat(getComputedStyle(box).paddingLeft)) < 1 && Math.abs(typed.top - boxAt.top - parseFloat(getComputedStyle(box).paddingTop)) < 3, `${typed.left - boxAt.left}, ${typed.top - boxAt.top}`);
   key("Escape");
-  await sleep(100);
-  check("Escape hides it", !pane.querySelector(".composer-ghost") && box.value === "go and");
+  await soon("Escape hides it", () => !pane.querySelector(".composer-ghost") && box.value === "go and");
   type(box, "go and ");
   await until("the grey rest again", () => pane.querySelector(".composer-ghost"), 3000);
   key("ArrowRight");
-  await sleep(150);
-  check("→ takes it", box.value === "go and read the notes", `it reads "${box.value}"`);
+  await soon("→ takes it", () => box.value === "go and read the notes", () => `it reads "${box.value}"`);
   check("and the grey text goes", !pane.querySelector(".composer-ghost"));
   // The user's report: Tab moved the focus to the model and effort picker instead.
   type(box, "go and ");
   await until("the grey rest once more", () => pane.querySelector(".composer-ghost"), 3000);
   const taken = !key("Tab");
-  await sleep(150);
-  check("Tab takes it as well, held in the box", taken && box.value === "go and read the notes", `it reads "${box.value}"`);
+  await soon("Tab takes it as well, held in the box", () => taken && box.value === "go and read the notes", () => `it reads "${box.value}"`);
   check("with nothing offered, Tab moves the focus on", key("Tab"));
   type(box, "");
   await sleep(100);
@@ -652,8 +644,7 @@ await step("earlier prompts come back, and @ puts the session's files first", as
   await until("the focus in the box", () => document.activeElement === box, 2000).catch(() => null);
   check("the focus is in the box, for the arrows and Enter", document.activeElement === box, document.activeElement?.outerHTML.slice(0, 80));
   key("Enter");
-  await sleep(150);
-  check("Enter puts it in the box, not sent", box.value === "go and read the notes" && !pane.querySelector('.mention-picker[aria-label="Earlier prompts"]'), `it reads "${box.value}"`);
+  await soon("Enter puts it in the box, not sent", () => box.value === "go and read the notes" && !pane.querySelector('.mention-picker[aria-label="Earlier prompts"]'), () => `it reads "${box.value}"`);
   type(box, "@");
   box.setSelectionRange(1, 1);
   box.dispatchEvent(new Event("select", { bubbles: true }));
@@ -681,16 +672,14 @@ await step("voice input downloads its model once, then dictates at the caret", a
   await until("the dialog to close once the model is there", () => !document.querySelector(named), 6000);
   mic().click();
   await until("recording", () => mic().getAttribute("aria-pressed") === "true", 3000);
-  await sleep(1200);
-  check("while it records, the time shows and the mic stops it", /^0:0[1-2]$/.test(pane.querySelector(".dictation-clock")?.textContent ?? "") && mic().getAttribute("aria-label") === "Stop and insert the words", pane.querySelector(".dictation-clock")?.textContent);
+  await soon("while it records, the time shows and the mic stops it", () => /^0:0[1-2]$/.test(pane.querySelector(".dictation-clock")?.textContent ?? "") && mic().getAttribute("aria-label") === "Stop and insert the words", () => pane.querySelector(".dictation-clock")?.textContent, 3600);
   mic().click();
   await until("the words", () => /Dictated/.test(box.value), 5000);
   check("the words go in at the caret, with spaces, and nothing is sent", /^Fix Dictated \d\.\d seconds\. it$/.test(box.value), box.value);
   shortcut();
   await until("recording from the shortcut", () => mic().getAttribute("aria-pressed") === "true", 3000);
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-  await sleep(300);
-  check("Escape throws the recording away", mic().getAttribute("aria-pressed") === "false" && /^Fix Dictated \d\.\d seconds\. it$/.test(box.value), box.value);
+  await soon("Escape throws the recording away", () => mic().getAttribute("aria-pressed") === "false" && /^Fix Dictated \d\.\d seconds\. it$/.test(box.value), () => box.value);
   type(box, "");
   await sleep(100);
 });
@@ -800,8 +789,7 @@ await step("a click clears a selection", async () => {
     // A point outside the window reaches nothing, and the check would say nothing true.
     if (px < 0 || py < 0 || px > innerWidth || py > innerHeight) throw new Error(`${name} is out of sight, at ${Math.round(px)},${Math.round(py)}`);
     await mouse(px, py, 1);
-    await sleep(150);
-    check(`a click clears a selection: ${name}`, selected() === 0, `${selected()} characters stayed selected`);
+    await soon(`a click clears a selection: ${name}`, () => selected() === 0, () => `${selected()} characters stayed selected`);
   };
   const msg = all(".msg-agent", activePane()).at(-1);
   // On a machine that never shows the window (CI), messages out of sight keep their
@@ -836,12 +824,13 @@ await step("a click clears a selection", async () => {
   await sleep(200);
   // What selecting by hand does must keep working.
   await mouse(...at(msg, 0.1), 2);
-  await sleep(150);
-  check("a double click selects a word", selected() > 0 && selected() < 40, `${selected()} characters`);
+  await soon("a double click selects a word", () => selected() > 0 && selected() < 40, () => `${selected()} characters`);
   await mouse(...at(document.querySelector(".session-header h2")), 1);
   await sleep(150);
   const b = msg.getBoundingClientRect();
   await mouse(b.left + 10, b.top + 10, 1, b.left + 120, b.top + 10);
+  // Pauses, not waits: "stays" is a while, and before the triple click the drag's
+  // selection is there already.
   await sleep(150);
   check("dragging selects text, and it stays", selected() > 0, "nothing selected");
   await mouse(...at(msg, 0.1), 3);
@@ -890,8 +879,7 @@ await step("the year at a glance", async () => {
   first.focus();
   const before = document.activeElement;
   document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-  await sleep(100);
-  check("the arrow keys walk the days", document.activeElement !== before && document.activeElement.classList.contains("usage-calendar-day"));
+  await soon("the arrow keys walk the days", () => document.activeElement !== before && document.activeElement.classList.contains("usage-calendar-day"));
   check("pointing says what a day holds", box.querySelector(".usage-calendar-readout").textContent.includes(":"), box.querySelector(".usage-calendar-readout").textContent);
   check("the calendar fits the page", box.getBoundingClientRect().right <= document.querySelector(".usage-page").getBoundingClientRect().right + 1);
   openSession("Check alpha");
@@ -931,17 +919,14 @@ await step("the side parts are resizable", async () => {
   const was = sidebar.getBoundingClientRect().width;
   let [x, y] = centre(document.querySelector(".splitter-sidebar"));
   await mouse(x, y, 1, x + 100, y);
-  await sleep(200);
-  check("dragging widens the sidebar", Math.abs(sidebar.getBoundingClientRect().width - was - 100) <= 8, `${Math.round(was)} became ${Math.round(sidebar.getBoundingClientRect().width)} px`);
+  await soon("dragging widens the sidebar", () => Math.abs(sidebar.getBoundingClientRect().width - was - 100) <= 8, () => `${Math.round(was)} became ${Math.round(sidebar.getBoundingClientRect().width)} px`);
   check("the sidebar's width is remembered", Number(localStorage.getItem("freeloop.sidebarWidth")) > was);
   [x, y] = centre(document.querySelector(".splitter-sidebar"));
   await mouse(x, y, 1, 20, y);
-  await sleep(200);
-  check("the sidebar stops at its least", Math.round(sidebar.getBoundingClientRect().width) === 180, `${Math.round(sidebar.getBoundingClientRect().width)} px`);
+  await soon("the sidebar stops at its least", () => Math.round(sidebar.getBoundingClientRect().width) === 180, () => `${Math.round(sidebar.getBoundingClientRect().width)} px`);
   [x, y] = centre(document.querySelector(".splitter-sidebar"));
   await mouse(x, y, 2);
-  await sleep(200);
-  check("a double click puts the sidebar back", Math.round(sidebar.getBoundingClientRect().width) === 264, `${Math.round(sidebar.getBoundingClientRect().width)} px`);
+  await soon("a double click puts the sidebar back", () => Math.round(sidebar.getBoundingClientRect().width) === 264, () => `${Math.round(sidebar.getBoundingClientRect().width)} px`);
 
   const panelButton = named(".session-actions button", "Panel");
   if (panelButton.getAttribute("aria-pressed") !== "true") panelButton.click();
@@ -949,8 +934,7 @@ await step("the side parts are resizable", async () => {
   const usual = panel.getBoundingClientRect().width;
   [x, y] = centre(document.querySelector(".splitter-panel"));
   await mouse(x, y, 1, x - 120, y);
-  await sleep(200);
-  check("dragging widens the panel", Math.abs(panel.getBoundingClientRect().width - usual - 120) <= 8, `${Math.round(usual)} became ${Math.round(panel.getBoundingClientRect().width)} px`);
+  await soon("dragging widens the panel", () => Math.abs(panel.getBoundingClientRect().width - usual - 120) <= 8, () => `${Math.round(usual)} became ${Math.round(panel.getBoundingClientRect().width)} px`);
   const talk = activePane().querySelector(".conversation");
   [x, y] = centre(document.querySelector(".splitter-panel"));
   await mouse(x, y, 1, 10, y);
@@ -960,12 +944,10 @@ await step("the side parts are resizable", async () => {
   line.focus();
   const before = panel.getBoundingClientRect().width;
   line.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-  await sleep(100);
-  check("an arrow key moves a divider", Math.abs(panel.getBoundingClientRect().width - before + 16) <= 1, `${before} became ${panel.getBoundingClientRect().width} px`);
+  await soon("an arrow key moves a divider", () => Math.abs(panel.getBoundingClientRect().width - before + 16) <= 1, () => `${before} became ${panel.getBoundingClientRect().width} px`);
   [x, y] = centre(document.querySelector(".splitter-panel"));
   await mouse(x, y, 2);
-  await sleep(200);
-  check("a double click puts the panel back", Math.round(panel.getBoundingClientRect().width) === Math.round(usual), `${Math.round(panel.getBoundingClientRect().width)} against ${Math.round(usual)} px`);
+  await soon("a double click puts the panel back", () => Math.round(panel.getBoundingClientRect().width) === Math.round(usual), () => `${Math.round(panel.getBoundingClientRect().width)} against ${Math.round(usual)} px`);
 });
 
 // The Board is for workflow issues only (GUI-016): ordinary sessions stay in the sidebar
@@ -997,8 +979,7 @@ await step("the More menu closes like a menu", async () => {
   await mouse(...at(menu.querySelector("summary")), 1);
   await until("the menu to open", () => menu.open, 4000);
   menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  await sleep(50);
-  check("Escape closes the More menu", !menu.open);
+  await soon("Escape closes the More menu", () => !menu.open);
 });
 
 await step("the app's settings are seven short pages", async () => {
@@ -1075,14 +1056,11 @@ await step("the text size keys say what they did", async () => {
   }
   check("⌘- makes the text smaller and says so", /^Text size \d+$/.test(note()) || note() === "Text is at its smallest", note());
   press("_", true);
-  await sleep(30);
-  check("at the smallest, ⌘⇧- says the text is at its smallest", note() === "Text is at its smallest" && size() === "11px", `${note()}, ${size()}`);
+  await soon("at the smallest, ⌘⇧- says the text is at its smallest", () => note() === "Text is at its smallest" && size() === "11px", () => `${note()}, ${size()}`);
   press("+", true);
-  await sleep(30);
-  check("⌘+ as a US or Swiss keyboard types it makes the text larger", size() === "12px" && note() === "Text size 12", `${note()}, ${size()}`);
+  await soon("⌘+ as a US or Swiss keyboard types it makes the text larger", () => size() === "12px" && note() === "Text size 12", () => `${note()}, ${size()}`);
   press("=", true);
-  await sleep(30);
-  check("⌘⇧0 on a Swiss keyboard (=) makes it larger too", size() === "13px", size());
+  await soon("⌘⇧0 on a Swiss keyboard (=) makes it larger too", () => size() === "13px", () => size());
   for (let i = 0; i < 20 && size() !== before; i++) {
     press(parseInt(size()) < parseInt(before) ? "=" : "-");
     await sleep(30);
@@ -1523,8 +1501,7 @@ await step("panes fit, and the keyboard moves between them", async () => {
     check("nothing runs past a resized pane", nothingOver);
     const [mx, my] = middle();
     await mouse(mx, my, 2);
-    await sleep(200);
-    check("a double click evens the panes", Math.abs(left.getBoundingClientRect().width - was) <= 2, `${Math.round(left.getBoundingClientRect().width)} against ${Math.round(was)} px`);
+    await soon("a double click evens the panes", () => Math.abs(left.getBoundingClientRect().width - was) <= 2, () => `${Math.round(left.getBoundingClientRect().width)} against ${Math.round(was)} px`);
   }
 
   // A long prompt in a short pane scrolls in its box and leaves Send in the pane.
@@ -1542,8 +1519,7 @@ await step("panes fit, and the keyboard moves between them", async () => {
   check("a long prompt leaves Send in the pane", send && send.getBoundingClientRect().bottom <= paneBox.bottom, `Send ends at ${Math.round(send?.getBoundingClientRect().bottom)}, the pane at ${Math.round(paneBox.bottom)}`);
   check("a long prompt leaves room for the conversation", talk.clientHeight >= 60, `${talk.clientHeight} px left`);
   type(prompt, "");
-  await sleep(200);
-  check("the box shrinks back with the prompt gone", prompt.getBoundingClientRect().height < 80, `${Math.round(prompt.getBoundingClientRect().height)} px`);
+  await soon("the box shrinks back with the prompt gone", () => prompt.getBoundingClientRect().height < 80, () => `${Math.round(prompt.getBoundingClientRect().height)} px`);
   document.querySelector('.layout-switch button[aria-label="2 panes"]').click();
   await sleep(300);
 
@@ -1794,8 +1770,7 @@ await step("the usage pane cycles through its views", async () => {
   const start = names.indexOf(seen[0]);
   check("the arrows reach every view and come round", start >= 0 && seen.every((s, i) => s === names[(start + i) % names.length]), seen.join(" > "));
   arrow("Previous").click();
-  await sleep(150);
-  check("the left arrow goes back", name() === names[(start + names.length - 1) % names.length], name());
+  await soon("the left arrow goes back", () => name() === names[(start + names.length - 1) % names.length], () => name());
   const to = async (label) => {
     for (let i = 0; i < names.length && name() !== label; i++) {
       arrow("Next").click();
@@ -1805,8 +1780,7 @@ await step("the usage pane cycles through its views", async () => {
   await to("Last 12 months");
   const scroller = await until("the year grid", () => usage.querySelector(".usage-calendar-scroll"));
   await until("the days", () => scroller.querySelector(".usage-calendar-day"));
-  await sleep(200);
-  check("the year opens on today", scroller.scrollWidth <= scroller.clientWidth || scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2, `${scroller.scrollLeft} of ${scroller.scrollWidth - scroller.clientWidth}`);
+  await soon("the year opens on today", () => scroller.scrollWidth <= scroller.clientWidth || scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2, () => `${scroller.scrollLeft} of ${scroller.scrollWidth - scroller.clientWidth}`);
   check("the year stays in its pane", scroller.getBoundingClientRect().right <= usage.getBoundingClientRect().right + 1);
   check("the pane leaves the days as a table to the page", !usage.querySelector(".usage-calendar-table"));
   await to("Tokens");
@@ -1818,8 +1792,7 @@ await step("the usage pane cycles through its views", async () => {
   // The keys, from the header.
   arrow("Next").focus();
   arrow("Next").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-  await sleep(150);
-  check("the left key goes back a view", name() === "Tokens", name());
+  await soon("the left key goes back a view", () => name() === "Tokens", () => name());
   // GUI-042: in a pane of four, Recent hours keeps its controls to one row, its times
   // apart, and a filter in view.
   await to("Recent hours");
@@ -1858,8 +1831,7 @@ await step("the usage pane cycles through its views", async () => {
     await until("the chip gone", () => !usage.querySelector(".usage-chips .chip"));
   }
   document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-  await sleep(50);
-  check("the filter menu closes on a click elsewhere", !menu.open);
+  await soon("the filter menu closes on a click elsewhere", () => !menu.open);
   // The same figures as the usage page over the same 30 days.
   usage.querySelector('button[aria-label="Full usage page"]').click();
   const pageTotal = (await until("the usage page's tokens", () => document.querySelector(".usage-page .usage-hero strong"), 20000))?.textContent;
@@ -2890,22 +2862,17 @@ await step("a picture opens over the whole window, and zooms where the pointer i
   check("a drag moves the picture", Math.abs(moved.left - zoomed.left - 300) < 2 && Math.abs(moved.top - zoomed.top - 200) < 2 && moved.width === zoomed.width, JSON.stringify([moved.left - zoomed.left, moved.top - zoomed.top]));
   // A real double-click: zoomed, back to fitted; fitted, to the picture's own size.
   await mouse(700, 360, 2);
-  await sleep(150);
-  check("a double-click goes back to fitted", Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, scale(img.getBoundingClientRect()));
+  await soon("a double-click goes back to fitted", () => Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, () => scale(img.getBoundingClientRect()));
   await mouse(700, 360, 2);
-  await sleep(150);
-  check("and another to the picture's own size", Math.abs(img.getBoundingClientRect().width - nw) < 1, img.getBoundingClientRect().width);
+  await soon("and another to the picture's own size", () => Math.abs(img.getBoundingClientRect().width - nw) < 1, () => img.getBoundingClientRect().width);
   // The keys and the toolbar.
   const key = (k) => view.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
   key("0");
-  await sleep(50);
-  check("0 fits it again", Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, scale(img.getBoundingClientRect()));
+  await soon("0 fits it again", () => Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, () => scale(img.getBoundingClientRect()));
   named(".picture-tools button", "Zoom in").click();
-  await sleep(50);
-  check("Zoom in zooms in by a step", Math.abs(scale(img.getBoundingClientRect()) - fit * 1.25) < 0.01 && zoomText() === `${Math.round(fit * 125)}%`, zoomText());
+  await soon("Zoom in zooms in by a step", () => Math.abs(scale(img.getBoundingClientRect()) - fit * 1.25) < 0.01 && zoomText() === `${Math.round(fit * 125)}%`, () => zoomText());
   key("-");
-  await sleep(50);
-  check("- zooms out again, no further than fitted", Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, scale(img.getBoundingClientRect()));
+  await soon("- zooms out again, no further than fitted", () => Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, () => scale(img.getBoundingClientRect()));
   key("Escape");
   await until("the view closed", () => !document.querySelector(".picture-view"), 3000).catch(() => {});
   check("Escape closes it", !document.querySelector(".picture-view"));
