@@ -1,4 +1,4 @@
-// Sidebar filters and session tags (SES-004, SES-013). Pure, so
+// Sidebar filters, session tags and statuses (SES-004, SES-013, GUI-001). Pure, so
 // filters.test.ts covers them.
 import { t, type PlainKey } from "./i18n.ts";
 
@@ -66,6 +66,32 @@ export function saveFilter(list: SavedFilter[], name: string, f: SessionFilter):
   const entry: SavedFilter = { name: n, query: f.query.trim(), status: f.status, tags: normalizeTags(f.tags) };
   const i = list.findIndex((x) => x.name.toLowerCase() === n.toLowerCase());
   return i < 0 ? [...list, entry] : list.map((x, j) => (j === i ? entry : x));
+}
+
+// How a session's status reads, translated where it shows (GUI-048).
+const STATUS_LABEL: Record<string, PlainKey> = {
+  running: "status.running",
+  waiting_permission: "status.waitingPermission",
+  waiting_input: "status.waitingInput",
+  queued: "status.queued",
+  idle: "status.idle",
+  error: "status.error",
+  archived: "status.archived",
+};
+
+// The statuses a session can have, as the engine names them.
+export const SESSION_STATUSES = Object.keys(STATUS_LABEL);
+
+// statusText names a session's status; one the app does not know shows as given.
+export function statusText(status: string): string {
+  return Object.hasOwn(STATUS_LABEL, status) ? t(STATUS_LABEL[status]) : status;
+}
+
+// statusDot is the mark before a session's title in the sidebar (GUI-001): a dot in
+// its status's own look, named in its tooltip and for screen readers. An idle session
+// has no dot (an empty className), only its name for screen readers.
+export function statusDot(status: string): { className: string; label: string } {
+  return { className: status === "idle" ? "" : "status-dot status-" + status, label: statusText(status) };
 }
 
 // statusSummary counts sessions by status, most urgent first: what a collapsed

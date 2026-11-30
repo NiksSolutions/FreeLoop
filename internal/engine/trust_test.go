@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -116,6 +117,76 @@ func TestProjectTrustAndSettings(t *testing.T) {
 	}
 	if !found {
 		t.Error("the project profile's deny rule is not in force")
+	}
+}
+
+// HRN-010: the app reads a project's instruction files and never writes them: a
+// session that loads CLAUDE.md (no AGENTS.md beside it) and a nested AGENTS.md, edits
+// next to them and commits from the panel leaves each as it was, to the byte and the
+// modification time.
+func TestInstructionFilesAreReadNeverWritten(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	root := gitRepo(t)
+	writeFiles(t, root, map[string]string{
+		"CLAUDE.md":      "Root rule from CLAUDE.md.\n",
+		"web/AGENTS.md":  "Use pnpm in web.\n",
+		"web/src/app.ts": "x\n",
+	})
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	type state struct {
+		body string
+		mod  time.Time
+		mode os.FileMode
+	}
+	look := func(rel string) state {
+		info, err := os.Stat(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(root, rel))
+		return state{string(b), info.ModTime(), info.Mode()}
+	}
+	before := map[string]state{}
+	for _, rel := range []string{"CLAUDE.md", "web/AGENTS.md"} {
+		os.Chtimes(filepath.Join(root, rel), old, old)
+		before[rel] = look(rel)
+	}
+	prov := scripted.New("p",
+		scripted.Step{Calls: []scripted.Call{{Name: "read_file", Input: map[string]any{"path": "web/src/app.ts"}}}},
+		scripted.Step{Calls: []scripted.Call{{Name: "write_file", Input: map[string]any{"path": "web/src/app.ts", "content": "y\n"}}}},
+		scripted.Step{Calls: []scripted.Call{{Name: "write_file", Input: map[string]any{"path": "NOTES.md", "content": "notes\n"}}}},
+		scripted.Step{Text: "done"},
+	)
+	e.mu.Lock()
+	e.providers.built["p"] = &configuredProvider{cfg: config.Provider{ID: "p", Name: "p", Type: "scripted"}, p: prov}
+	e.mu.Unlock()
+	if _, err := e.SetProjectTrust(ctx, root, true); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: "p", Model: "m", Mode: "accept_edits"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "change the app")
+	waitIdle(t, ch, ses.ID)
+	reqs := prov.Requests()
+	if last := reqs[len(reqs)-1].System; !strings.Contains(last, "Root rule from CLAUDE.md.") || !strings.Contains(last, "Use pnpm in web.") {
+		t.Errorf("the instruction files did not reach the model:\n%s", last)
+	}
+	if err := e.StageFiles(ctx, ses.ID, []string{"web/src/app.ts", "NOTES.md"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Commit(ctx, ses.ID, "Change the app"); err != nil {
+		t.Fatal(err)
+	}
+	for rel, was := range before {
+		if now := look(rel); now != was {
+			t.Errorf("%s changed: %+v, was %+v", rel, now, was)
+		}
 	}
 }
 

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -196,6 +197,68 @@ func TestThreeSessionsThreeReposConcurrently(t *testing.T) {
 	projects, _ := e.ListProjects(ctx)
 	if len(projects) != 3 {
 		t.Errorf("projects = %+v", projects)
+	}
+}
+
+// SES-001: ten sessions each running a shell command at once finish, and no
+// transcript holds another's output, folder or marker.
+func TestTenSessionsRunCommandsWithoutCrossTalk(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	type run struct{ sid, root, marker string }
+	var runs []run
+	var sids []string
+	for i := range 10 {
+		marker := fmt.Sprintf("marker-%02d", i)
+		id := "s" + marker
+		withScript(e, id,
+			scripted.Step{Calls: []scripted.Call{{Name: "shell", Input: map[string]any{"command": "pwd; echo " + marker}}}},
+			scripted.Step{Text: "done"},
+		)
+		root := filepath.Join(t.TempDir(), fmt.Sprintf("repo%02d", i))
+		os.MkdirAll(root, 0o755)
+		ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: id, Model: "m"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs = append(runs, run{ses.ID, ses.ProjectRoot, marker})
+		sids = append(sids, ses.ID)
+	}
+	stop := make(chan struct{})
+	defer close(stop)
+	approveAll(e, stop)
+	var wg sync.WaitGroup
+	for _, r := range runs {
+		wg.Go(func() { e.Prompt(ctx, r.sid, "go") })
+	}
+	wg.Wait()
+	waitIdle(t, ch, sids...)
+
+	for _, r := range runs {
+		evs, _ := e.Events(ctx, r.sid, 0, 0)
+		var out, all strings.Builder
+		for _, ev := range evs {
+			all.Write(ev.Data)
+			if ev.Type == event.ToolCallUpdate && strings.Contains(string(ev.Data), `"completed"`) {
+				out.Write(ev.Data)
+			}
+		}
+		quoted, _ := json.Marshal(r.root)
+		native := strings.Trim(string(quoted), `"`)
+		if got := out.String(); !strings.Contains(got, native) && !strings.Contains(got, bashPath(goruntime.GOOS, r.root)) || !strings.Contains(got, r.marker) {
+			t.Errorf("%s: the command's output %s lacks its own folder or marker", r.marker, got)
+		}
+		for _, other := range runs {
+			if other.sid == r.sid {
+				continue
+			}
+			if strings.Contains(all.String(), other.marker) || strings.Contains(all.String(), filepath.Base(other.root)) {
+				t.Errorf("%s's transcript holds %s's marker or folder", r.marker, other.marker)
+			}
+		}
 	}
 }
 

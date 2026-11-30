@@ -96,6 +96,23 @@ export function pickLabel(name: string, index: number, count: number): string {
   return count > 0 ? t("a11y.pick", { name, position: index + 1, count }) : "";
 }
 
+// heardChange is what a screen reader hears when an open session changes: a new
+// request for approval, by its call's title, or the end of a turn; not every streamed
+// word. "" when nothing is worth saying.
+export function heardChange(before: { waiting: number; running: boolean }, now: { waiting: { kind: string; title: string }[]; running: boolean; status: string | null }): string {
+  const last = now.waiting[now.waiting.length - 1];
+  if (now.waiting.length > before.waiting && last?.kind === "tool") return t("session.announce.approval", { title: last.title });
+  if (before.running && !now.running) return t(now.status === "error" ? "session.announce.error" : "session.announce.finished");
+  return "";
+}
+
+// scrollMotion is how a scroll the app starts moves: smoothly, unless the system asks
+// for reduced motion. The stylesheet's reduced-motion rules cannot reach it, since a
+// script that asks for a smooth scroll gets one whatever the page's scroll-behavior.
+export function scrollMotion(): ScrollBehavior {
+  return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
 // Colour contrast, as WCAG 2 defines it, for the theme's tokens.
 function luminance(hex: string): number {
   let h = hex.replace("#", "");

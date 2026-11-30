@@ -166,6 +166,7 @@ func renderMarkdown(ses session.Session, events []event.Event) string {
 					Path    string             `json:"path"`
 					OldText *string            `json:"oldText"`
 					NewText string             `json:"newText"`
+					Output  string             `json:"output"`
 				} `json:"content"`
 			}
 			json.Unmarshal(ev.Data, &u)
@@ -174,6 +175,11 @@ func renderMarkdown(ses session.Session, events []event.Event) string {
 				case "content":
 					if c.Content.Text != "" {
 						t.output = append(t.output, c.Content.Text)
+					}
+				case "terminal_output":
+					// A command's output, as the shell tool reports it.
+					if c.Output != "" {
+						t.output = append(t.output, c.Output)
 					}
 				case "diff":
 					old := ""

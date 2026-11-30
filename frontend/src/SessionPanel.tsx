@@ -2,7 +2,7 @@ import ModelSees from "./ModelSees.tsx";
 import ContextLimit from "./ContextLimit.tsx";
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { visibleCommand } from "./a11y.ts";
-import { tabAfterKey } from "./a11y.ts";
+import { scrollMotion, tabAfterKey } from "./a11y.ts";
 import { describeRule, RULE_TOOLS } from "./Rules.tsx";
 import { EngineService, modeName, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
 import { HELD_BY, optimizerCounts, panelData, type SessionView, type ToolItem } from "./transcript.ts";
@@ -83,8 +83,7 @@ export function showTool(toolCallId: string) {
   // It may be inside a collapsed run of tool calls.
   for (let up = el.parentElement; up; up = up.parentElement) if (up instanceof HTMLDetailsElement) up.open = true;
   el.closest(".conversation")?.dispatchEvent(new Event(HOLD_PLACE));
-  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  el.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+  el.scrollIntoView({ block: "center", behavior: scrollMotion() });
 }
 
 export default function SessionPanel({ session, tab, onTab: setTab, view, provider, environment, configVersion, costLabel, onReview, terminalNonce, onClose, onError, onJump }: Props) {

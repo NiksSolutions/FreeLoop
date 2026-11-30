@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allTags, isEmpty, matches, normalizeTags, parseQuery, sameFilter, saveFilter, statusSummary, dateGroups } from "./filters.ts";
-import { setLanguage } from "./i18n.ts";
+import { readFileSync } from "node:fs";
+import { allTags, isEmpty, matches, normalizeTags, parseQuery, sameFilter, saveFilter, SESSION_STATUSES, statusDot, statusSummary, dateGroups } from "./filters.ts";
+import { setLanguage, type Language } from "./i18n.ts";
 
 const s = (title: string, tags: string[], status = "idle") => ({ title, projectRoot: "/code/app", branch: "main", status, tags });
 
@@ -48,6 +49,32 @@ test("statusSummary counts statuses with what needs the user first", () => {
     { status: "running", count: 2 },
   ]);
   assert.deepEqual(statusSummary([]), []);
+});
+
+// GUI-001: each status a session can have, as the engine names them, looks different
+// in the sidebar without opening the session: a dot of its own look, or none for an
+// idle session, and a name of its own in the dot's tooltip, in every language.
+test("every session status is told apart in the sidebar", () => {
+  const engine = readFileSync(new URL("../../internal/session/session.go", import.meta.url), "utf8");
+  const statuses = [...engine.matchAll(/^\s+Status\w+\s+Status = "(\w+)"/gm)].map((m) => m[1]);
+  assert.deepEqual([...statuses].sort(), [...SESSION_STATUSES].sort());
+  const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
+  const rule = (cls: string) => {
+    const found = css.match(new RegExp(`^\\.${cls} \\{([^}]*)\\}`, "m"));
+    return found ? found[1].trim() : "";
+  };
+  const looks = statuses.map((status) => {
+    const { className } = statusDot(status);
+    return className ? className.split(" ").map(rule).join(" + ") : "no dot";
+  });
+  assert.ok(rule("status-dot"), "no dot");
+  assert.equal(new Set(looks).size, statuses.length, looks.join("\n"));
+  for (const lang of ["en", "de", "nl"] as Language[]) {
+    setLanguage(lang);
+    const names = statuses.map((status) => statusDot(status).label);
+    assert.equal(new Set(names).size, statuses.length, `${lang}: ${names.join(", ")}`);
+  }
+  setLanguage("en");
 });
 
 test("dateGroups sorts sessions into calendar days by when they were last used", () => {

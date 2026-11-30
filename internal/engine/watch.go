@@ -18,11 +18,10 @@ import (
 // target; the files are few and small. Problems in an edited file are
 // reported through ConfigIssues as at startup, never as a crash, and the
 // app's own saves pass through here too, which is harmless.
-func (e *Engine) watch(interval time.Duration) {
+func (e *Engine) watch(interval time.Duration, w *configWatch) {
 	defer e.watching.Done()
 	t := time.NewTicker(interval)
 	defer t.Stop()
-	w := e.newConfigWatch()
 	for {
 		select {
 		case <-e.quit:

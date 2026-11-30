@@ -1,14 +1,18 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -131,6 +135,33 @@ func TestPresets(t *testing.T) {
 		t.Error("custom endpoint without a base URL accepted")
 	}
 
+	// PRV-001: each built-in type's preset has an address for the form to fill in, and
+	// a provider saved from it as the form sends it (the preset's address left to the
+	// preset, providerForm.ts) is listed with its type and preset.
+	for _, id := range []string{"anthropic", "openrouter", "ollama"} {
+		i := slices.IndexFunc(e.ProviderPresets(), func(p PresetInfo) bool { return p.ID == id })
+		if i < 0 {
+			t.Fatalf("no preset %s", id)
+		}
+		p := e.ProviderPresets()[i]
+		if p.BaseURL == "" {
+			t.Errorf("the %s preset fills in no address", id)
+		}
+		preset := ""
+		if p.Type == "openai_compat" {
+			preset = p.ID
+		}
+		info, err := e.SaveProvider(SaveProviderRequest{Name: p.Name, Type: p.Type, Preset: preset, APIKey: "test-key-" + id, DefaultModel: p.DefaultModel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(e.ListProviders(), func(l ProviderInfo) bool {
+			return l.ID == info.ID && l.Type == p.Type && l.Preset == preset && l.Name == p.Name
+		}) {
+			t.Errorf("%s is not listed as saved: %+v", id, e.ListProviders())
+		}
+	}
+
 	// PRV-012: the native OpenAI and Gemini providers save and build, and
 	// know their models' capabilities without a probe.
 	for _, c := range []struct{ typ, model string }{{"openai_responses", "gpt-5.5"}, {"gemini", "gemini-3-pro"}} {
@@ -141,6 +172,303 @@ func TestPresets(t *testing.T) {
 		caps, err := e.ModelCapabilities(context.Background(), info.ID, c.model, false)
 		if err != nil || caps.Source != provider.CapsStatic || !caps.Tools || !caps.Effort {
 			t.Errorf("%s caps = %+v, %v", c.typ, caps, err)
+		}
+	}
+}
+
+// PRV-002: Test connection with a wrong key or a wrong address fails with a
+// readable error that names the provider; with the right ones it lists models.
+func TestTestProviderErrorsNameTheProvider(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v1/models" && r.Header.Get("X-Api-Key") == "right-anthropic-key":
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"data":[{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model","created_at":"2026-01-01T00:00:00Z"}],"has_more":false}`)
+		case r.URL.Path == "/v1/models" && r.Header.Get("X-Api-Key") != "":
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`)
+		case r.URL.Path == "/v1/models" && r.Header.Get("Authorization") == "Bearer right-router-key":
+			io.WriteString(w, `{"data":[{"id":"openai/gpt-5.5"}]}`)
+		case r.URL.Path == "/v1/models":
+			w.WriteHeader(http.StatusUnauthorized)
+			io.WriteString(w, `{"error":{"message":"No auth credentials found","code":401}}`)
+		case r.URL.Path == "/api/tags":
+			io.WriteString(w, `{"models":[{"model":"qwen3:8b"}]}`)
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(http.StatusNotFound)
+			io.WriteString(w, "<html><body>Not Found</body></html>")
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	e := openPlain(t, t.TempDir())
+	defer e.Close()
+
+	for _, c := range []struct {
+		req, right SaveProviderRequest
+		want       string
+	}{
+		// A wrong key.
+		{
+			req:   SaveProviderRequest{Name: "Anthropic at work", Type: "anthropic", BaseURL: srv.URL, APIKey: "wrong-anthropic-key"},
+			right: SaveProviderRequest{APIKey: "right-anthropic-key"},
+			want:  "API key",
+		},
+		{
+			req:   SaveProviderRequest{Name: "My OpenRouter", Type: "openai_compat", Preset: "openrouter", BaseURL: srv.URL + "/v1", APIKey: "wrong-router-key"},
+			right: SaveProviderRequest{APIKey: "right-router-key"},
+			want:  "API key",
+		},
+		// A wrong address: nothing listening there, or a server that is not the API.
+		{
+			req:   SaveProviderRequest{Name: "Ollama here", Type: "ollama", BaseURL: "http://127.0.0.1:1"},
+			right: SaveProviderRequest{BaseURL: srv.URL},
+			want:  "is it running",
+		},
+		{
+			req:   SaveProviderRequest{Name: "Anthropic typo", Type: "anthropic", BaseURL: srv.URL + "/wrong", APIKey: "right-anthropic-key"},
+			right: SaveProviderRequest{BaseURL: srv.URL},
+			want:  "check the base URL",
+		},
+		{
+			req:   SaveProviderRequest{Name: "Ollama typo", Type: "ollama", BaseURL: srv.URL + "/wrong"},
+			right: SaveProviderRequest{BaseURL: srv.URL},
+			want:  "404",
+		},
+		{
+			req:   SaveProviderRequest{Name: "Router typo", Type: "openai_compat", Preset: "openrouter", BaseURL: srv.URL + "/wrong", APIKey: "right-router-key"},
+			right: SaveProviderRequest{BaseURL: srv.URL + "/v1"},
+			want:  "check the base URL",
+		},
+	} {
+		info, err := e.SaveProvider(c.req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = e.TestProvider(ctx, info.ID)
+		if err == nil || !strings.HasPrefix(err.Error(), c.req.Name+": ") || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v", c.req.Name, err)
+		} else if strings.ContainsAny(err.Error(), "{<") || c.req.APIKey != "" && strings.Contains(err.Error(), c.req.APIKey) {
+			t.Errorf("%s: the error is not readable, or shows the key: %v", c.req.Name, err)
+		}
+		fixed := c.req
+		fixed.ID = info.ID
+		fixed.APIKey = cmp.Or(c.right.APIKey, c.req.APIKey)
+		fixed.BaseURL = cmp.Or(c.right.BaseURL, c.req.BaseURL)
+		if _, err := e.SaveProvider(fixed); err != nil {
+			t.Fatal(err)
+		}
+		if models, err := e.TestProvider(ctx, info.ID); err != nil || len(models) != 1 {
+			t.Errorf("%s, fixed: models = %v, %v", c.req.Name, models, err)
+		}
+	}
+}
+
+// PRV-003: a model pulled into Ollama is listed the next time the form asks, at
+// once, and a model ID typed by hand runs a session without a restart.
+func TestPulledAndTypedModels(t *testing.T) {
+	var mu sync.Mutex
+	pulled := []string{`{"model":"qwen3:8b"}`}
+	var chatModels []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			mu.Lock()
+			io.WriteString(w, `{"models":[`+strings.Join(pulled, ",")+`]}`)
+			mu.Unlock()
+		case "/api/show":
+			io.WriteString(w, `{"capabilities":["completion","tools"]}`)
+		case "/api/chat":
+			var req struct{ Model string }
+			json.NewDecoder(r.Body).Decode(&req)
+			mu.Lock()
+			chatModels = append(chatModels, req.Model)
+			mu.Unlock()
+			io.WriteString(w, `{"message":{"role":"assistant","content":"hello"},"done":false}`+"\n")
+			io.WriteString(w, `{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}`+"\n")
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	e := openPlain(t, t.TempDir())
+	defer e.Close()
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	info, err := e.SaveProvider(SaveProviderRequest{Name: "Ollama", Type: "ollama", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if models, err := e.TestProvider(ctx, info.ID); err != nil || len(models) != 1 {
+		t.Fatalf("models = %v, %v", models, err)
+	}
+	mu.Lock()
+	pulled = append(pulled, `{"model":"gemma4:e4b"}`)
+	mu.Unlock()
+	start := time.Now()
+	models, err := e.TestProvider(ctx, info.ID)
+	if err != nil || !slices.ContainsFunc(models, func(m provider.ModelInfo) bool { return m.ID == "gemma4:e4b" }) || time.Since(start) > 2*time.Second {
+		t.Errorf("after the pull: models = %v, %v, in %s", models, err, time.Since(start))
+	}
+
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: info.ID, Model: "my-finetune:q4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "hi")
+	waitIdle(t, ch, ses.ID)
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(chatModels, []string{"my-finetune:q4"}) {
+		t.Errorf("chat requests went to %v", chatModels)
+	}
+}
+
+// PRV-004: one read_file call, streamed as Anthropic, OpenRouter and Ollama each send
+// it, leaves the same transcript but for the words and the call's ID.
+func TestOneReadFileCallReadsTheSameOnEachProvider(t *testing.T) {
+	anthropicStream := func(answered bool) string {
+		events := []string{
+			`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":120,"output_tokens":1}}}`,
+			`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+			`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Reading it."}}`,
+			`{"type":"content_block_stop","index":0}`,
+			`{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"read_file","input":{}}}`,
+			`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\":"}}`,
+			`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"go.mod\"}"}}`,
+			`{"type":"content_block_stop","index":1}`,
+			`{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":42}}`,
+			`{"type":"message_stop"}`,
+		}
+		if answered {
+			events = []string{events[0], events[1],
+				`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"A Go module."}}`,
+				events[3],
+				`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":5}}`,
+				events[9],
+			}
+		}
+		var b strings.Builder
+		for _, e := range events {
+			var head struct{ Type string }
+			json.Unmarshal([]byte(e), &head)
+			b.WriteString("event: " + head.Type + "\ndata: " + e + "\n\n")
+		}
+		return b.String()
+	}
+	openAIStream := func(answered bool) string {
+		chunks := []string{
+			`{"choices":[{"delta":{"role":"assistant","content":"Reading it."}}]}`,
+			`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"read_file","arguments":""}}]}}]}`,
+			`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\":\"go.mod\"}"}}]}}]}`,
+			`{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`,
+		}
+		if answered {
+			chunks = []string{`{"choices":[{"delta":{"role":"assistant","content":"A Go module."}}]}`, `{"choices":[{"delta":{},"finish_reason":"stop"}]}`}
+		}
+		chunks = append(chunks, `{"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":20}}`)
+		var b strings.Builder
+		for _, c := range chunks {
+			b.WriteString("data: " + c + "\n\n")
+		}
+		return b.String() + "data: [DONE]\n\n"
+	}
+	ollamaStream := func(answered bool) string {
+		if answered {
+			return `{"message":{"role":"assistant","content":"A Go module."},"done":false}` + "\n" +
+				`{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":100,"eval_count":20}` + "\n"
+		}
+		return `{"message":{"role":"assistant","content":"Reading it."},"done":false}` + "\n" +
+			`{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"read_file","arguments":{"path":"go.mod"}}}]},"done":false}` + "\n" +
+			`{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":100,"eval_count":20}` + "\n"
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		// The second request carries the file the call read.
+		answered := strings.Contains(string(b), "module example")
+		switch r.URL.Path {
+		case "/v1/messages":
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, anthropicStream(answered))
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, openAIStream(answered))
+		case "/api/chat":
+			io.WriteString(w, ollamaStream(answered))
+		case "/api/show":
+			io.WriteString(w, `{"capabilities":["completion","tools"]}`)
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	e := openPlain(t, t.TempDir())
+	defer e.Close()
+	ch, unsub := e.Subscribe()
+	defer unsub()
+
+	// shape is a transcript with the words, IDs and times left out: each event's type,
+	// a run of chunks as one, and what the call did.
+	shape := func(sid string) []string {
+		evs, _ := e.Events(ctx, sid, 0, 0)
+		var out []string
+		for _, ev := range evs {
+			var d struct {
+				Tool, Kind, Title, Status, StopReason string
+				RawInput                              json.RawMessage
+				Content                               []struct{ Type, Text string }
+			}
+			json.Unmarshal(ev.Data, &d)
+			line := string(ev.Type)
+			switch ev.Type {
+			case event.UsageUpdate, event.HistoryMessage:
+				continue
+			case event.ToolCall:
+				line += fmt.Sprintf(" %s %s %q %s", d.Tool, d.Kind, d.Title, d.RawInput)
+			case event.ToolCallUpdate:
+				line += " " + d.Status
+				for _, c := range d.Content {
+					line += " " + c.Type + " " + c.Text
+				}
+			case event.TurnEnded:
+				line += " " + d.StopReason
+			}
+			if len(out) > 0 && out[len(out)-1] == line {
+				continue
+			}
+			out = append(out, line)
+		}
+		return out
+	}
+	var shapes [][]string
+	for _, p := range []struct {
+		req   SaveProviderRequest
+		model string
+	}{
+		{SaveProviderRequest{Name: "Anthropic", Type: "anthropic", BaseURL: srv.URL, APIKey: "sk-ant-test-0123456789"}, "claude-opus-5-5"},
+		{SaveProviderRequest{Name: "OpenRouter", Type: "openai_compat", Preset: "openrouter", BaseURL: srv.URL + "/v1", APIKey: "sk-or-test-0123456789"}, "openai/gpt-5.5"},
+		{SaveProviderRequest{Name: "Ollama", Type: "ollama", BaseURL: srv.URL}, "qwen3:8b"},
+	} {
+		info, err := e.SaveProvider(p.req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := t.TempDir()
+		os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example\n"), 0o644)
+		ses, err := e.CreateSession(ctx, CreateSessionRequest{Title: "read", ProjectRoot: root, ProviderID: info.ID, Model: p.model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Prompt(ctx, ses.ID, "what is go.mod?")
+		waitIdle(t, ch, ses.ID)
+		shapes = append(shapes, shape(ses.ID))
+	}
+	for i, s := range shapes {
+		got := strings.Join(s, "\n")
+		if !strings.Contains(got, `tool_call read_file read "Read go.mod" {"path":"go.mod"}`) || !strings.Contains(got, "turn_ended end_turn") {
+			t.Errorf("provider %d's transcript:\n%s", i, got)
+		}
+		if i > 0 && got != strings.Join(shapes[0], "\n") {
+			t.Errorf("provider %d's transcript differs from Anthropic's:\n%s\n\nAnthropic's:\n%s", i, got, strings.Join(shapes[0], "\n"))
 		}
 	}
 }

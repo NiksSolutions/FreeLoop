@@ -35,7 +35,7 @@ import { formatCost, type PriceEntry } from "./cost.ts";
 import { windowSession } from "./windows.ts";
 import PaneBoundary from "./PaneBoundary.tsx";
 import * as ws from "./workspace.ts";
-import { allTags, dateGroups, isEmpty, matches, parseQuery, sameFilter, saveFilter, statusSummary, type SavedFilter, type SessionFilter } from "./filters.ts";
+import { allTags, dateGroups, isEmpty, matches, parseQuery, sameFilter, saveFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
 import { Palette, PaletteContext, useRegistry } from "./Palette.tsx";
 import type { PaletteItem } from "./palette.ts";
 import SessionView from "./SessionView.tsx";
@@ -117,17 +117,6 @@ type Screen =
   | { kind: "help"; topic?: string }
   | { kind: "none" };
 
-// How a session's status reads, translated where it shows (GUI-048).
-const STATUS_LABEL: Record<string, PlainKey> = {
-  running: "status.running",
-  waiting_permission: "status.waitingPermission",
-  waiting_input: "status.waitingInput",
-  queued: "status.queued",
-  idle: "status.idle",
-  error: "status.error",
-  archived: "status.archived",
-};
-
 // useStableBy keeps the value it first saw for a key, so a list that is rebuilt at every event
 // does not rebuild what is computed from it unless the key changes.
 function useStableBy<T>(value: T, key: string): T {
@@ -135,8 +124,6 @@ function useStableBy<T>(value: T, key: string): T {
   if (kept.current.key !== key) kept.current = { key, value };
   return kept.current.value;
 }
-
-const statusText = (status: string) => (Object.hasOwn(STATUS_LABEL, status) ? t(STATUS_LABEL[status]) : status);
 
 // How many sessions of a collapsed project have a status, on its heading.
 const STATUS_COUNT = {
@@ -230,9 +217,9 @@ function RowProject({ session, project }: { session: Session; project?: ProjectI
 // StatusDot is a session's status as a small dot before its title, named for the
 // tooltip and screen readers; an idle session has none.
 function StatusDot({ status }: { status: string }) {
-  const label = statusText(status);
-  if (status === "idle") return <span className="sr-only">{label}</span>;
-  return <span className={`status-dot status-${status}`} role="img" aria-label={label} title={label} />;
+  const { className, label } = statusDot(status);
+  if (!className) return <span className="sr-only">{label}</span>;
+  return <span className={className} role="img" aria-label={label} title={label} />;
 }
 
 // The app check counts renders and events, shortens the time a session off screen keeps
@@ -1435,7 +1422,7 @@ export default function App() {
   };
 
   // The statuses in words, for the views that show them (the panes, the Board).
-  const statusLabels: Record<string, string> = Object.fromEntries(Object.keys(STATUS_LABEL).map((status) => [status, statusText(status)]));
+  const statusLabels: Record<string, string> = Object.fromEntries(SESSION_STATUSES.map((status) => [status, statusText(status)]));
 
   // What each session runs on, shown as a mark wherever it is (GUI-034).
   // Only a change of what the sessions run on builds the index again, not each event.

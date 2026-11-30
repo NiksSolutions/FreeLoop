@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { scrollMotion } from "./a11y.ts";
 import { Markdown } from "./Markdown.tsx";
 import { helpTopics, searchHelp, type HelpPlace } from "./help.ts";
 import { language, t, type Language } from "./i18n.ts";
@@ -96,7 +97,7 @@ export default function Help({ topic, onTopic, onOpen }: { topic: string; onTopi
             {shown.sections.length > 2 && (
               <nav className="help-toc" aria-label={t("help.onThisPage")}>
                 {shown.sections.map((s, i) => (
-                  <button type="button" className="link" key={s} onClick={() => page.current?.querySelectorAll(".help-body h4")[i]?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+                  <button type="button" className="link" key={s} onClick={() => page.current?.querySelectorAll(".help-body h4")[i]?.scrollIntoView({ block: "start", behavior: scrollMotion() })}>
                     {s}
                   </button>
                 ))}

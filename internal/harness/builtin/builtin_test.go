@@ -647,6 +647,43 @@ func TestMCPToolsAskAndStayOutOfPlanMode(t *testing.T) {
 	}
 }
 
+// SEC-001: an MCP call asks in ask and accept-edits mode, runs without asking in
+// bypass, and is refused in plan mode even when the model names it anyway.
+func TestMCPCallInEachMode(t *testing.T) {
+	for _, c := range []struct {
+		mode    permission.Mode
+		asks    bool
+		outcome permission.Outcome
+		actor   permission.Actor
+	}{
+		{permission.ModeAsk, true, permission.Allowed, permission.ActorUser},
+		{permission.ModeAcceptEdits, true, permission.Allowed, permission.ActorUser},
+		{permission.ModeBypass, false, permission.Allowed, permission.ActorMode},
+		{permission.ModePlan, false, permission.Denied, permission.ActorMode},
+	} {
+		f := setup(t, c.mode, scripted.Step{Calls: []scripted.Call{{Name: "mcp__srv__do", Input: map[string]any{}}}}, scripted.Step{Text: "ok"})
+		src := &fakeMCP{}
+		f.sess.(*session).p.MCP = src
+		stop := make(chan struct{})
+		f.answer("allow_once", stop)
+		_, err := f.sess.Prompt(context.Background(), harness.Prompt{Text: "go"})
+		close(stop)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d permission.Decision
+		for _, ev := range f.log.all() {
+			if ev.Type == event.PermissionDecided {
+				json.Unmarshal(ev.Data, &d)
+			}
+		}
+		ran := c.outcome == permission.Allowed
+		if asked := f.log.count(event.PermissionRequested) == 1; asked != c.asks || d.Outcome != c.outcome || d.Actor != c.actor || (src.calls == 1) != ran {
+			t.Errorf("%s: asked %v, %s by %s, ran %d times", c.mode, asked, d.Outcome, d.Actor, src.calls)
+		}
+	}
+}
+
 // One lost line must not silently cut everything after it from what the model has.
 func TestRestoreKeepsWhatFollowsAGap(t *testing.T) {
 	msg := func(role provider.Role, text string) provider.Message {

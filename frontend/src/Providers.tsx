@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { secretStore } from "./platform.ts";
 import { ask } from "./ask.ts";
 import { keyMoves, plainRemote } from "./addresses.ts";
+import { EMPTY_FORM, presetOf, saveRequest, withPreset, type ProviderForm } from "./providerForm.ts";
 import { EngineService, errorText, type HarnessInfo, type ModelInfo, type PresetInfo, type ProviderInfo } from "./api.ts";
 import { t } from "./i18n.ts";
 import { NodeInstalled, NodeOffer, useNode } from "./NodeInstall.tsx";
@@ -21,31 +22,14 @@ interface Props {
   onAgentsChanged?: () => void;
 }
 
-interface Form {
-  id: string;
-  preset: string;
-  name: string;
-  type: string;
-  baseUrl: string;
-  apiKey: string;
-  defaultModel: string;
-}
-
-const EMPTY: Form = { id: "", preset: "", name: "", type: "", baseUrl: "", apiKey: "", defaultModel: "" };
-
 // A connection test, kept as what happened and written at render, so a change of
 // language shows at once; an error is the engine's, shown as given.
 type TestState = { state: "testing" } | { state: "ok"; models: ModelInfo[] } | { state: "failed"; error: string };
 
-// presetOf maps a saved provider back to the preset it came from.
-function presetOf(p: ProviderInfo): string {
-  return p.type === "openai_compat" ? p.preset || "custom" : p.type;
-}
-
 export default function Providers({ providers, onChanged, onError, agents, defaultProfileId, onStartWith, onAgentsChanged }: Props) {
   const node = useNode(() => onAgentsChanged?.(), onError);
   const [presets, setPresets] = useState<PresetInfo[]>([]);
-  const [form, setForm] = useState<Form | null>(null);
+  const [form, setForm] = useState<ProviderForm | null>(null);
   const [tests, setTests] = useState<Record<string, TestState>>({});
   const [busy, setBusy] = useState(false);
 
@@ -61,15 +45,15 @@ export default function Providers({ providers, onChanged, onError, agents, defau
   const choosePreset = (id: string) => {
     const p = presets.find((x) => x.id === id);
     if (!p || !form) return;
-    setForm({ ...form, preset: p.id, type: p.type, name: form.id ? form.name : p.name, baseUrl: p.baseUrl, defaultModel: p.defaultModel });
+    setForm(withPreset(form, p));
   };
 
   const startAdd = () => {
     const p = presets[0];
-    setForm(p ? { ...EMPTY, preset: p.id, type: p.type, name: p.name, baseUrl: p.baseUrl, defaultModel: p.defaultModel } : EMPTY);
+    setForm(p ? withPreset(EMPTY_FORM, p) : EMPTY_FORM);
   };
 
-  const set = (k: keyof Form) => (e: { target: { value: string } }) => form && setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof ProviderForm) => (e: { target: { value: string } }) => form && setForm({ ...form, [k]: e.target.value });
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -83,15 +67,7 @@ export default function Providers({ providers, onChanged, onError, agents, defau
       if (!(await ask(question))) return;
     }
     setBusy(true);
-    EngineService.SaveProvider({
-      id: form.id,
-      name: form.name,
-      type: form.type,
-      preset: form.type === "openai_compat" ? form.preset : "",
-      baseUrl: form.baseUrl === preset?.baseUrl ? "" : form.baseUrl,
-      apiKey: form.apiKey,
-      defaultModel: form.defaultModel,
-    })
+    EngineService.SaveProvider(saveRequest(form, preset))
       .then((p) => {
         setForm(null);
         onChanged();

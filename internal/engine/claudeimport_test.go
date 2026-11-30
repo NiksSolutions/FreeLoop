@@ -2,11 +2,16 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
@@ -124,6 +129,73 @@ func TestClaudeImport(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(filepath.Join(home, ".claude.json")); string(after) != claudeJSON {
 		t.Error("~/.claude.json changed")
+	}
+}
+
+// MCP-002: servers imported from ~/.claude.json run without an edit once approved: a
+// stdio server gets the secret in its env back from the Keychain, and a remote one the
+// secret in its header.
+func TestImportedServersRunWithoutEdits(t *testing.T) {
+	ctx := context.Background()
+	home, dir := t.TempDir(), t.TempDir()
+	store := secrets.NewMemory()
+	e, err := Open(Options{DataDir: dir, Secrets: store, Home: home, Dev: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		s := sdk.NewServer(&sdk.Implementation{Name: "remote", Version: "1"}, nil)
+		sdk.AddTool(s, &sdk.Tool{Name: "lookup"},
+			func(context.Context, *sdk.CallToolRequest, struct{}) (*sdk.CallToolResult, struct{}, error) {
+				return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "found"}}}, struct{}{}, nil
+			})
+		return s
+	}, nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer remote-secret-456" {
+			http.Error(w, "no", http.StatusForbidden)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	exe, _ := os.Executable()
+	claudeJSON, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{
+		"local":  map[string]any{"command": exe, "env": map[string]string{"FREELOOP_MCP_TEST_SERVER": "1", "TOKEN": "local-secret-123"}},
+		"remote": map[string]any{"type": "http", "url": srv.URL, "headers": map[string]string{"Authorization": "Bearer remote-secret-456"}},
+	}})
+	os.WriteFile(filepath.Join(home, ".claude.json"), claudeJSON, 0o600)
+
+	p, err := e.PreviewClaudeImport(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, it := range p.Items {
+		keys = append(keys, it.Key)
+	}
+	if n, err := e.ApplyClaudeImport(ctx, keys); err != nil || n != 2 {
+		t.Fatalf("applied %d, %v", n, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, config.MCPFileName)); strings.Contains(string(b), "local-secret-123") || strings.Contains(string(b), "remote-secret-456") {
+		t.Fatalf("a secret is in mcp.yaml:\n%s", b)
+	}
+	for id, call := range map[string]struct{ tool, args, want string }{
+		"local":  {"echo", `{"text":"hi"}`, "echo: hi local-secret-123"},
+		"remote": {"lookup", `{}`, "found"},
+	} {
+		s, err := e.mcpServer(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.ApproveMCPServer(ctx, id, s.Fingerprint()); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		res, err := e.mcp.Call(ctx, id, call.tool, []byte(call.args))
+		if err != nil || res.Text != call.want {
+			t.Errorf("%s: %q, %v", id, res.Text, err)
+		}
 	}
 }
 

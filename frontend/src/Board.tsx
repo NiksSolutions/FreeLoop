@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { capDone, cardMeta, LANES, type Lane, laneTitle, placeIssues, readCollapsed, rowsFor, rowState, waitingIssues, writeCollapsed, type IssueCard } from "./board.ts";
+import { scrollMotion } from "./a11y.ts";
 import { costAmount, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
 import { counts } from "./backlog.ts";
 import type { BacklogInfo } from "./api.ts";
@@ -98,7 +99,7 @@ export default function Board({
         )}
         {waitingNow > 0 && (
           // What matters most, first: the agents that wait for an answer, and a way to the first.
-          <button className="link board-waiting" onClick={() => page.current?.querySelector(".issue-needs")?.scrollIntoView({ block: "center", behavior: "smooth" })}>
+          <button className="link board-waiting" onClick={() => page.current?.querySelector(".issue-needs")?.scrollIntoView({ block: "center", behavior: scrollMotion() })}>
             {t("board.waitingCount", { count: waitingNow })}
           </button>
         )}

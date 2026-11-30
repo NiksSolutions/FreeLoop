@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
@@ -47,6 +49,18 @@ func TestMain(m *testing.M) {
 					return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "ran " + name}}}, struct{}{}, nil
 				})
 		}
+		s.Run(context.Background(), &sdk.StdioTransport{})
+		return
+	}
+	if os.Getenv("FREELOOP_MCP_TEST_SERVER") == "crash" {
+		// A server whose one tool takes its process down mid-call.
+		s := sdk.NewServer(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+		sdk.AddTool(s, &sdk.Tool{Name: "crash"},
+			func(context.Context, *sdk.CallToolRequest, struct{}) (*sdk.CallToolResult, struct{}, error) {
+				fmt.Fprintln(os.Stderr, "the server fell over")
+				os.Exit(3)
+				return nil, struct{}{}, nil
+			})
 		s.Run(context.Background(), &sdk.StdioTransport{})
 		return
 	}
@@ -189,6 +203,43 @@ func TestMCPServersInSessions(t *testing.T) {
 	}
 	if len(e.ListMCPServers()) != 0 {
 		t.Error("the server is still listed")
+	}
+}
+
+// MCP-001: a stdio server and a Streamable HTTP server, each enabled and then
+// approved in the app, show their tools within 5 s.
+func TestMCPServersShowTheirToolsWithinFiveSeconds(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	srv := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		s := sdk.NewServer(&sdk.Implementation{Name: "remote", Version: "1"}, nil)
+		sdk.AddTool(s, &sdk.Tool{Name: "lookup", Description: "Look it up."},
+			func(context.Context, *sdk.CallToolRequest, struct{}) (*sdk.CallToolResult, struct{}, error) {
+				return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "found"}}}, struct{}{}, nil
+			})
+		return s
+	}, nil))
+	defer srv.Close()
+	exe, _ := os.Executable()
+	for _, s := range []config.MCPServer{
+		{ID: "local", Name: "Local", Transport: "stdio", Command: exe, Env: map[string]string{"FREELOOP_MCP_TEST_SERVER": "1"}, Enabled: true},
+		{ID: "remote", Name: "Remote", Transport: "http", URL: srv.URL, Enabled: true},
+	} {
+		info, err := e.SaveMCPServer(SaveMCPServerRequest{Server: s})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		if _, err := e.ApproveMCPServer(ctx, s.ID, info.Fingerprint); err != nil {
+			t.Fatalf("%s: %v", s.ID, err)
+		}
+		listed := slices.ContainsFunc(e.ListMCPServers(), func(i MCPServerInfo) bool {
+			return i.ID == s.ID && i.Status.State == mcp.Running && len(i.Status.Tools) > 0
+		})
+		if took := time.Since(start); !listed || took > 5*time.Second {
+			t.Errorf("%s: tools listed %v, after %s", s.ID, listed, took)
+		}
 	}
 }
 

@@ -23,6 +23,7 @@ import {
 } from "./api.ts";
 import { inheritedLabel, OPTIMIZER_OFF } from "./optimizers.ts";
 import { orderModels } from "./models.ts";
+import { profileGroups, startingEnvironment, startingModel, startingProfile } from "./newSession.ts";
 import { trustLines } from "./trust.ts";
 import type { Defaults } from "../bindings/github.com/FinanceNik/Freeloop/internal/config/models";
 import { t, type PlainKey } from "./i18n.ts";
@@ -78,22 +79,22 @@ const HOOKS_YAML = ".freeloop/hooks.yaml";
 export default function NewSession({ providers, projects, environments, profiles, harnesses, sessions, defaults, initialRoot, initialWorkflow, onCreated, onCompare, onProjectsChanged, onImport, onManageProviders, onProvidersChanged, onAgentsChanged, onError }: Props) {
   const node = useNode(onAgentsChanged, onError);
   // SET-004: the configured defaults, else the first provider.
-  const initial = providers.find((p) => p.id === defaults?.providerId) ?? providers.find((p) => !p.builtin) ?? providers[0];
+  const initial = startingModel(providers, defaults);
   // An agent that signs in by itself (Claude Code with a subscription)
   // needs no provider; without one, the form starts with such an agent.
   const readyAgent = harnesses.find((h) => h.kind === "acp" && !h.missing);
   const fallbackProfile = providers.length === 0 && readyAgent ? readyAgent.id : "default";
   const [root, setRoot] = useState(initialRoot ?? "");
-  const [environmentId, setEnvironmentId] = useState(defaults?.environmentId ?? "");
+  const [environmentId, setEnvironmentId] = useState(startingEnvironment(defaults));
   const [mode, setMode] = useState("");
-  const [profileId, setProfileId] = useState(defaults?.profileId || fallbackProfile);
+  const [profileId, setProfileId] = useState(startingProfile(defaults, fallbackProfile));
   const [makeDefault, setMakeDefault] = useState(false);
   // An own worktree (SES-010), and whether to remember the choice for the
   // project (OQ-008).
   const [worktree, setWorktree] = useState(false);
   const [rememberWorktree, setRememberWorktree] = useState(false);
-  const [providerId, setProviderId] = useState(initial?.id ?? "");
-  const [model, setModel] = useState((initial && initial.id === defaults?.providerId && defaults?.model) || initial?.defaultModel || "");
+  const [providerId, setProviderId] = useState(initial.providerId);
+  const [model, setModel] = useState(initial.model);
   const [title, setTitle] = useState("");
   // The GitHub issue the session starts from (SES-017).
   const [issue, setIssue] = useState<IssueBrief | null>(null);
@@ -144,8 +145,9 @@ export default function NewSession({ providers, projects, environments, profiles
 
   const firstProvider = useEffectEvent(() => {
     if (!providerId && providers[0]) {
-      setProviderId(providers[0].id);
-      setModel(providers[0].defaultModel);
+      const start = startingModel(providers, defaults);
+      setProviderId(start.providerId);
+      setModel(start.model);
     }
   });
   useEffect(() => {
@@ -189,8 +191,8 @@ export default function NewSession({ providers, projects, environments, profiles
   const project = projects.find((p) => p.root === root);
   const takeProject = useEffectEvent(() => {
     if (!project) return;
-    setEnvironmentId(project.defaultEnvironmentId || defaults?.environmentId || "local");
-    pickProfile(project.defaultProfileId || defaults?.profileId || fallbackProfile);
+    setEnvironmentId(startingEnvironment(defaults, project));
+    pickProfile(startingProfile(defaults, fallbackProfile, project));
     setMakeDefault(false);
     setRememberWorktree(false);
     setWorktree(project.worktreeDefault === "always" || (project.worktreeDefault !== "never" && sessionsIn(project.id) > 0));
@@ -492,21 +494,15 @@ export default function NewSession({ providers, projects, environments, profiles
         <label>
           {t("settings.defaults.profile")}
           <select value={profileId} onChange={(e) => pickProfile(e.target.value)}>
-            {harnesses.flatMap((h) =>
-              [false, true].map((fromProject) => {
-                const list = (fromProject ? projectProfiles : profiles).filter((p) => (p.harness || "builtin") === h.id);
-                if (list.length === 0) return null;
-                return (
-                  <optgroup key={h.id + fromProject} label={fromProject ? t("newSession.profile.fromProject", { harness: h.name }) : h.name}>
-                    {list.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {project && project.defaultProfileId === p.id ? t("newSession.profile.projectDefault", { name: p.name }) : p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                );
-              }),
-            )}
+            {profileGroups(harnesses, profiles, projectProfiles).map(({ harness: h, fromProject, profiles: list }) => (
+              <optgroup key={h.id + fromProject} label={fromProject ? t("newSession.profile.fromProject", { harness: h.name }) : h.name}>
+                {list.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {project && project.defaultProfileId === p.id ? t("newSession.profile.projectDefault", { name: p.name }) : p.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
           {profile?.description && <span className="muted">{profile.description}</span>}
           {project && (project.defaultProfileId || "default") !== profileId && (

@@ -71,3 +71,51 @@ func TestFenceOutlastsBackticks(t *testing.T) {
 		t.Errorf("fence = %q", got)
 	}
 }
+
+// NFR-SEC-001: an export holds no secret the app knows, in either format: not a
+// provider's key the user pasted into a message, nor an environment's secret a
+// command printed.
+func TestExportsHoldNoSecret(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	const key, token = "sk-export-FAKE-0123456789abcdef", "ghp_export-FAKE-0123456789"
+	if _, err := e.SaveProvider(SaveProviderRequest{Name: "Remote", Type: "openai_compat", BaseURL: "https://api.example.com/v1", APIKey: key}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.SaveEnvironment(SaveEnvironmentRequest{Name: "Work", Secrets: map[string]string{"GITHUB_TOKEN": token}}); err != nil {
+		t.Fatal(err)
+	}
+	withScript(e, "s",
+		scripted.Step{Text: "Checking.", Calls: []scripted.Call{{Name: "shell", Input: map[string]any{"command": "echo token=$GITHUB_TOKEN"}}}},
+		scripted.Step{Text: "done"},
+	)
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "s", Model: "m", EnvironmentID: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	defer close(stop)
+	approveAll(e, stop)
+	e.Prompt(ctx, ses.ID, "my key is "+key+", check the token")
+	waitIdle(t, ch, ses.ID)
+
+	for _, format := range []string{ExportMarkdown, ExportJSON} {
+		text, err := e.RenderExport(ctx, ses.ID, format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(text, key) || strings.Contains(text, token) || !strings.Contains(text, "token=[REDACTED]") || !strings.Contains(text, "my key is [REDACTED]") {
+			t.Errorf("the %s export:\n%s", format, text)
+		}
+		path := filepath.Join(t.TempDir(), ExportFileName(ses.Title, format))
+		if err := e.ExportSession(ctx, ses.ID, format, path); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(path); strings.Contains(string(b), key) || strings.Contains(string(b), token) {
+			t.Errorf("the %s file holds a secret", format)
+		}
+	}
+}

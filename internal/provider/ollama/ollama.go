@@ -101,6 +101,11 @@ func (p *Provider) send(req *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 		var e struct{ Error string }
 		msg := strings.TrimSpace(string(b))
+		// A web server's page, from an address that is not Ollama's, would fill the
+		// error with markup (PRV-002).
+		if strings.HasPrefix(msg, "<") {
+			msg = "the address answered with a web page, not Ollama"
+		}
 		if json.Unmarshal(b, &e) == nil && e.Error != "" {
 			msg = e.Error
 		}

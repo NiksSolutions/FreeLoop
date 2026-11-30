@@ -4,13 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/session"
@@ -286,6 +292,53 @@ func TestPromptQueueAndCancel(t *testing.T) {
 	}
 }
 
+// GUI-004: cancel stops a turn within 1 s while a provider's HTTP stream is still
+// sending, and the request to the provider ends with it.
+func TestCancelStopsAStreamingProvider(t *testing.T) {
+	var once sync.Once
+	gone := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for {
+			io.WriteString(w, `data: {"choices":[{"delta":{"content":"word "}}]}`+"\n\n")
+			w.(http.Flusher).Flush()
+			select {
+			case <-r.Context().Done():
+				once.Do(func() { close(gone) })
+				return
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	p, err := e.SaveProvider(SaveProviderRequest{Name: "Streaming", Type: "openai_compat", Preset: "openai", BaseURL: srv.URL + "/v1", APIKey: "sk-test-0123456789"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{Title: "stream", ProjectRoot: t.TempDir(), ProviderID: p.ID, Model: "gpt-5.5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "write forever")
+	waitFor(t, ch, func(ev event.Event) bool { return ev.Type == event.AgentMessageChunk && ev.SID == ses.ID })
+	start := time.Now()
+	e.Cancel(ses.ID)
+	end := waitFor(t, ch, func(ev event.Event) bool { return ev.Type == event.TurnEnded && ev.SID == ses.ID })
+	if took := time.Since(start); !strings.Contains(string(end.Data), "cancelled") || took > time.Second {
+		t.Errorf("cancel: %s after %s", end.Data, took)
+	}
+	select {
+	case <-gone:
+	case <-time.After(time.Second):
+		t.Error("the request to the provider still runs")
+	}
+}
+
 // Quitting stops a running turn and says so, since the agent reports it as
 // any other cancel.
 func TestQuitSaysWhyTheTurnStopped(t *testing.T) {
@@ -376,6 +429,174 @@ func TestBypassNeedsOptIn(t *testing.T) {
 	got, _ := e.store.GetSession(context.Background(), ses.ID)
 	if got.Mode != "plan" {
 		t.Errorf("mode = %s", got.Mode)
+	}
+}
+
+// GUI-007: a mode changed during a turn holds from the next tool call: the
+// first edit asks in ask mode, the user switches to accept-edits while it
+// waits, and the next edit goes ahead without asking.
+func TestAModeChangeHoldsFromTheNextToolCall(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	withScript(e, "s",
+		scripted.Step{Calls: []scripted.Call{{Name: "write_file", Input: map[string]any{"path": "a.txt", "content": "a\n"}}}},
+		scripted.Step{Calls: []scripted.Call{{Name: "write_file", Input: map[string]any{"path": "b.txt", "content": "b\n"}}}},
+		scripted.Step{Text: "done"},
+	)
+	root := t.TempDir()
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: "s", Model: "m", Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "go")
+	req := waitFor(t, ch, func(ev event.Event) bool { return ev.Type == event.PermissionRequested })
+	var pr struct{ RequestID string }
+	json.Unmarshal(req.Data, &pr)
+	if err := e.SetMode(ctx, ses.ID, "accept_edits"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Decide(DecideRequest{RequestID: pr.RequestID, OptionID: "allow_once"}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ch, ses.ID)
+
+	evs, _ := e.Events(ctx, ses.ID, 0, 0)
+	var asked int
+	var actors []permission.Actor
+	for _, ev := range evs {
+		switch ev.Type {
+		case event.PermissionRequested:
+			asked++
+		case event.PermissionDecided:
+			var d permission.Decision
+			json.Unmarshal(ev.Data, &d)
+			actors = append(actors, d.Actor)
+		}
+	}
+	if asked != 1 || !slices.Equal(actors, []permission.Actor{permission.ActorUser, permission.ActorMode}) {
+		t.Errorf("asked %d times, decided by %v", asked, actors)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "b.txt")); err != nil || string(b) != "b\n" {
+		t.Errorf("the second edit: %q, %v", b, err)
+	}
+	if got, _ := e.store.GetSession(ctx, ses.ID); got.Mode != "accept_edits" {
+		t.Errorf("the session's mode = %s", got.Mode)
+	}
+}
+
+// SEC-007: every file change in the transcript leads back to the call that made it
+// and to how that call was approved, each with its time: by the user, by a rule
+// (named), by the mode, and a shell command's by the user.
+func TestEachFileChangeShowsItsCallAndApproval(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	write := func(name string) scripted.Step {
+		return scripted.Step{Calls: []scripted.Call{{Name: "write_file", Input: map[string]any{"path": name, "content": name + "\n"}}}}
+	}
+	withScript(e, "s", write("asked.txt"), write("ruled.txt"), write("moded.txt"),
+		scripted.Step{Calls: []scripted.Call{{Name: "shell", Input: map[string]any{"command": "echo x > shelled.txt"}}}},
+		scripted.Step{Text: "done"},
+	)
+	if err := e.AddRule(permission.Rule{Effect: permission.Allow, Tool: "write_file", Path: "./ruled.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: "s", Model: "m", Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "go")
+	// The first edit asks; the user allows it and switches to accept-edits, where the
+	// shell call still asks.
+	for i := range 2 {
+		req := waitFor(t, ch, func(ev event.Event) bool { return ev.Type == event.PermissionRequested })
+		var pr struct{ RequestID string }
+		json.Unmarshal(req.Data, &pr)
+		if i == 0 {
+			e.SetMode(ctx, ses.ID, "accept_edits")
+		}
+		if err := e.Decide(DecideRequest{RequestID: pr.RequestID, OptionID: "allow_once"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitIdle(t, ch, ses.ID)
+
+	evs, err := e.Events(ctx, ses.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type call struct {
+		tool, input string
+		at          time.Time
+	}
+	calls := map[string]call{}
+	decisions := map[string]permission.Decision{}
+	decidedAt := map[string]time.Time{}
+	changed := map[string]string{} // file name -> the call that changed it
+	modeChanged := false
+	for _, ev := range evs {
+		if ev.TS.IsZero() {
+			t.Errorf("event %d (%s) has no time", ev.Seq, ev.Type)
+		}
+		var d struct {
+			ToolCallID string `json:"toolCallId"`
+			Tool       string `json:"tool"`
+			Status     string `json:"status"`
+			RawInput   json.RawMessage
+			Content    []struct{ Type, Path string }
+		}
+		json.Unmarshal(ev.Data, &d)
+		switch ev.Type {
+		case event.ToolCall:
+			calls[d.ToolCallID] = call{d.Tool, string(d.RawInput), ev.TS}
+		case event.PermissionDecided:
+			var dec permission.Decision
+			json.Unmarshal(ev.Data, &dec)
+			decisions[dec.ToolCallID], decidedAt[dec.ToolCallID] = dec, ev.TS
+		case event.ToolCallUpdate:
+			for _, c := range d.Content {
+				if c.Type == "diff" && d.Status == "completed" {
+					changed[filepath.Base(c.Path)] = d.ToolCallID
+				}
+			}
+		case event.CurrentModeUpdate:
+			modeChanged = strings.Contains(string(ev.Data), "accept_edits")
+		}
+	}
+	if !modeChanged {
+		t.Error("the mode change is not in the transcript")
+	}
+	for name, want := range map[string]permission.Actor{"asked.txt": permission.ActorUser, "ruled.txt": permission.ActorRule, "moded.txt": permission.ActorMode} {
+		id, ok := changed[name]
+		c, d := calls[id], decisions[id]
+		switch {
+		case !ok:
+			t.Errorf("%s: no change in the transcript", name)
+		case c.tool != "write_file" || !strings.Contains(c.input, name) || c.at.IsZero():
+			t.Errorf("%s: made by %+v", name, c)
+		case d.Outcome != permission.Allowed || d.Actor != want || decidedAt[id].IsZero():
+			t.Errorf("%s: approved %+v, want by %s", name, d, want)
+		case want == permission.ActorRule && (d.Rule == nil || d.Rule.Path != "./ruled.txt"):
+			t.Errorf("%s: the rule is not named: %+v", name, d.Rule)
+		}
+	}
+	var shellID string
+	for id, c := range calls {
+		if c.tool == "shell" && strings.Contains(c.input, "shelled.txt") {
+			shellID = id
+		}
+	}
+	if d := decisions[shellID]; shellID == "" || d.Outcome != permission.Allowed || d.Actor != permission.ActorUser {
+		t.Errorf("the shell command's call %q was approved %+v", shellID, d)
+	}
+	if _, err := os.Stat(filepath.Join(root, "shelled.txt")); err != nil {
+		t.Error(err)
 	}
 }
 

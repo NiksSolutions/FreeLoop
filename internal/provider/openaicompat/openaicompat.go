@@ -201,6 +201,11 @@ func statusError(resp *http.Response) error {
 		Error json.RawMessage `json:"error"`
 	}
 	msg := strings.TrimSpace(string(b))
+	// A web server's page, from an address that is not the API's, would fill the
+	// error with markup (PRV-002).
+	if strings.HasPrefix(msg, "<") {
+		msg = "the address answered with a web page, not the API"
+	}
 	if json.Unmarshal(b, &e) == nil && len(e.Error) > 0 {
 		var obj struct{ Message string }
 		var s string

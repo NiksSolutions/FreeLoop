@@ -5,10 +5,12 @@ package archtest
 import (
 	"fmt"
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -41,6 +43,47 @@ var wailsAllowed = []string{"cmd/freeloop"}
 var darwinAllowed = []string{"internal/platform/darwin"}
 var linuxAllowed = []string{"internal/platform/linux"}
 var platformImporters = []string{"cmd/freeloop"}
+
+// Code for another system, by its file name or its build line, lives in that system's
+// platform package or among the environment layer's per-system files (NFR-XPLAT-002);
+// unix and the systems the app does not ship for only there. macOS has its own rule
+// above. The app's three files that pick its platform package name the system each
+// is for, and platform_mac.go, which names no darwin, the two it is not for.
+var systemAllowed = map[string][]string{
+	"linux":   {"internal/platform/linux", "internal/environment"},
+	"windows": {"internal/platform/windows", "internal/environment"},
+}
+var otherSystemsAllowed = []string{"internal/environment"}
+var platformPickers = map[string][]string{
+	"cmd/freeloop/platform_linux.go":   {"linux"},
+	"cmd/freeloop/platform_windows.go": {"windows"},
+	"cmd/freeloop/platform_mac.go":     {"linux", "windows"},
+}
+
+// The systems and architectures go/build knows in file names and build lines.
+var knownOS = strings.Fields("aix android darwin dragonfly freebsd hurd illumos ios js linux nacl netbsd openbsd plan9 solaris wasip1 windows zos")
+var knownArch = strings.Fields("386 amd64 amd64p32 arm armbe arm64 arm64be loong64 mips mipsle mips64 mips64le mips64p32 mips64p32le ppc ppc64 ppc64le riscv riscv64 s390 s390x sparc sparc64 wasm")
+
+// fileSystem returns the system a Go file's name restricts it to, as go/build reads
+// name_GOOS.go and name_GOOS_GOARCH.go, or "".
+func fileSystem(rel string) string {
+	name := strings.TrimSuffix(path.Base(rel), ".go")
+	i := strings.Index(name, "_")
+	if i < 0 {
+		return ""
+	}
+	l := strings.Split(name[i:], "_")
+	if n := len(l); l[n-1] == "test" {
+		l = l[:n-1]
+	}
+	switch n := len(l); {
+	case n >= 2 && slices.Contains(knownOS, l[n-2]) && slices.Contains(knownArch, l[n-1]):
+		return l[n-2]
+	case n >= 1 && slices.Contains(knownOS, l[n-1]):
+		return l[n-1]
+	}
+	return ""
+}
 
 // The app reads its development switches, the FREELOOP_ variables, only through
 // devEnv in cmd/freeloop, which a shipped build turns off. There every other read
@@ -115,7 +158,7 @@ func violations(rel string, src []byte) []string {
 	}
 
 	if !in(darwinAllowed) {
-		if strings.HasSuffix(rel, "_darwin.go") {
+		if fileSystem(rel) == "darwin" {
 			report("%s: macOS-only file outside %v", rel, darwinAllowed)
 		}
 		for _, cg := range f.Comments {
@@ -124,6 +167,34 @@ func violations(rel string, src []byte) []string {
 					report("%s: darwin build constraint outside %v", rel, darwinAllowed)
 				}
 			}
+		}
+	}
+	allowedFor := func(system string) []string {
+		if a, ok := systemAllowed[system]; ok {
+			return a
+		}
+		return otherSystemsAllowed
+	}
+	allowed := func(system string) bool {
+		return in(allowedFor(system)) || slices.Contains(platformPickers[rel], system)
+	}
+	if system := fileSystem(rel); system != "" && system != "darwin" && !allowed(system) {
+		report("%s: %s-only file outside %v", rel, system, allowedFor(system))
+	}
+	for _, cg := range f.Comments {
+		for _, c := range cg.List {
+			expr, err := constraint.Parse(c.Text)
+			if err != nil || !constraint.IsGoBuild(c.Text) {
+				continue
+			}
+			seen := map[string]bool{}
+			expr.Eval(func(tag string) bool {
+				if tag != "darwin" && !seen[tag] && (tag == "unix" || slices.Contains(knownOS, tag)) && !allowed(tag) {
+					report("%s: %s build constraint outside %v", rel, tag, allowedFor(tag))
+				}
+				seen[tag] = true
+				return false
+			})
 		}
 	}
 
@@ -311,6 +382,49 @@ func f() {
 	}
 	if v := violations("internal/environment/local.go", []byte("package environment\nimport \"os/exec\"\nvar _ = exec.Command\n")); len(v) != 0 {
 		t.Errorf("environment flagged: %v", v)
+	}
+}
+
+// NFR-XPLAT-002: Linux, Windows and other systems' code, by file name or build line,
+// is found outside their platform packages and the environment layer, as macOS code is.
+func TestOtherSystemsCodeIsDetected(t *testing.T) {
+	plain := []byte("package engine\n")
+	for _, c := range []struct {
+		rel, build string
+		want       string // "" means allowed
+	}{
+		{"internal/engine/proc_linux.go", "", "linux-only file"},
+		{"internal/engine/proc_windows_arm64.go", "", "windows-only file"},
+		{"internal/engine/keys_darwin_arm64.go", "", "macOS-only file"},
+		{"internal/engine/proc.go", "//go:build windows", "windows build constraint"},
+		{"internal/engine/proc.go", "//go:build !linux && cgo", "linux build constraint"},
+		{"internal/engine/proc_unix.go", "//go:build unix", "unix build constraint"},
+		{"internal/engine/proc.go", "//go:build freebsd", "freebsd build constraint"},
+		{"internal/platform/linux/proc.go", "//go:build windows", "windows build constraint"},
+		{"internal/platform/windows/x_linux.go", "", "linux-only file"},
+		{"cmd/freeloop/dialog_windows.go", "", "windows-only file"},
+		{"internal/platform/linux/webview_gtk3.go", "//go:build linux && cgo && gtk3", ""},
+		{"internal/platform/windows/update_version_other.go", "//go:build !windows", ""},
+		{"internal/environment/proc_windows.go", "", ""},
+		{"internal/environment/proc_unix.go", "//go:build unix", ""},
+		{"internal/environment/nofollow_other.go", "//go:build !linux && !windows", ""},
+		{"cmd/freeloop/platform_windows.go", "", ""},
+		{"cmd/freeloop/platform_mac.go", "//go:build !linux && !windows", ""},
+		{"cmd/freeloop/desktop.go", "//go:build !server", ""},
+		{"internal/engine/linux.go", "", ""},
+		{"internal/engine/windows_paths.go", "", ""},
+	} {
+		src := plain
+		if c.build != "" {
+			src = []byte(c.build + "\n\n" + string(plain))
+		}
+		got := violations(c.rel, src)
+		switch {
+		case c.want == "" && len(got) != 0:
+			t.Errorf("%s %q flagged: %v", c.rel, c.build, got)
+		case c.want != "" && (len(got) != 1 || !strings.Contains(got[0], c.want)):
+			t.Errorf("%s %q: got %v, want one violation about %q", c.rel, c.build, got, c.want)
+		}
 	}
 }
 

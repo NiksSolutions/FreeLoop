@@ -69,6 +69,31 @@ func TestHotReload(t *testing.T) {
 	wait("environments", func() bool {
 		return slices.ContainsFunc(e.ListEnvironments(), func(x EnvironmentInfo) bool { return x.ID == "ci" })
 	})
+
+	// A profile, the case SET-001's acceptance names: added and edited by hand, it is
+	// listed as it now reads and the window is told to read it again.
+	profile := func(mode string) func() bool {
+		return func() bool {
+			return slices.ContainsFunc(e.ListProfiles(), func(p config.Profile) bool { return p.ID == "reviewer" && p.Mode == mode })
+		}
+	}
+	write("profiles/reviewer.yaml", "name: Reviewer\nmode: plan\n")
+	wait("a new profile", profile("plan"))
+	for len(changes) > 0 {
+		<-changes
+	}
+	write("profiles/reviewer.yaml", "name: Reviewer\nmode: accept_edits\n")
+	wait("an edited profile", profile("accept_edits"))
+	told := false
+	wait("the change notice", func() bool {
+		for len(changes) > 0 {
+			c := <-changes
+			told = told || slices.Contains(c.Files, filepath.Join(config.ProfilesDir, "reviewer.yaml"))
+		}
+		return told
+	})
+	write("profiles/reviewer.yaml", "name: Reviewer\nmodle: plan\n")
+	wait("broken profile", func() bool { return issueIn("reviewer.yaml") })
 }
 
 func hasIssue(e *Engine, file string) bool {

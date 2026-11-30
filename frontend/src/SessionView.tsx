@@ -31,7 +31,7 @@ import {
   type Transcript,
   phoneName,
 } from "./transcript.ts";
-import { pickLabel } from "./a11y.ts";
+import { heardChange, pickLabel } from "./a11y.ts";
 import AttachedImages from "./AttachedImages.tsx";
 import { useDismiss } from "./useDismiss.ts";
 import { placeholder, tabAction } from "./composer.ts";
@@ -315,10 +315,8 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   const [announcement, setAnnouncement] = useState("");
   const heard = useRef({ waiting: waitingTools.length, running: view.running });
   const announceChange = useEffectEvent(() => {
-    const before = heard.current;
-    const last = waitingTools[waitingTools.length - 1];
-    if (waitingTools.length > before.waiting && last?.kind === "tool") setAnnouncement(t("session.announce.approval", { title: last.title }));
-    else if (before.running && !view.running) setAnnouncement(t(view.status === "error" ? "session.announce.error" : "session.announce.finished"));
+    const said = heardChange(heard.current, { waiting: waitingTools, running: view.running, status: view.status });
+    if (said) setAnnouncement(said);
     heard.current = { waiting: waitingTools.length, running: view.running };
   });
   useEffect(() => {

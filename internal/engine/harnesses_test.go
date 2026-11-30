@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
 	"github.com/FinanceNik/Freeloop/internal/permission"
+	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 )
 
 // HRN-004, HRN-005, MCP-004: a preset file adds an external harness with a
@@ -88,6 +90,102 @@ func TestExternalHarnessSession(t *testing.T) {
 	// The agent process ends with the session.
 	if err := e.DeleteSession(ctx, ses.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// SEC-003: an ACP agent's request and the built-in agent's, for the same edit, look
+// the same in the attention view and in the transcript: the same tool, kind, title and
+// file, asked and decided through the same broker into the same events. Only the
+// options differ, as each agent offers its own.
+func TestAnAgentsRequestLooksLikeABuiltInOne(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	e := openTest(t, dir)
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	exe, _ := os.Executable()
+	os.MkdirAll(filepath.Join(dir, config.PresetsDir), 0o700)
+	os.WriteFile(filepath.Join(dir, config.PresetsDir, "ref.yaml"),
+		[]byte("name: Reference agent\ncommand: "+exe+"\nenv:\n  "+acptest.EnvVar+": \"1\"\n"), 0o600)
+	e.loadPresets()
+	e.loadProfiles()
+	approvePending(t, e)
+	withScript(e, "s",
+		scripted.Step{Calls: []scripted.Call{{Name: "edit_file", Input: map[string]any{"path": "notes.txt", "old_string": "hello", "new_string": "hello edited"}}}},
+		scripted.Step{Text: "done"},
+	)
+
+	type seen struct {
+		asked, inbox permission.Request
+		call         struct{ Tool, Kind, Title string }
+		decided      permission.Decision
+	}
+	run := func(req CreateSessionRequest) seen {
+		t.Helper()
+		req.ProjectRoot = t.TempDir()
+		os.WriteFile(filepath.Join(req.ProjectRoot, "notes.txt"), []byte("hello"), 0o644)
+		ses, err := e.CreateSession(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Prompt(ctx, ses.ID, "edit the notes")
+		waitFor(t, ch, func(ev event.Event) bool { return ev.Type == event.PermissionRequested && ev.SID == ses.ID })
+		var s seen
+		items, _ := e.Attention(ctx)
+		for _, it := range items {
+			if it.Session.ID == ses.ID && len(it.Requests) == 1 {
+				s.inbox = it.Requests[0]
+			}
+		}
+		allow := slices.IndexFunc(s.inbox.Options, func(o permission.Option) bool { return o.Kind == "allow_once" })
+		if allow < 0 {
+			t.Fatalf("no allow_once in %+v", s.inbox)
+		}
+		e.Decide(DecideRequest{RequestID: s.inbox.ID, OptionID: s.inbox.Options[allow].ID})
+		waitIdle(t, ch, ses.ID)
+		if b, _ := os.ReadFile(filepath.Join(req.ProjectRoot, "notes.txt")); string(b) != "hello edited" {
+			t.Errorf("notes.txt = %q", b)
+		}
+		evs, _ := e.Events(ctx, ses.ID, 0, 0)
+		for _, ev := range evs {
+			switch ev.Type {
+			case event.ToolCall:
+				json.Unmarshal(ev.Data, &s.call)
+			case event.PermissionRequested:
+				json.Unmarshal(ev.Data, &s.asked)
+			case event.PermissionDecided:
+				json.Unmarshal(ev.Data, &s.decided)
+			}
+		}
+		// The paths, compared below, without the project's own folder.
+		for _, r := range []*permission.Request{&s.asked, &s.inbox} {
+			var names []string
+			for _, p := range r.Paths {
+				names = append(names, filepath.Base(p))
+			}
+			r.Paths = names
+		}
+		return s
+	}
+	agent, builtin := run(CreateSessionRequest{ProfileID: "ref"}), run(CreateSessionRequest{ProviderID: "s", Model: "m"})
+
+	for _, s := range []seen{agent, builtin} {
+		if s.inbox.ID == "" || s.inbox.ID != s.asked.ID || s.inbox.ToolCallID != s.decided.ToolCallID || s.decided.Actor != permission.ActorUser || s.decided.Outcome != permission.Allowed {
+			t.Errorf("asked %+v, in the inbox %+v, decided %+v", s.asked, s.inbox, s.decided)
+		}
+	}
+	look := func(r permission.Request) string {
+		return fmt.Sprintf("%s %s %q %v", r.Tool, r.Kind, r.Title, r.Paths)
+	}
+	if a, b := look(agent.inbox), look(builtin.inbox); a != b || a != `edit_file edit "Edit notes.txt" [notes.txt]` {
+		t.Errorf("in the inbox: the agent's %s, the built-in's %s", a, b)
+	}
+	if a, b := look(agent.asked), look(builtin.asked); a != b {
+		t.Errorf("in the transcript: the agent's %s, the built-in's %s", a, b)
+	}
+	if agent.call != builtin.call {
+		t.Errorf("the calls: the agent's %+v, the built-in's %+v", agent.call, builtin.call)
 	}
 }
 

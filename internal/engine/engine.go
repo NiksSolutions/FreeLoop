@@ -407,7 +407,9 @@ func Open(opts Options) (*Engine, error) {
 			interval = time.Second
 		}
 		e.watching.Add(1)
-		go e.watch(interval)
+		// The files are fingerprinted before Open returns, so an edit made after it is
+		// seen however late the goroutine starts (SET-001).
+		go e.watch(interval, e.newConfigWatch())
 	}
 	e.scheduleCtx, e.cancelSchedule = context.WithCancel(context.Background())
 	if opts.ScheduleInterval >= 0 {

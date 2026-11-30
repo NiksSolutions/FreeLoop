@@ -14,7 +14,9 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
+	"github.com/FinanceNik/Freeloop/internal/mcp"
 	"github.com/FinanceNik/Freeloop/internal/permission"
+	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
@@ -149,4 +151,82 @@ func referenceAgentSession(t *testing.T, dir string) (*Engine, session.Session) 
 		t.Fatal(err)
 	}
 	return e, ses
+}
+
+// NFR-REL-002: an MCP server that crashes mid-call fails that call with the reason in
+// the transcript, and nothing more: the turn ends as usual, the session takes its next
+// message, another session runs untouched, and the server shows as failed with its
+// last words.
+func TestAnMCPServerCrashEndsOnlyItsCall(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	exe, _ := os.Executable()
+	info, err := e.SaveMCPServer(SaveMCPServerRequest{Server: config.MCPServer{
+		ID: "flaky", Name: "Flaky", Transport: "stdio", Command: exe, Env: map[string]string{"FREELOOP_MCP_TEST_SERVER": "crash"}, Enabled: true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ApproveMCPServer(ctx, "flaky", info.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AddRule(permission.Rule{Effect: permission.Allow, Tool: "mcp__flaky__*"}); err != nil {
+		t.Fatal(err)
+	}
+	withScript(e, "crashing", scripted.Step{Calls: []scripted.Call{{Name: "mcp__flaky__crash", Input: map[string]any{}}}}, scripted.Step{Text: "done"})
+	withScript(e, "calm", scripted.Step{Text: "fine"})
+	a, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "crashing", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "calm", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, a.ID, "go")
+	waitIdle(t, ch, a.ID)
+
+	ended := func(sid string) string {
+		t.Helper()
+		evs, _ := e.Events(ctx, sid, 0, 0)
+		reason := ""
+		for _, ev := range evs {
+			if ev.Type == event.TurnEnded {
+				var d event.TurnEndedData
+				json.Unmarshal(ev.Data, &d)
+				reason = d.StopReason
+			}
+		}
+		return reason
+	}
+	evs, _ := e.Events(ctx, a.ID, 0, 0)
+	if !slices.ContainsFunc(evs, func(ev event.Event) bool {
+		return ev.Type == event.ToolCallUpdate && strings.Contains(string(ev.Data), `"failed"`)
+	}) {
+		t.Error("the crashed call is not shown as failed")
+	}
+	if r := ended(a.ID); r != "end_turn" {
+		t.Errorf("the turn ended with %q", r)
+	}
+	if got, _ := e.GetSession(ctx, a.ID); got.Status != session.StatusIdle {
+		t.Errorf("the session is %s", got.Status)
+	}
+	if st := e.mcp.Status("flaky"); st.State != mcp.Failed || !strings.Contains(st.Error, "fell over") {
+		t.Errorf("the server's status = %+v", st)
+	}
+
+	e.Prompt(ctx, b.ID, "hi")
+	waitIdle(t, ch, b.ID)
+	if r := ended(b.ID); r != "end_turn" {
+		t.Errorf("the other session's turn ended with %q", r)
+	}
+	n := len(evs)
+	e.Prompt(ctx, a.ID, "again")
+	waitIdle(t, ch, a.ID)
+	if evs, _ = e.Events(ctx, a.ID, 0, 0); len(evs) <= n || ended(a.ID) != "end_turn" {
+		t.Errorf("the next message: %d events, ended %q", len(evs)-n, ended(a.ID))
+	}
 }

@@ -122,3 +122,27 @@ func TestSwitchModelMidSession(t *testing.T) {
 		t.Error("switched to an unknown provider")
 	}
 }
+
+// SET-004: a session created with nothing chosen but its folder starts on the default
+// profile set in Settings, and so on its provider, model and mode.
+func TestANewSessionTakesTheDefaults(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	withScript(e, "s", scripted.Step{Text: "hi"})
+	if _, err := e.SaveProfile(config.Profile{ID: "work", Name: "Work", Provider: "s", Model: "small", Mode: "plan"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := e.Config()
+	cfg.Defaults.ProfileID = "work"
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ses.ProfileID != "work" || ses.ProviderID != "s" || ses.Model != "small" || ses.Mode != "plan" {
+		t.Errorf("session = profile %s, %s %s, %s mode", ses.ProfileID, ses.ProviderID, ses.Model, ses.Mode)
+	}
+}

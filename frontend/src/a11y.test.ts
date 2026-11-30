@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { contrast, editMark, pickLabel, quietCommand, screenName, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand } from "./a11y.ts";
+import { contrast, editMark, heardChange, pickLabel, quietCommand, screenName, scrollMotion, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand } from "./a11y.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a screen has a name, and a session goes by its title", () => {
@@ -94,6 +94,48 @@ for (const [name, t] of Object.entries(themes())) {
     assert.deepEqual(low, []);
   });
 }
+
+// NFR-A11Y-002: a request for approval in the open session, and the end of its turn,
+// are said through a live region; the words streamed in between are not.
+test("a new approval and a turn's end are announced, and nothing else", () => {
+  const call = (title: string) => ({ kind: "tool", title });
+  const running = { waiting: 0, running: true };
+  assert.equal(heardChange(running, { waiting: [call("git push")], running: true, status: "waiting_permission" }), "Approval needed: git push");
+  assert.equal(heardChange({ waiting: 1, running: true }, { waiting: [call("git push"), call("rm -r build")], running: true, status: "waiting_permission" }), "Approval needed: rm -r build");
+  // The same request still waiting, or answered: nothing new to say.
+  assert.equal(heardChange({ waiting: 1, running: true }, { waiting: [call("git push")], running: true, status: "waiting_permission" }), "");
+  assert.equal(heardChange({ waiting: 1, running: true }, { waiting: [], running: true, status: "running" }), "");
+  assert.equal(heardChange(running, { waiting: [], running: true, status: "running" }), "");
+  assert.equal(heardChange(running, { waiting: [], running: false, status: "idle" }), "Turn finished");
+  assert.equal(heardChange(running, { waiting: [], running: false, status: "error" }), "The turn stopped with an error");
+  assert.equal(heardChange({ waiting: 0, running: false }, { waiting: [], running: false, status: "idle" }), "");
+  const view = readFileSync(new URL("./SessionView.tsx", import.meta.url), "utf8");
+  assert.match(view, /role="status" aria-live="polite">\s*\{active && announcement\}/);
+});
+
+// NFR-A11Y-002: with reduced motion asked for, nothing moves: the stylesheet stops every
+// animation and transition, and no scroll the app starts is smooth.
+test("reduced motion stops animations, transitions and smooth scrolls", () => {
+  const still = css.match(/@media \(prefers-reduced-motion: reduce\) \{\s*\*,\s*\*::before,\s*\*::after \{([^}]*)\}/);
+  assert.ok(still, "no reduced-motion rule for every element");
+  for (const rule of ["animation: none !important", "transition: none !important", "scroll-behavior: auto !important"]) assert.ok(still[1].includes(rule), rule);
+  const dir = new URL("./", import.meta.url);
+  for (const name of readdirSync(dir)) {
+    if (!/\.tsx?$/.test(name) || name.endsWith(".test.ts")) continue;
+    assert.doesNotMatch(readFileSync(new URL(name, dir), "utf8"), /behavior:\s*"smooth"/, name);
+  }
+  const had = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+  const media = (reduce: boolean) => (query: string) => ({ matches: reduce && query === "(prefers-reduced-motion: reduce)" });
+  try {
+    Object.defineProperty(globalThis, "matchMedia", { value: media(true), configurable: true });
+    assert.equal(scrollMotion(), "auto");
+    Object.defineProperty(globalThis, "matchMedia", { value: media(false), configurable: true });
+    assert.equal(scrollMotion(), "smooth");
+  } finally {
+    if (had) Object.defineProperty(globalThis, "matchMedia", had);
+    else delete (globalThis as { matchMedia?: unknown }).matchMedia;
+  }
+});
 
 test("no text size is fixed in pixels, so the Font size setting reaches all of it", () => {
   assert.deepEqual(css.match(/font-size:\s*[\d.]+px/g) ?? [], []);
