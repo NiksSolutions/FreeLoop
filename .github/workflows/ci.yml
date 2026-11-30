@@ -622,7 +622,13 @@ jobs:
   # not exist would create it with no protection, so it is not named here yet.
   sign:
     needs: release
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    # Said in full: a job runs only when every job before it, however far back, passed,
+    # unless its if: says otherwise, and the release job waits for jobs that are skipped
+    # (proven, in a dry run; on a tag, the checks a dry run already passed). Left to
+    # that rule, sign and publish were skipped and a tag made no draft.
+    if: >-
+      !cancelled() && needs.release.result == 'success'
+      && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.dry_run))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -680,7 +686,9 @@ jobs:
   # draft; it builds and installs nothing.
   publish:
     needs: [release, sign]
-    if: startsWith(github.ref, 'refs/tags/v') && !inputs.dry_run
+    if: >-
+      !cancelled() && needs.release.result == 'success' && needs.sign.result == 'success'
+      && startsWith(github.ref, 'refs/tags/v') && !inputs.dry_run
     runs-on: ubuntu-latest
     permissions:
       contents: write
