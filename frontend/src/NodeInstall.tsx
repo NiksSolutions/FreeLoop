@@ -74,14 +74,14 @@ export function NodeOffer({ need, node }: { need: NodeNeed; node: NodeDownload }
           <progress max={st.size} value={st.received} aria-label={t("node.progress")} />
           <p className="row wrap">
             <span>{t("node.received", { received: size(st.received), total: size(st.size) })}</span>
-            <button onClick={node.cancel}>{t("node.stop")}</button>
+            <button type="button" onClick={node.cancel}>{t("node.stop")}</button>
           </p>
         </div>
       )}
       {offered && (
         <>
           <p className="row">
-            <button className="primary" onClick={node.install}>
+            <button type="button" className="primary" onClick={node.install}>
               {t("node.install", { version: st!.version, size: size(st!.size) })}
             </button>
           </p>
@@ -103,7 +103,7 @@ export function NodeInstalled({ node }: { node: NodeDownload }) {
   return (
     <p className="muted row">
       <span>{t("node.installed", { version: node.status.version, folder: node.status.folder })}</span>
-      <button onClick={node.remove}>{t("common.remove")}</button>
+      <button type="button" onClick={node.remove}>{t("common.remove")}</button>
     </p>
   );
 }

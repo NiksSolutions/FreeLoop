@@ -639,6 +639,23 @@ func (s *EngineService) RemoveNode() error {
 	return s.eng.RemoveNode()
 }
 
+// GitStatus says whether Git for Windows, which commands run through on Windows,
+// is there and how the app's install of it goes (OQ-043).
+func (s *EngineService) GitStatus() engine.GitStatus {
+	return s.eng.GitStatus()
+}
+
+// InstallGit downloads Git for Windows' installer and runs it for this account, on
+// the user's click.
+func (s *EngineService) InstallGit() error {
+	return s.eng.InstallGit()
+}
+
+// CancelGitInstall stops that download.
+func (s *EngineService) CancelGitInstall() {
+	s.eng.CancelGitInstall()
+}
+
 // SignInAgent opens a terminal tab in the session running its agent's own command
 // to sign in (HRN-022).
 func (s *EngineService) SignInAgent(ctx context.Context, sid string) (engine.TerminalInfo, error) {

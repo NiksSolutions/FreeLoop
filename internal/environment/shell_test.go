@@ -86,6 +86,17 @@ func TestGitBash(t *testing.T) {
 	}
 }
 
+// The git beside the Git Bash found goes on PATH: <root>\cmd for <root>\bin\bash.exe.
+func TestWithGitCmd(t *testing.T) {
+	bash := `C:\Users\a\AppData\Local\Programs\Git\bin\bash.exe`
+	if got, want := withGitCmd(`C:\Windows\system32;C:\Windows`, bash), `C:\Windows\system32;C:\Windows;C:\Users\a\AppData\Local\Programs\Git\cmd`; got != want {
+		t.Errorf("withGitCmd = %q, want %q", got, want)
+	}
+	if got, want := withGitCmd("", bash), `C:\Users\a\AppData\Local\Programs\Git\cmd`; got != want {
+		t.Errorf("on an empty PATH = %q, want %q", got, want)
+	}
+}
+
 // On Windows the shell is Git Bash, run as a login shell, and a machine without it
 // still has a shell whose start explains what to install.
 func TestShellForWindows(t *testing.T) {

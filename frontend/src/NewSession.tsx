@@ -30,6 +30,7 @@ import type { Defaults } from "../bindings/github.com/FinanceNik/Freeloop/intern
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { NodeOffer, useNode } from "./NodeInstall.tsx";
+import { GitOffer } from "./GitInstall.tsx";
 
 interface Props {
   providers: ProviderInfo[];
@@ -512,6 +513,7 @@ export default function NewSession({ providers, projects, environments, profiles
             </span>
           )}
         </label>
+        <GitOffer onError={onError} />
         {harness?.node ? (
           <NodeOffer need={harness.node} node={node} />
         ) : (

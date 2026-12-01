@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Shell is the shell this machine's commands run through (OQ-019). Commands
@@ -107,7 +108,7 @@ func winDir(p string) string {
 // Windows, that Git for Windows has to be installed (OQ-043).
 func startHint(err error) error {
 	if runtime.GOOS == "windows" && errors.Is(err, exec.ErrNotFound) && LoginShell().Path == "bash.exe" {
-		return fmt.Errorf("%w: Freeloop runs commands through Git Bash; install Git for Windows from https://git-scm.com/download/win and restart Freeloop", err)
+		return fmt.Errorf("%w: Freeloop runs commands through Git Bash; install Git for Windows with the button in the new-session form, or from https://git-scm.com/download/win, then send the message again", err)
 	}
 	return err
 }
@@ -152,30 +153,62 @@ func winBase(p string) string {
 }
 
 var (
-	shellOnce sync.Once
-	shell     Shell
+	shellMu     sync.Mutex
+	shell       Shell
+	shellLooked time.Time
 )
 
-// LoginShell is the shell for this machine, chosen once.
+// LoginShell is the shell for this machine, chosen once. On Windows, while no Git
+// Bash is found, it is looked for again every few seconds, so Git for Windows
+// installed while the app runs is taken without a restart.
 func LoginShell() Shell {
-	shellOnce.Do(func() {
-		passwd := ""
-		switch runtime.GOOS {
-		case "darwin":
-		case "windows":
-			passwd = GitBash(exec.LookPath, os.Getenv, func(p string) bool {
-				fi, err := os.Stat(p)
-				return err == nil && !fi.IsDir()
-			})
-		default:
-			passwd = passwdShell()
-		}
-		shell = ShellFor(runtime.GOOS, passwd, os.Getenv("SHELL"), func(p string) bool {
+	shellMu.Lock()
+	defer shellMu.Unlock()
+	if shell.Path != "" && (shell.Path != "bash.exe" || time.Since(shellLooked) < 3*time.Second) {
+		return shell
+	}
+	shellLooked = time.Now()
+	passwd := ""
+	switch runtime.GOOS {
+	case "darwin":
+	case "windows":
+		passwd = GitBash(exec.LookPath, os.Getenv, func(p string) bool {
 			fi, err := os.Stat(p)
-			return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
+			return err == nil && !fi.IsDir()
 		})
+		if _, err := exec.LookPath("git.exe"); passwd != "" && err != nil {
+			os.Setenv("PATH", withGitCmd(os.Getenv("PATH"), passwd))
+		}
+	default:
+		passwd = passwdShell()
+	}
+	shell = ShellFor(runtime.GOOS, passwd, os.Getenv("SHELL"), func(p string) bool {
+		fi, err := os.Stat(p)
+		return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
 	})
 	return shell
+}
+
+// LookForShellAgain makes the next LoginShell look for a missing Git Bash at once,
+// as after the app installed Git for Windows.
+func LookForShellAgain() {
+	shellMu.Lock()
+	shellLooked = time.Time{}
+	shellMu.Unlock()
+}
+
+// withGitCmd is the Windows PATH list path with the cmd folder of the Git for
+// Windows that bash, <root>\bin\bash.exe, belongs to. LoginShell adds it when no git
+// is on PATH, so the app's own git (checkpoints, the Diff tab) is the one beside
+// the Git Bash it found: Git Bash is also looked for in folders that need not be on
+// PATH, and the PATH Git's installer sets reaches only programs started after it
+// (found on Windows, 2026-12-01).
+func withGitCmd(path, bash string) string {
+	cmd := winDir(winDir(bash)) + `\cmd`
+	if path == "" {
+		return cmd
+	}
+	return path + ";" + cmd
 }
 
 // passwdShell is the login shell the password database has for the current

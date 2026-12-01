@@ -211,6 +211,8 @@ type Engine struct {
 	voice *voice
 	// node is the Node.js the app downloads for agents (HRN-022).
 	node *nodeDownload
+	// git is the app's install of Git for Windows (OQ-043).
+	git *gitInstall
 	// notifying is the notice goroutine, which ends when the bus closes.
 	notifying sync.WaitGroup
 	// settingsMu is held from a read of the config to its write, so two changes made
@@ -308,6 +310,7 @@ func Open(opts Options) (*Engine, error) {
 	e := &Engine{
 		voice:         newVoice(opts.ScriptedVoice),
 		node:          newNodeDownload(),
+		git:           newGitInstall(),
 		gh:            "gh",
 		hookProgram:   opts.HookProgram,
 		sshConfig:     opts.SSHConfig,
@@ -453,6 +456,7 @@ func (e *Engine) Close() error {
 	e.mcp.StopAll()
 	e.voice.close()
 	e.node.close()
+	e.git.close()
 	// A download for an update in place ends with the app (SET-008).
 	e.selfUpdate.stop()
 	close(e.quit)

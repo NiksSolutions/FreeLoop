@@ -7,6 +7,7 @@ import ClaudeImport from "./ClaudeImport.tsx";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { NodeOffer, useNode } from "./NodeInstall.tsx";
+import { GitOffer } from "./GitInstall.tsx";
 
 // The files and the command a trusted project's sessions use, named as they are.
 const AGENTS_MD = "AGENTS.md";
@@ -102,6 +103,7 @@ export default function Onboarding({ config, providers, harnesses, onProvidersCh
 
       {step === "provider" && (
         <>
+          <GitOffer onError={onError} />
           {agents.length > 0 && (
             <section className="choice" aria-labelledby="choice-agent">
               <h3 id="choice-agent">{t("onboarding.agent.title")}</h3>
