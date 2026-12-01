@@ -148,6 +148,11 @@ export function showInFiles(): string {
   return t(pick("platform.showIn.mac", "platform.showIn.windows", "platform.showIn.linux"));
 }
 
+// folderPlaceholder is an example of a project folder's path, as this system writes it.
+export function folderPlaceholder(): string {
+  return t(pick("newSession.folderPlaceholder.mac", "newSession.folderPlaceholder.windows", "newSession.folderPlaceholder.linux"));
+}
+
 // secretStore is where the app keeps keys and secrets, as used in a sentence.
 export function secretStore(): string {
   return t(pick("platform.secretStore.mac", "platform.secretStore.windows", "platform.secretStore.linux"));

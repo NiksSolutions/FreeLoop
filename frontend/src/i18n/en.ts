@@ -2482,7 +2482,9 @@ export const en = {
   "newSession.anotherFolder": "Another folder…",
   "newSession.folder": "Project folder",
   // An example path in the folder field.
-  "newSession.folderPlaceholder": "/Users/you/code/project",
+  "newSession.folderPlaceholder.mac": "/Users/you/code/project",
+  "newSession.folderPlaceholder.windows": "C:\\Users\\you\\code\\project",
+  "newSession.folderPlaceholder.linux": "/home/you/code/project",
   "newSession.choose": "Choose…",
   "newSession.trust.ask": "Do you trust this folder?",
   // {agents}, {claude}, {settings} and {git} are AGENTS.md, CLAUDE.md, .freeloop/ and git status, as code.

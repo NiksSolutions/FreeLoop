@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { ariaKeys, chord, detectOS, fileManager, forPlatform, keyLabel, primaryKey, primaryOnly, secretStore, inFileManager, setPlatform, showInFiles, systemName, terminalClipboard } from "./platform.ts";
+import { ariaKeys, chord, detectOS, fileManager, folderPlaceholder, forPlatform, keyLabel, primaryKey, primaryOnly, secretStore, inFileManager, setPlatform, showInFiles, systemName, terminalClipboard } from "./platform.ts";
 import { approvalHint, approvalShortcut, bindingOf, bindingProblem, comboOf, defaultKey, pressed, setBindings } from "./shortcuts.ts";
 import { isSettingsShortcut, textSizeAfter } from "./settings.ts";
 import { setLanguage } from "./i18n.ts";
@@ -68,9 +68,11 @@ test("on Windows and Linux the primary key is Ctrl and shortcuts are spelled out
   setPlatform(WINDOWS);
   assert.equal(showInFiles(), "Show in File Explorer");
   assert.equal(secretStore(), "Windows Credential Manager");
+  assert.equal(folderPlaceholder(), "C:\\Users\\you\\code\\project");
   setPlatform(LINUX);
   assert.equal(showInFiles(), "Show in file manager");
   assert.equal(secretStore(), "the system keyring");
+  assert.equal(folderPlaceholder(), "/home/you/code/project");
 });
 
 test("text written for a Mac reads right on each system", () => {

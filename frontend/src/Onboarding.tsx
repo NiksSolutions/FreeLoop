@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { secretStore } from "./platform.ts";
+import { folderPlaceholder, secretStore } from "./platform.ts";
 import { EngineService, type Config, type HarnessInfo, type ProviderInfo } from "./api.ts";
 import { settingsSaver } from "./settingsSaver.ts";
 import Providers from "./Providers.tsx";
@@ -172,7 +172,7 @@ export default function Onboarding({ config, providers, harnesses, onProvidersCh
           <label>
             {t("newSession.folder")}
             <div className="row">
-              <input value={root} onChange={(e) => setRoot(e.target.value)} placeholder={t("newSession.folderPlaceholder")} />
+              <input value={root} onChange={(e) => setRoot(e.target.value)} placeholder={folderPlaceholder()} />
               <button type="button" onClick={choose}>
                 {t("newSession.choose")}
               </button>

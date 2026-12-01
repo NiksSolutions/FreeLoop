@@ -2208,7 +2208,9 @@ export const de = translationOf<typeof en>()({
   "newSession.workflowStartsAt": "{name}: Die Sitzung beginnt damit bei „{stage}“, und die Leiste der Schritte über ihrem Eingabefeld zeigt, was danach kommt.",
   "newSession.anotherFolder": "Anderer Ordner…",
   "newSession.folder": "Projektordner",
-  "newSession.folderPlaceholder": "/Users/name/code/projekt",
+  "newSession.folderPlaceholder.mac": "/Users/name/code/projekt",
+  "newSession.folderPlaceholder.windows": "C:\\Users\\name\\code\\projekt",
+  "newSession.folderPlaceholder.linux": "/home/name/code/projekt",
   "newSession.choose": "Auswählen…",
   "newSession.trust.ask": "Diesem Ordner vertrauen?",
   "newSession.trust.until":

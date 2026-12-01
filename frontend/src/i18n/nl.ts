@@ -2201,7 +2201,9 @@ export const nl = translationOf<typeof en>()({
   "newSession.workflowStartsAt": "{name}: de sessie begint hiermee bij ‘{stage}’, en de fasebalk boven het invoervak toont wat daarna komt.",
   "newSession.anotherFolder": "Andere map…",
   "newSession.folder": "Projectmap",
-  "newSession.folderPlaceholder": "/Users/naam/code/project",
+  "newSession.folderPlaceholder.mac": "/Users/naam/code/project",
+  "newSession.folderPlaceholder.windows": "C:\\Users\\naam\\code\\project",
+  "newSession.folderPlaceholder.linux": "/home/naam/code/project",
   "newSession.choose": "Kiezen…",
   "newSession.trust.ask": "Deze map vertrouwen?",
   "newSession.trust.until":

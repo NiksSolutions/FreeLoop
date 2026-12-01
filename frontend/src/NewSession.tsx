@@ -23,6 +23,7 @@ import {
 } from "./api.ts";
 import { inheritedLabel, OPTIMIZER_OFF } from "./optimizers.ts";
 import { orderModels } from "./models.ts";
+import { folderPlaceholder } from "./platform.ts";
 import { profileGroups, startingEnvironment, startingModel, startingProfile } from "./newSession.ts";
 import { trustLines } from "./trust.ts";
 import type { Defaults } from "../bindings/github.com/FinanceNik/Freeloop/internal/config/models";
@@ -404,7 +405,7 @@ export default function NewSession({ providers, projects, environments, profiles
         <label>
           {t("newSession.folder")}
           <div className="row">
-            <input value={root} onChange={(e) => setRoot(e.target.value)} placeholder={t("newSession.folderPlaceholder")} required />
+            <input value={root} onChange={(e) => setRoot(e.target.value)} placeholder={folderPlaceholder()} required />
             <button type="button" onClick={choose}>
               {t("newSession.choose")}
             </button>
