@@ -5,6 +5,8 @@ import "@xterm/xterm/css/xterm.css";
 import { EngineService, TERMINAL_EVENT_NAME, type Session, type TerminalInfo, type TerminalOutput } from "./api.ts";
 import { after, bytesOf, countWide, fitSize } from "./terminal.ts";
 import { terminalClipboard } from "./platform.ts";
+import { openURL } from "./host.ts";
+import { safeHref } from "./markdown.ts";
 import { t } from "./i18n.ts";
 
 // TerminalPanel is the Terminal tab of the right panel (GUI-012): shells in
@@ -135,6 +137,15 @@ function TerminalView({ id, onError }: { id: string; onError: (err: unknown) => 
       theme: themeColors(),
       // The Unicode add-on needs it, and nothing else here uses it.
       allowProposedApi: true,
+      // A link a program prints (OSC 8), such as an agent's sign-in, opens in the
+      // system's browser as one in a message does. xterm's own asked with the page's
+      // bare confirm box and opened it in the app's window (found on Linux, 2026-12-01).
+      linkHandler: {
+        activate: (_e, uri) => {
+          const href = safeHref(uri);
+          if (href) openURL(href).catch(failed);
+        },
+      },
     });
     countWide(term);
     // For the app check, which cannot reach the terminal object.
