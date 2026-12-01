@@ -9,7 +9,7 @@ Freeloop is an open-source desktop app for macOS, Windows and Linux that puts yo
 
 The limits: this decides what an agent asks to do. An approved shell command runs as you unless the environment is sandboxed, and only a sandbox or a container holds against an agent that does not ask. [docs/VISION.md](docs/VISION.md) says what has been tested with which agent, and [docs/SECURITY.md](docs/SECURITY.md) the rest.
 
-Status: early. The fourth beta, 0.1.0-beta.4, follows 0.1.0-beta.3 (2026-11-30) and the first, 0.1.0-beta.1 (2026-11-22), for a few testers. Most of what v1 lists is built; [docs/ROADMAP.md](docs/ROADMAP.md) says what each milestone covers and what remains. The Mac app is in daily use; the Windows and Linux builds are new: Linux has run on Ubuntu 24.04, Windows not yet on a desktop, so expect rough edges there. The release files are not signed for Apple or Microsoft. The specification is in `docs/`.
+Status: early. The fourth beta, 0.1.0-beta.4, follows 0.1.0-beta.3 (2026-11-30) and the first, 0.1.0-beta.1 (2026-11-22), for a few testers. Most of what v1 lists is built; [docs/ROADMAP.md](docs/ROADMAP.md) says what each milestone covers and what remains. The Mac app is in daily use; the Windows and Linux builds are new: they have run on Windows 11 and Ubuntu 24.04, so expect rough edges there. The release files are not signed for Apple or Microsoft. The specification is in `docs/`.
 
 ## What it does
 
