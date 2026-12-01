@@ -151,6 +151,32 @@ var builtinStyles = []Style{
 			"series-1": "#644ac9", "series-2": "#106e05", "series-3": "#056893", "series-4": "#ad5620", "series-5": "#9d0848", "series-other": "#8f8970",
 		},
 	},
+	{
+		// After Obsidian's Default theme as Obsidian 1.9.12 ships it, read from its own
+		// stylesheet: the base greys, the purple accent with lighter purple links in the
+		// dark, and its green, orange, red and pink, pink for git since purple is the
+		// accent. Its faint text, the input borders and, in the light, green, orange, red
+		// and pink are deepened or lightened to read, and the accent a shade deeper so
+		// white text on it does. The fonts stay the app's, which on a Mac are Obsidian's:
+		// the system font and its monospace.
+		ID: "obsidian", Name: "Obsidian Default",
+		Dark: map[string]string{
+			"bg-app": "#262626", "bg": "#1e1e1e", "surface": "#242424", "surface-2": "#363636", "input": "#2a2a2a",
+			"border": "#363636", "border-strong": "#3f3f3f", "input-border": "#767676",
+			"text": "#dadada", "muted": "#b3b3b3", "faint": "#8c8c8c",
+			"accent": "#7f4ef4", "accent-text": "#ffffff", "link": "#a68af9", "focus": "#8a5cf5",
+			"ok": "#44cf6e", "warn": "#e9973f", "danger": "#fb464c", "git": "#fa99cd",
+			"series-1": "#a882ff", "series-2": "#53dfdd", "series-3": "#e9973f", "series-4": "#fa99cd", "series-5": "#44cf6e", "series-other": "#999999",
+		},
+		Light: map[string]string{
+			"bg-app": "#f6f6f6", "bg": "#ffffff", "surface": "#fafafa", "surface-2": "#e0e0e0", "input": "#ffffff",
+			"border": "#e0e0e0", "border-strong": "#d4d4d4", "input-border": "#939393",
+			"text": "#222222", "muted": "#5c5c5c", "faint": "#717171",
+			"accent": "#7f4ef4", "accent-text": "#ffffff", "link": "#7f4ef4", "focus": "#8a5cf5",
+			"ok": "#008818", "warn": "#c45000", "danger": "#e02540", "git": "#d13581",
+			"series-1": "#7852ee", "series-2": "#009f9d", "series-3": "#e36d00", "series-4": "#d53984", "series-5": "#00a63b", "series-other": "#707070",
+		},
+	},
 }
 
 // BuiltinStyles returns the styles the app ships, each its own copy.
