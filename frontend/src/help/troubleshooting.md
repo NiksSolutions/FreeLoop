@@ -46,7 +46,7 @@ Use the banner's **Continue on** button, or the **Another profile…** menu, to 
 
 On Linux, **Local, sandboxed** runs commands under bubblewrap. Install the `bubblewrap` package if the session says it's missing.
 
-Bubblewrap needs unprivileged user namespaces. Ubuntu 24.04 and later withhold them, through AppArmor, from programs that have no profile of their own, so the session says the sandbox would not start. To give bubblewrap a profile, save this as `/etc/apparmor.d/bwrap`:
+Bubblewrap needs unprivileged user namespaces, and so does pasta, from the `passt` package, which gives sandboxed commands their network. Ubuntu 24.04 and later withhold them, through AppArmor, from programs that have no profile of their own, so the session says the sandbox would not start. To give bubblewrap a profile, save this as `/etc/apparmor.d/bwrap`:
 
 ```
 abi <abi/4.0>,
@@ -58,9 +58,21 @@ profile bwrap /usr/bin/bwrap flags=(unconfined) {
 }
 ```
 
-Then load it with `sudo apparmor_parser -r /etc/apparmor.d/bwrap` and start the session again.
+If pasta is installed, give it one too, saved as `/etc/apparmor.d/pasta`. Ubuntu's own profile for the package covers only `passt`, not `pasta`:
 
-> This lets every program that runs bubblewrap create user namespaces, as Flatpak does; Ubuntu restricts them to make some kernel attacks harder. If you would rather not, use a Docker environment to confine commands instead.
+```
+abi <abi/4.0>,
+include <tunables/global>
+
+profile pasta /usr/bin/pasta flags=(unconfined) {
+  userns,
+  include if exists <local/pasta>
+}
+```
+
+Then load them with `sudo apparmor_parser -r /etc/apparmor.d/bwrap /etc/apparmor.d/pasta` (leave out the second without pasta) and start the session again.
+
+> This lets every program that runs bubblewrap or pasta create user namespaces, as Flatpak does; Ubuntu restricts them to make some kernel attacks harder. If you would rather not, use a Docker environment to confine commands instead.
 
 ## Configuration problems and logs
 

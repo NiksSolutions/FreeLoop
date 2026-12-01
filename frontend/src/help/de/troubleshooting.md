@@ -46,7 +46,7 @@ Mit der Schaltfläche **Auf … fortfahren** im Banner oder dem Menü **Anderes 
 
 Unter Linux führt **Local, sandboxed** Befehle unter bubblewrap aus. Meldet die Sitzung, dass es fehlt, das Paket `bubblewrap` installieren.
 
-Bubblewrap braucht unprivilegierte User-Namespaces. Ubuntu 24.04 und neuer verweigert sie über AppArmor allen Programmen ohne eigenes Profil, deshalb meldet die Sitzung, dass die Sandbox nicht starten würde. Um bubblewrap ein Profil zu geben, Folgendes als `/etc/apparmor.d/bwrap` speichern:
+Bubblewrap braucht unprivilegierte User-Namespaces, ebenso pasta aus dem Paket `passt`, das Befehlen in der Sandbox ihr Netzwerk gibt. Ubuntu 24.04 und neuer verweigert sie über AppArmor allen Programmen ohne eigenes Profil, deshalb meldet die Sitzung, dass die Sandbox nicht starten würde. Um bubblewrap ein Profil zu geben, Folgendes als `/etc/apparmor.d/bwrap` speichern:
 
 ```
 abi <abi/4.0>,
@@ -58,9 +58,21 @@ profile bwrap /usr/bin/bwrap flags=(unconfined) {
 }
 ```
 
-Dann das Profil mit `sudo apparmor_parser -r /etc/apparmor.d/bwrap` laden und die Sitzung neu starten.
+Ist pasta installiert, bekommt es ebenfalls eines, gespeichert als `/etc/apparmor.d/pasta`. Ubuntus eigenes Profil für das Paket gilt nur für `passt`, nicht für `pasta`:
 
-> Damit darf jedes Programm, das bubblewrap ausführt, User-Namespaces anlegen, wie es auch Flatpak tut; Ubuntu schränkt sie ein, um manche Angriffe auf den Kernel zu erschweren. Wer das nicht möchte, kann Befehle stattdessen mit einer Docker-Umgebung eingrenzen.
+```
+abi <abi/4.0>,
+include <tunables/global>
+
+profile pasta /usr/bin/pasta flags=(unconfined) {
+  userns,
+  include if exists <local/pasta>
+}
+```
+
+Dann die Profile mit `sudo apparmor_parser -r /etc/apparmor.d/bwrap /etc/apparmor.d/pasta` laden (ohne pasta das zweite weglassen) und die Sitzung neu starten.
+
+> Damit darf jedes Programm, das bubblewrap oder pasta ausführt, User-Namespaces anlegen, wie es auch Flatpak tut; Ubuntu schränkt sie ein, um manche Angriffe auf den Kernel zu erschweren. Wer das nicht möchte, kann Befehle stattdessen mit einer Docker-Umgebung eingrenzen.
 
 ## Konfigurationsprobleme und Protokolle
 

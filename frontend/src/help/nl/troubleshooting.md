@@ -46,7 +46,7 @@ Met de knop **Verdergaan op …** in de banner, of het menu **Ander profiel…**
 
 Op Linux voert **Local, sandboxed** opdrachten uit onder bubblewrap. Het pakket `bubblewrap` installeren als de sessie meldt dat het ontbreekt.
 
-Bubblewrap heeft user namespaces zonder privileges nodig. Ubuntu 24.04 en later onthoudt die via AppArmor aan programma's zonder eigen profiel, dus meldt de sessie dat de sandbox niet zou starten. Om bubblewrap een profiel te geven, dit opslaan als `/etc/apparmor.d/bwrap`:
+Bubblewrap heeft user namespaces zonder privileges nodig, en pasta uit het pakket `passt`, dat opdrachten in de sandbox hun netwerk geeft, ook. Ubuntu 24.04 en later onthoudt die via AppArmor aan programma's zonder eigen profiel, dus meldt de sessie dat de sandbox niet zou starten. Om bubblewrap een profiel te geven, dit opslaan als `/etc/apparmor.d/bwrap`:
 
 ```
 abi <abi/4.0>,
@@ -58,9 +58,21 @@ profile bwrap /usr/bin/bwrap flags=(unconfined) {
 }
 ```
 
-Daarna het profiel laden met `sudo apparmor_parser -r /etc/apparmor.d/bwrap` en de sessie opnieuw starten.
+Is pasta geïnstalleerd, dan krijgt het er ook een, opgeslagen als `/etc/apparmor.d/pasta`. Het eigen profiel van Ubuntu voor het pakket geldt alleen voor `passt`, niet voor `pasta`:
 
-> Hiermee mag elk programma dat bubblewrap uitvoert user namespaces aanmaken, zoals Flatpak ook doet; Ubuntu beperkt ze om sommige aanvallen op de kernel moeilijker te maken. Wie dat liever niet wil, kan opdrachten in plaats daarvan met een Docker-omgeving afschermen.
+```
+abi <abi/4.0>,
+include <tunables/global>
+
+profile pasta /usr/bin/pasta flags=(unconfined) {
+  userns,
+  include if exists <local/pasta>
+}
+```
+
+Daarna de profielen laden met `sudo apparmor_parser -r /etc/apparmor.d/bwrap /etc/apparmor.d/pasta` (zonder pasta het tweede weglaten) en de sessie opnieuw starten.
+
+> Hiermee mag elk programma dat bubblewrap of pasta uitvoert user namespaces aanmaken, zoals Flatpak ook doet; Ubuntu beperkt ze om sommige aanvallen op de kernel moeilijker te maken. Wie dat liever niet wil, kan opdrachten in plaats daarvan met een Docker-omgeving afschermen.
 
 ## Configuratieproblemen en logboeken
 

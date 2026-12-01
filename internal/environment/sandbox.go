@@ -194,7 +194,7 @@ func (l *Local) CheckSandbox(ctx context.Context) error {
 	if l.sandbox.Probe == "" {
 		return errors.New("the sandbox has nowhere to test itself")
 	}
-	res, err := l.Exec(ctx, ExecSpec{Argv: []string{"/bin/sh", "-c", `: > "$1" 2>/dev/null && exit 9; exit 0`, "probe", l.sandbox.Probe}, MaxOutput: 4 << 10})
+	res, err := l.Exec(ctx, ExecSpec{Argv: []string{"/bin/sh", "-c", probeScript, "probe", l.sandbox.Probe}, MaxOutput: 4 << 10})
 	if err != nil {
 		return err
 	}
@@ -205,19 +205,29 @@ func (l *Local) CheckSandbox(ctx context.Context) error {
 		os.Remove(l.sandbox.Probe)
 		return errors.New("the sandbox let a write through that it must refuse, so commands will not run; the session needs another environment")
 	}
-	return fmt.Errorf("the sandbox would not start (exit %d): %s; commands will not run; the session needs another environment.%s", res.ExitCode, res.Output, sandboxStartHint())
+	return fmt.Errorf("the sandbox would not start (exit %d): %s; commands will not run; the session needs another environment.%s", res.ExitCode, res.Output, sandboxStartHint(res.Output))
 }
 
-// sandboxStartHint says why bubblewrap may not start on this system, when the
-// system says so (OQ-037): it needs unprivileged user namespaces.
-func sandboxStartHint() string {
+// probeScript exits 9 when it can create the file its argument names, and 0 when
+// it cannot. "true", not ":": a redirection that fails on a special built-in
+// such as ":" ends a POSIX shell, dash and bash as sh alike, with its own status,
+// so on Linux the probe never reached "exit 0" (found on Ubuntu, 2026-12-01).
+const probeScript = `true 2>/dev/null >"$1" && exit 9; exit 0`
+
+// sandboxStartHint says why the sandbox may not start on this system, when out,
+// what it printed, is about user namespaces and the system says why (OQ-037):
+// bubblewrap and pasta both need unprivileged ones.
+func sandboxStartHint(out string) string {
 	if runtime.GOOS != "linux" {
+		return ""
+	}
+	if o := strings.ToLower(out); !strings.Contains(o, "namespace") && !strings.Contains(o, "uid map") {
 		return ""
 	}
 	read := func(p string) string { b, _ := os.ReadFile(p); return strings.TrimSpace(string(b)) }
 	switch {
 	case read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1":
-		return " This system's AppArmor withholds user namespaces from programs without a profile of their own (Ubuntu 24.04 and later), and bubblewrap needs them: Help, Troubleshooting says how to give it one."
+		return " This system's AppArmor withholds user namespaces from programs without a profile of their own (Ubuntu 24.04 and later), and bubblewrap and pasta need them: Help, Troubleshooting says how to give them one."
 	case read("/proc/sys/kernel/unprivileged_userns_clone") == "0", read("/proc/sys/user/max_user_namespaces") == "0":
 		return " This system has unprivileged user namespaces turned off, and bubblewrap needs them."
 	}
