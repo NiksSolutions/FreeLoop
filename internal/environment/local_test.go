@@ -540,7 +540,8 @@ func TestCopyFrom(t *testing.T) {
 	if !bytes.Equal(got, data) {
 		t.Fatal("the copy differs")
 	}
-	if fi, _ := os.Stat(filepath.Join(to, "in", "export.csv")); fi.Mode().Perm() != 0o600 {
+	// Windows keeps no such bits: every file there reads as 0666, or 0444 read-only.
+	if fi, _ := os.Stat(filepath.Join(to, "in", "export.csv")); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("the copy is %v, the file was 0600", fi.Mode().Perm())
 	}
 	// Over the limit, nothing is written.
