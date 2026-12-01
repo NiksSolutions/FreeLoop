@@ -436,6 +436,12 @@ func TestOneReadFileCallReadsTheSameOnEachProvider(t *testing.T) {
 				continue
 			}
 			out = append(out, line)
+			// The turn is what is compared. waitIdle returns at its end, and the
+			// session's status after it may be written a moment later, so it was in
+			// one provider's shape and not another's (CI, 2026-12-01).
+			if ev.Type == event.TurnEnded {
+				break
+			}
 		}
 		return out
 	}
