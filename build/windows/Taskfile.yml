@@ -86,6 +86,7 @@ tasks:
         "-DLICENSE_FILE={{.ROOT_DIR}}/LICENSE"
         "-DWEBVIEW2={{.ROOT_DIR}}/{{.BIN_DIR}}/windows-nsis/MicrosoftEdgeWebview2Setup.exe"
         "-DICON={{.ROOT_DIR}}/build/windows/icon.ico"
+        "-DWELCOME_BITMAP={{.ROOT_DIR}}/build/windows/welcome.bmp"
         "-DOUTFILE={{.ROOT_DIR}}/{{.WIN_SETUP}}"
         build/windows/installer.nsi
       # The portable zip: the exe with its licenses in one folder, no installer.

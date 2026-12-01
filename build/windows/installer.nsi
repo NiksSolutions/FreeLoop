@@ -6,15 +6,18 @@
 ; (OQ-057). An installed copy updates itself from the portable zip (SET-008).
 ;
 ; makensis runs with -NOCD and is given, from the Taskfile (absolute paths):
-;   ARCH          amd64 or arm64
-;   VERSION       the app's version, as in build/config.yml (0.1.0-beta.4)
-;   VERSION4      the same as four numbers for the version resource (0.1.0.0)
-;   BINARY        the Freeloop.exe to install
-;   NOTICES       its THIRD_PARTY_NOTICES.txt
-;   LICENSE_FILE  the repository's LICENSE
-;   WEBVIEW2      MicrosoftEdgeWebview2Setup.exe, the bootstrapper Wails ships
-;   ICON          build/windows/icon.ico
-;   OUTFILE       where to write the installer
+;   ARCH            amd64 or arm64
+;   VERSION         the app's version, as in build/config.yml (0.1.0-beta.4)
+;   VERSION4        the same as four numbers for the version resource (0.1.0.0)
+;   BINARY          the Freeloop.exe to install
+;   NOTICES         its THIRD_PARTY_NOTICES.txt
+;   LICENSE_FILE    the repository's LICENSE
+;   WEBVIEW2        MicrosoftEdgeWebview2Setup.exe, the bootstrapper Wails ships
+;   ICON            build/windows/icon.ico
+;   WELCOME_BITMAP  build/windows/welcome.bmp, the picture on the Welcome and Finish
+;                   pages in place of NSIS's stock one: the app's icon, drawn by
+;                   build/windows/welcome.py (164 by 314 pixels, 24-bit)
+;   OUTFILE         where to write the installer
 ;
 ; Uninstalling removes the program, its shortcuts and its registry entry; it keeps
 ; the user's data (%APPDATA%\freeloop and the WebView2 cache), as the Mac app's
@@ -51,6 +54,7 @@ RequestExecutionLevel user
 !insertmacro Need LICENSE_FILE
 !insertmacro Need WEBVIEW2
 !insertmacro Need ICON
+!insertmacro Need WELCOME_BITMAP
 !insertmacro Need OUTFILE
 
 Name "${PRODUCT_NAME}"
@@ -72,6 +76,8 @@ VIAddVersionKey "LegalCopyright"  "Copyright 2026 ${COMPANY_NAME}. Apache-2.0."
 
 !define MUI_ICON   "${ICON}"
 !define MUI_UNICON "${ICON}"
+; The uninstaller has no Welcome or Finish page, so it needs no picture of its own.
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${WELCOME_BITMAP}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXECUTABLE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Start ${PRODUCT_NAME}"

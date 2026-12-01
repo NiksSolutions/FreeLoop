@@ -1,9 +1,10 @@
 #!/bin/sh
 # Draws build/appicon.png and makes the icons every platform needs from it:
 # build/darwin/icons.icns with Apple's own tools, build/windows/icon.ico with
-# the pinned wails3 (`make tools`), and the PNGs under build/linux/icons. Run it
-# after changing the mark in make-icon.swift; ICONS_ONLY=1 skips the drawing and
-# only remakes the icons from the committed build/appicon.png.
+# the pinned wails3 (`make tools`), the PNGs under build/linux/icons, and the
+# Windows installer's picture, build/windows/welcome.bmp. Run it after changing
+# the mark in make-icon.swift; ICONS_ONLY=1 skips the drawing and only remakes
+# the icons from the committed build/appicon.png.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WAILS="$(go env GOPATH)/bin/wails3"
@@ -25,4 +26,6 @@ mkdir -p "$ROOT/build/linux/icons"
 for size in 48 128 256 512; do
   sips -z "$size" "$size" "$ROOT/build/appicon.png" --out "$ROOT/build/linux/icons/${size}x${size}.png" >/dev/null
 done
-echo "build/appicon.png, build/darwin/icons.icns, build/windows/icon.ico and build/linux/icons"
+# The Windows installer's Welcome and Finish pages show the icon too.
+python3 "$ROOT/build/windows/welcome.py" >/dev/null
+echo "build/appicon.png, build/darwin/icons.icns, build/windows/icon.ico, build/windows/welcome.bmp and build/linux/icons"
