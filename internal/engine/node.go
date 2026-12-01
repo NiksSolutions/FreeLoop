@@ -185,7 +185,41 @@ func (e *Engine) fetchNode(ctx context.Context) error {
 		return err
 	}
 	defer environment.RemoveFile(archive)
-	return environment.UnpackTree(e.nodeFolder(), archive, b.Folder)
+	if err := environment.UnpackTree(e.nodeFolder(), archive, b.Folder); err != nil {
+		return err
+	}
+	if !checkNodeRuns {
+		return nil
+	}
+	return e.nodeRuns(ctx)
+}
+
+// checkNodeRuns is whether a download is run once before it counts as ready: on
+// Linux, where Node.js's own builds load libatomic, which Ubuntu's desktop does not
+// install (found on Ubuntu 24.04, 2026-12-01). A variable for tests.
+var checkNodeRuns = goruntime.GOOS == "linux"
+
+// nodeRuns runs the unpacked node once; one that does not run is removed, and the
+// error says why and, for libatomic, what to install.
+func (e *Engine) nodeRuns(ctx context.Context) error {
+	env, err := e.localEnv(e.nodeFolder(), nil)
+	if err != nil {
+		return err
+	}
+	res, err := env.Exec(ctx, environment.ExecSpec{Argv: []string{filepath.Join(e.nodeBin(), "node"), "--version"}, Timeout: 30 * time.Second, MaxOutput: 4 << 10})
+	if err == nil && res.ExitCode == 0 {
+		return nil
+	}
+	why := strings.TrimSpace(res.Output)
+	if err != nil {
+		why = err.Error()
+	}
+	environment.RemoveCache(e.nodeFolder())
+	msg := fmt.Sprintf("Node.js %s was downloaded but does not run on this computer: %s", e.node.pin.Version, why)
+	if strings.Contains(why, "libatomic") {
+		msg += ". Install the libatomic1 package (sudo apt install libatomic1 on Debian and Ubuntu; libatomic on Fedora), then download it again"
+	}
+	return errors.New(msg)
 }
 
 // CancelNodeInstall stops a download; what arrived is thrown away.

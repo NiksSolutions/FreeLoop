@@ -68,7 +68,8 @@ depends:
 # GStreamer 1.18 (gstreamer1.0-pulseaudio is an empty transitional package), and
 # libwebkit2gtk-4.1-0 depends on it in Ubuntu 22.04 and 24.04 and Debian 12; it
 # records through PulseAudio, Ubuntu 22.04's, and through PipeWire's
-# pipewire-pulse on later systems.
+# pipewire-pulse on later systems. libatomic1, which the Node.js the app downloads
+# for the agents (HRN-022) loads and Ubuntu 24.04's desktop lacks.
 recommends:
   - bubblewrap
   - passt
@@ -76,6 +77,7 @@ recommends:
   - git
   - gstreamer1.0-plugins-good
   - libgomp1
+  - libatomic1
 # PipeWire's own source, for a system on PipeWire without pipewire-pulse; only
 # suggested, since Ubuntu 22.04's sound is PulseAudio's.
 suggests:

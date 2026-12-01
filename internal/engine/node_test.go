@@ -130,6 +130,46 @@ func TestNodeDownload(t *testing.T) {
 	}
 }
 
+// HRN-022: on Linux a download that does not run is not ready: Node.js's own builds
+// load libatomic, which Ubuntu 24.04's desktop lacks, and the error says to install it.
+func TestADownloadedNodeThatDoesNotRunIsNotReady(t *testing.T) {
+	if goruntime.GOOS == "windows" {
+		t.Skip("the stand-in node is a shell script")
+	}
+	defer func(was bool) { checkNodeRuns = was }(checkNodeRuns)
+	checkNodeRuns = true
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	serve := func(node string) {
+		var buf bytes.Buffer
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		tw.WriteHeader(&tar.Header{Name: "node-v99.0.0-test/bin/node", Typeflag: tar.TypeReg, Mode: 0o755, Size: int64(len(node))})
+		tw.Write([]byte(node))
+		tw.Close()
+		gz.Close()
+		archive := buf.Bytes()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(archive) }))
+		t.Cleanup(srv.Close)
+		sum := sha256.Sum256(archive)
+		e.node.pin = config.NodeRuntime{Version: "99.0.0", Builds: map[string]config.NodeBuild{config.AssetKey(): {URL: srv.URL + "/node-v99.0.0-test.tar.gz", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(archive)), Folder: "node-v99.0.0-test"}}}
+	}
+	serve("#!/bin/sh\necho 'node: error while loading shared libraries: libatomic.so.1: cannot open shared object file' >&2\nexit 127\n")
+	if err := e.InstallNode(); err != nil {
+		t.Fatal(err)
+	}
+	if st := waitNode(t, e); st.State != "failed" || !strings.Contains(st.Error, "does not run") || !strings.Contains(st.Error, "sudo apt install libatomic1") || e.nodeReady() {
+		t.Fatalf("a node that does not run: %+v", st)
+	}
+	serve("#!/bin/sh\necho v99.0.0\n")
+	if err := e.InstallNode(); err != nil {
+		t.Fatal(err)
+	}
+	if st := waitNode(t, e); st.State != "ready" {
+		t.Fatalf("one that runs: %+v", st)
+	}
+}
+
 // fakeNode stands in for the app's Node.js being unpacked.
 func fakeNode(t *testing.T, e *Engine) {
 	t.Helper()
