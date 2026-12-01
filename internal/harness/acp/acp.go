@@ -81,6 +81,9 @@ type session struct {
 	forms        int
 	// calls follows the agent's model calls (calls.go).
 	calls callLedger
+	// files is what each running tool call named, by its ID, for its later titles
+	// (titles.go).
+	files map[string]callFiles
 	// approved holds what the user or a rule just allowed for a permission
 	// request, so the agent's own fs/terminal request for the same thing
 	// does not ask twice.
@@ -694,6 +697,9 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 	delete(m, "sessionUpdate")
 	delete(m, "_meta")
 	t := event.Type(typ)
+	if t == event.ToolCall || t == event.ToolCallUpdate {
+		s.nameFile(m)
+	}
 	if t == event.AgentMessageChunk && len(s.preset.HideText) > 0 {
 		if c, ok := m["content"].(map[string]any); ok {
 			text, _ := c["text"].(string)
@@ -815,6 +821,8 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	command := ""
 	if kind == permission.KindExecute {
 		command = agentCommand(r.ToolCall.RawInput)
+	} else {
+		title = fileTitle(title, s.env.Root(), paths)
 	}
 	var options []permission.Option
 	for _, o := range r.Options {

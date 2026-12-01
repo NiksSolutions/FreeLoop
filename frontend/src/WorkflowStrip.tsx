@@ -1,5 +1,6 @@
 import { currentStep, stageOutputs, stageProgress, type ItemLike, type RunLike, type Stage, type StageState, type WorkflowLike } from "./workflows.ts";
 import { t, type PlainKey } from "./i18n.ts";
+import { relativeToAny } from "./paths.ts";
 
 // WorkflowStrip shows, above the composer, where the session is in its workflow
 // (WFL-008): each stage on the path, done, running, next or to do, with what the
@@ -29,7 +30,7 @@ export default function WorkflowStrip({ workflow, items, running, run, roots, on
   const afk = steps.find((s) => s.stage.kind === "afk");
   const files = wrote
     .slice(0, 2)
-    .map((p) => relative(p, roots))
+    .map((p) => relativeToAny(p, roots))
     .join(", ");
   return (
     <div className="workflow-strip" role="group" aria-label={t("workflow.label", { name: workflow.name })}>
@@ -78,12 +79,4 @@ export default function WorkflowStrip({ workflow, items, running, run, roots, on
       )}
     </div>
   );
-}
-
-// relative shows a path inside the session's folders without the folder.
-function relative(p: string, roots: string[]): string {
-  for (const root of roots) {
-    if (root && p.startsWith(root.endsWith("/") ? root : `${root}/`)) return p.slice(root.length).replace(/^\/+/, "");
-  }
-  return p;
 }

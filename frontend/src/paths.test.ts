@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { basename, isAbsolute, nameStart, relative, isMarkdownFile, isPdfFile } from "./paths.ts";
+import { basename, isAbsolute, nameStart, relative, relativeToAny, isMarkdownFile, isPdfFile } from "./paths.ts";
 
 test("basename is the last part", () => {
   assert.equal(basename("/a/b/c"), "c");
@@ -27,6 +27,16 @@ test("Windows paths: either separator, a drive letter in any case", () => {
   assert.equal(relative("D:\\other\\a.ts", "C:\\proj"), "D:\\other\\a.ts");
   // A backslash in a macOS or Linux name is part of the name.
   assert.equal(relative("/repo/a\\b.go", "/repo"), "a\\b.go");
+});
+
+test("relativeToAny takes the first of a session's folders the path is in, on any system", () => {
+  assert.equal(relativeToAny("/work/app/docs/plan.md", ["/work/app"]), "docs/plan.md");
+  assert.equal(relativeToAny("/work/tree/a.md", ["/work/app", "/work/tree/"]), "a.md");
+  assert.equal(relativeToAny("/work/app2/a.md", ["/work/app"]), "/work/app2/a.md");
+  assert.equal(relativeToAny("/work/app/a.md", ["", "/work/app"]), "a.md");
+  assert.equal(relativeToAny("C:\\Users\\x\\proj\\docs\\plan.md", ["c:\\users\\x\\proj"]), "docs/plan.md");
+  assert.equal(relativeToAny("D:\\elsewhere\\a.md", ["C:\\proj"]), "D:\\elsewhere\\a.md");
+  assert.equal(relativeToAny("/work/app/a.md", []), "/work/app/a.md");
 });
 
 test("isAbsolute knows each system's roots", () => {

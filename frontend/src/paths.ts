@@ -35,6 +35,15 @@ export function relative(path: string, root: string): string {
   return path.startsWith("./") || path.startsWith(".\\") ? p.slice(2) : path;
 }
 
+// relativeToAny makes a path relative to the first of a session's folders it is in.
+export function relativeToAny(path: string, roots: readonly string[]): string {
+  for (const root of roots) {
+    const r = root ? relative(path, root) : path;
+    if (r !== path) return r;
+  }
+  return path;
+}
+
 // isMarkdownFile says whether the file viewer can show a file formatted (GUI-035).
 export function isMarkdownFile(path: string): boolean {
   return /\.(md|markdown)$/i.test(path);
