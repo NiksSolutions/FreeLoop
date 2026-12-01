@@ -1,6 +1,7 @@
 package environment
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -519,5 +520,45 @@ func TestGrepCanLeaveOutSecretFiles(t *testing.T) {
 	got, _ = l.FS().Grep(ctx, ".", "TOKEN", "", false, 2, SkipSecrets(new([]string)))
 	if len(got) != 2 {
 		t.Errorf("with a limit of 2: %+v", got)
+	}
+}
+
+// SES-019: a file attached to a message is copied into the project streamed, through
+// both sides' guards, and refused over its limit with nothing left behind.
+func TestCopyFrom(t *testing.T) {
+	from, _ := filepath.EvalSymlinks(t.TempDir())
+	to, _ := filepath.EvalSymlinks(t.TempDir())
+	src, _ := NewLocal(LocalOptions{Root: from, Guard: denyGuard{read: filepath.Join(from, "secret")}})
+	dst, _ := NewLocal(LocalOptions{Root: to, Guard: denyGuard{write: filepath.Join(to, ".git")}})
+	data := bytes.Repeat([]byte("0123456789"), 100_000)
+	os.WriteFile(filepath.Join(from, "export.csv"), data, 0o600)
+	n, err := dst.CopyFrom(src, filepath.Join(from, "export.csv"), "in/export.csv", 2<<20)
+	if err != nil || n != int64(len(data)) {
+		t.Fatalf("copied %d bytes, %v", n, err)
+	}
+	got, _ := os.ReadFile(filepath.Join(to, "in", "export.csv"))
+	if !bytes.Equal(got, data) {
+		t.Fatal("the copy differs")
+	}
+	if fi, _ := os.Stat(filepath.Join(to, "in", "export.csv")); fi.Mode().Perm() != 0o600 {
+		t.Errorf("the copy is %v, the file was 0600", fi.Mode().Perm())
+	}
+	// Over the limit, nothing is written.
+	if _, err := dst.CopyFrom(src, filepath.Join(from, "export.csv"), "big.csv", 1<<19); err == nil {
+		t.Error("a file over the limit was copied")
+	}
+	if _, err := os.Stat(filepath.Join(to, "big.csv")); err == nil {
+		t.Error("a refused copy left a file")
+	}
+	// Each side's guard holds.
+	os.WriteFile(filepath.Join(from, "secret"), []byte("k"), 0o600)
+	if _, err := dst.CopyFrom(src, filepath.Join(from, "secret"), "secret", 1<<20); !errors.Is(err, ErrProtected) {
+		t.Errorf("a protected file was read: %v", err)
+	}
+	if _, err := dst.CopyFrom(src, filepath.Join(from, "export.csv"), ".git/export.csv", 2<<20); !errors.Is(err, ErrProtected) {
+		t.Errorf("a protected place was written: %v", err)
+	}
+	if _, err := dst.CopyFrom(src, from, "folder", 2<<20); err == nil {
+		t.Error("a folder was copied")
 	}
 }

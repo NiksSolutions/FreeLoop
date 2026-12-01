@@ -4940,9 +4940,20 @@ table.hooks .hook-command {
 }
 
 /* Pictures in prompts (SES-015). */
-.composer-drop textarea {
+.composer-drop textarea,
+.session.file-drop-target-active .composer textarea {
   border-color: var(--accent);
   box-shadow: 0 0 0 4px var(--accent-soft);
+}
+/* Files dragged over a session's pane (SES-019): the Wails runtime marks the pane while
+   a drop would land there, and the pane and its message box show it. */
+.session.file-drop-target-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+.attach-copying {
+  margin-block: 0 4px;
+  font-size: calc(12rem / 14);
 }
 
 /* Long names wrap, here and in a sent message. */

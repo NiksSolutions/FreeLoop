@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { ask } from "./ask.ts";
+import type { Dropped } from "./attach.ts";
 import { Events } from "@wailsio/runtime";
 import { EngineService, FILES_DROPPED_EVENT_NAME, type ProjectInfo, type ProviderInfo, type SkillCandidate, type SkillList, type SkillTest } from "./api.ts";
 import { list as joinNames, locale, t, type PlainKey } from "./i18n.ts";
@@ -88,7 +89,7 @@ export default function Skills({ projects, providers, configVersion, onConfigCha
       .catch(onError);
   // A folder or .zip dropped on the drop zone.
   const openDropped = useEffectEvent((src: string) => open(src));
-  useEffect(() => Events.On(FILES_DROPPED_EVENT_NAME, ({ data }) => openDropped(((data as string[]) ?? [])[0] ?? "")), []);
+  useEffect(() => Events.On(FILES_DROPPED_EVENT_NAME, ({ data }) => (data as Dropped | null)?.target === "skills" && openDropped((data as Dropped).files?.[0] ?? "")), []);
   const install = () => {
     if (!preview) return;
     setBusy(true);

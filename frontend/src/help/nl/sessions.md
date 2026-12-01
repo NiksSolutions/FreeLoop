@@ -9,7 +9,7 @@ In een sessie werken, er veel op orde houden en meerdere naast elkaar zien.
 - Enter verstuurt, Shift+Enter voegt een regel toe.
 - `@` voegt een bestand uit het project bij.
 - `/` toont opdrachten: de modi en wat de agent aanbiedt.
-- Bestanden erop neerzetten of plakken om ze bij te voegen.
+- Bestanden naar de sessie slepen, of **Bestanden toevoegen** gebruiken, om ze bij te voegen: afbeeldingen gaan als afbeeldingen naar het model, korte tekst gaat in het bericht, en al het grotere of wat geen tekst is, tot 500 MB, wordt gekopieerd naar de map `.freeloop-attachments` van het project, die git overslaat, en de agent leest het daar. Geplakte bestanden gaan in het bericht en moeten dus afbeeldingen of korte tekst zijn.
 
 Terwijl een beurt loopt, wacht een nieuw bericht in een wachtrij tot de beurt eindigt. **Stoppen** beëindigt de beurt.
 

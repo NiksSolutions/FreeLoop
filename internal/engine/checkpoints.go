@@ -76,7 +76,7 @@ func (e *Engine) snapshotExclusions(ctx context.Context, host *environment.Local
 	// Asked without a final slash: with one, .claude/* counts as ignoring the folder
 	// itself, and its ! lines would then bring files in. Git sees for itself that it is
 	// a folder, which is what .claude/ as a rule needs.
-	folders := []string{".claude", ProjectDir}
+	folders := []string{".claude", ProjectDir, attachDir}
 	ignored := ""
 	// check-ignore refuses to run with git's paths read literally, and these are the
 	// app's own (see gitEnv).
@@ -115,8 +115,9 @@ func (e *Engine) snapshot(ctx context.Context, host *environment.Local, sid, mes
 	}
 	// The project's .claude/ is never written (a hard rule) and .freeloop/
 	// holds the user's own settings and deny rules: snapshots leave both out,
-	// so a rewind never changes them.
-	if _, err := e.shadowGit(ctx, host, sid, checkpointTimeout, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".claude", ProjectDir); err != nil {
+	// so a rewind never changes them. Files attached to messages, which can be
+	// hundreds of megabytes, stay out too.
+	if _, err := e.shadowGit(ctx, host, sid, checkpointTimeout, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".claude", ProjectDir, attachDir); err != nil {
 		return "", err
 	}
 	if snapshotHook != nil {

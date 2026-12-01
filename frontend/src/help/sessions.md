@@ -9,7 +9,7 @@ Choose **New session** in the sidebar or press ⌘K and pick it. In the message 
 - Enter sends, Shift+Enter adds a line.
 - `@` attaches a file from the project.
 - `/` lists commands: the modes and what the agent offers.
-- Drop or paste files to attach them.
+- Drop files on the session, or use **Attach files**, to attach them: pictures go to the model as pictures, short text goes in the message, and anything larger or not text, up to 500 MB, is copied into the project's `.freeloop-attachments` folder, which git ignores, for the agent to read from there. Pasted files go in the message, so they must be pictures or short text.
 
 While a turn runs, a new message waits in a queue until the turn ends. **Stop** ends the turn.
 

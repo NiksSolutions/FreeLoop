@@ -1,4 +1,4 @@
-import { Browser, Clipboard } from "@wailsio/runtime";
+import { Browser, Clipboard, Events } from "@wailsio/runtime";
 import { inFileManager, isMac, primaryKey, showInFiles } from "./platform.ts";
 import { nameStart } from "./paths.ts";
 import { ask as askUser } from "./ask.ts";
@@ -11,6 +11,7 @@ import { stageCall, stageCommands, withoutStageSkills } from "./workflows.ts";
 import WorkflowStrip from "./WorkflowStrip.tsx";
 import {
   EngineService,
+  FILES_DROPPED_EVENT_NAME,
   MODES,
   modeName,
   type EnvironmentInfo,
@@ -38,7 +39,8 @@ import { placeholder, tabAction } from "./composer.ts";
 import ToolView, { noteApprovalTarget, openSessionEvent } from "./ToolView.tsx";
 import Tags from "./Tags.tsx";
 import { prepareImage, type PreparedImage } from "./imageprep.ts";
-import { addText, isPicture, type TextFile } from "./attach.ts";
+import { windowSession } from "./windows.ts";
+import { addCopied, addText, droppedHere, fileSize, isPicture, pathsComeNatively, type CopiedFile, type Dropped, type TextFile } from "./attach.ts";
 import SessionControls from "./SessionControls.tsx";
 import SourceMark from "./SourceMark.tsx";
 import GitMark from "./GitMark.tsx";
@@ -133,7 +135,7 @@ function firstLine(text: string, rest = false): string {
 // unavailable, so every access is guarded. Without a stored choice the panel
 // starts open only where it fits beside the conversation.
 type KeptPicture = PreparedImage & { id: number };
-type ComposerExtras = { attached: ResourceRef[]; pictures: KeptPicture[]; textFiles: TextFile[] };
+type ComposerExtras = { attached: ResourceRef[]; pictures: KeptPicture[]; textFiles: TextFile[]; copied: CopiedFile[] };
 
 const PANEL_KEY = "freeloop.panelOpen";
 function panelOpenInitially(): boolean {
@@ -457,7 +459,6 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   // Pictures for the next message (SES-015), already scaled down.
   const [pictures, setPictures] = useState<KeptPicture[]>(keptExtras?.pictures ?? []);
   const [dragging, setDragging] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
   const addPictures = (files: File[]) => {
     const take = files.filter((f) => f.type.startsWith("image/")).slice(0, room(pictures.length, files.length));
     if (files.some((f) => f.type.startsWith("image/")) && take.length === 0) onError(new Error(t("attach.tooManyPictures", { max: MAX_IMAGES })));
@@ -472,9 +473,11 @@ export default function SessionView({ session, transcript, focus, prices, onFork
       list.filter((p) => p.id === id).forEach((p) => URL.revokeObjectURL(p.url));
       return list.filter((p) => p.id !== id);
     });
-  // Text files for the next message (SES-019).
+  // Text files for the next message (SES-019), and files the engine copied into the
+  // project, which go as their paths.
   const [textFiles, setTextFiles] = useState<TextFile[]>(keptExtras?.textFiles ?? []);
-  useEffect(() => rememberExtras(session.id, { attached, pictures, textFiles } satisfies ComposerExtras), [session.id, attached, pictures, textFiles]);
+  const [copied, setCopied] = useState<CopiedFile[]>(keptExtras?.copied ?? []);
+  useEffect(() => rememberExtras(session.id, { attached, pictures, textFiles, copied } satisfies ComposerExtras), [session.id, attached, pictures, textFiles, copied]);
   const addFiles = (files: File[]) => {
     addPictures(files.filter((f) => isPicture(f.type)));
     for (const f of files.filter((f) => !isPicture(f.type))) {
@@ -482,7 +485,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
         .then((b) => {
           const bytes = new Uint8Array(b);
           setTextFiles((list) => {
-            const r = addText(list, f.name, bytes);
+            const r = addText(list, f.name, bytes, copied.length);
             if (r.error) onError(new Error(r.error));
             return r.list;
           });
@@ -490,6 +493,46 @@ export default function SessionView({ session, transcript, focus, prices, onFork
         .catch(onError);
     }
   };
+  // Files by their paths, dropped on the pane or chosen with Attach: the engine says
+  // what each is, and copies one too large or not text into the project.
+  const [copying, setCopying] = useState(0);
+  const attachPaths = (paths: string[]) => {
+    if (paths.length === 0) return;
+    setCopying((n) => n + paths.length);
+    EngineService.AttachFiles(session.id, paths)
+      .then((list) => {
+        for (const a of list ?? []) {
+          if (a.error) onError(new Error(a.error));
+          else if (a.kind === "picture") {
+            const bytes = Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0));
+            addPictures([new File([bytes], a.name, { type: a.type })]);
+          } else if (a.kind === "text") {
+            const bytes = new TextEncoder().encode(a.text);
+            setTextFiles((list) => {
+              const r = addText(list, a.name, bytes, copied.length);
+              if (r.error) onError(new Error(r.error));
+              return r.list;
+            });
+          } else if (a.kind === "copied") {
+            setCopied((list) => {
+              const r = addCopied(list, textFiles, { name: a.name, path: a.path, bytes: a.bytes });
+              if (r.error) onError(new Error(r.error));
+              return r.list;
+            });
+          }
+        }
+      })
+      .catch(onError)
+      .finally(() => setCopying((n) => Math.max(0, n - paths.length)));
+  };
+  // Only the main window takes drops by their paths; a session's own window has the
+  // page's, and leaves the event, sent to every window, to the main one.
+  const takeDrop = useEffectEvent((d: Dropped) => !windowSession(window.location.search) && droppedHere(d, session.id) && attachPaths(d.files ?? []));
+  useEffect(() => Events.On(FILES_DROPPED_EVENT_NAME, ({ data }) => takeDrop(data as Dropped)), []);
+  const chooseFiles = () =>
+    EngineService.ChooseAttachments()
+      .then((paths) => attachPaths(paths ?? []))
+      .catch(onError);
   const [attaching, setAttaching] = useState<string | null>(null);
   const [promptForm, setPromptForm] = useState<{ command: SlashCommand; values: Record<string, string> } | null>(null);
   // clearSent empties the box of the text a message took, once the engine has it, and
@@ -848,7 +891,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   };
   const send = () => {
     const text = draft.trim();
-    if ((!text && pictures.length === 0 && textFiles.length === 0) || accepting) return;
+    if ((!text && pictures.length === 0 && textFiles.length === 0 && copied.length === 0) || accepting) return;
     const m = modeCommand(text);
     if (m && modeAllowed(m)) {
       setDraft("");
@@ -877,19 +920,24 @@ export default function SessionView({ session, transcript, focus, prices, onFork
       return;
     }
     holdBottom.current = false;
-    const sent = { attached, pictures, textFiles } satisfies ComposerExtras;
+    const sent = { attached, pictures, textFiles, copied } satisfies ComposerExtras;
     const typedText = draft;
     const images = pictures.map((p) => ({ mediaType: p.mediaType, data: p.data }));
     // Until the engine takes the message, which waits for an agent to
     // start (the first start may download it), the composer says so and
     // takes no second one. What is typed or attached meanwhile stays.
     setAccepting(true);
-    (attached.length > 0 || images.length > 0 || textFiles.length > 0 ? EngineService.PromptWith(session.id, { text, resources: attached, images, files: textFiles }) : EngineService.Prompt(session.id, text))
+    const copies = copied.map((c) => ({ name: c.name, path: c.path }));
+    (attached.length > 0 || images.length > 0 || textFiles.length > 0 || copies.length > 0
+      ? EngineService.PromptWith(session.id, { text, resources: attached, images, files: textFiles, copied: copies })
+      : EngineService.Prompt(session.id, text)
+    )
       .then((r) => {
         forgetSent(session.id, { text: typedText, extras: sent }, EngineService.RedactText);
         setDraft((now) => unsentText(now, typedText));
         setAttached((list) => unsentOf(list, sent.attached));
         setTextFiles((list) => unsentOf(list, sent.textFiles));
+        setCopied((list) => unsentOf(list, sent.copied));
         sent.pictures.forEach((p) => URL.revokeObjectURL(p.url));
         setPictures((list) => unsentOf(list, sent.pictures));
         if (r.queued) setQueued((n) => n + 1);
@@ -1328,7 +1376,8 @@ export default function SessionView({ session, transcript, focus, prices, onFork
 
   return (
     <div ref={layoutBox} className="session-layout">
-      <section className="session">
+      {/* Files dropped on the pane come by their paths (SES-019, cmd/freeloop). */}
+      <section className="session" data-file-drop-target="session" data-session-id={session.id}>
         <header className="session-header" draggable={!!onPaneDrag && renaming === null && !tagging} onDragStart={onPaneDrag}>
           <div className="session-heading">
             <div className="session-titleline">
@@ -1743,7 +1792,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
             if (!e.dataTransfer.files.length) return;
             e.preventDefault();
             setDragging(false);
-            addFiles([...e.dataTransfer.files]);
+            if (!pathsComeNatively()) addFiles([...e.dataTransfer.files]);
           }}
         >
           {view.plan.length > 0 && <TodoList entries={view.plan} running={view.running} thisTurn={view.planThisTurn} />}
@@ -1809,6 +1858,23 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                 </li>
               ))}
             </ul>
+          )}
+          {copied.length > 0 && (
+            <ul className="attachments" aria-label={t("composer.copied")}>
+              {copied.map((f) => (
+                <li key={f.path} className="chip" title={t("composer.copiedTip", { size: fileSize(f.bytes), path: f.path })}>
+                  {f.name}
+                  <button className="link" aria-label={t("composer.remove", { name: f.name })} onClick={() => setCopied((list) => list.filter((x) => x !== f))} title={t("common.remove")}>
+                    <CloseIcon />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {copying > 0 && (
+            <p className="muted attach-copying" role="status">
+              {t("composer.copying", { count: copying })}
+            </p>
           )}
           {attached.length > 0 && (
             <ul className="attachments" aria-label={t("composer.attached")}>
@@ -2009,22 +2075,12 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                   {t("composer.resource")}
                 </button>
               )}
-              <input
-                ref={picker}
-                type="file"
-                multiple
-                hidden
-                onChange={(e) => {
-                  addFiles([...(e.target.files ?? [])]);
-                  e.target.value = "";
-                }}
-              />
               <DictateButton active={active} onText={dictated} onAnnounce={setAnnouncement} />
               <button
                 className="ghost composer-attach"
                 aria-label={t("composer.attach")}
                 title={t("composer.attach.tip")}
-                onClick={() => picker.current?.click()}
+                onClick={chooseFiles}
               >
                 <PaperclipIcon />
               </button>
@@ -2036,7 +2092,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                   aria-label={sendLabel}
                   title={sendTitle}
                   onClick={send}
-                  disabled={(!draft.trim() && pictures.length === 0 && textFiles.length === 0) || accepting}
+                  disabled={(!draft.trim() && pictures.length === 0 && textFiles.length === 0 && copied.length === 0) || accepting}
                 >
                   {view.running ? <QueueIcon /> : <SendIcon />}
                 </button>

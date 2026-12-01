@@ -727,7 +727,7 @@ export const en = {
   "voice.try": "Try it",
   "voice.try.how": "Press the microphone, say a sentence, and press it again.",
   "composer.attach.tip":
-    "Attach files from anywhere on your computer: text goes in the message, pictures go to the model as pictures. You can also paste or drop them.",
+    "Attach files from anywhere on your computer: short text goes in the message, pictures go to the model as pictures, and anything else up to 500 MB is copied into the project for the agent to read. You can also drop them on the session.",
   "composer.resource": "MCP resource…",
   "composer.resource.tip": "Attach a resource of one of the session's MCP servers",
   "composer.resourcePicker.label": "Attach a resource",
@@ -741,6 +741,9 @@ export const en = {
   "composer.picture": "Picture {n}",
   "composer.removePicture": "Remove picture {n}",
   "composer.files": "Files for the next message",
+  "composer.copied": "Files copied into the project for the next message",
+  "composer.copiedTip": "{size}, copied to {path}. The agent reads it from there.",
+  "composer.copying": { one: "Copying {count} file into the project…", other: "Copying {count} files into the project…" },
   // A text file's size, in a tooltip.
   "composer.fileSize": { one: "{count} character", other: "{count} characters" },
   "composer.remove": "Remove {name}",
@@ -772,8 +775,8 @@ export const en = {
   "composer.optimizer.missing": "{name} (no such optimizer)",
 
   // Why a file or picture cannot go in a message (attach.ts, imageprep.ts, the composer).
-  "attach.tooLarge": "{name} is larger than 256 KB. Put it in the project and ask for the part you need.",
-  "attach.notText": "{name} is not text or a picture, so it cannot go in a message. Put it in the project and name its path.",
+  "attach.tooLarge": "{name} is larger than 256 KB, too large to paste. Drop it on the session or use Attach files: either copies it into the project.",
+  "attach.notText": "{name} is not text or a picture, so it cannot be pasted. Drop it on the session or use Attach files: either copies it into the project.",
   "attach.tooMany": "A message takes at most {max} files.",
   "attach.overLimit": "{name} would take this message over its 1 MB limit.",
   "attach.tooManyPictures": "A message takes at most {max} pictures.",

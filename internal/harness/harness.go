@@ -380,6 +380,11 @@ type Resource struct {
 	Text string
 	// Server is the MCP server an attached resource came from (MCP-007).
 	Server string
+	// Link is a file attached to a message as a path, too large or not text to go in
+	// it: copied into the project, it has no Text, and the agent reads it with its own
+	// tools (SES-019). Size is its size in bytes.
+	Link bool
+	Size int64
 }
 
 // Session is one running conversation.
@@ -396,6 +401,9 @@ type Session interface {
 // ResourceText is a resource as text for a model: a file by its path, an
 // MCP resource by its server and URI.
 func ResourceText(r Resource) string {
+	if r.Link {
+		return fmt.Sprintf("<attachment path=%q bytes=\"%d\">\nThe user attached this file. It is in the project at this path and is not included here: read what you need from it with your tools.\n</attachment>", r.Path, r.Size)
+	}
 	if r.Server != "" {
 		return fmt.Sprintf("<resource server=%q uri=%q>\n%s\n</resource>", r.Server, r.URI, r.Text)
 	}

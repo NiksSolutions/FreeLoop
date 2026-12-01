@@ -2827,6 +2827,26 @@ await step("a fork's message waits in its box once", async () => {
   check("cleared, its box stays clear when the fork is opened again", box()?.value === "", box()?.value);
 });
 
+// SES-019: a file too large to paste goes by its path. Attach, which the served build
+// answers from FREELOOP_DEV_ATTACH, hands the engine paths: the CSV, over 256 KB, is
+// copied into the project and goes as its path, the short note goes in the message
+// (found too small by the user, 2026-12-01).
+await step("a large file is attached by its path, copied into the project", async () => {
+  openSession("Check alpha");
+  const pane = await until("a session's pane", () => { const p = activePane(); return p.querySelector(".composer textarea") && p; }, 8000);
+  const title = pane.querySelector(".session-header h2")?.textContent.trim() || "Check alpha";
+  named("button", "Attach files", pane).click();
+  const copied = await until("the copied file", () => pane.querySelector('ul[aria-label="Files copied into the project for the next message"] li'), 10000);
+  check("the CSV is copied into the project, not pasted", copied.textContent.includes("export.csv") && copied.title.includes("copied to .freeloop-attachments/export.csv"), copied.title);
+  check("its size is shown", /^\d+ kB, /.test(copied.title), copied.title);
+  const note = await until("the note", () => pane.querySelector('ul[aria-label="Files for the next message"] li'), 5000);
+  check("the short note goes in the message", note.textContent.includes("note.md"), note.textContent);
+  await turn(title, () => {}, "Count the rows");
+  const sent = all(".attached code", pane).map((c) => c.textContent);
+  check("the message names the copy and the note", sent.includes(".freeloop-attachments/export.csv") && sent.includes("note.md"), sent.join(", "));
+  check("nothing waits once sent", !pane.querySelector('ul[aria-label="Files copied into the project for the next message"]'));
+});
+
 // SES-015: a picture in a message opens over the whole window, to be read to its
 // corners: the old view sat inside the message's own box, which content-visibility
 // clips (found by the user on 2026-11-30). Scrolling zooms where the pointer is, a drag

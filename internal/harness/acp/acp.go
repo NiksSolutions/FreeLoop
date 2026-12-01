@@ -574,7 +574,13 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	}
 	for _, r := range p.Resources {
 		s.p.Emit(event.UserMessageChunk, event.MessageChunk{Content: event.ContentBlock{Type: "resource_link", URI: r.URI, Name: r.Path}})
-		if s.caps.PromptCapabilities.EmbeddedContext {
+		if r.Link {
+			// Every agent takes a link (ACP's baseline); it reads the file itself.
+			link := sdk.ResourceLinkBlock(r.Path, r.URI)
+			size := int(r.Size)
+			link.ResourceLink.Size = &size
+			blocks = append(blocks, link)
+		} else if s.caps.PromptCapabilities.EmbeddedContext {
 			blocks = append(blocks, sdk.ResourceBlock(sdk.EmbeddedResourceResource{TextResourceContents: &sdk.TextResourceContents{Uri: r.URI, Text: r.Text}}))
 		} else {
 			blocks = append(blocks, sdk.TextBlock(harness.ResourceText(r)))

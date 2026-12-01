@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -493,6 +495,65 @@ func (l *Local) CopyFile(dst *Local, rel string) error {
 	return dst.fs.writeMode(rel, b, mode)
 }
 
+// CopyFrom copies the file at srcPath in src to dstPath here, streamed, as a file
+// attached to a message can be hundreds of megabytes (SES-019): read through src's
+// guards and written through this one's, as ReadFile and WriteFile are, and kept as
+// private as it is there. A file over limit bytes is refused before anything is
+// written, and one that grows past it while copied is removed. It returns the bytes
+// copied; dstPath must be new, since a failed copy is removed.
+func (l *Local) CopyFrom(src *Local, srcPath, dstPath string, limit int64) (int64, error) {
+	abs := src.Resolve(srcPath)
+	if err := src.fs.far(abs); err != nil {
+		return 0, err
+	}
+	if err := src.fs.guard.CheckRead(abs); err != nil {
+		return 0, err
+	}
+	in, err := src.fs.openRead(abs)
+	if err != nil {
+		return 0, err
+	}
+	defer in.Close()
+	fi, err := in.Stat()
+	if err != nil {
+		return 0, err
+	}
+	if !fi.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s is not a regular file", srcPath)
+	}
+	if fi.Size() > limit {
+		return 0, fmt.Errorf("%s is %d MB, over %d MB", srcPath, fi.Size()>>20, limit>>20)
+	}
+	n, err := l.fs.writeFrom(dstPath, io.LimitReader(in, limit+1), fi.Mode().Perm(), true)
+	if err == nil && n > limit {
+		os.Remove(realTarget(l.Resolve(dstPath)))
+		return 0, fmt.Errorf("%s grew past %d MB while it was copied", srcPath, limit>>20)
+	}
+	return n, err
+}
+
+// Hash returns the SHA-256 of the file at p, read streamed through the guard, so
+// two copies of a large file can be told apart without holding either.
+func (l *Local) Hash(p string) (string, error) {
+	abs := l.Resolve(p)
+	if err := l.fs.far(abs); err != nil {
+		return "", err
+	}
+	if err := l.fs.guard.CheckRead(abs); err != nil {
+		return "", err
+	}
+	f, err := l.fs.openRead(abs)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // WritePrivate writes a file only its owner can read when it is new, for what
 // holds a user's work or settings, such as an export.
 func (l *Local) WritePrivate(p string, data []byte) error {
@@ -501,12 +562,20 @@ func (l *Local) WritePrivate(p string, data []byte) error {
 
 // writeMode writes a file, new ones with mode; an existing one keeps its own.
 func (f *localFS) writeMode(p string, data []byte, newMode os.FileMode) error {
+	_, err := f.writeFrom(p, bytes.NewReader(data), newMode, false)
+	return err
+}
+
+// writeFrom writes what r holds to a file as writeMode does, streamed, and returns
+// how many bytes it wrote. discard removes what it wrote when the copy fails, for a
+// new file that a failure would leave half there.
+func (f *localFS) writeFrom(p string, r io.Reader, newMode os.FileMode, discard bool) (int64, error) {
 	abs := f.env.Resolve(p)
 	if err := f.far(abs); err != nil {
-		return err
+		return 0, err
 	}
 	if err := f.guard.CheckWrite(abs); err != nil {
-		return err
+		return 0, err
 	}
 	// A symlink is written where it points, checked there. One whose
 	// target does not exist is refused: it would be followed to a place
@@ -516,7 +585,7 @@ func (f *localFS) writeMode(p string, data []byte, newMode os.FileMode) error {
 	if fi, err := os.Lstat(abs); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		real, err := filepath.EvalSymlinks(abs)
 		if err != nil {
-			return fmt.Errorf("%s is a symbolic link to a file that does not exist; it is not written through", p)
+			return 0, fmt.Errorf("%s is a symbolic link to a file that does not exist; it is not written through", p)
 		}
 		target = real
 	}
@@ -525,16 +594,16 @@ func (f *localFS) writeMode(p string, data []byte, newMode os.FileMode) error {
 	real := realTarget(target)
 	if real != abs {
 		if err := f.guard.CheckWrite(real); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	// On Windows COM1 or PRN in any folder is a port or a printer, and NUL swallows
 	// what an agent believes it saved.
 	if err := device(abs); err != nil {
-		return err
+		return 0, err
 	}
 	if err := device(real); err != nil {
-		return err
+		return 0, err
 	}
 	afterCheck()
 	// A link put in place since the check, here or in a folder on the way, is not
@@ -542,15 +611,18 @@ func (f *localFS) writeMode(p string, data []byte, newMode os.FileMode) error {
 	file, err := createNoFollow(real, newMode)
 	if err != nil {
 		if errors.Is(err, errNotRegular) {
-			return fmt.Errorf("%s is not a regular file", p)
+			return 0, fmt.Errorf("%s is not a regular file", p)
 		}
-		return err
+		return 0, err
 	}
-	if _, err := file.Write(data); err != nil {
-		file.Close()
-		return err
+	n, err := io.Copy(file, r)
+	if cerr := file.Close(); err == nil {
+		err = cerr
 	}
-	return file.Close()
+	if err != nil && discard {
+		os.Remove(real)
+	}
+	return n, err
 }
 
 func (f *localFS) Stat(p string) (FileInfo, error) {

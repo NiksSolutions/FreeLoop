@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -889,6 +890,29 @@ func (s *EngineService) Usage(ctx context.Context, days int) ([]engine.DayCost, 
 
 func (s *EngineService) PromptWith(ctx context.Context, sessionID string, req engine.PromptRequest) (engine.PromptResult, error) {
 	return s.eng.PromptWith(ctx, sessionID, req)
+}
+
+func (s *EngineService) AttachFiles(ctx context.Context, sessionID string, paths []string) ([]engine.AttachedFile, error) {
+	return s.eng.AttachFiles(ctx, sessionID, paths)
+}
+
+// ChooseAttachments shows a native picker for files to attach to a message (SES-019)
+// and returns their paths, none when the user cancels: a picker in the page gives no
+// path, only the bytes. In a served build, which has no dialogs, FREELOOP_DEV_ATTACH
+// names them, as a list of paths like PATH.
+func (s *EngineService) ChooseAttachments() ([]string, error) {
+	if servedBuild {
+		v := devEnv("FREELOOP_DEV_ATTACH")
+		if v == "" {
+			return nil, nil
+		}
+		return filepath.SplitList(v), nil
+	}
+	return s.app.Dialog.OpenFile().
+		SetTitle("Attach files").
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		PromptForMultipleSelection()
 }
 
 func (s *EngineService) SessionMCP(ctx context.Context, sessionID string) (engine.SessionMCPContext, error) {

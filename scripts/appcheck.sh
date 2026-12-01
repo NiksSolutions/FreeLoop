@@ -23,6 +23,12 @@ DATA=$(mktemp -d "${TMPDIR:-/tmp}/freeloop-appcheck.XXXXXX")
 # FREELOOP_DEV_VOICE: dictation answers with a fixed text and records a tone, as the
 # check has no microphone and no speech model (GUI-050).
 export FREELOOP_HOME="$DATA/home" FREELOOP_DEV=1 FREELOOP_DEV_SECRETS=memory FREELOOP_DEV_VOICE=scripted WAILS_SERVER_PORT="$PORT"
+# What Attach takes in the served build, which has no file picker (SES-019): a CSV too
+# large to paste, which the engine copies into the project, and a short note.
+mkdir -p "$DATA/attach"
+awk 'BEGIN { for (i = 0; i < 40000; i++) printf "%d;row %d;%d\n", i, i, i * 7 }' > "$DATA/attach/export.csv"
+printf 'a short note\n' > "$DATA/attach/note.md"
+export FREELOOP_DEV_ATTACH="$DATA/attach/export.csv:$DATA/attach/note.md"
 mkdir -p "$FREELOOP_HOME"
 # English whatever the computer prefers, so the checks read the words they look for.
 cat > "$FREELOOP_HOME/config.yaml" <<YAML

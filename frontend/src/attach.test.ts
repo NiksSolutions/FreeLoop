@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { addText, isPicture, MAX_FILE_BYTES, MAX_FILES, textOf } from "./attach.ts";
+import { addCopied, addText, droppedHere, fileSize, isPicture, MAX_FILE_BYTES, MAX_FILES, pathsComeNatively, textOf } from "./attach.ts";
 import { setLanguage } from "./i18n.ts";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -40,13 +40,13 @@ test("a refused file says why in the language set", () => {
   setLanguage("de");
   assert.equal(
     addText([], "a.pdf", new Uint8Array([0, 1, 2])).error,
-    "a.pdf ist weder Text noch ein Bild und kann daher nicht in eine Nachricht. Besser ins Projekt legen und den Pfad nennen.",
+    "a.pdf ist weder Text noch ein Bild und kann daher nicht eingefügt werden. Besser auf die Sitzung ziehen oder „Dateien anhängen“ nehmen: So wird sie ins Projekt kopiert.",
   );
   const many = Array.from({ length: MAX_FILES }, (_, i) => ({ name: `f${i}`, text: "x" }));
   assert.equal(addText(many, "one-more", bytes("x")).error, "Eine Nachricht fasst höchstens 20 Dateien.");
   setLanguage("en");
   assert.equal(addText(many, "one-more", bytes("x")).error, "A message takes at most 20 files.");
-  assert.equal(addText([], "big.log", new Uint8Array(MAX_FILE_BYTES + 1).fill(97)).error, "big.log is larger than 256 KB. Put it in the project and ask for the part you need.");
+  assert.equal(addText([], "big.log", new Uint8Array(MAX_FILE_BYTES + 1).fill(97)).error, "big.log is larger than 256 KB, too large to paste. Drop it on the session or use Attach files: either copies it into the project.");
 });
 
 // A pasted picture once landed at the far edge of a wide window: its own margin
@@ -58,4 +58,46 @@ test("what shows above the message box stays in the composer's column", () => {
     assert.ok(rule, name);
     assert.doesNotMatch(rule[1], /^\s*margin(-left|-right|-inline)?:/m, name);
   }
+});
+
+// SES-019: files dropped on a session or chosen with Attach come by their paths, and
+// the engine copies one too large or not text into the project; the message names it.
+test("a copied file is listed once, within the files a message takes", () => {
+  const f = { name: "export.csv", path: ".freeloop-attachments/export.csv", bytes: 12 << 20 };
+  let r = addCopied([], [], f);
+  assert.deepEqual(r.list, [f]);
+  r = addCopied(r.list, [], { ...f });
+  assert.equal(r.list.length, 1);
+  const texts = Array.from({ length: MAX_FILES }, (_, i) => ({ name: `f${i}`, text: "x" }));
+  assert.match(addCopied([], texts, f).error ?? "", /at most 20/);
+  // Text files count the copies too.
+  const copies = Array.from({ length: MAX_FILES }, (_, i) => ({ ...f, path: `.freeloop-attachments/${i}` }));
+  assert.match(addText([], "a.md", bytes("x"), copies.length).error ?? "", /at most 20/);
+});
+
+test("a file's size reads in the language set", () => {
+  setLanguage("en");
+  assert.equal(fileSize(12.5 * (1 << 20)), "12.5 MB");
+  assert.equal(fileSize(800 << 10), "800 kB");
+  assert.equal(fileSize(10), "1 kB");
+  setLanguage("de");
+  assert.equal(fileSize(12.5 * (1 << 20)), "12,5 MB");
+  setLanguage("en");
+});
+
+test("a drop on this session's pane is this session's", () => {
+  assert.ok(droppedHere({ files: ["/a"], target: "session", sessionId: "s1" }, "s1"));
+  assert.ok(!droppedHere({ files: ["/a"], target: "session", sessionId: "s2" }, "s1"));
+  assert.ok(!droppedHere({ files: ["/a"], target: "skills", sessionId: "" }, "s1"));
+  assert.ok(!droppedHere({ files: [], target: "session", sessionId: "s1" }, "s1"));
+  assert.ok(!droppedHere(null, "s1"));
+});
+
+// On Windows the page gets a drop's files and the app its paths; the page leaves them
+// to the app, or each would be attached twice.
+test("where the app gets a drop's paths, the page leaves the files to it", () => {
+  const webview = { chrome: { webview: { postMessageWithAdditionalObjects: () => {} } } };
+  assert.ok(pathsComeNatively(webview));
+  assert.ok(!pathsComeNatively({}));
+  assert.ok(!pathsComeNatively({ ...webview, _wails: { flags: { enableFileDrop: false } } }));
 });

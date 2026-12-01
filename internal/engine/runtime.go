@@ -499,6 +499,8 @@ type PromptRequest struct {
 	Images []ImageInput `json:"images"`
 	// Files are text files the user attached from anywhere on the Mac (SES-019).
 	Files []FileInput `json:"files"`
+	// Copied are files AttachFiles copied into the session's folder, sent as paths.
+	Copied []CopiedInput `json:"copied"`
 }
 
 // queued is a prompt waiting for its turn. Resources are read when it
@@ -522,10 +524,18 @@ func (e *Engine) PromptWith(ctx context.Context, sid string, req PromptRequest) 
 	if err != nil {
 		return PromptResult{}, err
 	}
+	if len(req.Files)+len(req.Copied) > maxMentions {
+		return PromptResult{}, fmt.Errorf("a message can carry %d files", maxMentions)
+	}
 	files, err := attachedFiles(req.Files, len(req.Text))
 	if err != nil {
 		return PromptResult{}, err
 	}
+	copies, err := e.attachedCopies(ctx, sid, req.Copied)
+	if err != nil {
+		return PromptResult{}, err
+	}
+	files = append(files, copies...)
 	return e.enqueue(ctx, sid, queued{text: req.Text, refs: req.Resources, images: images, inline: files})
 }
 

@@ -50,8 +50,17 @@ const mainWindowName = "main"
 func sessionWindowName(sid string) string { return "session:" + sid }
 
 // FilesDroppedEventName carries the paths dropped onto an element marked
-// data-file-drop-target, such as the skills page's drop zone (SKL-005).
+// data-file-drop-target, such as the skills page's drop zone (SKL-005) and a
+// session's pane (SES-019), as DroppedFiles.
 const FilesDroppedEventName = "freeloop:files-dropped"
+
+// DroppedFiles is a drop's paths, the data-file-drop-target of the element they
+// were dropped on and, on a session's pane, its data-session-id.
+type DroppedFiles struct {
+	Files     []string `json:"files"`
+	Target    string   `json:"target"`
+	SessionID string   `json:"sessionId"`
+}
 
 // TerminalEventName carries the integrated terminals' output (GUI-012).
 const TerminalEventName = "freeloop:terminal"
@@ -62,7 +71,7 @@ func init() {
 	application.RegisterEvent[engine.ConfigChange](ConfigEventName)
 	application.RegisterEvent[string](OpenSessionEventName)
 	application.RegisterEvent[string](OpenHelpEventName)
-	application.RegisterEvent[[]string](FilesDroppedEventName)
+	application.RegisterEvent[DroppedFiles](FilesDroppedEventName)
 }
 
 // windowPermissions lets the page open the microphone for dictation (GUI-050)
@@ -248,7 +257,11 @@ func main() {
 		Permissions:    windowPermissions,
 	})
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(ev *application.WindowEvent) {
-		app.Event.Emit(FilesDroppedEventName, ev.Context().DroppedFiles())
+		d := DroppedFiles{Files: ev.Context().DroppedFiles()}
+		if t := ev.Context().DropTargetDetails(); t != nil {
+			d.Target, d.SessionID = t.Attributes["data-file-drop-target"], t.Attributes["data-session-id"]
+		}
+		app.Event.Emit(FilesDroppedEventName, d)
 	})
 
 	desk.start(app, win)

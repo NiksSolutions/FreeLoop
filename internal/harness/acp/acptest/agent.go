@@ -210,6 +210,16 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	if a.plugin != "" {
 		say("plugin: " + a.plugin)
 	}
+	// A file attached as its path, as every agent must take one (SES-019).
+	for _, b := range r.Prompt {
+		if l := b.ResourceLink; l != nil {
+			size := 0
+			if l.Size != nil {
+				size = *l.Size
+			}
+			say(fmt.Sprintf("link: %s %s %d", l.Name, l.Uri, size))
+		}
+	}
 	// HANG never answers and ignores a cancel, as an agent stuck in a call does.
 	if strings.HasPrefix(text, "HANG") {
 		say("hanging")
