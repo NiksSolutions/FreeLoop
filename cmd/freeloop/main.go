@@ -210,10 +210,11 @@ func main() {
 		}
 	}}
 	desk := newDesktop(eng)
+	fit := &screenFit{}
 	app := application.New(application.Options{
 		Name:        "Freeloop",
 		Description: "Run AI coding agents with your own models, harnesses, skills and environments",
-		Services:    append([]application.Service{application.NewService(svc)}, desk.services()...),
+		Services:    append([]application.Service{application.NewService(svc), application.NewService(fit)}, desk.services()...),
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(frontend.Assets()),
 			// Engine calls come from the app's own page, never from a page
@@ -244,18 +245,19 @@ func main() {
 	if thisPlatform.PrepareWebViews != nil {
 		thisPlatform.PrepareWebViews()
 	}
+	// Its smallest size is set once it is open, and it fits the screen (screenfit.go).
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:      mainWindowName,
-		Title:     "Freeloop",
-		Width:     1200,
-		Height:    780,
-		MinWidth:  720,
-		MinHeight: 480,
-		URL:       "/",
+		Name:   mainWindowName,
+		Title:  "Freeloop",
+		Width:  mainWindowSize.width,
+		Height: mainWindowSize.height,
+		URL:    "/",
 		// Only elements marked data-file-drop-target accept drops.
 		EnableFileDrop: true,
 		Permissions:    windowPermissions,
 	})
+	fit.app, fit.win = app, win
+	fitOpened(win, mainWindowSize)
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(ev *application.WindowEvent) {
 		d := DroppedFiles{Files: ev.Context().DroppedFiles()}
 		if t := ev.Context().DropTargetDetails(); t != nil {

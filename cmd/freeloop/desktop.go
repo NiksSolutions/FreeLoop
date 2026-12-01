@@ -223,16 +223,28 @@ func (d *desktop) openWindow(sid, title string) error {
 		w.Focus()
 		return nil
 	}
-	d.app.Window.NewWithOptions(application.WebviewWindowOptions{
+	// Sized for the screen of the main window, which it is opened from, else the
+	// primary one (screenfit.go).
+	screen, _ := d.win.GetScreen()
+	if screen == nil {
+		screen = d.app.Screen.GetPrimary()
+	}
+	size := sessionWindowSize
+	if screen != nil {
+		size = fitted(size, screen.WorkArea)
+	}
+	w := d.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:        name,
 		Title:       title,
-		Width:       900,
-		Height:      760,
-		MinWidth:    520,
-		MinHeight:   400,
+		Width:       size.width,
+		Height:      size.height,
+		MinWidth:    size.minWidth,
+		MinHeight:   size.minHeight,
 		URL:         "/?session=" + url.QueryEscape(sid),
 		Permissions: windowPermissions,
-	}).Show()
+	})
+	fitOpened(w, size)
+	w.Show()
 	return nil
 }
 
