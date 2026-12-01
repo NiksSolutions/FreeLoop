@@ -1,6 +1,6 @@
-import { AllowedIcon, PenIcon, RuleIcon } from "./icons.tsx";
+import { AllowedIcon, FileIcon, GlobeIcon, PenIcon, RuleIcon, SearchIcon, TerminalIcon } from "./icons.tsx";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { editMark, quietCommand, toolStatusLabel, visibleCommand } from "./a11y.ts";
+import { editMark, kindMark, quietCommand, toolStatusLabel, visibleCommand } from "./a11y.ts";
 import { EngineService } from "./api.ts";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { ApprovalTarget, approvalClock, approvalHint, approvalKey, coveredByDialog, formLabel, isTextField, keyTime, optionKind, optionLabel } from "./shortcuts.ts";
@@ -54,6 +54,12 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
   const decided = item.permission?.decided;
   const shownDecision = decided && decided.actor !== "policy" && !(decided.actor === "mode" && decided.outcome === "allowed");
   const edited = editMark(item.toolKind, item.status);
+  // A call of a kind with an icon shows it; the tool's own name, shown for the built-in
+  // agent's calls, then goes into the icon's tooltip, still there for writing a rule.
+  const marked = edited ?? kindMark(item.toolKind);
+  const named = !item.tool.startsWith("acp:");
+  const markName = marked && named ? `${marked} · ${item.tool}` : marked;
+  const shownName = named && !marked ? item.tool : "";
 
   const form = item.permission?.form;
   // Until the answer comes back as an event, the buttons stay disabled, as in the
@@ -132,8 +138,10 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
         <span className="sr-only">{toolStatusLabel(item.status, waiting)} </span>
         {/* What waits for a decision shows all of the command. */}
         <span className="tool-title">{visibleCommand(waiting ? item.title : quietCommand(item.title, roots))}</span>
-        {!item.tool.startsWith("acp:") && <span className="muted"> {item.tool}</span>}
-        {via && <span className="muted"> · {t("tool.via", { name: via })}</span>}
+        {(shownName || via) && (
+          // One piece of text, so it reads "shell · via RTK" and not three apart.
+          <span className="muted">{[shownName, via && `· ${t("tool.via", { name: via })}`].filter(Boolean).join(" ")}</span>
+        )}
         {shownDecision &&
           (decided.outcome === "allowed" ? (
             // What went ahead is a small mark; what the policy held keeps its words (GUI-042).
@@ -149,10 +157,16 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
             <span className={`decision decision-${decided.outcome}`}>{decisionText(decided.outcome, decided.actor)}</span>
           ))}
         {shownDecision && phoneName(decided.via) && <span className="muted decision-via"> · {t("tool.decision.fromPhone", { name: phoneName(decided.via) })}</span>}
-        {edited && (
-          // A file edit that went through gets a pen, whatever allowed it.
-          <span className="decision decision-allowed decision-icon edit-mark" role="img" aria-label={edited} title={edited}>
-            <PenIcon />
+        {markName && (
+          // A file edit gets a pen, whatever allowed it, green once it went through and
+          // red when it failed; a command, a read, a search or the web its grey icon.
+          <span
+            className={`decision decision-icon kind-mark ${edited ? `edit-mark edit-mark-${item.status}` : ""}`}
+            role="img"
+            aria-label={markName}
+            title={markName}
+          >
+            <KindIcon kind={item.toolKind} />
           </span>
         )}
       </summary>
@@ -237,6 +251,23 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
       )}
     </details>
   );
+}
+
+// KindIcon draws the icon of a call's kind (GUI-042), for the kinds kindMark names.
+function KindIcon({ kind }: { kind: string }) {
+  switch (kind) {
+    case "edit":
+      return <PenIcon />;
+    case "execute":
+      return <TerminalIcon />;
+    case "read":
+      return <FileIcon />;
+    case "search":
+      return <SearchIcon />;
+    case "fetch":
+      return <GlobeIcon />;
+  }
+  return null;
 }
 
 function ContentView({ c }: { c: ToolContent }) {

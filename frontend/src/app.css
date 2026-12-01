@@ -1300,6 +1300,17 @@ button.ghost[aria-pressed="true"] {
   list-style: none;
 }
 
+/* Only the title gives way on a narrow card; what follows it stays on its one line. */
+.tool summary > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.tool summary > .tool-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .tool summary::-webkit-details-marker {
   display: none;
 }
@@ -6345,6 +6356,25 @@ table.hooks .hook-command {
 .decision-icon svg {
   width: 13px;
   height: 13px;
+}
+
+/* A call's kind as an icon (GUI-042) is grey; the pen on a file edit is coloured as the
+   dot is once the call ends, green or red. Beside a decision it sits next to it, not
+   halfway. */
+.kind-mark {
+  color: var(--muted);
+}
+
+.edit-mark-completed {
+  color: var(--ok);
+}
+
+.edit-mark-failed {
+  color: var(--danger);
+}
+
+.decision ~ .kind-mark {
+  margin-left: 0;
 }
 
 /* The usage pane's views (GUI-038): arrows either side of the view's name. */

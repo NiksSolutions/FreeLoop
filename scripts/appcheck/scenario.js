@@ -2184,6 +2184,29 @@ await step("the demo runs a tour and removes itself", async () => {
   check("the git push is refused by the rule", refused.includes("denied by rule"), refused.join(", "));
   check("the hook is refused as a protected path", refused.includes("denied by protected_path"), refused.join(", "));
   check("nothing else is refused", refused.length === 2, refused.join(", "));
+  // GUI-042: a refused file edit keeps its pen, red as its dot.
+  const hook = all(".tool.tool-failed", pane).find((t) => t.querySelector(".tool-title")?.textContent.includes(".git/hooks/pre-commit"));
+  check("the refused hook has a red pen", !!hook?.querySelector('.edit-mark.edit-mark-failed[aria-label="Could not edit a file · write_file"] svg'), hook?.querySelector("summary")?.innerHTML.slice(0, 300));
+  // A command and a read show their kind's grey icon in place of the tool's name, which
+  // is in its tooltip.
+  const kindIcon = (title, label) => all(".tool", pane).find((t) => t.querySelector(".tool-title")?.textContent.includes(title))?.querySelector(`.kind-mark:not(.edit-mark)[aria-label="${label}"] svg`);
+  check("a command and a read show their kind's icon", !!kindIcon("git push origin main", "Runs a command · shell") && !!kindIcon("Read README.md", "Reads files · read_file"));
+  const words = all(".tool summary .muted", pane).map((m) => m.textContent).filter((t) => /\b(shell|read_file|list_dir|write_file)\b/.test(t));
+  check("and no card names its tool in words", words.length === 0, words.join(" | "));
+  // On a narrow card only the title gives way: what follows it (the tool's name, "via
+  // RTK", a decision, the pen) stays on its one line and inside the card.
+  const runs = all("details.tool-run:not([open])", pane);
+  runs.forEach((d) => (d.open = true));  const talk = pane.querySelector(".conversation");
+  talk.style.maxWidth = "340px";
+  await sleep(150);
+  const summaries = all(".tool summary", pane).filter((s) => s.getBoundingClientRect().width > 0);
+  const tail = (s) => [...s.children].filter((c) => !c.matches(".tool-title, .sr-only"));
+  const wrapped = summaries.flatMap((s) => tail(s).filter((c) => c.getBoundingClientRect().height > 1.8 * parseFloat(getComputedStyle(c).fontSize))).map((c) => c.textContent.trim());
+  const past = summaries.filter((s) => tail(s).some((c) => c.getBoundingClientRect().right > s.getBoundingClientRect().right + 1)).map((s) => s.textContent.trim());
+  const cut = summaries.filter((s) => { const ti = s.querySelector(".tool-title"); return ti && ti.scrollWidth > ti.clientWidth; }).length;
+  talk.style.maxWidth = "";
+  runs.forEach((d) => (d.open = false));
+  check("a narrow card cuts its title and keeps the rest on one line", cut > 0 && wrapped.length === 0 && past.length === 0, `${summaries.length} cards, ${cut} titles cut; wrapped: ${wrapped.join(" | ")}; past the card: ${past.join(" | ")}`);
 
   // A second start opens the same session.
   await runDemo();
@@ -2356,8 +2379,13 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   check("the stage's prompt was sent", !!sent, all(".msg-user").map((m) => m.textContent.slice(0, 60)).join(" | "));
   // WFL-014: the workflow's model set plans on Demo small, so the stage switched to it first.
   check("the stage switched the session to the set's planning model", activePane().textContent.includes("Switched to small for this stage (model set Big plans, small works)."), activePane().querySelector(".session-sub")?.textContent);
-  const writes = all(".tool.tool-completed", activePane()).filter((t) => t.querySelector("summary")?.textContent.includes("write_file"));
-  check("a file written has a pen beside it", writes.length > 0 && writes.every((t) => t.querySelector('.edit-mark[aria-label="Edited a file"] svg')), `${writes.length} writes`);
+  // GUI-042: a file edit shows a pen in place of the tool's name, which is in its tooltip.
+  const writes = all(".tool.tool-completed", activePane()).filter((t) => t.querySelector(".edit-mark")?.title.includes("write_file"));
+  check(
+    "a file written has a green pen in place of the tool's name",
+    writes.length > 0 && writes.every((t) => t.querySelector('.edit-mark.edit-mark-completed[aria-label="Edited a file · write_file"] svg') && !t.querySelector("summary").textContent.includes("write_file")),
+    `${writes.length} writes`,
+  );
 
   // WFL-008: the conversation marks where the stage began, and the strip moves on,
   // saying what the stage wrote.
