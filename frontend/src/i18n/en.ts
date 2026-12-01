@@ -319,7 +319,15 @@ export const en = {
   "a11y.tool.failed": "Failed:",
   "a11y.tool.running": "Running:",
   "a11y.tool.pending": "Pending:",
+  // The pen on a file edit: done, failed, or not yet done.
   "a11y.editMark": "Edited a file",
+  "a11y.editMark.failed": "Could not edit a file",
+  "a11y.editMark.pending": "Edits a file",
+  // The grey icon of a call's kind, which says nothing of how it went.
+  "a11y.kindMark.execute": "Runs a command",
+  "a11y.kindMark.read": "Reads files",
+  "a11y.kindMark.search": "Searches files",
+  "a11y.kindMark.fetch": "Goes to the web",
   // The entry highlighted in a picker: {position} of {count}.
   "a11y.pick": "{name}, {position} of {count}",
   // The window's title for a screen.

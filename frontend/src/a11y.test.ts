@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { contrast, editMark, pickLabel, quietCommand, screenName, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand } from "./a11y.ts";
+import { contrast, editMark, kindMark, pickLabel, quietCommand, screenName, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand } from "./a11y.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a screen has a name, and a session goes by its title", () => {
@@ -141,11 +141,21 @@ test("an icon is never the name of its button", () => {
   }
 });
 
-test("a completed file edit gets a pen", () => {
+test("a file edit gets a pen that says how it went", () => {
   assert.equal(editMark("edit", "completed"), "Edited a file");
-  assert.equal(editMark("edit", "failed"), null);
-  assert.equal(editMark("edit", "in_progress"), null);
+  assert.equal(editMark("edit", "failed"), "Could not edit a file");
+  assert.equal(editMark("edit", "in_progress"), "Edits a file");
+  assert.equal(editMark("edit", "pending"), "Edits a file");
   assert.equal(editMark("read", "completed"), null);
+  assert.equal(editMark("execute", "failed"), null);
+});
+
+test("a command, a read, a search and the web get an icon; other kinds keep words", () => {
+  assert.equal(kindMark("execute"), "Runs a command");
+  assert.equal(kindMark("read"), "Reads files");
+  assert.equal(kindMark("search"), "Searches files");
+  assert.equal(kindMark("fetch"), "Goes to the web");
+  for (const kind of ["think", "other", "switch_mode", "delete", "move", ""]) assert.equal(kindMark(kind), null, kind);
 });
 
 test("Tab and Shift-Tab go round a dialog's controls and never leave it", () => {

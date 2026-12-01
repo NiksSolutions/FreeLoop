@@ -83,11 +83,28 @@ export function toolStatusLabel(status: string, waiting: boolean): string {
   return "";
 }
 
-// editMark says what the pen beside a file edit that went through means, or null
-// for any other call. It comes from the agent's tool kind, so every harness gets
-// it alike (HRN-001); a decision mark, when there is one, shows beside it.
+// editMark says what the pen on a file edit means, or null for any other call. It
+// comes from the agent's tool kind, so every harness gets it alike (HRN-001), and
+// says how the call went, as the pen's colour and the dot do; a decision mark, when
+// there is one, shows beside it.
 export function editMark(toolKind: string, status: string): string | null {
-  return toolKind === "edit" && status === "completed" ? t("a11y.editMark") : null;
+  if (toolKind !== "edit") return null;
+  if (status === "completed") return t("a11y.editMark");
+  if (status === "failed") return t("a11y.editMark.failed");
+  return t("a11y.editMark.pending");
+}
+
+// What the icon of a call's kind says, for the kinds that have one besides an edit's
+// pen: a command, a read, a search, the web. It stays grey, as the dot already says
+// how the call went. Another kind keeps the tool's name in words.
+const KIND_MARK: Record<string, PlainKey> = {
+  execute: "a11y.kindMark.execute",
+  read: "a11y.kindMark.read",
+  search: "a11y.kindMark.search",
+  fetch: "a11y.kindMark.fetch",
+};
+export function kindMark(toolKind: string): string | null {
+  return KIND_MARK[toolKind] ? t(KIND_MARK[toolKind]) : null;
 }
 
 // pickLabel announces the highlighted entry of a picker whose focus stays in
