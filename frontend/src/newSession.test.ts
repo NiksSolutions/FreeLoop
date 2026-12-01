@@ -26,6 +26,9 @@ test("without defaults the form starts on the user's own provider and the fallba
   assert.deepEqual(startingModel([]), { providerId: "", model: "" });
   // A default provider that is gone, or a default model of another provider, is not used.
   assert.deepEqual(startingModel(providers, { ...defaults, providerId: "gone" }), { providerId: "ollama", model: "qwen3:8b" });
+  // The provider left at the first in the list: the default model goes with it, as the
+  // engine starts a handoff (TestAHandoffToAProfileWithoutAProviderTakesTheDefaults).
+  assert.deepEqual(startingModel(providers, { ...defaults, providerId: "" }), { providerId: "ollama", model: "anthropic/claude-sonnet-5-5" });
   assert.equal(startingProfile(undefined, "claude-code"), "claude-code");
   assert.equal(startingEnvironment(undefined), "");
   assert.equal(startingEnvironment(undefined, { defaultEnvironmentId: "", defaultProfileId: "" }), "local");

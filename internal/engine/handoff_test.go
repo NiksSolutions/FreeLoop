@@ -86,3 +86,51 @@ func TestHandoffWithoutAModel(t *testing.T) {
 		t.Errorf("handoff = %d bytes, generated %v", len(text), generated)
 	}
 }
+
+// SET-004: a profile whose provider is chosen per session, as the built-in Default's is,
+// starts a handoff on what Settings → Defaults says a new session starts on: its
+// provider, or the first in the list, and its model. The handoff failed with "choose a
+// provider" (found by the user on their work Mac, 2026-12-01), where the default model
+// was set and the provider left at the first in the list.
+func TestAHandoffToAProfileWithoutAProviderTakesTheDefaults(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	e := openTest(t, dir)
+	defer e.Close()
+	withScript(e, "s1", scripted.Step{Text: "The handoff."})
+	work := config.Provider{ID: "work", Name: "Work endpoint", Type: "scripted"}
+	e.mu.Lock()
+	e.providers.configs = []config.Provider{work}
+	e.providers.built["work"] = &configuredProvider{cfg: work, p: scripted.New("work")}
+	e.mu.Unlock()
+	os.MkdirAll(filepath.Join(dir, config.ProfilesDir), 0o700)
+	os.WriteFile(filepath.Join(dir, config.ProfilesDir, "plain.yaml"), []byte("name: Plain\n"), 0o600)
+	e.loadProfiles()
+	src, err := e.CreateSession(ctx, CreateSessionRequest{Title: "Ops", ProjectRoot: t.TempDir(), ProviderID: "s1", Model: "m1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The first in the list, with the default model.
+	if _, err := e.ChangeSettings(`{"defaults":{"providerId":"","model":"custom-model"}}`); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.SwitchProfile(ctx, src.ID, "plain")
+	if err != nil || ses.ProviderID != "work" || ses.Model != "custom-model" {
+		t.Fatalf("on the first in the list: %s %s, %v", ses.ProviderID, ses.Model, err)
+	}
+	// The default provider, with its model.
+	if _, err := e.ChangeSettings(`{"defaults":{"providerId":"s1","model":"m9"}}`); err != nil {
+		t.Fatal(err)
+	}
+	if ses, err = e.SwitchProfile(ctx, src.ID, "plain"); err != nil || ses.ProviderID != "s1" || ses.Model != "m9" {
+		t.Fatalf("on the default provider: %s %s, %v", ses.ProviderID, ses.Model, err)
+	}
+	// No model anywhere: the error says where to set one.
+	if _, err := e.ChangeSettings(`{"defaults":{"providerId":"","model":""}}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.SwitchProfile(ctx, src.ID, "plain"); err == nil || !strings.Contains(err.Error(), "Work endpoint") || !strings.Contains(err.Error(), "default model") {
+		t.Fatalf("with no model: %v", err)
+	}
+}

@@ -6,10 +6,12 @@ type ProjectDefaults = { defaultEnvironmentId: string; defaultProfileId: string 
 
 // startingModel is the provider and model the form starts on: the configured defaults,
 // else the first of the user's own providers, else the first. The default model goes
-// with its own provider only; another provider starts on its default model.
+// with its own provider, or with the first when Settings leaves the provider at the
+// first in the list; a default provider since removed takes its model with it.
 export function startingModel(providers: { id: string; builtin: boolean; defaultModel: string }[], defaults?: Defaults): { providerId: string; model: string } {
   const initial = providers.find((p) => p.id === defaults?.providerId) ?? providers.find((p) => !p.builtin) ?? providers[0];
-  return { providerId: initial?.id ?? "", model: (initial && initial.id === defaults?.providerId && defaults?.model) || initial?.defaultModel || "" };
+  const withIt = !!initial && (initial.id === defaults?.providerId || !defaults?.providerId);
+  return { providerId: initial?.id ?? "", model: (withIt && defaults?.model) || initial?.defaultModel || "" };
 }
 
 // startingProfile is the profile the form preselects: the chosen project's default, else

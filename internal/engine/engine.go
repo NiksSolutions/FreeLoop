@@ -480,6 +480,29 @@ func (e *Engine) SaveSettings(c config.Config) (config.Config, error) {
 	return e.saveWritten(c)
 }
 
+// startingProvider is the provider, and the model with it, a session starts on when
+// neither its request nor its profile names one: as Settings → Defaults says a new
+// session starts (SET-004), the default provider or the first in the list, with the
+// default model when it goes with that provider. The new-session form names one, but a
+// handoff, a review, the queue and a schedule start a session from a profile alone, and
+// one whose provider is chosen per session, as the built-in Default's is, failed with
+// "choose a provider". A default provider since removed counts as none.
+func (e *Engine) startingProvider() (string, string) {
+	d := e.Config().Defaults
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if d.ProviderID != "" {
+		if e.providers.built[d.ProviderID] != nil || slices.ContainsFunc(e.providers.configs, func(c config.Provider) bool { return c.ID == d.ProviderID }) {
+			return d.ProviderID, d.Model
+		}
+		d.Model = ""
+	}
+	if len(e.providers.configs) == 0 {
+		return "", ""
+	}
+	return e.providers.configs[0].ID, d.Model
+}
+
 // ChangeSettings merges patch, a JSON merge patch (RFC 7386) over the config as the
 // interface sees it, into the config as it is now, and saves that (issue 091). A
 // window sends only what it changed, so a change never carries another writer's
@@ -1073,8 +1096,12 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 		if req.ProviderID == "" {
 			req.ProviderID = prof.Provider
 		}
+		defaultModel := ""
 		if req.ProviderID == "" {
-			return session.Session{}, errors.New("choose a provider")
+			req.ProviderID, defaultModel = e.startingProvider()
+		}
+		if req.ProviderID == "" {
+			return session.Session{}, errors.New("choose a provider; none is added yet")
 		}
 		p, err := e.provider(req.ProviderID)
 		if err != nil {
@@ -1085,10 +1112,13 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 			model = prof.Model
 		}
 		if model == "" {
+			model = defaultModel
+		}
+		if model == "" {
 			model = p.cfg.DefaultModel
 		}
 		if model == "" {
-			return session.Session{}, errors.New("choose a model")
+			return session.Session{}, fmt.Errorf("choose a model: %s has no default model; set one in the provider, or in Settings under Defaults", p.cfg.Name)
 		}
 		if err := e.requireTools(ctx, req.ProviderID, model); err != nil {
 			return session.Session{}, err
