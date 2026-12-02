@@ -44,6 +44,8 @@ Staat **De telefoon antwoorden** aan onder Instellingen → Telefoon, dan lezen 
 
 In Instellingen → Netwerk beperkt **Alleen lokaal: de app maakt alleen verbinding met deze computer** de eigen verbindingen van de app tot deze computer.
 
+![Alleen lokaal en de andere netwerkinstellingen](network)
+
 - Aanbieders en MCP-servers elders worden onbereikbaar. Ollama, LM Studio en servers op localhost blijven werken.
 - Elke geblokkeerde poging staat op dezelfde pagina.
 - Docker-containers die worden gemaakt terwijl het aan staat, hebben geen netwerk.

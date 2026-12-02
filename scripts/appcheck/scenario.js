@@ -2054,6 +2054,10 @@ await step("the help is a book of topics, searchable, leading into the app", asy
   const topics = all(".help-topic", nav).map((b) => b.textContent);
   check("the help lists its topics", topics.length >= 10 && topics[0] === "Getting started", topics.join(", "));
   check("it opens on the first topic", document.querySelector(".help-page h1")?.textContent === "Getting started", document.querySelector(".help-page h1")?.textContent);
+  // Its screenshot, built into the app (GUI-047), loads.
+  const figure = await until("a screenshot", () => document.querySelector(".help-page .md-figure img"), 4000);
+  const loaded = await until("it to load", () => figure.complete && figure.naturalWidth > 0, 5000).catch(() => false);
+  check("the page shows its screenshot", loaded && figure.alt, `${figure.naturalWidth} wide, alt "${figure.alt}"`);
   withText(".help-topic", "Permissions and the policy").click();
   await until("the permissions page", () => document.querySelector(".help-page h1")?.textContent?.startsWith("Permissions"), 4000);
   check("a topic opens on a click", true);
@@ -2062,7 +2066,10 @@ await step("the help is a book of topics, searchable, leading into the app", asy
   box.dispatchEvent(new Event("input", { bubbles: true }));
   const hit = await until("a search result", () => nav.querySelector(".help-snippet"), 4000);
   check("a search quotes what it found", /deny/i.test(hit.textContent), hit.textContent);
-  check("the page renders no markup from its text", !document.querySelector(".help-page script, .help-page img, .help-page iframe"));
+  // Nothing from the text becomes markup: the only pictures are the app's own screenshots.
+  const own = (e) => e.tagName === "IMG" && e.closest(".md-figure") && new URL(e.src).origin === location.origin && new URL(e.src).pathname.endsWith(".png");
+  const strays = all(".help-page script, .help-page img, .help-page iframe").filter((e) => !own(e));
+  check("the page renders no markup from its text", strays.length === 0, strays.map((e) => e.outerHTML.slice(0, 120)).join(" "));
   withText(".help-opens button", "Open Policy").click();
   await until("the Policy page", () => named("select", "Effect"), 5000);
   check("a topic leads to its page in the app", true);

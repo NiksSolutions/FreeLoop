@@ -23,11 +23,15 @@ Elke tool-aanroep gaat nog steeds door het beleid, in elke fase.
 2. In een sessie de werkstroom kiezen in de lijst naast de optimalisator, of voor een nieuwe sessie **Werkstroom starten…** kiezen in het palet (⌘K).
 3. `/` typen om de fasen te zien.
 
+![De pagina Werkstromen](workflows)
+
 **Voor nieuwe sessies** op de pagina Werkstromen stelt een standaard in, en een profiel kan een eigen keuze maken. **Uit** wint aan beide kanten.
 
 ## De backlog
 
 Issues zijn Markdown-bestanden die de agents schrijven en de app leest, alleen in een vertrouwd project:
+
+![Het bord met de backlog van een project](board)
 
 ```
 ---

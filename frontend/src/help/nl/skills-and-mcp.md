@@ -12,6 +12,8 @@ De agent ziet van elke ingeschakelde vaardigheid alleen de naam en de beschrijvi
 
 **Instellingen → Vaardigheden** toont elke vaardigheid die Freeloop heeft gevonden. Ze staan in de vaardighedenopslag, de map `skills` in de gegevensmap van Freeloop, of in `.freeloop/skills`, `.agents/skills` of `.claude/skills` van een vertrouwd project. Freeloop wijzigt nooit projectmappen, en een projectvaardigheid verbergt een vaardigheid met dezelfde naam uit de opslag.
 
+![De pagina Vaardigheden met drie vaardigheden](skills)
+
 Installeren kopieert een vaardigheid naar de opslag en laat de bron ongemoeid:
 
 - **Installeren uit een map…**, of een vaardigheidsmap of `.zip` op het neerzetvlak slepen.
@@ -46,6 +48,8 @@ De snelste start is **Suggesties**, verderop op dezelfde pagina: GitHub, Linear,
 ## Goedkeuren en aanmelden
 
 Een nieuwe server toont **goedkeuring nodig** en precies de opdracht of URL die hij zou uitvoeren. Op **Goedkeuren en starten** klikken. Een latere wijziging in wat hij uitvoert of waarmee hij verbindt, ook in variabelen, headers of namen van geheimen, vraagt opnieuw om goedkeuring.
+
+![Twee MCP-servers die op goedkeuring wachten](mcp)
 
 Een server op afstand die OAuth wil, toont **aanmelding nodig**. Op **Aanmelden…** klikken en de aanmelding in de browser afronden. Tokens blijven in {{de macOS-sleutelhanger|Windows Referentiebeheer|de sleutelbos van het systeem}}, en **Afmelden** verwijdert ze.
 

@@ -78,6 +78,7 @@ export interface HelpHit {
 export function plain(markdown: string): string {
   return markdown
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(/^!\[[^\]\n]*\]\([^)\n]*\)\s*$/gm, " ")
     .replace(/^#+\s*/gm, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*_`>|]/g, "")

@@ -33,6 +33,10 @@ const DemoSmallProviderID = "demo-small"
 // in every build, is not listed and is not saved, so no picker offers it.
 const TourProviderID = "freeloop-tour"
 
+// ShowcaseProviderID names a scripted provider that runs scripted.Showcase, ordinary
+// work for the help pages' screenshots (GUI-047); scripts/helpshots.sh adds one.
+const ShowcaseProviderID = "showcase"
+
 type providerRegistry struct {
 	configs []config.Provider
 	built   map[string]*configuredProvider
@@ -231,6 +235,8 @@ func (e *Engine) provider(id string) (*configuredProvider, error) {
 		case DemoSmallProviderID:
 			// Its models take an effort, so a run's effort can be tried without a key.
 			p = scripted.Demo(cfg.ID).WithEffort()
+		case ShowcaseProviderID:
+			p = scripted.Showcase(cfg.ID)
 		default:
 			p = scripted.Demo(cfg.ID)
 		}

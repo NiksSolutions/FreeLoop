@@ -12,6 +12,8 @@ The agent sees only each enabled skill's name and description, and loads the ful
 
 **Settings → Skills** lists every skill Freeloop found. They live in the skill store, the `skills` folder in Freeloop's data folder, or in a trusted project's `.freeloop/skills`, `.agents/skills` or `.claude/skills`. Freeloop never changes project folders, and a project skill hides a store skill with the same name.
 
+![The Skills page with three skills](skills)
+
 Installing copies a skill into the store and leaves the source alone:
 
 - **Install from a folder…** or drop a skill folder or `.zip` on the drop zone.
@@ -46,6 +48,8 @@ The quickest start is **Suggested**, further down the same page: GitHub, Linear,
 ## Approve and sign in
 
 A new server shows **needs approval** and the exact command or URL it would run. Click **Approve and start**. A later change to what it runs or where it connects, including variables, headers or secret names, asks again.
+
+![Two MCP servers waiting for approval](mcp)
 
 A remote server that wants OAuth shows **needs sign-in**. Click **Sign in…** and finish in your browser. Tokens stay in {{the macOS Keychain|Windows Credential Manager|the system keyring}}, and **Sign out** removes them.
 

@@ -10,6 +10,8 @@ An environment is what a session's commands run with: variables, secrets, the to
 - As a default, the form starts on the project's default environment, or on the one chosen in Settings → Sessions for projects without their own.
 - **New sessions start in** sets the starting mode. A profile that sets its own mode wins.
 
+![The Environments page](environments)
+
 If you want the strongest hold on a repository you don't trust, use Docker. For a quick, quieter session on your own code, use Local, sandboxed.
 
 ## Local

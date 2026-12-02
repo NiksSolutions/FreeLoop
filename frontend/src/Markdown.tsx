@@ -1,4 +1,4 @@
-import { Component, memo, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, createContext, memo, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { copyText, openURL } from "./host.ts";
 import { parseMarkdownAfter, safeHref, type Block, type Inline, type Parsed } from "./markdown.ts";
 import { locale, t } from "./i18n.ts";
@@ -9,6 +9,21 @@ import { locale, t } from "./i18n.ts";
 // on a change of language as well as of the text (GUI-048).
 export function Markdown({ text }: { text: string }) {
   return <Shown text={text} locale={locale()} />;
+}
+
+// MarkdownPictures gives what is rendered inside it the pictures a line ![alt](name)
+// may show: the address of a screenshot built into the app, by name (GUI-047). Only
+// the help pages give it; elsewhere such a line reads as written.
+export const MarkdownPictures = createContext<(name: string) => string | undefined>(() => undefined);
+
+function Picture({ alt, name, text }: { alt: string; name: string; text: string }) {
+  const src = useContext(MarkdownPictures)(name);
+  if (!src) return <p>{text}</p>;
+  return (
+    <figure className="md-figure">
+      <img src={src} alt={alt} loading="lazy" />
+    </figure>
+  );
 }
 
 const Shown = memo(function Shown({ text, locale }: { text: string; locale: string }) {
@@ -106,6 +121,8 @@ function renderBlock(b: Block, key: number): ReactNode {
           </table>
         </div>
       );
+    case "image":
+      return <Picture key={key} alt={b.alt} name={b.name} text={b.text} />;
     case "para":
       return <p key={key}>{renderInline(b.children)}</p>;
   }

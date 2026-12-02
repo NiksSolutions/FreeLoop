@@ -369,6 +369,21 @@ func Demo(id string) *Provider {
 	)
 }
 
+// Showcase is a turn of ordinary work for the help pages' screenshots (GUI-047,
+// scripts/helpshots.sh): look at the project, add a login page (which asks in ask
+// mode), check it with git, and say what is left. A scripted provider whose ID is
+// "showcase" runs it.
+func Showcase(id string) *Provider {
+	return New(id,
+		Step{Text: "I'll look at how the project is laid out first.", Calls: []Call{{Name: "list_dir", Input: map[string]any{"path": "."}}}},
+		Step{Text: "There is no login page yet. I'll add one with a form that posts the name and password to `/login`.", Calls: []Call{{Name: "write_file", Input: map[string]any{
+			"path": "login.html", "content": "<form method=post action=/login>\n  <input name=name>\n  <input name=password type=password>\n  <button>Sign in</button>\n</form>\n",
+		}}}},
+		Step{Text: "Now I'll check what changed.", Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git status --short"}}}},
+		Step{Text: "Done: `login.html` has a form for the name and the password. Nothing answers `/login` yet; tell me which server should handle it and I'll connect the form."},
+	)
+}
+
 // Tour is the in-app demo (GUI-045): one turn that meets each answer the permission
 // policy gives, in order: allowed without asking, asks, refused by a rule, refused as
 // a protected path, and asks because a file's name says it holds secrets. It needs

@@ -6,6 +6,8 @@ Work in a session, keep many in order, and see several side by side.
 
 Choose **New session** in the sidebar or press ⌘K and pick it. In the message box:
 
+![A session, with the sessions on the left and the right panel open](session)
+
 - Enter sends, Shift+Enter adds a line.
 - `@` attaches a file from the project.
 - `/` lists commands: the modes and what the agent offers.
@@ -16,6 +18,8 @@ While a turn runs, a new message waits in a queue until the turn ends. **Stop** 
 ## Answer approvals
 
 When the agent wants to do something your policy doesn't decide, a card appears with the command or files. Choose **Allow once**, **Allow always** or **Deny**, and add a note for the agent if you like.
+
+![An approval card in the conversation](approval)
 
 > **Allow always** saves a rule. The menu beside it decides whether it holds for this session or everywhere.
 
@@ -49,6 +53,8 @@ To bring the work back, commit it, then choose **Merge…** in the Diff tab. Onl
 | Board | One card per issue of a workflow's backlog, a row for each project: Backlog, Working, In review, Done. |
 | Queue | Tasks that start as sessions when there is room. Its icon in the sidebar shows how many are waiting. |
 | Needs attention (⌘0) | Everything waiting for you, across projects. J and K move between requests. |
+
+![Needs attention, with a request waiting](attention)
 
 ## The right panel
 

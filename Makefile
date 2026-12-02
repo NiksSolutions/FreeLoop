@@ -18,7 +18,7 @@ VERSION := $(shell sed -n 's/^ *version: "\(.*\)"/\1/p' build/config.yml)
 # shasum on macOS; sha256sum where Perl's shasum is missing (Git for Windows). Same output.
 SHA256 := $(shell command -v shasum >/dev/null 2>&1 && echo "shasum -a 256" || echo sha256sum)
 
-.PHONY: help tools dev build package whisper-cli install check-app dmg notices windows windows-exe windows-tools linux-package linux-package-arch release release-mac release-windows release-linux release-sums release-sign release-key verify-repro verify-deps bindings test cmd-test test-keychain verify-agents memcheck frontend-test lint fmt clean
+.PHONY: help tools dev build package whisper-cli install check-app help-shots dmg notices windows windows-exe windows-tools linux-package linux-package-arch release release-mac release-windows release-linux release-sums release-sign release-key verify-repro verify-deps bindings test cmd-test test-keychain verify-agents memcheck frontend-test lint fmt clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-19s %s\n", $$1, $$2}'
@@ -242,6 +242,9 @@ memcheck: package ## Measure idle memory with ten sessions against the 300 MB bu
 
 check-app: ## Drive the real interface in a real WebKit view, on scratch data with the demo provider
 	scripts/appcheck.sh
+
+help-shots: ## Make the help pages' screenshots from the app, in every language (GUI-047; a Mac; LANGS="de" for one)
+	scripts/helpshots.sh $(LANGS)
 
 verify-agents: ## Run the HRN-005 scenario with each preset's real agent on a local stand-in model (HRN-007; downloads the agents)
 	scripts/verify-agents.sh

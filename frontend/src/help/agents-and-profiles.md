@@ -36,6 +36,8 @@ Then pick the agent with **Use** and its name in the first-run guide, which also
 
 A profile is a saved choice of how a session runs, kept as a YAML file in the `profiles/` folder of the app's data folder. The built-in Default profile is the built-in agent with every tool.
 
+![The Profiles page](profiles)
+
 Open **Settings → Profiles** and choose **New profile**, or **Edit** on an existing one. You can set:
 
 - Harness: the built-in agent or an external one.

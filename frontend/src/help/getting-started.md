@@ -6,6 +6,8 @@ Go from a fresh install to your first session.
 
 Choose **Try it with a demo** on the first screen, or press ⌘K and pick **Try the demo**. It needs no key and no network.
 
+![The demo session, waiting for an approval](demo)
+
 - It creates a scratch project and starts a session on a scripted agent.
 - The agent tries things your policy allows, asks about and refuses, and you answer the approvals as in a real session.
 - **Remove demo** in the session's banner deletes the demo session, its scratch folder and its project entry, and nothing else.
@@ -25,6 +27,8 @@ Choose **Try it with a demo** on the first screen, or press ⌘K and pick **Try 
 
 A provider is a model service the built-in agent talks to. You don't need one for an agent you're signed in to.
 
+![The form for adding a provider](add-provider)
+
 - Open **Settings → Providers** and choose **Add provider**.
 - Pick the Kind, check the Name and Base URL, and paste the API key. Local servers don't need one.
 - Optionally set a Default model, then choose **Save**.
@@ -34,6 +38,8 @@ Saving tests the connection and lists the models. Keys go to {{the macOS Keychai
 ## Start your first session
 
 Choose **New session** in the sidebar, or press ⌘K and pick it.
+
+![The new-session form](new-session)
 
 - Pick the Project, or choose a folder with Choose….
 - Leave Profile on its default. For the built-in agent, pick a Provider and a Model.

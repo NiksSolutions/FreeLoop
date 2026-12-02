@@ -89,6 +89,37 @@ final class Snap: NSObject, WKScriptMessageHandlerWithReply {
   }
 }
 
+// A screenshot for the help pages (GUI-047, scripts/helpshots.sh): the scenario sends
+// {name, rect: [x, y, width, height]} in page points, and the part of the window in rect
+// goes to $HELPSHOTS_DIR/<name>.png, at most 680 points wide, as a help page shows it,
+// at the screen's scale.
+final class Shot: NSObject, WKScriptMessageHandlerWithReply {
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+    guard let dir = ProcessInfo.processInfo.environment["HELPSHOTS_DIR"], !dir.isEmpty,
+      let body = message.body as? [String: Any], let name = body["name"] as? String,
+      name.allSatisfy({ $0.isLowercase || $0.isNumber || $0 == "-" }), !name.isEmpty,
+      let r = body["rect"] as? [Double], r.count == 4
+    else { return replyHandler(nil, "bad shot message") }
+    let file = URL(fileURLWithPath: dir).appendingPathComponent(name + ".png")
+    Task { @MainActor in
+      let config = WKSnapshotConfiguration()
+      config.rect = CGRect(x: r[0], y: r[1], width: r[2], height: r[3])
+      config.snapshotWidth = NSNumber(value: min(r[2], 680))
+      web.takeSnapshot(with: config) { image, error in
+        guard let tiff = image?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else {
+          return replyHandler(nil, "no picture: \(error?.localizedDescription ?? "")")
+        }
+        do {
+          try png.write(to: file)
+          replyHandler(true, nil)
+        } catch {
+          replyHandler(nil, "\(error)")
+        }
+      }
+    }
+  }
+}
+
 // report prints the scenario's results, one line each, and says whether one failed.
 @discardableResult
 func report(_ lines: [[String: Any]]) -> Bool {
@@ -149,6 +180,8 @@ configuration.websiteDataStore = .nonPersistent()
 configuration.userContentController.addScriptMessageHandler(mouse, contentWorld: .page, name: "mouse")
 let snap = Snap()
 configuration.userContentController.addScriptMessageHandler(snap, contentWorld: .page, name: "snap")
+let shot = Shot()
+configuration.userContentController.addScriptMessageHandler(shot, contentWorld: .page, name: "shot")
 let resize = Resize()
 configuration.userContentController.addScriptMessageHandler(resize, contentWorld: .page, name: "resize")
 // APPCHECK_INIT names a script run before the page's own, such as one putting a paired

@@ -10,6 +10,8 @@ Eine Umgebung ist das, womit die Befehle einer Sitzung laufen: Variablen, Geheim
 - Als Vorgabe beginnt das Formular mit der Standardumgebung des Projekts oder, bei Projekten ohne eigene, mit der unter Einstellungen → Sitzungen gewählten.
 - **Startmodus neuer Sitzungen** legt den Modus fest, in dem Sitzungen beginnen. Ein Profil mit eigenem Modus hat Vorrang.
 
+![Die Seite Umgebungen](environments)
+
 Den stärksten Halt bei einem Repository, dem nicht zu trauen ist, bietet Docker. Für eine schnelle, ruhigere Sitzung am eigenen Code passt Local, sandboxed.
 
 ## Local

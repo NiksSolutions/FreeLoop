@@ -6,6 +6,8 @@ In einer Sitzung arbeiten, viele davon in Ordnung halten und mehrere nebeneinand
 
 In der Seitenleiste **Neue Sitzung** wählen, oder ⌘K drücken und sie dort auswählen. Im Nachrichtenfeld:
 
+![Eine Sitzung, links die Sitzungen, rechts der geöffnete Bereich](session)
+
 - Enter sendet, Shift+Enter fügt eine Zeile hinzu.
 - `@` hängt eine Datei aus dem Projekt an.
 - `/` listet Befehle auf: die Modi und was der Agent anbietet.
@@ -16,6 +18,8 @@ Während eine Runde läuft, wartet eine neue Nachricht in einer Warteschlange, b
 ## Freigaben beantworten
 
 Will der Agent etwas tun, worüber die Richtlinie nicht entscheidet, erscheint eine Karte mit dem Befehl oder den Dateien. **Einmal erlauben**, **Immer erlauben** oder **Ablehnen** wählen, auf Wunsch mit einer Notiz für den Agenten.
+
+![Eine Freigabekarte im Gespräch](approval)
 
 > **Immer erlauben** speichert eine Regel. Das Menü daneben legt fest, ob sie für diese Sitzung oder überall gilt.
 
@@ -49,6 +53,8 @@ Um die Arbeit zurückzuholen, sie committen und dann im Tab „Diff“ **Zusamme
 | Board | Eine Karte je Issue aus dem Backlog eines Arbeitsablaufs, eine Zeile je Projekt: Backlog, In Arbeit, In Prüfung, Erledigt. |
 | Warteschlange | Aufgaben, die als Sitzungen starten, sobald Platz ist. Ihr Symbol in der Seitenleiste zeigt, wie viele warten. |
 | Braucht Aufmerksamkeit (⌘0) | Alles, was auf eine Antwort wartet, über alle Projekte hinweg. J und K wechseln zwischen den Anfragen. |
+
+![Braucht Aufmerksamkeit, mit einer wartenden Anfrage](attention)
 
 ## Der rechte Seitenbereich
 

@@ -6,6 +6,8 @@ Von der frischen Installation zur ersten Sitzung.
 
 Auf dem ersten Bildschirm **Mit einer Demo ausprobieren** wählen, oder ⌘K drücken und **Demo ausprobieren** auswählen. Die Demo braucht keinen Schlüssel und kein Netzwerk.
 
+![Die Demo-Sitzung, die auf eine Freigabe wartet](demo)
+
 - Dabei entsteht ein Wegwerfprojekt, und darin startet eine Sitzung mit einem Agenten nach festem Skript.
 - Der Agent probiert Dinge, die die Richtlinie erlaubt, erfragt und verweigert, und die Freigaben werden wie in einer echten Sitzung beantwortet.
 - **Demo entfernen** im Banner der Sitzung löscht die Demo-Sitzung, ihren Wegwerfordner und ihren Projekteintrag, sonst nichts.
@@ -25,6 +27,8 @@ Auf dem ersten Bildschirm **Mit einer Demo ausprobieren** wählen, oder ⌘K dr�
 
 Ein Anbieter ist ein Modelldienst, mit dem der eingebaute Agent spricht. Für einen Agenten mit bestehender Anmeldung ist keiner nötig.
 
+![Das Formular zum Hinzufügen eines Anbieters](add-provider)
+
 - **Einstellungen → Anbieter** öffnen und **Anbieter hinzufügen** wählen.
 - Die Art wählen, Name und Basis-URL prüfen und den API-Schlüssel einfügen. Lokale Server brauchen keinen.
 - Optional ein Standardmodell festlegen, dann **Speichern** wählen.
@@ -34,6 +38,8 @@ Beim Speichern wird die Verbindung getestet, und die Modelle werden aufgelistet.
 ## Die erste Sitzung starten
 
 In der Seitenleiste **Neue Sitzung** wählen, oder ⌘K drücken und dort auswählen.
+
+![Das Formular für eine neue Sitzung](new-session)
 
 - Das Projekt wählen, oder mit Auswählen… einen Ordner bestimmen.
 - Profil auf dem Standard lassen. Für den eingebauten Agenten einen Anbieter und ein Modell wählen.

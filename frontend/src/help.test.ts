@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { HELP_SLUGS, helpTopics, plain, searchHelp } from "./help.ts";
 import { setLanguage, type Language } from "./i18n.ts";
@@ -12,6 +12,10 @@ const pages: Record<string, string> = {
 test("plain strips the markup to one line of text", () => {
   assert.equal(plain(pages["getting-started"]), "Getting started Try the demo first: it needs no key. Add a provider Start a session");
   assert.equal(plain(pages.permissions), "Permissions and the policy A deny rule always wins. See the docs.");
+});
+
+test("plain leaves a page's pictures out", () => {
+  assert.equal(plain("Open the form.\n\n![The new-session form](new-session)\n\nThen start."), "Open the form. Then start.");
 });
 
 test("search needs every word, puts title matches first and quotes the text", () => {
@@ -85,4 +89,20 @@ test("the help is searched in the language it is read in", () => {
   assert.equal(hits[0]?.slug, "permissions");
   assert.equal(hits[0]?.title, "Berechtigungen und die Richtlinie");
   setLanguage("en");
+});
+
+// GUI-047: every picture a page shows is a screenshot of that language's app, made by
+// `make help-shots`, and every screenshot is shown, so none is left behind when a page
+// changes. A translation shows the English page's pictures (the shape test above).
+test("every picture a page shows is there in each language, and every one is shown", () => {
+  const shown = new Set<string>();
+  for (const slug of HELP_SLUGS) {
+    for (const m of read("en", slug).matchAll(/^!\[[^\]\n]*\]\(([a-z0-9-]+)\)\s*$/gm)) shown.add(m[1]);
+  }
+  assert.ok(shown.size > 0, "no page shows a picture");
+  for (const lang of LANGS) {
+    const files = new Set(readdirSync(new URL(`./help/shots/${lang}/`, import.meta.url)).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)));
+    assert.deepEqual([...shown].filter((n) => !files.has(n)), [], `${lang} screenshots missing`);
+    assert.deepEqual([...files].filter((n) => !shown.has(n)), [], `${lang} screenshots no page shows`);
+  }
 });

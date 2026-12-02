@@ -25,6 +25,9 @@ export type Block =
   | { type: "quote"; children: Block[] }
   | { type: "hr" }
   | { type: "table"; header: Inline[][]; rows: Inline[][][] }
+  // A line that is only ![alt](name): a picture the help pages show from the
+  // screenshots built into the app (GUI-047). text is the line, for anything else.
+  | { type: "image"; alt: string; name: string; text: string }
   | { type: "para"; children: Inline[] };
 
 // The s flag lets (.*)$ match a line holding U+2028 or U+2029; without it
@@ -38,6 +41,8 @@ const numbered = /^\s*(\d{1,9})[.)]\s+(.*)$/s;
 const rule = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const langName = /^[\w+#.-]*$/;
 const sepCell = /^:?-{3,}:?$/;
+// A picture is named, never addressed, so a reply cannot load one from anywhere.
+const image = /^!\[([^\]\n]{0,200})\]\(([a-z0-9-]{1,64})\)\s*$/;
 
 // fence reads a line opening or closing a fence: ``` or ~~~ and a language.
 // It is code rather than one expression because spaces on either side of an
@@ -122,6 +127,11 @@ function parseLines(lines: string[], depth: number): { blocks: Block[]; stableLi
       i++;
       continue;
     }
+    if ((m = image.exec(line))) {
+      blocks.push({ type: "image", alt: m[1], name: m[2], text: line.trim() });
+      i++;
+      continue;
+    }
     if (line.trimStart().startsWith(">")) {
       const body: string[] = [];
       while (i < lines.length && lines[i].trimStart().startsWith(">")) body.push(lines[i++].trimStart().replace(/^>\s?/, ""));
@@ -168,6 +178,7 @@ function parseLines(lines: string[], depth: number): { blocks: Block[]; stableLi
       !heading.test(lines[i]) &&
       !bullet.test(lines[i]) &&
       !numbered.test(lines[i]) &&
+      !image.test(lines[i]) &&
       !lines[i].trimStart().startsWith(">")
     ) {
       para.push(lines[i++]);

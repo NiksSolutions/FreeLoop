@@ -17,6 +17,8 @@ Nachrichten und Entscheidungen vom Telefon sagen das in der Sitzung, mit dem Nam
 3. Den Befehl, den die Seite zeigt, einmal in einem Terminal ausführen. Er stellt Freeloop nur im eigenen Tailnet bereit. Die Seite zeigt auch, wie man ihn beendet.
 4. **Telefon koppeln…** wählen, den angezeigten QR-Code mit der Kamera des Telefons scannen (oder die Adresse daneben auf dem Telefon öffnen) und auf dem Computer bestätigen. Danach auf dem Telefon einen Passkey hinzufügen, wenn es fragt: Anfragen beantworten und Nachrichten senden brauchen ihn.
 
+![Einstellungen → Telefon](phone)
+
 Auf einem iPhone gibt **Zum Home-Bildschirm** in Safari ein eigenes Symbol; fragt es dort erneut nach dem Koppeln, einfach noch einmal koppeln.
 
 ## Erreichbar bleiben

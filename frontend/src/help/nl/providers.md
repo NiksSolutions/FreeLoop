@@ -6,6 +6,8 @@ De ingebouwde agent met een model verbinden, en daarna het model van een sessie 
 
 Een aanbieder is waar de ingebouwde agent zijn modelaanroepen naartoe stuurt: een API-key voor een gehoste dienst, of het adres van een model op de eigen computer.
 
+![Het formulier om een provider toe te voegen](add-provider)
+
 - **Instellingen → Aanbieders** openen en op **Aanbieder toevoegen** klikken.
 - De soort kiezen en een naam geven.
 - De API-key invoeren. Voor lokale servers is die optioneel.

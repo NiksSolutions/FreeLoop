@@ -16,6 +16,8 @@ Once anything used today has a price, or a budget is near, the sidebar also show
 | Tokens and cost | 7 days to 12 months, compared with the period before. |
 | Activity, Approvals, Efficiency | What agents did, who decided each approval, what a turn takes. |
 
+![The usage page](usage)
+
 On **Tokens and cost**, **Group by** splits the chart by token type, model, provider or agent, or project. Filters apply to every tab, and **Clear filters** removes them. **Export CSV…** saves the data.
 
 ## What estimated means
@@ -50,6 +52,8 @@ Commits made in a terminal, outside any session, are left out. **Export commits 
 ## Set budgets
 
 A budget is an amount of estimated spending. Under **Settings → Costs → Budgets**, click **Add a budget** and set:
+
+![Prices, budgets and the cost of the last 30 days](budgets)
 
 | Field | Meaning |
 | --- | --- |

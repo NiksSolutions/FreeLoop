@@ -28,6 +28,8 @@ The mode menu beside the message box shows the current mode.
 
 A rule names a tool and, optionally, a command or path, and allows or denies it. Global rules come from Settings → Policy or **Always: everywhere** and live in `rules.yaml`. **Always: this session** saves a rule that ends with the session. Environments, profiles and trusted projects can carry rules too, but a project's rules can only deny.
 
+![The Policy page, with a check and three deny rules](policy)
+
 - A deny rule wins at every scope and in every mode, bypass included.
 - An allow rule never lifts plan mode or protected paths.
 - A deny rule on a path that names `write_file` or `edit_file` holds for both, and for an external agent's edits, which are judged as `edit_file`. An allow rule covers only the tool it names.
@@ -56,6 +58,8 @@ In a project:
 ## Hooks
 
 A hook is a shell command that runs at a point in a session. In Settings → Permissions, under **Hooks**, choose **Add a hook**, pick **Session start**, **Before a tool call**, **Before asking you** or **After a tool call**, and press **Save**. The default timeout is 30 seconds.
+
+![Bypass mode and hooks in Settings → Permissions](permission-settings)
 
 The hook gets the event as JSON on standard input, and its exit code decides:
 

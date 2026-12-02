@@ -6,6 +6,8 @@ Den eingebauten Agenten mit einem Modell verbinden und dann das Modell einer Sit
 
 Ein Anbieter ist das Ziel der Modellaufrufe des eingebauten Agenten: ein API-Key für einen gehosteten Dienst oder die Adresse eines Modells auf dem eigenen Rechner.
 
+![Das Formular zum Hinzufügen eines Anbieters](add-provider)
+
 - **Einstellungen → Anbieter** öffnen und **Anbieter hinzufügen** wählen.
 - Die Art wählen und einen Namen vergeben.
 - Den API-Key eingeben. Für lokale Server ist er optional.

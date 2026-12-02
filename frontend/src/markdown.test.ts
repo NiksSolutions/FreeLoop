@@ -194,3 +194,24 @@ test("streaming a long reply costs about what parsing it once does", () => {
   const elapsed = performance.now() - start;
   assert.ok(elapsed < 3000, `streaming 200k characters in 40-character chunks took ${elapsed.toFixed(0)} ms`);
 });
+
+// GUI-047: a line that is only ![words](name) is a picture, which the help pages show
+// from the screenshots built into the app; anything with an address is not one, so a
+// reply cannot load an image from anywhere. Without a picture to show (an agent's
+// reply), the line reads as written.
+test("a picture is a line of its own, named, never an address", () => {
+  const b = parseMarkdown("Before.\n![The new-session form](new-session)\n\nAfter.");
+  assert.deepEqual(b, [
+    { type: "para", children: [{ type: "text", text: "Before." }] },
+    { type: "image", alt: "The new-session form", name: "new-session", text: "![The new-session form](new-session)" },
+    { type: "para", children: [{ type: "text", text: "After." }] },
+  ]);
+  for (const line of ["![x](https://example.com/x.png)", "![x](../secret.png)", "![x](new session)", "![x](a.png)", "see ![x](new-session)"]) {
+    assert.ok(parseMarkdown(line).every((x) => x.type !== "image"), line);
+  }
+  // A long line of brackets is read in linear time, as everything here is.
+  const hostile = "![" + "[".repeat(100000) + "](x)";
+  const start = performance.now();
+  parseMarkdown(hostile);
+  assert.ok(performance.now() - start < 500);
+});

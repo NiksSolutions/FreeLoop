@@ -3890,6 +3890,19 @@ ul.unpriced {
   margin-bottom: 0;
 }
 
+/* A screenshot of the app (GUI-047): dark, framed so it also sits on a light page. */
+.help-body .md-figure {
+  margin: 6px 0 18px;
+}
+
+.help-body .md-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}
+
 .help-body table {
   width: 100%;
 }

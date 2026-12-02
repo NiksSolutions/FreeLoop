@@ -36,6 +36,8 @@ Daarna de agent in de startgids kiezen met zijn knop, bijvoorbeeld **Claude Code
 
 Een profiel is een bewaarde keuze voor hoe een sessie draait, opgeslagen als YAML-bestand in de map `profiles/` van de gegevensmap van de app. Het ingebouwde profiel Default is de ingebouwde agent met alle hulpprogramma's.
 
+![De pagina Profielen](profiles)
+
 Via **Instellingen → Profielen** voor **Nieuw profiel** kiezen, of voor **Bewerken** bij een bestaand profiel. In te stellen zijn:
 
 - Agent: de ingebouwde of een externe.

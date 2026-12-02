@@ -6,6 +6,8 @@ Connect the built-in agent to a model, then choose and change the model for a se
 
 A provider is where the built-in agent sends its model calls: an API key for a hosted service, or the address of a model on your computer.
 
+![The form for adding a provider](add-provider)
+
 - Open **Settings → Providers** and click **Add provider**.
 - Choose the Kind and give it a Name.
 - Enter the API key. It's optional for local servers.

@@ -36,6 +36,8 @@ Danach den Agenten in der Einrichtungshilfe mit seiner Schaltfläche wählen, et
 
 Ein Profil ist eine gespeicherte Festlegung, wie eine Sitzung läuft, abgelegt als YAML-Datei im Ordner `profiles/` im Datenordner der App. Das eingebaute Profil Default ist der eingebaute Agent mit allen Werkzeugen.
 
+![Die Seite Profile](profiles)
+
 Unter **Einstellungen → Profile** auf **Neues Profil** klicken oder bei einem bestehenden auf **Bearbeiten**. Festlegen lassen sich:
 
 - Agent: der eingebaute oder ein externer.

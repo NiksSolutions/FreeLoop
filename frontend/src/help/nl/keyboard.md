@@ -6,6 +6,8 @@ Alles vinden met het palet, en de toetscombinaties bekijken of wijzigen.
 
 ⌘K opent het palet; nog een keer drukken of Escape sluit het weer. Het bereikt bijna alles wat aan te klikken is: pagina's, sessies, acties en de bediening van de open sessie.
 
+![Het opdrachtenpalet](palette)
+
 - Met ↑ en ↓ bewegen en met Enter het gemarkeerde item uitvoeren.
 - Er is pas iets gemarkeerd na typen of bewegen, zodat ⌘K gevolgd door een reflexmatige Enter niets uitvoert.
 - Een hint rechts toont de toetscombinatie die hetzelfde doet.
@@ -49,6 +51,8 @@ Sommige toetscombinaties liggen vast:
 ## Een toetscombinatie wijzigen
 
 **Instellingen → Toetsenbord** openen, de toets naast een actie kiezen en de nieuwe combinatie indrukken. Escape laat hem zoals hij was, **Herstellen** zet de standaard terug.
+
+![De sneltoetsen onder Instellingen → Toetsenbord](keyboard)
 
 Freeloop weigert een toets die niet kan werken, en zegt waarom:
 

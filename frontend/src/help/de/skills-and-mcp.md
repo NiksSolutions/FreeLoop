@@ -12,6 +12,8 @@ Der Agent sieht von jeder eingeschalteten Fähigkeit nur Name und Beschreibung u
 
 **Einstellungen → Fähigkeiten** listet jede Fähigkeit auf, die Freeloop gefunden hat. Sie liegen im Fähigkeitenspeicher, dem Ordner `skills` im Datenordner von Freeloop, oder in `.freeloop/skills`, `.agents/skills` oder `.claude/skills` eines vertrauenswürdigen Projekts. Freeloop ändert Projektordner nie, und eine Projektfähigkeit verdeckt eine gleichnamige Fähigkeit aus dem Speicher.
 
+![Die Seite Fähigkeiten mit drei Fähigkeiten](skills)
+
 Beim Installieren wird eine Fähigkeit in den Speicher kopiert; die Quelle bleibt unverändert:
 
 - **Aus einem Ordner installieren…** oder einen Fähigkeitsordner oder eine `.zip` auf die Ablagefläche ziehen.
@@ -46,6 +48,8 @@ Am schnellsten geht es mit **Vorschläge** weiter unten auf derselben Seite: Git
 ## Freigeben und anmelden
 
 Ein neuer Server zeigt **Freigabe nötig** und genau den Befehl oder die URL, die er ausführen würde. **Freigeben und starten** wählen. Eine spätere Änderung daran, was er ausführt oder wohin er sich verbindet, auch an Variablen, Headern oder Namen von Geheimnissen, fragt erneut.
+
+![Zwei MCP-Server, die auf Freigabe warten](mcp)
 
 Ein entfernter Server, der OAuth verlangt, zeigt **Anmeldung nötig**. **Anmelden…** wählen und die Anmeldung im Browser abschließen. Die Token bleiben in {{dem macOS-Schlüsselbund|der Windows-Anmeldeinformationsverwaltung|dem Schlüsselbund des Systems}}, und **Abmelden** entfernt sie.
 

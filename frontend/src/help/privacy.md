@@ -44,6 +44,8 @@ With **Answer my phone** on in Settings → Phone, paired phones read your sessi
 
 In Settings → Network, **Local only: the app connects to nothing but this computer** limits the app's own connections to this computer.
 
+![Local only and the other network settings](network)
+
 - Providers and MCP servers elsewhere become unreachable. Ollama, LM Studio and servers on localhost keep working.
 - Each blocked attempt is listed on the same page.
 - Docker containers created while it is on have no network.

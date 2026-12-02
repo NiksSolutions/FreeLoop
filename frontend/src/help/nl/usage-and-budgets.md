@@ -16,6 +16,8 @@ Zodra iets dat vandaag is verbruikt een prijs heeft, of een budget bijna is bere
 | Tokens en kosten | 7 dagen tot 12 maanden, vergeleken met de periode ervoor. |
 | Activiteit, Goedkeuringen, Efficiëntie | Wat agents deden, wie over elke goedkeuring besliste, wat een beurt kost. |
 
+![De gebruikspagina](usage)
+
 Op **Tokens en kosten** splitst **Groeperen op** de grafiek naar soort token, model, aanbieder of agent, of project. Filters gelden voor elk tabblad, en **Filters wissen** verwijdert ze. **CSV exporteren…** slaat de gegevens op.
 
 ## Wat geschat betekent
@@ -50,6 +52,8 @@ Commits vanuit een terminal, buiten elke sessie, zijn weggelaten. **Commits expo
 ## Budgetten instellen
 
 Een budget is een bedrag aan geschatte uitgaven. Onder **Instellingen → Kosten → Budgetten** op **Budget toevoegen** klikken en instellen:
+
+![Prijzen, budgetten en de kosten van de afgelopen 30 dagen](budgets)
 
 | Veld | Betekenis |
 | --- | --- |

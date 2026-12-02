@@ -245,3 +245,36 @@ func TestRemoveOwnedRefusesWhatIsOutsideItsRoot(t *testing.T) {
 		t.Errorf("a folder already gone is an error: %v", err)
 	}
 }
+
+// GUI-047: a scripted provider whose ID is showcase runs the help pages' ordinary work,
+// adding a login page, rather than the development demo, whatever it is named.
+func TestAShowcaseProviderRunsTheShowcase(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "providers.yaml"), []byte("version: 1\nproviders:\n  - id: showcase\n    name: Anthropic\n    type: scripted\n    defaultModel: claude-sonnet-5-5\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	ses, err := e.CreateSession(context.Background(), CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: ShowcaseProviderID, Model: "claude-sonnet-5-5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	stop := make(chan struct{})
+	defer close(stop)
+	approveAll(e, stop)
+	if _, err := e.Prompt(context.Background(), ses.ID, "go"); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ch, ses.ID)
+	if _, err := os.Stat(filepath.Join(ses.ProjectRoot, "login.html")); err != nil {
+		t.Errorf("the showcase wrote no login page: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(ses.ProjectRoot, "freeloop-demo.txt")); err == nil {
+		t.Error("the development demo ran")
+	}
+}

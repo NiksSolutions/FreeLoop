@@ -17,6 +17,8 @@ Berichten en beslissingen vanaf de telefoon zeggen dat in de sessie, met de naam
 3. De opdracht die de pagina toont één keer in een terminal uitvoeren. Die biedt Freeloop alleen aan op het eigen tailnet. De pagina toont ook hoe je hem stopt.
 4. **Telefoon koppelen…** kiezen, de getoonde QR-code met de camera van de telefoon scannen (of het adres ernaast op de telefoon openen) en op de computer bevestigen. Daarna op de telefoon een passkey toevoegen als die erom vraagt: verzoeken beantwoorden en berichten versturen hebben er een nodig.
 
+![Instellingen → Telefoon](phone)
+
 Op een iPhone geeft **Zet op beginscherm** in Safari een eigen pictogram; vraagt het daar opnieuw om te koppelen, dan nog een keer koppelen.
 
 ## Bereikbaar blijven

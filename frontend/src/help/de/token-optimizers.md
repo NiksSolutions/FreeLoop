@@ -12,6 +12,8 @@ Kürzere Ausgabe kann etwas auslassen, das der Agent braucht, etwa eine Commit-N
 
 **Einstellungen → Token-Optimierer** öffnen. Gewählt werden kann an vier Stellen:
 
+![Die Seite Token-Optimierer](optimizers)
+
 - **Für neue Sitzungen** legt die Vorgabe fest. **Aus** ist die Ausgangswahl.
 - Ein Profil hat ein eigenes Feld **Token-Optimierer**.
 - Das Formular für neue Sitzungen hat eine Liste, deren erster Eintrag dem Profil oder der Vorgabe folgt.

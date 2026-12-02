@@ -44,6 +44,8 @@ Ist **Dem Telefon antworten** unter Einstellungen → Telefon an, lesen gekoppel
 
 Unter Einstellungen → Netzwerk beschränkt **Nur lokal: Die App verbindet sich mit nichts außer diesem Computer** die eigenen Verbindungen der App auf diesen Computer.
 
+![Nur lokal und die übrigen Netzwerkeinstellungen](network)
+
 - Anbieter und MCP-Server anderswo werden unerreichbar. Ollama, LM Studio und Server auf localhost funktionieren weiter.
 - Jeder blockierte Versuch wird auf derselben Seite aufgeführt.
 - Docker-Container, die währenddessen erstellt werden, haben kein Netzwerk.

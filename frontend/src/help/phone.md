@@ -17,6 +17,8 @@ Messages and decisions from the phone say so in the session, with the phone's na
 3. Run the command the page shows once, in a terminal. It serves Freeloop on your tailnet only. The page also shows how to stop it.
 4. Choose **Pair a phone…**, scan the QR code it shows with your phone's camera (or open the address beside it on your phone), and confirm on the computer. Then add a passkey on the phone when it asks: answering requests and sending messages need one.
 
+![Settings → Phone](phone)
+
 On an iPhone, **Add to Home Screen** in Safari gives it its own icon; if it asks to pair again there, do so.
 
 ## Keeping it reachable

@@ -16,6 +16,8 @@ Sobald etwas, das heute verbraucht wurde, einen Preis hat oder ein Kostenrahmen 
 | Token und Kosten | 7 Tage bis 12 Monate, verglichen mit dem Zeitraum davor. |
 | Aktivität, Freigaben, Effizienz | Was Agenten getan haben, wer über jede Freigabe entschieden hat, was eine Runde braucht. |
 
+![Die Nutzungsseite](usage)
+
 Unter **Token und Kosten** teilt **Gruppieren nach** das Diagramm nach Token-Art, Modell, Anbieter oder Agent oder Projekt auf. Filter gelten für jeden Reiter, und **Filter zurücksetzen** entfernt sie. **CSV exportieren…** speichert die Daten.
 
 ## Was geschätzt bedeutet
@@ -50,6 +52,8 @@ Commits aus einem Terminal, außerhalb jeder Sitzung, sind nicht enthalten. **Co
 ## Kostenrahmen festlegen
 
 Ein Kostenrahmen ist ein Betrag geschätzter Ausgaben. Unter **Einstellungen → Kosten → Kostenrahmen** auf **Kostenrahmen hinzufügen** klicken und festlegen:
+
+![Preise, Kostenrahmen und die Kosten der letzten 30 Tage](budgets)
 
 | Feld | Bedeutung |
 | --- | --- |

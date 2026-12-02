@@ -6,6 +6,8 @@ Mit der Palette alles finden und die Tastaturkurzbefehle ansehen oder ändern.
 
 ⌘K öffnet die Palette; ein zweites Mal gedrückt oder mit Escape schließt sie sich. Sie erreicht fast alles, was sich anklicken lässt: Seiten, Sitzungen, Aktionen und die Bedienelemente der offenen Sitzung.
 
+![Die Befehlspalette](palette)
+
 - Mit ↑ und ↓ bewegen und mit Enter den hervorgehobenen Eintrag ausführen.
 - Hervorgehoben ist erst etwas nach dem Tippen oder Bewegen, sodass ⌘K und dann ein reflexhaftes Enter nichts ausführt.
 - Ein Hinweis rechts zeigt den Tastaturkurzbefehl, der dasselbe tut.
@@ -49,6 +51,8 @@ Einige Tastaturkurzbefehle sind fest:
 ## Einen Tastaturkurzbefehl ändern
 
 **Einstellungen → Tastatur** öffnen, die Taste neben einer Aktion wählen und die neue Kombination drücken. Escape lässt sie, wie sie war, **Zurücksetzen** stellt den Standard wieder her.
+
+![Die Kurzbefehle unter Einstellungen → Tastatur](keyboard)
 
 Freeloop lehnt eine Taste ab, die nicht funktionieren kann, und sagt, warum:
 

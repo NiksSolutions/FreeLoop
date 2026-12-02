@@ -6,6 +6,8 @@ Find anything with the palette, and see or change the shortcuts.
 
 Press ⌘K to open the palette, and press it again or Escape to close it. It reaches nearly everything you can click: pages, sessions, actions and the controls of the open session.
 
+![The command palette](palette)
+
 - Move with ↑ and ↓ and press Enter to run the highlighted item.
 - Nothing is highlighted until you type or move, so ⌘K then a reflex Enter runs nothing.
 - A hint on the right shows the shortcut that does the same thing.
@@ -49,6 +51,8 @@ Some shortcuts are fixed:
 ## Change a shortcut
 
 Open **Settings → Keyboard**, choose the key beside an action and press the new combination. Press Escape to leave it as it was, or choose **Reset** for the default.
+
+![The shortcuts in Settings → Keyboard](keyboard)
 
 Freeloop refuses a key that can't work and says why:
 

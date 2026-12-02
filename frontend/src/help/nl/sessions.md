@@ -6,6 +6,8 @@ In een sessie werken, er veel op orde houden en meerdere naast elkaar zien.
 
 **Nieuwe sessie** kiezen in de zijbalk, of op ⌘K drukken en het daar kiezen. In het berichtvak:
 
+![Een sessie, met links de sessies en rechts het geopende paneel](session)
+
 - Enter verstuurt, Shift+Enter voegt een regel toe.
 - `@` voegt een bestand uit het project bij.
 - `/` toont opdrachten: de modi en wat de agent aanbiedt.
@@ -16,6 +18,8 @@ Terwijl een beurt loopt, wacht een nieuw bericht in een wachtrij tot de beurt ei
 ## Goedkeuringen beantwoorden
 
 Wil de agent iets doen waarover het beleid niet beslist, dan verschijnt een kaart met de opdracht of de bestanden. **Eén keer toestaan**, **Altijd toestaan** of **Weigeren** kiezen, eventueel met een notitie voor de agent.
+
+![Een goedkeuringskaart in het gesprek](approval)
 
 > **Altijd toestaan** bewaart een regel. Het menu ernaast bepaalt of die voor deze sessie of overal geldt.
 
@@ -49,6 +53,8 @@ Om het werk terug te halen: het committen en daarna **Samenvoegen…** kiezen op
 | Bord | Eén kaart per issue uit de backlog van een werkstroom, een rij per project: Backlog, In behandeling, In beoordeling, Klaar. |
 | Wachtrij | Taken die als sessie starten zodra er ruimte is. Het pictogram in de zijbalk toont hoeveel er wachten. |
 | Vraagt aandacht (⌘0) | Alles wat op een antwoord wacht, over alle projecten heen. J en K gaan van verzoek naar verzoek. |
+
+![Vraagt aandacht, met een wachtend verzoek](attention)
 
 ## Het rechterpaneel
 

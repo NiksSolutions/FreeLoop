@@ -28,6 +28,8 @@ Het modusmenu naast het berichtvak toont de huidige modus.
 
 Een regel noemt een hulpprogramma en optioneel een opdracht of pad, en staat het toe of weigert het. Globale regels komen uit Instellingen → Beleid of van **Altijd: overal** en staan in `rules.yaml`. **Altijd: deze sessie** bewaart een regel die met de sessie eindigt. Ook omgevingen, profielen en vertrouwde projecten kunnen regels meebrengen, maar de regels van een project kunnen alleen weigeren.
 
+![De pagina Beleid, met een controle en drie weigerregels](policy)
+
 - Een weigerregel gaat voor op elk niveau en in elke modus, omzeilen inbegrepen.
 - Een toestaanregel heft nooit de planmodus of beschermde paden op.
 - Een weigerregel op een pad die `write_file` of `edit_file` noemt, geldt voor beide en voor de wijzigingen van een externe agent, die als `edit_file` worden beoordeeld. Een toestaanregel geldt alleen voor het hulpprogramma dat ze noemt.
@@ -56,6 +58,8 @@ In een project:
 ## Hook-opdrachten
 
 Een hook-opdracht is een shell-opdracht die op een bepaald punt in een sessie draait. In Instellingen → Toestemmingen, onder **Hook-opdrachten**, **Hook-opdracht toevoegen** kiezen, dan **Start van de sessie**, **Voor een aanroep van een hulpprogramma**, **Voor een vraag om toestemming** of **Na een aanroep van een hulpprogramma** selecteren en op **Opslaan** drukken. De standaardtime-out is 30 seconden.
+
+![Omzeilmodus en hooks onder Instellingen → Toestemmingen](permission-settings)
 
 De hook-opdracht krijgt de gebeurtenis als JSON op standaardinvoer, en de afsluitcode beslist:
 

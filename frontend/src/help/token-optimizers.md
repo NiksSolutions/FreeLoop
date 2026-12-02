@@ -12,6 +12,8 @@ Shorter output can leave out something the agent needs, such as a commit message
 
 Open **Settings → Token optimizers**. You can choose in four places:
 
+![The Token optimizers page](optimizers)
+
 - **For new sessions** sets the default. **Off** is the starting choice.
 - A profile has a **Token optimizer** field of its own.
 - The new-session form has a list whose first entry follows the profile or the default.

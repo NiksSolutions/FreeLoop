@@ -10,6 +10,8 @@ Een omgeving is waarmee de opdrachten van een sessie draaien: variabelen, geheim
 - Als standaard begint het formulier met de standaardomgeving van het project, of, voor projecten zonder eigen omgeving, met de omgeving die in Instellingen → Sessies is gekozen.
 - **Startmodus van nieuwe sessies** bepaalt de modus waarin sessies beginnen. Een profiel met een eigen modus gaat voor.
 
+![De pagina Omgevingen](environments)
+
 De stevigste greep op een repository dat niet te vertrouwen is, geeft Docker. Voor een snelle, rustigere sessie met eigen code past Local, sandboxed.
 
 ## Local

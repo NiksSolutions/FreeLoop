@@ -23,11 +23,15 @@ Every tool call still goes through your policy, in every stage.
 2. In a session, choose the workflow in the list beside the optimizer, or pick **Start a workflow…** in the palette (⌘K) for a new session.
 3. Type `/` to see the stages.
 
+![The Workflows page](workflows)
+
 **For new sessions** on the Workflows page sets a default, and a profile can choose its own. **Off** on either wins.
 
 ## The backlog
 
 Issues are Markdown files the agents write and the app reads, in a trusted project only:
+
+![The Board with a project's backlog](board)
 
 ```
 ---

@@ -23,11 +23,15 @@ Jeder Werkzeugaufruf geht weiterhin durch die Richtlinie, in jeder Stufe.
 2. In einer Sitzung den Arbeitsablauf in der Liste neben dem Optimierer wählen, oder für eine neue Sitzung in der Palette (⌘K) **Arbeitsablauf starten…** wählen.
 3. `/` tippen, um die Stufen zu sehen.
 
+![Die Seite Arbeitsabläufe](workflows)
+
 **Für neue Sitzungen** auf der Seite Arbeitsabläufe legt eine Vorgabe fest, und ein Profil kann eine eigene wählen. **Aus** gewinnt auf beiden Seiten.
 
 ## Das Backlog
 
 Issues sind Markdown-Dateien, die die Agenten schreiben und die App liest, nur in einem vertrauenswürdigen Projekt:
+
+![Das Board mit dem Backlog eines Projekts](board)
 
 ```
 ---

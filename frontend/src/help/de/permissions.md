@@ -28,6 +28,8 @@ Das Modusmenü neben dem Nachrichtenfeld zeigt den aktuellen Modus.
 
 Eine Regel nennt ein Werkzeug und optional einen Befehl oder Pfad und erlaubt oder verbietet ihn. Globale Regeln kommen aus Einstellungen → Richtlinie oder von **Immer: überall** und liegen in `rules.yaml`. **Immer: diese Sitzung** speichert eine Regel, die mit der Sitzung endet. Auch Umgebungen, Profile und vertrauenswürdige Projekte können Regeln mitbringen, doch die Regeln eines Projekts können nur verbieten.
 
+![Die Seite Richtlinie, mit einer Prüfung und drei Verbotsregeln](policy)
+
 - Eine Verbotsregel hat auf jeder Ebene und in jedem Modus Vorrang, auch beim Umgehen.
 - Eine Erlaubnisregel hebt weder den Planmodus noch geschützte Pfade auf.
 - Eine Verbotsregel auf einen Pfad, die `write_file` oder `edit_file` nennt, gilt für beide und für die Änderungen eines externen Agenten, die als `edit_file` beurteilt werden. Eine Erlaubnisregel gilt nur für das Werkzeug, das sie nennt.
@@ -56,6 +58,8 @@ In einem Projekt:
 ## Hook-Befehle
 
 Ein Hook-Befehl ist ein Shell-Befehl, der an einem bestimmten Punkt einer Sitzung läuft. Unter Einstellungen → Berechtigungen, bei **Hook-Befehle**, **Hook-Befehl hinzufügen** wählen, dann **Start der Sitzung**, **Vor einem Werkzeugaufruf**, **Vor einer Rückfrage** oder **Nach einem Werkzeugaufruf** auswählen und **Speichern** drücken. Das Standard-Zeitlimit beträgt 30 Sekunden.
+
+![Umgehungsmodus und Hooks unter Einstellungen → Berechtigungen](permission-settings)
 
 Der Hook-Befehl bekommt das Ereignis als JSON auf der Standardeingabe, und sein Exit-Code entscheidet:
 

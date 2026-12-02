@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { scrollMotion } from "./a11y.ts";
-import { Markdown } from "./Markdown.tsx";
+import { Markdown, MarkdownPictures } from "./Markdown.tsx";
 import { helpTopics, searchHelp, type HelpPlace } from "./help.ts";
 import { language, t, type Language } from "./i18n.ts";
 import { forPlatform } from "./platform.ts";
@@ -16,6 +16,15 @@ const PAGES: Record<string, Record<string, string>> = {};
 for (const [path, text] of Object.entries(files)) {
   const m = path.match(/^\.\/help\/(?:(de|nl)\/)?([^/]+)\.md$/);
   if (m) (PAGES[m[1] ?? "en"] ??= {})[m[2]] = forPlatform(text);
+}
+
+// The screenshots the pages show (GUI-047), in src/help/shots/<language>/, made from the
+// app itself by `make help-shots`: each language's own, the English one where it has none.
+const shotFiles = import.meta.glob("./help/shots/*/*.png", { query: "?url", import: "default", eager: true }) as Record<string, string>;
+const SHOTS: Record<string, Record<string, string>> = {};
+for (const [path, url] of Object.entries(shotFiles)) {
+  const m = path.match(/^\.\/help\/shots\/([a-z]+)\/([a-z0-9-]+)\.png$/);
+  if (m) (SHOTS[m[1]] ??= {})[m[2]] = url;
 }
 
 // helpPages is the pages in the language in force, each falling back to English.
@@ -56,6 +65,7 @@ export default function Help({ topic, onTopic, onOpen }: { topic: string; onTopi
   const current = topics[at];
   const page = useRef<HTMLElement>(null);
   const shown = useMemo(() => (current ? layout(pages[current.slug]) : { lead: "", rest: "", sections: [] }), [current, pages]);
+  const picture = useMemo(() => (name: string) => SHOTS[lang]?.[name] ?? SHOTS.en?.[name], [lang]);
   // A new topic is read from its top.
   useEffect(() => page.current?.scrollTo({ top: 0 }), [current?.slug]);
 
@@ -86,51 +96,53 @@ export default function Help({ topic, onTopic, onOpen }: { topic: string; onTopi
         )}
       </nav>
       <article className="help-page" ref={page} tabIndex={-1}>
-        {current ? (
-          <>
-            <h1>{current.title}</h1>
-            {shown.lead && (
-              <div className="help-lead">
-                <Markdown text={shown.lead} />
+        <MarkdownPictures.Provider value={picture}>
+          {current ? (
+            <>
+              <h1>{current.title}</h1>
+              {shown.lead && (
+                <div className="help-lead">
+                  <Markdown text={shown.lead} />
+                </div>
+              )}
+              {shown.sections.length > 2 && (
+                <nav className="help-toc" aria-label={t("help.onThisPage")}>
+                  {shown.sections.map((s, i) => (
+                    <button type="button" className="link" key={s} onClick={() => page.current?.querySelectorAll(".help-body h4")[i]?.scrollIntoView({ block: "start", behavior: scrollMotion() })}>
+                      {s}
+                    </button>
+                  ))}
+                </nav>
+              )}
+              <div className="help-body">
+                <Markdown text={shown.rest} />
               </div>
-            )}
-            {shown.sections.length > 2 && (
-              <nav className="help-toc" aria-label={t("help.onThisPage")}>
-                {shown.sections.map((s, i) => (
-                  <button type="button" className="link" key={s} onClick={() => page.current?.querySelectorAll(".help-body h4")[i]?.scrollIntoView({ block: "start", behavior: scrollMotion() })}>
-                    {s}
+              <div className="help-opens row">
+                {current.opens.map((o) => (
+                  <button type="button" key={o.label} onClick={() => onOpen(o.place)}>
+                    {o.label}
                   </button>
                 ))}
-              </nav>
-            )}
-            <div className="help-body">
-              <Markdown text={shown.rest} />
-            </div>
-            <div className="help-opens row">
-              {current.opens.map((o) => (
-                <button type="button" key={o.label} onClick={() => onOpen(o.place)}>
-                  {o.label}
-                </button>
-              ))}
-            </div>
-            <div className="help-turn">
-              {prev ? (
-                <button type="button" className="link" onClick={() => onTopic(prev.slug)}>
-                  ← {prev.title}
-                </button>
-              ) : (
-                <span />
-              )}
-              {next && (
-                <button type="button" className="link" onClick={() => onTopic(next.slug)}>
-                  {next.title} →
-                </button>
-              )}
-            </div>
-          </>
-        ) : (
-          <p className="muted">{t("help.noPages")}</p>
-        )}
+              </div>
+              <div className="help-turn">
+                {prev ? (
+                  <button type="button" className="link" onClick={() => onTopic(prev.slug)}>
+                    ← {prev.title}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {next && (
+                  <button type="button" className="link" onClick={() => onTopic(next.slug)}>
+                    {next.title} →
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="muted">{t("help.noPages")}</p>
+          )}
+        </MarkdownPictures.Provider>
       </article>
     </section>
   );

@@ -6,6 +6,8 @@ Van een verse installatie naar de eerste sessie.
 
 Op het eerste scherm **Uitproberen met een demo** kiezen, of op ⌘K drukken en **Demo proberen** kiezen. Er is geen sleutel en geen netwerk voor nodig.
 
+![De demosessie, die op een goedkeuring wacht](demo)
+
 - Ze maakt een wegwerpproject en start daarin een sessie met een agent met een vast script.
 - De agent probeert dingen die het beleid toestaat, navraagt en weigert, en de goedkeuringsvragen worden beantwoord zoals in een echte sessie.
 - **Demo verwijderen** in de banner van de sessie verwijdert de demosessie, de wegwerpmap en de projectvermelding, en verder niets.
@@ -25,6 +27,8 @@ Op het eerste scherm **Uitproberen met een demo** kiezen, of op ⌘K drukken en 
 
 Een aanbieder is een modeldienst waarmee de ingebouwde agent praat. Voor een agent waarbij al is aangemeld is er geen nodig.
 
+![Het formulier om een provider toe te voegen](add-provider)
+
 - **Instellingen → Aanbieders** openen en **Aanbieder toevoegen** kiezen.
 - De Soort kiezen, Naam en Basis-URL controleren en de API-sleutel plakken. Lokale servers hebben er geen nodig.
 - Eventueel een Standaardmodel instellen en dan **Opslaan** kiezen.
@@ -34,6 +38,8 @@ Bij het opslaan wordt de verbinding getest en worden de modellen opgesomd. Sleut
 ## De eerste sessie starten
 
 In de zijbalk **Nieuwe sessie** kiezen, of op ⌘K drukken en het daar kiezen.
+
+![Het formulier voor een nieuwe sessie](new-session)
 
 - Het Project kiezen, of met Kiezen… een map aanwijzen.
 - Profiel op de standaard laten staan. Voor de ingebouwde agent een Aanbieder en een Model kiezen.

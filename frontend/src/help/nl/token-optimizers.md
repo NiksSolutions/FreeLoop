@@ -12,6 +12,8 @@ Kortere uitvoer kan iets weglaten wat de agent nodig heeft, zoals een commitberi
 
 **Instellingen → Token-optimalisatoren** openen. Er kan op vier plekken worden gekozen:
 
+![De pagina Token-optimalisatoren](optimizers)
+
 - **Voor nieuwe sessies** bepaalt de standaard. **Uit** is de beginkeuze.
 - Een profiel heeft een eigen veld **Token-optimalisator**.
 - Het formulier voor een nieuwe sessie heeft een lijst waarvan het eerste item het profiel of de standaard volgt.
