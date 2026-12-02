@@ -159,7 +159,7 @@ func main() {
 	if err != nil {
 		failStartup("Freeloop could not open its data. " + startupHint(err) + "\n\n" + err.Error())
 	}
-	logs.redact.Store(eng.Redact)
+	logs.knowSecrets(eng.Redact)
 	// On a Mac, quitting ends the process inside app.Run, so nothing deferred here
 	// runs: this has to, or a running command outlives the app and goes on changing
 	// files while its session shows as idle.
@@ -181,6 +181,7 @@ func main() {
 			case <-time.After(shutdownLimit):
 				log.Printf("freeloop: quitting after %s with work still stopping", shutdownLimit)
 			}
+			logs.close()
 		})
 	}
 	defer shutdown()
@@ -371,7 +372,16 @@ const shutdownLimit = 8 * time.Second
 type logOutput struct {
 	w      io.Writer
 	redact atomic.Value // func(string) string
+	// stderr holds standard error until it can be redacted into the log; nil when
+	// standard error goes elsewhere.
+	stderr *config.Stderr
+	stop   chan struct{}
+	closed sync.Once
 }
+
+// redirectStderr points the process's standard error at a file; a variable for the
+// tests, whose own standard error must stay theirs.
+var redirectStderr = environment.RedirectStderr
 
 func (l *logOutput) Write(b []byte) (int, error) {
 	line := string(b)
@@ -384,32 +394,78 @@ func (l *logOutput) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// startLog sends the log to its file, and a crash's stack trace with it. A
-// development build also keeps its terminal.
+// startLog sends the log to its file. Standard error, where a crash's stack trace
+// and what libraries and started programs print go, passes no redaction, so it goes
+// to a file of its own until knowSecrets can take it into the log (NFR-SEC-001). A
+// development build keeps its terminal for both.
 func startLog(dataDir string) *logOutput {
-	out := &logOutput{w: os.Stderr}
+	out := &logOutput{w: os.Stderr, stop: make(chan struct{})}
 	f, err := config.OpenLog(dataDir)
 	if err != nil {
-		log.Printf("freeloop: no log file: %v", err)
 		log.SetOutput(out)
+		log.Printf("freeloop: no log file: %v", err)
 		return out
 	}
 	logFile := config.NewLogFile(dataDir, f)
+	out.w = logFile
+	var stderrErr error
 	if devEnv("FREELOOP_DEV") == "1" {
 		out.w = io.MultiWriter(os.Stderr, logFile)
-	} else if err := environment.RedirectStderr(f); err != nil {
-		out.w = logFile
+	} else if s, err := config.OpenStderr(dataDir); err != nil {
+		stderrErr = err
+	} else if err := redirectStderr(s.File()); err != nil {
+		s.Close()
+		stderrErr = err
 	} else {
-		// Crash traces follow the log to its next file.
-		logFile.OnRotate = func(next *os.File) {
-			if err := environment.RedirectStderr(next); err != nil {
-				log.Printf("freeloop: crash traces stay in the old log: %v", err)
-			}
-		}
-		out.w = logFile
+		out.stderr = s
 	}
 	log.SetOutput(out)
+	if stderrErr != nil {
+		log.Printf("freeloop: a crash's trace will not reach the log: %v", stderrErr)
+	}
 	return out
+}
+
+// knowSecrets gives the log the engine's redaction, then takes into it what standard
+// error held, with the last run's crash if it crashed, and from then on every few
+// seconds what libraries and started programs write there.
+func (l *logOutput) knowSecrets(redact func(string) string) {
+	l.redact.Store(redact)
+	if l.stderr == nil {
+		return
+	}
+	if b, err := l.stderr.Take(true); err == nil && len(b) > 0 {
+		log.Printf("freeloop: standard error before this start, with the last run's crash if it crashed:")
+		l.Write(b)
+	}
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-l.stop:
+				return
+			case <-t.C:
+				if b, err := l.stderr.Take(false); err == nil && len(b) > 0 {
+					l.Write(b)
+				}
+			}
+		}
+	}()
+}
+
+// close takes the rest of standard error into the log, once its secrets are known,
+// and stops taking it.
+func (l *logOutput) close() {
+	l.closed.Do(func() {
+		close(l.stop)
+		if l.stderr == nil || l.redact.Load() == nil {
+			return
+		}
+		if b, err := l.stderr.Take(true); err == nil && len(b) > 0 {
+			l.Write(b)
+		}
+	})
 }
 
 // startupHint says what the user can do about a data folder that will not open.

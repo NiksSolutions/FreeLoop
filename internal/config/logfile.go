@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -40,8 +41,6 @@ type LogFile struct {
 	dir  string
 	f    *os.File
 	size int64
-	// OnRotate is told of each new file, for what writes to it directly.
-	OnRotate func(*os.File)
 }
 
 // NewLogFile wraps a log OpenLog opened in dir.
@@ -84,9 +83,6 @@ func (l *LogFile) Write(b []byte) (int, error) {
 			return 0, fmt.Errorf("config: %w", err)
 		}
 		l.f, l.size = next, 0
-		if l.OnRotate != nil {
-			l.OnRotate(next)
-		}
 	}
 	n, err := l.f.Write(b)
 	l.size += int64(n)
@@ -141,4 +137,87 @@ func tailLines(path string, n int) ([]string, error) {
 		all = all[len(all)-n:]
 	}
 	return all, nil
+}
+
+// StderrPath is where the app's standard error goes: a crash's trace, and what
+// libraries and the programs the app starts write there. None of it passes the
+// app's redaction on the way, so it waits here, readable by the user alone, until
+// the app moves it into the log with what it knows to be secret removed: while it
+// runs, every few seconds, and a crash's trace at the next start (NFR-SEC-001).
+func StderrPath(dir string) string { return filepath.Join(dir, LogsDir, "stderr.txt") }
+
+// maxStderrTake is the most of the file taken at once: a run that wrote more left
+// its end, which holds the crash if there was one.
+const maxStderrTake = 256 << 10
+
+// Stderr is the file standard error goes to, and how much of it the log has.
+type Stderr struct {
+	mu    sync.Mutex
+	path  string
+	f     *os.File
+	taken int64
+}
+
+// OpenStderr opens the standard error file, keeping what a run before left in it.
+func OpenStderr(dir string) (*Stderr, error) {
+	path := StderrPath(dir)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	return &Stderr{path: path, f: f}, nil
+}
+
+// File is the open file, for standard error to be pointed at.
+func (s *Stderr) File() *os.File { return s.f }
+
+// Close closes the file.
+func (s *Stderr) Close() error { return s.f.Close() }
+
+// Take returns what was written since the last take, to go into the log: only whole
+// lines unless all, so a secret is never cut in two between takes, and all at the
+// next start, when nothing writes here any more. Once all of it is taken the file
+// is emptied, so it does not grow.
+func (s *Stderr) Take(all bool) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fi, err := s.f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	size := fi.Size()
+	if size < s.taken {
+		s.taken = 0
+	}
+	from, skipped := s.taken, int64(0)
+	if size-from > maxStderrTake {
+		skipped = size - maxStderrTake - from
+		from = size - maxStderrTake
+	}
+	buf := make([]byte, size-from)
+	n, err := s.f.ReadAt(buf, from)
+	if err != nil && err != io.EOF {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	buf = buf[:n]
+	if !all && skipped == 0 {
+		end := bytes.LastIndexByte(buf, '\n')
+		buf = buf[:end+1]
+	}
+	s.taken = from + int64(len(buf))
+	if s.taken == size {
+		// What writes here appends, so emptying it loses only a line written in the
+		// moment between the size read above and now. By its name, since Windows
+		// opens a file for appending without the right to cut it short.
+		if err := os.Truncate(s.path, 0); err == nil {
+			s.taken = 0
+		}
+	}
+	if skipped > 0 {
+		buf = append([]byte(fmt.Sprintf("(%d bytes written before this left out)\n", skipped)), buf...)
+	}
+	return buf, nil
 }

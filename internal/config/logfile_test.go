@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -16,16 +17,11 @@ func TestLogFileMovesOnWhileRunning(t *testing.T) {
 	l := NewLogFile(dir, f)
 	// Windows deletes no open file, so the folder could not be cleaned up.
 	t.Cleanup(func() { l.Close() })
-	rotated := 0
-	l.OnRotate = func(*os.File) { rotated++ }
 	line := strings.Repeat("x", 1<<20)
 	for range 7 {
 		if _, err := l.Write([]byte(line)); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if rotated != 1 {
-		t.Errorf("rotated %d times", rotated)
 	}
 	old, err := os.Stat(LogPath(dir) + ".1")
 	if err != nil {
@@ -69,5 +65,55 @@ func TestLogTailReadsAcrossARotation(t *testing.T) {
 	}
 	if got, _ := LogTail(dir, 2); strings.Join(got, "|") != "new 2|new 3" {
 		t.Errorf("LogTail(2) = %q", got)
+	}
+}
+
+// What reaches standard error passes no redaction, so it waits in a file of its own
+// and moves into the log only when taken: whole lines while the app runs, so a secret
+// is never cut in two between takes, and everything at the next start, when nothing
+// writes there any more. Once all of it is taken, the file is emptied.
+func TestStandardErrorIsTakenByLines(t *testing.T) {
+	dir := t.TempDir()
+	s, err := OpenStderr(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if fi, err := os.Stat(StderrPath(dir)); err != nil || fi.Mode().Perm()&0o077 != 0 && runtime.GOOS != "windows" {
+		t.Fatalf("stderr file: %v, %v", fi, err)
+	}
+	write := func(text string) {
+		if _, err := s.File().WriteString(text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a warning\npanic: the key sk-")
+	if got, err := s.Take(false); err != nil || string(got) != "a warning\n" {
+		t.Errorf("took %q, %v; want the whole line alone", got, err)
+	}
+	if got, _ := s.Take(false); len(got) != 0 {
+		t.Errorf("took %q of a line not yet ended", got)
+	}
+	write("abc\n")
+	if got, _ := s.Take(false); string(got) != "panic: the key sk-abc\n" {
+		t.Errorf("took %q", got)
+	}
+	write("goroutine 1 [running]:")
+	if got, _ := s.Take(true); string(got) != "goroutine 1 [running]:" {
+		t.Errorf("took %q at the end", got)
+	}
+	if fi, _ := os.Stat(StderrPath(dir)); fi.Size() != 0 {
+		t.Errorf("the file still holds %d bytes once all of it is taken", fi.Size())
+	}
+	write("after\n")
+	if got, _ := s.Take(false); string(got) != "after\n" {
+		t.Errorf("took %q after emptying", got)
+	}
+
+	// A run that wrote a great deal leaves its end, which has the crash if there was one.
+	write(strings.Repeat("noise\n", maxStderrTake/6+100) + "panic: last words\n")
+	got, _ := s.Take(true)
+	if len(got) > maxStderrTake+200 || !strings.HasSuffix(string(got), "panic: last words\n") || !strings.Contains(string(got), "left out") {
+		t.Errorf("took %d bytes ending %q", len(got), got[max(0, len(got)-40):])
 	}
 }
