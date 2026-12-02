@@ -357,6 +357,31 @@ func TestProtectedNamesAreFound(t *testing.T) {
 	}
 }
 
+// Issue 092: a folder's patterns close the repositories in it, but not one with
+// rules of its own, whose commits git must still make.
+func TestFolderPatternsSpareRepositories(t *testing.T) {
+	wide, _ := filepath.EvalSymlinks(t.TempDir())
+	for _, f := range []string{"own/.git/objects/x", "own/.git/config", "other/.git/config", "other/notes.txt"} {
+		os.MkdirAll(filepath.Join(wide, filepath.Dir(f)), 0o755)
+		os.WriteFile(filepath.Join(wide, f), []byte("x"), 0o644)
+	}
+	c := environment.Confinement{Write: []string{wide},
+		FolderPatterns: []string{"^" + regexp.QuoteMeta(wide) + `/.+/\.git(/.*)?$`}, Repositories: []string{filepath.Join(wide, "own", ".git")}}
+	w, err := matching(c, []string{wide})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range w.protected {
+		rel, _ := filepath.Rel(wide, p)
+		got = append(got, filepath.ToSlash(rel))
+	}
+	slices.Sort(got)
+	if want := []string{"other/.git", "other/.git/config"}; !slices.Equal(got, want) {
+		t.Errorf("protected = %q, want %q", got, want)
+	}
+}
+
 // The walk looks only where a pattern can match. The toolchains a command may read,
 // such as Go's module cache, are outside the project every built-in pattern names, and
 // counting them made every command fail closed on a developer's machine.

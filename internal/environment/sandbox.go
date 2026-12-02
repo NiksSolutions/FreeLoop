@@ -53,6 +53,15 @@ type Confinement struct {
 	// ProtectedPatterns are the same as regular expressions over absolute paths,
 	// for deny rules with wildcards.
 	ProtectedPatterns []string
+	// FolderPatterns are never written either, except inside one of Repositories:
+	// the nested repositories of a folder that may hold another folder with finer
+	// rules, as a wide folder the sandbox may write can hold the session's own
+	// (issue 092).
+	FolderPatterns []string
+	// Repositories are the git directories of the folders under Write, whose config
+	// and hooks Protected keeps and whose commits git makes: FolderPatterns do not
+	// close them.
+	Repositories []string
 	// ProtectedNames are file names never created or changed anywhere under Write,
 	// in any spelling the file system opens as the same, except inside a folder
 	// named in Installed. Removing one stays allowed where the system tells removing

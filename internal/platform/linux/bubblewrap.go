@@ -234,6 +234,10 @@ func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
 	if err != nil {
 		return w, err
 	}
+	folder, err := compile(c.FolderPatterns)
+	if err != nil {
+		return w, err
+	}
 	noMove, err := compile(c.NoMovePatterns)
 	if err != nil {
 		return w, err
@@ -242,11 +246,15 @@ func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
 	if err != nil {
 		return w, err
 	}
-	if len(protected)+len(noMove)+len(noAccess)+len(c.ProtectedNames) == 0 {
+	if len(protected)+len(folder)+len(noMove)+len(noAccess)+len(c.ProtectedNames) == 0 {
 		return w, nil
 	}
 	any := func(rs []*regexp.Regexp, p string) bool {
 		return slices.ContainsFunc(rs, func(r *regexp.Regexp) bool { return r.MatchString(p) })
+	}
+	// A folder's patterns spare the repositories with rules of their own.
+	spared := func(p string) bool {
+		return slices.ContainsFunc(c.Repositories, func(r string) bool { return within(p, r) })
 	}
 	named := func(names []string, name string) bool {
 		return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
@@ -265,7 +273,7 @@ func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
 		return false
 	}
 	var patterns []string
-	for _, res := range [][]string{c.ProtectedPatterns, c.NoMovePatterns, c.NoAccessPatterns} {
+	for _, res := range [][]string{c.ProtectedPatterns, c.FolderPatterns, c.NoMovePatterns, c.NoAccessPatterns} {
 		patterns = append(patterns, res...)
 	}
 	starts := walkStarts(patterns, roots)
@@ -295,7 +303,7 @@ func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
 				}
 				return nil
 			}
-			if any(protected, p) || kept(p) {
+			if any(protected, p) || kept(p) || (any(folder, p) && !spared(p)) {
 				w.protected = append(w.protected, p)
 			}
 			if d.IsDir() && any(noMove, p) {

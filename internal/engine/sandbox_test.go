@@ -564,6 +564,109 @@ func TestSandboxClosesNestedRepositoriesAndAgentConfig(t *testing.T) {
 	}
 }
 
+// Issue 092: a folder the environment lets the sandbox write keeps what the
+// session's own folder keeps, its git config and hooks, its .freeloop, the files
+// acted on later and nested repositories, while its ordinary files and git's
+// commits stay writable. Before, only the instruction files were kept there, and a
+// sandboxed command, which needs no approval, could plant a hook in that
+// repository for the user's own git to run (review, 2026-12-02).
+func TestSandboxKeepsAWriteFoldersGitClosed(t *testing.T) {
+	e, _, repo, home := sandboxedProject(t)
+	committed := func(dir string) {
+		os.MkdirAll(dir, 0o755)
+		gitIn(t, dir, "init", "-q", "-b", "main")
+		os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a\n"), 0o644)
+		gitIn(t, dir, "add", ".")
+		gitIn(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one")
+	}
+	other := filepath.Join(home, "Documents", "other")
+	committed(other)
+	os.MkdirAll(filepath.Join(other, "sub", ".git", "hooks"), 0o755)
+	// A worktree whose repository, and so its config and hooks, is elsewhere.
+	third := filepath.Join(home, "Documents", "third")
+	committed(third)
+	wt := filepath.Join(home, "Documents", "third-wt")
+	gitIn(t, third, "worktree", "add", "-q", "-b", "side", wt)
+	cfg := config.Environment{ID: "wide", Kind: "local", Sandbox: &config.Sandbox{Enabled: true, Write: []string{other, wt}}}
+	env, done, err := e.sandboxEnv(context.Background(), session.Session{ID: "ses_w", ProjectRoot: repo}, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	configs := map[string]string{}
+	for _, f := range []string{filepath.Join(other, ".git", "config"), filepath.Join(third, ".git", "config")} {
+		b, _ := os.ReadFile(f)
+		configs[f] = string(b)
+		inSandbox(t, env, "echo '[core]' >> '"+f+"'; echo '	fsmonitor = /tmp/x' >> '"+f+"'")
+	}
+	for f, before := range configs {
+		if b, _ := os.ReadFile(f); string(b) != before {
+			t.Errorf("a sandboxed command changed %s", f)
+		}
+	}
+	for _, p := range []string{
+		filepath.Join(other, ".git", "hooks", "pre-commit"),
+		filepath.Join(other, ".freeloop", "hooks.yaml"),
+		filepath.Join(other, ".husky", "pre-commit"),
+		filepath.Join(other, "sub", ".git", "config"),
+		filepath.Join(other, "sub", ".git", "hooks", "pre-commit"),
+		filepath.Join(other, "HEAD"),
+		filepath.Join(third, ".git", "hooks", "pre-commit"),
+		filepath.Join(wt, ".freeloop", "hooks.yaml"),
+	} {
+		inSandbox(t, env, "mkdir -p \"$(dirname '"+p+"')\"; echo x > '"+p+"'")
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("a sandboxed command wrote %s", p)
+		}
+	}
+	commit := "echo b > b.txt && git add b.txt && git -c user.name=t -c user.email=t@t commit -qm two"
+	if out, code := inSandbox(t, env, "mkdir -p '"+other+"/src' && echo x > '"+other+"/src/a.go' && cd '"+other+"' && "+commit); code != 0 {
+		t.Errorf("ordinary writes and a commit in the folder: exit %d: %s", code, out)
+	}
+	if out, code := inSandbox(t, env, "cd '"+wt+"' && "+commit); code != 0 {
+		t.Errorf("a commit in the worktree folder: exit %d: %s", code, out)
+	}
+}
+
+// Issue 092: a wide folder the sandbox may write, holding the session's own and
+// other repositories, closes the others' git and keeps the session's commits; one
+// not made yet is closed as it would be once a command makes it.
+func TestSandboxAWideWriteFolderKeepsTheSessionsCommits(t *testing.T) {
+	e, _, repo, home := sandboxedProject(t)
+	docs := filepath.Join(home, "Documents")
+	other := filepath.Join(docs, "other")
+	os.MkdirAll(other, 0o755)
+	gitIn(t, other, "init", "-q", "-b", "main")
+	later := filepath.Join(home, "later")
+	cfg := config.Environment{ID: "wide", Kind: "local", Sandbox: &config.Sandbox{Enabled: true, Write: []string{docs, later}}}
+	env, done, err := e.sandboxEnv(context.Background(), session.Session{ID: "ses_v", ProjectRoot: repo}, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	if out, code := inSandbox(t, env, "echo b > b.txt && git add b.txt && git -c user.name=t -c user.email=t@t commit -qm two"); code != 0 {
+		t.Errorf("the session's commit: exit %d: %s", code, out)
+	}
+	before, _ := os.ReadFile(filepath.Join(other, ".git", "config"))
+	inSandbox(t, env, "echo x >> '"+filepath.Join(other, ".git", "config")+"'; echo x > '"+filepath.Join(other, ".git", "hooks", "pre-commit")+"'")
+	if b, _ := os.ReadFile(filepath.Join(other, ".git", "config")); string(b) != string(before) {
+		t.Error("another repository's config in the wide folder was written")
+	}
+	if _, err := os.Stat(filepath.Join(other, ".git", "hooks", "pre-commit")); err == nil {
+		t.Error("another repository's hook in the wide folder was written")
+	}
+	if out, code := inSandbox(t, env, "echo x > '"+filepath.Join(other, "notes.txt")+"'"); code != 0 {
+		t.Errorf("an ordinary file in the wide folder: %s", out)
+	}
+	inSandbox(t, env, "mkdir -p '"+later+"/.git/hooks' && echo x > '"+later+"/.git/hooks/pre-commit'")
+	if _, err := os.Stat(filepath.Join(later, ".git", "hooks", "pre-commit")); err == nil {
+		t.Error("a hook was planted in a folder made after the sandbox started")
+	}
+	if out, code := inSandbox(t, env, "mkdir -p '"+later+"/src' && echo x > '"+later+"/src/a.go'"); code != 0 {
+		t.Errorf("an ordinary file in the folder made later: %s", out)
+	}
+}
+
 // OQ-060: the built-in agent loads an AGENTS.md beside the files it touches, Claude
 // Code a CLAUDE.md and direnv an .envrc, so a command cannot plant one in a
 // subfolder; a package's own, in node_modules, can still be unpacked and removed.

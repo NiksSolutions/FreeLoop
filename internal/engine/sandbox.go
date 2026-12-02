@@ -185,23 +185,24 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 	for _, p := range cfg.Sandbox.Read {
 		c.Read = append(c.Read, expandHome(home, p))
 	}
+	e.protectFolder(ctx, host, &c, false)
+	// The folders the environment lets commands write besides the session's keep
+	// what it keeps (issue 092).
 	for _, p := range cfg.Sandbox.Write {
-		c.Write = append(c.Write, expandHome(home, p))
-	}
-	quoted := regexp.QuoteMeta(root)
-	for _, p := range sandboxProtected {
-		// A name by its start, such as .huskyrc.*, is a pattern.
-		if strings.Contains(p, "*") {
-			c.ProtectedPatterns = append(c.ProtectedPatterns, "^"+quoted+"/"+strings.ReplaceAll(regexp.QuoteMeta(p), `\*`, "[^/]*")+"(/.*)?$")
+		dir := expandHome(home, p)
+		extra, err := e.localEnv(dir, nil)
+		if err != nil {
+			// Not there yet: a command may make it, so what it would hold is closed
+			// as it would be, its .git entirely.
+			dir = environment.Canonical(dir)
+			c.Write = append(c.Write, dir)
+			c.Protected = append(c.Protected, filepath.Join(dir, ".git"))
+			folderPatterns(dir, &c, true)
 			continue
 		}
-		c.Protected = append(c.Protected, filepath.Join(root, p))
+		c.Write = append(c.Write, extra.Root())
+		e.protectFolder(ctx, extra, &c, true)
 	}
-	c.Protected = append(c.Protected, e.gitProtected(ctx, host, &c)...)
-	// At any depth: git runs what a nested repository's config names when it
-	// starts there, and a nested project's settings become active when opened.
-	c.ProtectedPatterns = append(c.ProtectedPatterns, "^"+quoted+"/.+/\\.git(/.*)?$", "^"+quoted+"/.+/\\."+regexp.QuoteMeta(strings.TrimPrefix(ProjectDir, "."))+"(/.*)?$")
-	c.ProtectedPatterns = append(c.ProtectedPatterns, bareRepositoryPatterns(quoted)...)
 	// What is read in any folder, there too, but not in installed code (OQ-060).
 	c.ProtectedNames, c.Installed = permission.ReadFromSubfolders, environment.InstalledDirs
 	sid := ses.ID
@@ -247,6 +248,41 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 	return env, closeEgress, nil
 }
 
+// protectFolder keeps from confined commands, in a folder they may write, what
+// something outside the sandbox reads and acts on: the project's settings, the files
+// acted on later, git's config and hooks, and nested and bare repositories. The
+// session's folder has it, and so has every folder the environment lets commands
+// write besides (issue 092). For those, wide, the nested repositories' patterns
+// spare the git directories of the folders with rules of their own, as a wide folder
+// can hold the session's: closing its .git whole would stop its commits.
+func (e *Engine) protectFolder(ctx context.Context, host *environment.Local, c *environment.Confinement, wide bool) {
+	c.Protected = append(c.Protected, e.gitProtected(ctx, host, c)...)
+	folderPatterns(host.Root(), c, wide)
+}
+
+// folderPatterns are protectFolder's paths and patterns for the folder root, for
+// the folder its .git aside.
+func folderPatterns(root string, c *environment.Confinement, wide bool) {
+	quoted := regexp.QuoteMeta(root)
+	for _, p := range sandboxProtected {
+		// A name by its start, such as .huskyrc.*, is a pattern.
+		if strings.Contains(p, "*") {
+			c.ProtectedPatterns = append(c.ProtectedPatterns, "^"+quoted+"/"+strings.ReplaceAll(regexp.QuoteMeta(p), `\*`, "[^/]*")+"(/.*)?$")
+			continue
+		}
+		c.Protected = append(c.Protected, filepath.Join(root, p))
+	}
+	// At any depth: git runs what a nested repository's config names when it
+	// starts there, and a nested project's settings become active when opened.
+	c.ProtectedPatterns = append(c.ProtectedPatterns, "^"+quoted+"/.+/\\."+regexp.QuoteMeta(strings.TrimPrefix(ProjectDir, "."))+"(/.*)?$")
+	nested := append([]string{"^" + quoted + "/.+/\\.git(/.*)?$"}, bareRepositoryPatterns(quoted)...)
+	if wide {
+		c.FolderPatterns = append(c.FolderPatterns, nested...)
+	} else {
+		c.ProtectedPatterns = append(c.ProtectedPatterns, nested...)
+	}
+}
+
 // bareRepositoryPatterns close a file named HEAD anywhere in the project except
 // inside .git. A folder with HEAD, objects and refs is a repository to git, whose
 // config it obeys. So a command could move .git/HEAD aside, which git itself has
@@ -283,6 +319,8 @@ func (e *Engine) gitProtected(ctx context.Context, host *environment.Local, c *e
 	if !environment.Within(common, root) {
 		c.Write = append(c.Write, common)
 	}
+	// Its own rules follow; a wider folder's patterns spare it.
+	c.Repositories = append(c.Repositories, common, own)
 	out := []string{filepath.Join(common, "modules")}
 	worktrees := filepath.Join(common, "worktrees")
 	c.NoMove = append(c.NoMove, common, own, worktrees)

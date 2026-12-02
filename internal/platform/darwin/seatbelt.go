@@ -118,6 +118,16 @@ func SeatbeltProfile(c environment.Confinement) (string, error) {
 		}
 		w("(deny file-write* (regex #\"%s\"))", re)
 	}
+	var spared strings.Builder
+	for _, r := range c.Repositories {
+		fmt.Fprintf(&spared, " (require-not (subpath %s))", quote(r))
+	}
+	for _, re := range c.FolderPatterns {
+		if strings.Contains(re, `"`) {
+			return "", fmt.Errorf("a path pattern cannot hold a quote: %s", re)
+		}
+		w("(deny file-write* (require-all (regex #\"%s\")%s))", re, spared.String())
+	}
 	// Every write but removing: a package folder holding one must still be cleared,
 	// and a name removed cannot be made again.
 	if len(c.ProtectedNames) > 0 {

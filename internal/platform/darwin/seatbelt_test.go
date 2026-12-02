@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -290,6 +291,29 @@ func TestSeatbeltPatterns(t *testing.T) {
 	}
 	if res, _ := env.Exec(context.Background(), environment.ExecSpec{Command: "cat open.txt"}); res.ExitCode != 0 {
 		t.Errorf("another file: %s", res.Output)
+	}
+}
+
+// Issue 092: a folder's patterns close the repositories in it, but not one with
+// rules of its own, whose commits git must still make.
+func TestSeatbeltFolderPatternsSpareRepositories(t *testing.T) {
+	f := sandboxed(t, nil)
+	own, other := filepath.Join(f.root, "own", ".git"), filepath.Join(f.root, "other", ".git")
+	for _, d := range []string{own, other} {
+		os.MkdirAll(filepath.Join(d, "objects"), 0o755)
+	}
+	c := environment.Confinement{Home: f.home, Write: []string{f.root},
+		FolderPatterns: []string{"^" + regexp.QuoteMeta(f.root) + `/.+/\.git(/.*)?$`}, Repositories: []string{own}}
+	env, _ := environment.NewLocal(environment.LocalOptions{Root: f.root, Guard: openGuard{}, Shell: []string{"/bin/sh", "-c"},
+		Sandbox: &environment.SandboxOptions{Confiner: Seatbelt{}, Base: c}})
+	if res, _ := env.Exec(context.Background(), environment.ExecSpec{Command: "echo x > own/.git/objects/x"}); res.ExitCode != 0 {
+		t.Errorf("the spared repository: %s", res.Output)
+	}
+	if res, _ := env.Exec(context.Background(), environment.ExecSpec{Command: "echo x > other/.git/objects/x"}); res.ExitCode == 0 {
+		t.Error("a repository the pattern closes was written")
+	}
+	if res, _ := env.Exec(context.Background(), environment.ExecSpec{Command: "echo x > other/notes.txt"}); res.ExitCode != 0 {
+		t.Errorf("an ordinary file: %s", res.Output)
 	}
 }
 
