@@ -4,7 +4,7 @@ import { ask } from "./ask.ts";
 import { Browser } from "@wailsio/runtime";
 import { EngineService, type MCPServer, type MCPServerInfo, type RegistryOption, type RegistryServer } from "./api.ts";
 import McpRegistry from "./McpRegistry.tsx";
-import { added as alreadyAdded, AUTH_HEADER, MCP_SUGGESTIONS, type McpSuggestion } from "./mcpSuggestions.ts";
+import { added as alreadyAdded, AUTH_HEADER, MCP_SUGGESTIONS, secretsToSave, type McpSuggestion } from "./mcpSuggestions.ts";
 import { list, t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 
@@ -163,16 +163,15 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
   const save = (e: FormEvent) => {
     e.preventDefault();
     if (!form) return;
-    let env: Record<string, string>, headers: Record<string, string>;
+    let env: Record<string, string>, headers: Record<string, string>, secrets: Record<string, string>;
     try {
       env = form.transport === "stdio" ? pairs(form.env, "=") : {};
       headers = form.transport === "http" ? pairs(form.headers, ":") : {};
+      secrets = secretsToSave(form.added);
     } catch (err) {
       onError(err);
       return;
     }
-    const secrets: Record<string, string> = {};
-    for (const s of form.added) if (s.name.trim()) secrets[s.name.trim()] = s.value;
     const server: MCPServer = {
       id: form.id.trim(),
       name: form.name,

@@ -264,8 +264,20 @@ func (g signInGate) Authorize(ctx context.Context, req *http.Request, resp *http
 		}
 		return mcp.ErrSignIn
 	}
-	return g.OAuthHandler.Authorize(ctx, req, resp)
+	err := g.OAuthHandler.Authorize(ctx, req, resp)
+	// The SDK's words for it name no way out. Found with GitHub's server, whose
+	// sign-in at github.com neither registers apps nor takes the client document
+	// (2026-12-02).
+	if err != nil && strings.Contains(err.Error(), "no configured client registration methods") {
+		return &mcp.PlainError{Msg: noRegistration}
+	}
+	return err
 }
+
+// noRegistration is what a sign-in that cannot start says.
+const noRegistration = `This server's sign-in lets no app register itself, so Freeloop cannot sign in to it. ` +
+	`Give it a token instead: Edit, then Add a secret named Authorization with the value "Bearer <token>". ` +
+	`Or enter the OAuth client ID of an app you registered with it.`
 
 // fetchCode shows the sign-in page in the user's browser and waits for the
 // authorization server to redirect back to the loopback port.

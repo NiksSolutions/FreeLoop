@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { added, MCP_SUGGESTIONS, pinned, type McpSuggestion } from "./mcpSuggestions.ts";
+import { added, MCP_SUGGESTIONS, pinned, secretsToSave, type McpSuggestion } from "./mcpSuggestions.ts";
 
 test("every suggestion is complete, secure and pinned", () => {
   assert.equal(new Set(MCP_SUGGESTIONS.map((s) => s.id)).size, MCP_SUGGESTIONS.length);
@@ -34,4 +34,9 @@ test("a suggestion already set up is known by its ID, address or command", () =>
   assert.equal(added(github, [{ id: "gh", url: "https://api.githubcopilot.com/mcp/" }]), true);
   assert.equal(added(playwright, [{ id: "pw", command: "npx", args: ["-y", "@playwright/mcp@0.0.84"] }]), true);
   assert.equal(added(playwright, [{ id: "pw", command: "npx", args: ["-y", "@playwright/mcp@0.0.80"] }]), false);
+});
+
+test("a secret named and left empty is refused, not dropped", () => {
+  assert.deepEqual(secretsToSave([{ name: " Authorization ", value: "Bearer x" }, { name: "", value: "" }]), { Authorization: "Bearer x" });
+  assert.throws(() => secretsToSave([{ name: "Authorization", value: "" }]), /Authorization has no value/);
 });

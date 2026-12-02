@@ -2541,6 +2541,7 @@ export const de = translationOf<typeof en>()({
   "mcp.form.secretValue": "Wert des Geheimnisses",
   "mcp.form.valuePlaceholder": "Wert",
   "mcp.form.addSecret": "Geheimnis hinzufügen",
+  "mcp.form.secretEmpty": "{name} hat keinen Wert: Wert eintragen oder den Namen leeren",
   "mcp.form.enabled": "Seine Werkzeuge in jeder Sitzung anbieten",
   "mcp.form.enabledHint": "(Profile können ausgeschaltete Server hinzufügen)",
   "mcp.intro":

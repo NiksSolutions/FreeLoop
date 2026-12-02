@@ -2864,6 +2864,7 @@ export const en = {
   "mcp.form.secretValue": "Secret value",
   "mcp.form.valuePlaceholder": "value",
   "mcp.form.addSecret": "Add a secret",
+  "mcp.form.secretEmpty": "{name} has no value: fill it in, or clear its name",
   "mcp.form.enabled": "Offer its tools in every session",
   "mcp.form.enabledHint": "(profiles can add servers that are off)",
   // {pattern} is how a server's tools are named, {example} a rule that allows one server's.

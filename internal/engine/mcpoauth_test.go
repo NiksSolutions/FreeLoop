@@ -43,6 +43,8 @@ type fakeOAuth struct {
 	cimd       bool
 	wantClient string
 	redirects  []string
+	// noDCR has the server register no clients, as GitHub's sign-in does.
+	noDCR bool
 }
 
 func newFakeOAuth(t *testing.T) *fakeOAuth {
@@ -74,6 +76,9 @@ func newFakeOAuth(t *testing.T) *fakeOAuth {
 		f.mu.Lock()
 		if f.cimd {
 			meta["client_id_metadata_document_supported"] = true
+		}
+		if f.noDCR {
+			delete(meta, "registration_endpoint")
 		}
 		f.mu.Unlock()
 		writeJSON(w, 200, meta)
@@ -584,6 +589,47 @@ func TestMCPOAuthClientMetadataDocument(t *testing.T) {
 	signIn("own", "mine")
 	if len(f.registered) != 0 {
 		t.Error("a client ID the user entered was registered")
+	}
+}
+
+// MCP-006: a server whose sign-in registers no app and takes no client document, as
+// GitHub's, says what to do instead (a token, or a client ID), in those words alone and
+// not under what the SDK was sending, and opens no browser; a client ID entered then
+// signs in.
+func TestASignInThatRegistersNoAppSaysWhatToDo(t *testing.T) {
+	ctx := context.Background()
+	f := newFakeOAuth(t)
+	defer f.srv.Close()
+	f.mu.Lock()
+	f.noDCR, f.wantClient = true, "mine"
+	f.mu.Unlock()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	opened := 0
+	e.SetOpenURL(f.browser(&opened))
+	s := config.MCPServer{ID: "remote", Name: "Remote", Transport: "http", URL: f.srv.URL + "/mcp", Enabled: true}
+	info, err := e.SaveMCPServer(SaveMCPServerRequest{Server: s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ApproveMCPServer(ctx, "remote", info.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	info, err = e.SignInMCPServer(ctx, "remote")
+	if err == nil || err.Error() != noRegistration || info.Status.State != mcp.Failed || info.Status.Error != noRegistration || opened != 0 {
+		t.Fatalf("sign in: %+v, %v, browser opened %d", info.Status, err, opened)
+	}
+
+	s.OAuthClientID = "mine"
+	info, err = e.SaveMCPServer(SaveMCPServerRequest{Server: s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ApproveMCPServer(ctx, "remote", info.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := e.SignInMCPServer(ctx, "remote"); err != nil || info.Status.State != mcp.Running || opened != 1 {
+		t.Fatalf("with a client ID: %+v, %v, browser opened %d", info.Status, err, opened)
 	}
 }
 

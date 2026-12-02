@@ -8,7 +8,7 @@
 // protected paths the agent's own file tools keep to. The descriptions are the app's own
 // words, held as catalogue keys and translated where they show (GUI-048); names, header
 // names and addresses are shown as given.
-import type { PlainKey } from "./i18n.ts";
+import { t, type PlainKey } from "./i18n.ts";
 
 // AUTH_HEADER is the header a token goes in: a protocol value, never translated.
 export const AUTH_HEADER = "Authorization";
@@ -113,4 +113,19 @@ export function added(s: McpSuggestion, servers: { id: string; url?: string; com
       (s.url !== undefined && x.url === s.url) ||
       (s.command !== undefined && x.command === s.command && JSON.stringify(x.args ?? []) === JSON.stringify(s.args ?? [])),
   );
+}
+
+// secretsToSave are the secrets the add-server form saves, by name. One named and left
+// empty is refused rather than dropped: the GitHub suggestion's token left blank saved
+// the server without it, and GitHub's server then asked for a sign-in it cannot give
+// (2026-12-02).
+export function secretsToSave(rows: { name: string; value: string }[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const row of rows) {
+    const name = row.name.trim();
+    if (!name) continue;
+    if (!row.value) throw new Error(t("mcp.form.secretEmpty", { name }));
+    out[name] = row.value;
+  }
+  return out;
 }

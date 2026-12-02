@@ -78,6 +78,13 @@ type Launch struct {
 // to sign in and nobody asked for it now.
 var ErrSignIn = errors.New("sign in to use this server")
 
+// PlainError says all there is to say: a server's status shows it alone, not
+// after what the SDK was sending when it came, as for a sign-in that cannot work
+// and says what to do instead.
+type PlainError struct{ Msg string }
+
+func (e *PlainError) Error() string { return e.Msg }
+
 type server struct {
 	// asker is the call in flight on the server just now, which an
 	// older server's elicitation/create goes to (MCP-008); with calls
@@ -130,6 +137,9 @@ func (m *Manager) Start(ctx context.Context, l Launch) error {
 	fail := func(err error) error {
 		cancel()
 		msg := cleanError(err, l.Config.URL).Error()
+		if plain := (*PlainError)(nil); errors.As(err, &plain) {
+			msg = plain.Msg
+		}
 		if s.proc != nil {
 			if tail := strings.TrimSpace(environment.StderrAfterExit(s.proc)); tail != "" {
 				msg += ": " + lastLines(tail, 6)

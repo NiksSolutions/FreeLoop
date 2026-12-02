@@ -2534,6 +2534,7 @@ export const nl = translationOf<typeof en>()({
   "mcp.form.secretValue": "Waarde van het geheim",
   "mcp.form.valuePlaceholder": "waarde",
   "mcp.form.addSecret": "Geheim toevoegen",
+  "mcp.form.secretEmpty": "{name} heeft geen waarde: vul die in of maak de naam leeg",
   "mcp.form.enabled": "De hulpprogramma's ervan in elke sessie aanbieden",
   "mcp.form.enabledHint": "(profielen kunnen servers toevoegen die uit staan)",
   "mcp.intro":
