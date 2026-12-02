@@ -648,6 +648,7 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 			r.mu.Unlock()
 			p.Resources = append(p.Resources, q.inline...)
 			p.Resources = append(p.Resources, e.readResources(ctx, r, q.refs)...)
+			e.startFailedServers(ctx, r)
 			if err = e.promptSafely(r, ctx, p); err != nil {
 				log.Printf("engine: prompt: %s", e.redactText(err.Error()))
 			}

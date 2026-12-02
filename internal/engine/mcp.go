@@ -17,6 +17,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/mcp"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
@@ -371,9 +372,27 @@ func (e *Engine) sessionServers(prof config.Profile) []config.MCPServer {
 // startSessionServers starts a session's servers that are not running,
 // waiting at most sessionServerWait.
 func (e *Engine) startSessionServers(prof config.Profile) {
+	e.startServers(context.Background(), prof, func(st mcp.State) bool { return st != mcp.Running && st != mcp.Starting })
+}
+
+// startFailedServers starts again, as a built-in session's turn begins, the servers
+// it uses that crashed or failed to start, so its next message brings their tools
+// back (NFR-REL-002). One the user stopped stays stopped, and an external agent runs
+// its own copies.
+func (e *Engine) startFailedServers(ctx context.Context, r *runtime) {
+	if r.harnessID != "" && r.harnessID != builtin.ID {
+		return
+	}
+	prof := sessionMCP{e: e, sid: r.sid, projectID: r.projectID, profileID: r.profileID}.profile()
+	e.startServers(ctx, prof, func(st mcp.State) bool { return st == mcp.Failed })
+}
+
+// startServers starts the session's servers whose state start picks, waiting at most
+// sessionServerWait, or until ctx ends.
+func (e *Engine) startServers(ctx context.Context, prof config.Profile, start func(mcp.State) bool) {
 	var wg sync.WaitGroup
 	for _, s := range e.sessionServers(prof) {
-		if st := e.mcp.Status(s.ID).State; st == mcp.Running || st == mcp.Starting {
+		if !start(e.mcp.Status(s.ID).State) {
 			continue
 		}
 		wg.Add(1)
@@ -388,6 +407,7 @@ func (e *Engine) startSessionServers(prof config.Profile) {
 	go func() { wg.Wait(); close(done) }()
 	select {
 	case <-done:
+	case <-ctx.Done():
 	case <-time.After(sessionServerWait):
 	}
 }

@@ -53,7 +53,7 @@ Ein entfernter Server, der OAuth verlangt, zeigt **Anmeldung nötig**. **Anmelde
 
 ## Server in einer Sitzung nutzen
 
-Werkzeuge erreichen den eingebauten Agenten als `mcp__server__tool`. Jeder Aufruf fragt nach, sofern keine Regel ihn erlaubt, etwa `mcp__github__*`, oder die Sitzung im Modus Umgehen läuft. Der Modus Planen sperrt sie.
+Werkzeuge erreichen den eingebauten Agenten als `mcp__server__tool`. Jeder Aufruf fragt nach, sofern keine Regel ihn erlaubt, etwa `mcp__github__*`, oder die Sitzung im Modus Umgehen läuft. Der Modus Planen sperrt sie. Stürzt ein Server ab, startet ihn die nächste Nachricht in der Sitzung neu; einer, der auf der Seite **MCP-Server** angehalten wurde, bleibt angehalten.
 
 - Der Stecker neben dem Nachrichtenfeld, **MCP-Ressource anhängen**, hängt eine Ressource eines Servers an die nächste Nachricht an.
 - Die Prompts eines Servers erscheinen als Slash-Befehle mit der Markierung **MCP-Prompt**.

@@ -53,7 +53,7 @@ A remote server that wants OAuth shows **needs sign-in**. Click **Sign in…** a
 
 ## Use servers in a session
 
-Tools reach the built-in agent as `mcp__server__tool`. Every call asks unless a rule allows it, for example `mcp__github__*`, or the session is in Bypass mode. Plan mode blocks them.
+Tools reach the built-in agent as `mcp__server__tool`. Every call asks unless a rule allows it, for example `mcp__github__*`, or the session is in Bypass mode. Plan mode blocks them. If a server crashes, your next message in the session starts it again; one you stopped on the **MCP servers** page stays stopped.
 
 - The plug next to the message box, **Attach an MCP resource**, attaches a server's resource to your next message.
 - A server's prompts appear as slash commands marked **MCP prompt**.

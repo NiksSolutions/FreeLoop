@@ -53,7 +53,7 @@ Een server op afstand die OAuth wil, toont **aanmelding nodig**. Op **Aanmeldenâ
 
 ## Servers in een sessie gebruiken
 
-Hulpprogramma's bereiken de ingebouwde agent als `mcp__server__tool`. Elke aanroep vraagt om goedkeuring, tenzij een regel hem toestaat, bijvoorbeeld `mcp__github__*`, of de sessie in de modus Omzeilen staat. De modus Plannen blokkeert ze.
+Hulpprogramma's bereiken de ingebouwde agent als `mcp__server__tool`. Elke aanroep vraagt om goedkeuring, tenzij een regel hem toestaat, bijvoorbeeld `mcp__github__*`, of de sessie in de modus Omzeilen staat. De modus Plannen blokkeert ze. Crasht een server, dan start het volgende bericht in de sessie hem opnieuw; een server die op de pagina **MCP-servers** is gestopt, blijft gestopt.
 
 - De stekker naast het berichtvak, **MCP-bron toevoegen**, voegt een bron van een server toe aan het volgende bericht.
 - De prompts van een server verschijnen als slash-opdrachten gemarkeerd met **MCP-prompt**.
