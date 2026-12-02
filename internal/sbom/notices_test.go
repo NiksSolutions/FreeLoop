@@ -214,3 +214,28 @@ func TestNoticesSayWhatThePackagesCarry(t *testing.T) {
 		}
 	}
 }
+
+// Work copied into the source is in no lockfile, so the notices carry it from the
+// repository: Lucide's icon outlines, with its license and Feather's beneath.
+func TestNoticesCarryWhatIsCopied(t *testing.T) {
+	src, _ := noticeFolder(t, map[string]string{"goroot/LICENSE": "go license"})
+	text, err := Notices(App{Name: "Freeloop", Version: "0.1.0"}, &debug.BuildInfo{GoVersion: "go1.27.4"}, []byte(`{"packages":{}}`), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(text)
+	at := strings.Index(got, "=\nLucide\n=")
+	if at < 0 {
+		t.Fatalf("no heading for Lucide:\n%s", got)
+	}
+	for _, want := range []string{"frontend/src/icons.tsx", "ISC License", "Lucide Icons and Contributors", "Cole Bemis"} {
+		if !strings.Contains(got[at:], want) {
+			t.Errorf("no %q under Lucide:\n%s", want, got[at:])
+		}
+	}
+	for _, c := range copied {
+		if _, err := fs.ReadFile(copiedLicenses, "copied/"+c.dir+"/SOURCE"); err != nil {
+			t.Errorf("%s says nowhere what is copied: %v", c.name, err)
+		}
+	}
+}

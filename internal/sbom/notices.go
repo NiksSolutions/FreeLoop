@@ -36,6 +36,16 @@ type NoticeSources struct {
 //go:embed licenses
 var fallbackLicenses embed.FS
 
+// copied names work copied into the app's own source rather than depended on, which
+// neither the build information nor the lockfile lists, with its license text in
+// copied/<dir>/ and SOURCE saying what is copied and where the text came from.
+var copied = []struct{ name, dir string }{
+	{"Lucide", "lucide"},
+}
+
+//go:embed copied
+var copiedLicenses embed.FS
+
 // carried says what a system's packages carry that neither the binary's build
 // information nor the lockfile lists: what the packaging takes from the build
 // machine or from Wails (build/linux/Taskfile.yml's appimage task and
@@ -62,7 +72,7 @@ Microsoft. The portable zip does not carry it.`,
 
 // Notices writes the license and notice files of everything in a build, the same
 // things Build lists, for shipping beside the app: Go's own first, then every
-// package's, then the native programs'. A package with no such file takes the text
+// package's, then what is copied into the source, then the native programs'. A package with no such file takes the text
 // in licenses/ for its name and version; with neither it is an error, which names
 // every such package, since the text cannot say what is not there. Nothing
 // depends on when it runs.
@@ -157,6 +167,11 @@ func Notices(app App, info *debug.BuildInfo, packageLock []byte, src NoticeSourc
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("no license file for %s; check its license and add the text as internal/sbom/licenses/<name>@<version>/, with a SOURCE saying where it came from", strings.Join(missing, ", "))
 	}
+	for _, c := range copied {
+		if err := copiedNotice(&out, c.name, "copied/"+c.dir); err != nil {
+			return nil, err
+		}
+	}
 	for _, n := range src.Natives {
 		text, err := n.noticeOf(src.NativeRoot)
 		if err != nil {
@@ -166,6 +181,34 @@ func Notices(app App, info *debug.BuildInfo, packageLock []byte, src NoticeSourc
 		out.WriteString("\n" + text + "\n")
 	}
 	return out.Bytes(), nil
+}
+
+// copiedNotice writes the notice of work copied into the source: what was copied
+// and from where, then its license.
+func copiedNotice(out *bytes.Buffer, name, dir string) error {
+	files, err := licenseFiles(copiedLicenses, dir)
+	if err != nil {
+		return err
+	}
+	if len(files) == 0 {
+		return fmt.Errorf("%s: no license text for %s", dir, name)
+	}
+	source, err := fs.ReadFile(copiedLicenses, dir+"/SOURCE")
+	if err != nil {
+		return fmt.Errorf("%s: what of %s is copied: %w", dir, name, err)
+	}
+	heading(out, name, "")
+	out.WriteString("\nCopied into the app rather than depended on: " + strings.Join(strings.Fields(string(source)), " ") + ".\n")
+	for _, f := range files {
+		b, err := fs.ReadFile(copiedLicenses, path.Join(dir, f))
+		if err != nil {
+			return err
+		}
+		out.WriteString("\n")
+		out.Write(bytes.TrimSpace(b))
+		out.WriteString("\n")
+	}
+	return nil
 }
 
 // setting is one of a binary's build settings, such as GOOS.
@@ -179,7 +222,7 @@ func setting(info *debug.BuildInfo, key string) string {
 }
 
 func heading(out *bytes.Buffer, name, version string) {
-	fmt.Fprintf(out, "\n\n================================================================\n%s %s\n================================================================\n", name, version)
+	fmt.Fprintf(out, "\n\n================================================================\n%s\n================================================================\n", strings.TrimSpace(name+" "+version))
 }
 
 // licenseFiles names a package's license and notice files, in order.

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 
 // Small line icons drawn in the text colour. The paths come from Lucide
-// (https://lucide.dev, ISC licence: Copyright (c) Lucide Contributors).
+// (https://lucide.dev, ISC licence: Copyright (c) Lucide Contributors), whose
+// licence the release's notices carry from internal/sbom/copied/lucide. An icon
+// from anywhere else needs its own entry there.
 
 function Icon({ children, size = 15, viewBox = "0 0 24 24" }: { children: ReactNode; size?: number; viewBox?: string }) {
   return (
