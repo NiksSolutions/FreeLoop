@@ -378,6 +378,11 @@ func (s *EngineService) ProtectPath(ctx context.Context, sessionID, path string,
 	return s.eng.ProtectPath(ctx, sessionID, path, global)
 }
 
+// RestartAgent restarts a session's external agent when it is idle (SES-026).
+func (s *EngineService) RestartAgent(ctx context.Context, sessionID string) error {
+	return s.eng.RestartAgent(ctx, sessionID)
+}
+
 // SessionTools lists the MCP servers and skills a session gets (issue 093).
 func (s *EngineService) SessionTools(ctx context.Context, sessionID string) (engine.SessionTools, error) {
 	return s.eng.SessionTools(ctx, sessionID)

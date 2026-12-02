@@ -55,6 +55,6 @@ A remote server that wants OAuth shows **needs sign-in**. Click **Sign in…** a
 
 Tools reach the built-in agent as `mcp__server__tool`. Every call asks unless a rule allows it, for example `mcp__github__*`, or the session is in Bypass mode. Plan mode blocks them.
 
-- **MCP resource…** next to the message box attaches a server's resource to your next message.
+- The plug next to the message box, **Attach an MCP resource**, attaches a server's resource to your next message.
 - A server's prompts appear as slash commands marked **MCP prompt**.
-- External agents get the approved servers that are on, plus those in the profile's **MCP servers** field. Remote servers go only to agents that support HTTP.
+- External agents get the approved servers that are on, plus those in the profile's **MCP servers** field. Remote servers go only to agents that support HTTP. An agent gets them when it starts: for one already running to take up a server or skill you changed, use **Restart the agent when idle** under Tools in the session's **Settings** tab, the gear in the right panel. It stops once its turn is over, and your next message starts it again and loads the session.

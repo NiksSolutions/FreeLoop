@@ -1156,6 +1156,10 @@ export const de = translationOf<typeof en>()({
   "panel.protect.button": "Schützen",
   "panel.protect.removeFor": "{path} nicht mehr schützen",
   "panel.protect.builtin": "Eingebaut, von keiner Einstellung entfernbar",
+  "panel.settings.changed": "Seit seinem Start geändert.",
+  "panel.settings.restart": "Agenten im Leerlauf neu starten",
+  "panel.settings.restartTip": "Stoppt den Agenten, sobald seine Runde vorbei ist, damit sein nächster Start die MCP-Server und Fähigkeiten so nimmt, wie sie jetzt sind; die nächste Nachricht startet ihn wieder und lädt diese Sitzung.",
+  "panel.settings.restartPending": "Er startet neu, wenn diese Runde endet.",
   "panel.info.status": "Status",
   // The agent the session runs: the built-in one or an external one.
   "panel.info.harness": "Agent",

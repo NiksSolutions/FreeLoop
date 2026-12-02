@@ -167,14 +167,7 @@ func (a *agent) Initialize(_ context.Context, r sdk.InitializeRequest) (sdk.Init
 func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
 	a.plugin = pluginOf(r.Meta)
 	a.callTokens = asksForCalls(r.Meta)
-	for _, m := range r.McpServers {
-		switch {
-		case m.Stdio != nil:
-			a.mcp = append(a.mcp, m.Stdio.Name+"="+m.Stdio.Command)
-		case m.Http != nil:
-			a.mcp = append(a.mcp, m.Http.Name+"="+m.Http.Url)
-		}
-	}
+	a.mcp = serversOf(r.McpServers)
 	res := sdk.NewSessionResponse{SessionId: "s1"}
 	if os.Getenv(ModelVar) == "1" {
 		json.Unmarshal([]byte(agentModel), &res.ConfigOptions)
@@ -337,9 +330,24 @@ func (a *agent) SetSessionConfigOption(context.Context, sdk.SetSessionConfigOpti
 	return sdk.SetSessionConfigOptionResponse{}, nil
 }
 
+// serversOf names the MCP servers a session was given, as the agent reports them.
+func serversOf(servers []sdk.McpServer) []string {
+	var out []string
+	for _, m := range servers {
+		switch {
+		case m.Stdio != nil:
+			out = append(out, m.Stdio.Name+"="+m.Stdio.Command)
+		case m.Http != nil:
+			out = append(out, m.Http.Name+"="+m.Http.Url)
+		}
+	}
+	return out
+}
+
 func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.LoadSessionResponse, error) {
 	a.loaded = string(r.SessionId)
 	a.plugin = pluginOf(r.Meta)
+	a.mcp = serversOf(r.McpServers)
 	if os.Getenv(ImportVar) == "1" {
 		a.replay(ctx, r.SessionId)
 	}

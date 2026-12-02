@@ -55,6 +55,6 @@ Ein entfernter Server, der OAuth verlangt, zeigt **Anmeldung nötig**. **Anmelde
 
 Werkzeuge erreichen den eingebauten Agenten als `mcp__server__tool`. Jeder Aufruf fragt nach, sofern keine Regel ihn erlaubt, etwa `mcp__github__*`, oder die Sitzung im Modus Umgehen läuft. Der Modus Planen sperrt sie.
 
-- **MCP-Ressource…** neben dem Nachrichtenfeld hängt eine Ressource eines Servers an die nächste Nachricht an.
+- Der Stecker neben dem Nachrichtenfeld, **MCP-Ressource anhängen**, hängt eine Ressource eines Servers an die nächste Nachricht an.
 - Die Prompts eines Servers erscheinen als Slash-Befehle mit der Markierung **MCP-Prompt**.
-- Externe Agenten erhalten die freigegebenen Server, die eingeschaltet sind, dazu die im Feld **MCP-Server** des Profils. Entfernte Server gehen nur an Agenten, die HTTP unterstützen.
+- Externe Agenten erhalten die freigegebenen Server, die eingeschaltet sind, dazu die im Feld **MCP-Server** des Profils. Entfernte Server gehen nur an Agenten, die HTTP unterstützen. Ein Agent erhält sie bei seinem Start: Damit ein schon laufender einen geänderten Server oder eine Fähigkeit übernimmt, dient **Agenten im Leerlauf neu starten** unter Werkzeuge im Tab **Einstellungen** der Sitzung, dem Zahnrad im rechten Bereich. Er stoppt, sobald seine Runde vorbei ist, und die nächste Nachricht startet ihn wieder und lädt die Sitzung.

@@ -1154,6 +1154,10 @@ export const nl = translationOf<typeof en>()({
   "panel.protect.button": "Beschermen",
   "panel.protect.removeFor": "{path} niet meer beschermen",
   "panel.protect.builtin": "Ingebouwd, door geen instelling te verwijderen",
+  "panel.settings.changed": "Gewijzigd sinds hij startte.",
+  "panel.settings.restart": "Agent herstarten zodra hij vrij is",
+  "panel.settings.restartTip": "Stopt de agent zodra zijn beurt voorbij is, zodat zijn volgende start de MCP-servers en vaardigheden neemt zoals ze nu zijn; het volgende bericht start hem weer en laadt deze sessie.",
+  "panel.settings.restartPending": "Hij herstart als deze beurt eindigt.",
   "panel.info.status": "Status",
   // The agent the session runs: the built-in one or an external one.
   "panel.info.harness": "Agent",

@@ -2,8 +2,11 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"slices"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
+	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/session"
@@ -17,6 +20,11 @@ type SessionTools struct {
 	// Started says these are what a running external agent started with: a change
 	// since reaches it at its next start.
 	Started bool `json:"started"`
+	// Changed says, for a running external agent, that its servers or skills are no
+	// longer what it would start with now (SES-026).
+	Changed bool `json:"changed"`
+	// RestartPending says the agent restarts when its turn ends (RestartAgent).
+	RestartPending bool `json:"restartPending"`
 }
 
 // SessionTools lists what session sid gets: for the built-in agent what is on now,
@@ -30,9 +38,21 @@ func (e *Engine) SessionTools(ctx context.Context, sid string) (SessionTools, er
 	e.mu.Lock()
 	r := e.runtimes[sid]
 	e.mu.Unlock()
-	if r != nil && r.agentTools != nil {
-		return *r.agentTools, nil
+	now, err := e.toolsNow(ctx, ses)
+	if err != nil || r == nil || r.agentTools == nil {
+		return now, err
 	}
+	out := *r.agentTools
+	out.Changed = !slices.Equal(out.MCPServers, now.MCPServers) || !slices.Equal(out.Skills, now.Skills)
+	r.mu.Lock()
+	out.RestartPending = r.restart != ""
+	r.mu.Unlock()
+	return out, nil
+}
+
+// toolsNow are the servers and skills session ses gets now, or an external agent of
+// its would start with.
+func (e *Engine) toolsNow(ctx context.Context, ses session.Session) (SessionTools, error) {
 	project := e.sessionProject(ctx, ses)
 	prof, err := e.profileFor(project, ses.ProfileID)
 	if err != nil {
@@ -83,4 +103,43 @@ func (e *Engine) serverNames(ids []string) []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+// restartWhy is what the transcript says a restart was for.
+const restartWhy = "to take up its MCP servers and skills as they are now"
+
+// RestartAgent restarts session sid's external agent, so that it takes up what changed
+// since it started, its MCP servers and skills (SES-026, issue 098): at once when it is
+// idle, otherwise when its turn ends, so nothing in a turn is stopped and no waiting
+// request is cancelled. The next message starts it again and loads the session, as
+// after the idle stop (OQ-053). The built-in agent looks them up on every call and is
+// never restarted.
+func (e *Engine) RestartAgent(ctx context.Context, sid string) error {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return err
+	}
+	if ses.HarnessID == builtin.ID {
+		return errors.New("the built-in agent takes up MCP servers and skills on every call; it needs no restart")
+	}
+	e.mu.Lock()
+	r := e.runtimes[sid]
+	e.mu.Unlock()
+	if r == nil {
+		return nil // not running: its next start takes them up
+	}
+	// Asked first, so a turn that ends between here and the stop below restarts it.
+	r.mu.Lock()
+	r.restart = restartWhy
+	r.mu.Unlock()
+	e.restartIdle(sid, restartWhy)
+	return nil
+}
+
+// restartIdle stops session sid's agent if it is idle, saying why in the transcript;
+// a busy one is stopped when its turn ends (runtime.restart).
+func (e *Engine) restartIdle(sid, why string) {
+	if e.stopIfIdle(sid) {
+		e.emit(sid, event.Notice, event.NoticeData{Message: "Freeloop restarted the agent " + why + "; it starts again with your next message, which loads this session."})
+	}
 }

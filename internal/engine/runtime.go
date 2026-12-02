@@ -54,6 +54,9 @@ type runtime struct {
 	// agentTools are the MCP servers and skills an external agent started with
 	// (issue 093); nil for the built-in agent, which looks them up on every call.
 	agentTools *SessionTools
+	// restart is why the agent is to stop when its turn ends, so its next start
+	// takes up what changed (SES-026); guarded by mu.
+	restart string
 	// toldOptimizer is the optimizer the model last heard about (HRN-019). Only the
 	// turn running reads or writes it, and turns run one at a time.
 	toldOptimizer string
@@ -688,7 +691,12 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 			r.busy = false
 			r.idleSince = time.Now()
 			close(r.done)
+			why := r.restart
 			r.mu.Unlock()
+			// A restart asked for during the turn, now that it is over (SES-026).
+			if why != "" {
+				e.goSafely("restarting a session's agent", func() { e.restartIdle(r.sid, why) })
+			}
 			return
 		}
 		q, r.queue = r.queue[0], r.queue[1:]

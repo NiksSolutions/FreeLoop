@@ -134,7 +134,34 @@ export default function SessionSettings(p: Props) {
             </dd>
           </div>
         </dl>
-        {tools?.started && <p className="muted">{t("panel.settings.started")}</p>}
+        {tools?.started && (
+          <>
+            <p className="muted">
+              {t("panel.settings.started")} {tools.changed && <strong>{t("panel.settings.changed")}</strong>}
+            </p>
+            {/* SES-026: so a running agent takes up what changed (issue 098). */}
+            <p>
+              {tools.restartPending ? (
+                <span className="muted" role="status">
+                  {t("panel.settings.restartPending")}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  title={t("panel.settings.restartTip")}
+                  onClick={() =>
+                    EngineService.RestartAgent(session.id)
+                      .then(() => EngineService.SessionTools(session.id))
+                      .then(setTools)
+                      .catch(onError)
+                  }
+                >
+                  {t("panel.settings.restart")}
+                </button>
+              )}
+            </p>
+          </>
+        )}
       </Group>
       <Group id="details" heading="panel.settings.details">
         <Details {...p} />

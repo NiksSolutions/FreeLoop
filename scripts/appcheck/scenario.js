@@ -1580,6 +1580,8 @@ await step("a session's settings change it as the composer does", async () => {
   named("aside.panel button", "Stop protecting private/**")?.click();
   const gone = await until("the path no longer protected", () => !withText("aside.panel .protected-paths li", "private/**"), 5000).catch(() => false);
   check("and Remove takes it away", gone);
+  // SES-026: the built-in agent looks its servers and skills up on every call.
+  check("a built-in session offers no agent restart", !withText("aside.panel button", "Restart the agent"));
   check("the built-in paths are listed, with no Remove", !!document.querySelector("aside.panel .protected-builtin li") && !document.querySelector("aside.panel .protected-builtin button"));
 });
 

@@ -55,6 +55,6 @@ Een server op afstand die OAuth wil, toont **aanmelding nodig**. Op **Aanmeldenâ
 
 Hulpprogramma's bereiken de ingebouwde agent als `mcp__server__tool`. Elke aanroep vraagt om goedkeuring, tenzij een regel hem toestaat, bijvoorbeeld `mcp__github__*`, of de sessie in de modus Omzeilen staat. De modus Plannen blokkeert ze.
 
-- **MCP-bronâ€¦** naast het berichtvak voegt een bron van een server toe aan het volgende bericht.
+- De stekker naast het berichtvak, **MCP-bron toevoegen**, voegt een bron van een server toe aan het volgende bericht.
 - De prompts van een server verschijnen als slash-opdrachten gemarkeerd met **MCP-prompt**.
-- Externe agents krijgen de goedgekeurde servers die aan staan, plus die in het veld **MCP-servers** van het profiel. Servers op afstand gaan alleen naar agents die HTTP ondersteunen.
+- Externe agents krijgen de goedgekeurde servers die aan staan, plus die in het veld **MCP-servers** van het profiel. Servers op afstand gaan alleen naar agents die HTTP ondersteunen. Een agent krijgt ze bij zijn start: om een al draaiende een gewijzigde server of vaardigheid te laten overnemen, is er **Agent herstarten zodra hij vrij is** onder Hulpmiddelen in het tabblad **Instellingen** van de sessie, het tandwiel in het rechterpaneel. Hij stopt zodra zijn beurt voorbij is, en het volgende bericht start hem weer en laadt de sessie.
