@@ -43,6 +43,8 @@ On an approval card, **Allow always** saves a rule for exactly that command or p
 
 Some places are never read or written, in any mode, whatever a rule says. They include `~/.ssh`, `~/.aws`, your {{keychain files|credential files|keyring files}}, browser data, other tools' sign-in files and Freeloop's data folder. Settings → Policy lists them under **Protected paths**.
 
+To protect a path of your own for a piece of work, open the session's **Settings** tab in the right panel, the gear, and use **Protect** under Permissions, for that session or for all sessions. It saves a deny rule for every tool on the path and what is under it, which holds in every mode, bypass included, and in the sandbox; **Remove** takes it away. The built-in ones can't be removed.
+
 In a project:
 
 - Agents never write into `.git` or `.freeloop`, or outside the project.

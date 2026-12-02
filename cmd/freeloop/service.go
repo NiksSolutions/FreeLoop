@@ -373,6 +373,11 @@ func (s *EngineService) ListMCPServers() []engine.MCPServerInfo {
 	return s.eng.ListMCPServers()
 }
 
+// ProtectPath keeps every tool away from a path, for a session or for all (SEC-022).
+func (s *EngineService) ProtectPath(ctx context.Context, sessionID, path string, global bool) (permission.Rule, error) {
+	return s.eng.ProtectPath(ctx, sessionID, path, global)
+}
+
 // SessionTools lists the MCP servers and skills a session gets (issue 093).
 func (s *EngineService) SessionTools(ctx context.Context, sessionID string) (engine.SessionTools, error) {
 	return s.eng.SessionTools(ctx, sessionID)

@@ -1,10 +1,10 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from "react";
 import ContextLimit from "./ContextLimit.tsx";
 import ModelSees from "./ModelSees.tsx";
-import { EngineService, type ProviderInfo, type Rule, type Session, type SessionTools } from "./api.ts";
+import { EngineService, type PolicyOverview, type ProviderInfo, type Rule, type Session, type SessionTools } from "./api.ts";
 import { locale, t, type PlainKey } from "./i18n.ts";
 import { ModeSelect, OptionSelect, useSessionOptions, type ModeChoice } from "./SessionControls.tsx";
-import { folderRows, runsOnRows, type SettingRow, type SourceNames } from "./sessionSettings.ts";
+import { folderRows, isProtectRule, runsOnRows, userProtected, type SettingRow, type SourceNames } from "./sessionSettings.ts";
 import { HELD_BY, optimizerCounts, type SessionView } from "./transcript.ts";
 
 // SessionSettings is the session panel's Settings tab (GUI-055, issue 093): everything
@@ -106,6 +106,7 @@ export default function SessionSettings(p: Props) {
         <div className="session-settings-controls">
           <ModeSelect {...p.modes} named />
         </div>
+        <ProtectedPaths session={session} view={view} configVersion={p.configVersion} onError={onError} />
         <SessionRules session={session} view={view} configVersion={p.configVersion} onError={onError} />
       </Group>
       <Group id="folders" heading="panel.settings.folders">
@@ -143,6 +144,95 @@ export default function SessionSettings(p: Props) {
   );
 }
 
+// ProtectedPaths are the paths no tool may touch in this session (SEC-022, issue 094):
+// those the user protected, for this session or for all, each with Remove, the way to
+// add one, and the ones built into the app, which no setting removes.
+function ProtectedPaths({ session, view, configVersion, onError }: { session: Session; view: SessionView; configVersion: number; onError: (err: unknown) => void }) {
+  const [rules, setRules] = useState<Rule[]>([]);
+  const [builtin, setBuiltin] = useState<PolicyOverview | null>(null);
+  const [path, setPath] = useState("");
+  const [global, setGlobal] = useState(false);
+  const failed = useEffectEvent((err: unknown) => onError(err));
+  const load = () =>
+    EngineService.ListRules(session.id)
+      .then((list) => setRules(userProtected(list ?? [])))
+      .catch(onError);
+  const loadNow = useEffectEvent(load);
+  useEffect(() => {
+    loadNow();
+  }, [session.id, configVersion, view.settings]);
+  useEffect(() => {
+    EngineService.PolicyOverview({ sessionId: session.id } as never)
+      .then(setBuiltin)
+      .catch(failed);
+  }, [session.id]);
+  const protect = (e: FormEvent) => {
+    e.preventDefault();
+    EngineService.ProtectPath(session.id, path, global)
+      .then(() => {
+        setPath("");
+        load();
+      })
+      .catch(onError);
+  };
+  const remove = (r: Rule) => (r.scope === "session" ? EngineService.DeleteSessionRule(session.id, r) : EngineService.DeleteRule(r)).then(load).catch(onError);
+  return (
+    <>
+      <h4>{t("rules.protected.title")}</h4>
+      <p className="muted">{t("panel.protect.hint")}</p>
+      {rules.length === 0 && <p className="muted">{t("panel.protect.none")}</p>}
+      <ul className="panel-list protected-paths">
+        {rules.map((r) => (
+          <li key={`${r.scope}:${r.path}`} className="row">
+            <code>{r.path}</code>
+            <span className="muted">{r.scope === "session" ? t("panel.protect.forSession") : t("panel.protect.forAll")}</span>
+            <button type="button" className="link" aria-label={t("panel.protect.removeFor", { path: r.path ?? "" })} onClick={() => remove(r)}>
+              {t("common.remove")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form className="protect-path row wrap" onSubmit={protect}>
+        <input value={path} onChange={(e) => setPath(e.target.value)} aria-label={t("panel.protect.path")} placeholder={t("panel.protect.placeholder")} />
+        <button
+          type="button"
+          onClick={() =>
+            EngineService.ChooseFolder()
+              .then((p) => p && setPath(p))
+              .catch(onError)
+          }
+        >
+          {t("newSession.choose")}
+        </button>
+        <select value={global ? "global" : "session"} onChange={(e) => setGlobal(e.target.value === "global")} aria-label={t("panel.protect.scope")}>
+          <option value="session">{t("panel.protect.forSession")}</option>
+          <option value="global">{t("panel.protect.forAll")}</option>
+        </select>
+        <button type="submit" disabled={!path.trim()}>
+          {t("panel.protect.button")}
+        </button>
+      </form>
+      {builtin && (
+        <details className="protected-builtin">
+          <summary>{t("panel.protect.builtin")}</summary>
+          <p className="muted">{t("rules.protected.always")}</p>
+          <ul className="policy-paths">
+            {(builtin.protected ?? []).map((x) => (
+              <li key={x}>
+                <code>{x}</code>
+              </li>
+            ))}
+          </ul>
+          <p className="muted">
+            {t("rules.protected.neverWritten", { paths: (builtin.neverWritten ?? []).join(", ") })}{" "}
+            {t("rules.protected.actedOnLater", { paths: (builtin.actedOnLater ?? []).join(", ") })} {t("rules.protected.secrets")}
+          </p>
+        </details>
+      )}
+    </>
+  );
+}
+
 // SessionRules lists the session's own rules; the Approvals tab adds and removes them.
 function SessionRules({ session, view, configVersion, onError }: { session: Session; view: SessionView; configVersion: number; onError: (err: unknown) => void }) {
   const [rules, setRules] = useState<Rule[]>([]);
@@ -151,7 +241,7 @@ function SessionRules({ session, view, configVersion, onError }: { session: Sess
   const failed = useEffectEvent((err: unknown) => onError(err));
   useEffect(() => {
     EngineService.ListRules(session.id)
-      .then((list) => setRules((list ?? []).filter((r) => r.scope === "session")))
+      .then((list) => setRules((list ?? []).filter((r) => r.scope === "session" && !isProtectRule(r))))
       .catch(failed);
   }, [session.id, saved, configVersion, view.settings]);
   return (

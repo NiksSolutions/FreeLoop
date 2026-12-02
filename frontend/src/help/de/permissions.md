@@ -43,6 +43,8 @@ Auf einer Freigabekarte speichert **Immer erlauben** eine Regel für genau diese
 
 Manche Orte werden nie gelesen oder beschrieben, in keinem Modus, egal was eine Regel sagt. Dazu gehören `~/.ssh`, `~/.aws`, die {{Schlüsselbunddateien|Dateien mit Anmeldeinformationen|Schlüsselbunddateien}}, Browserdaten, die Anmeldedateien anderer Werkzeuge und der Datenordner von Freeloop. Einstellungen → Richtlinie listet sie unter **Geschützte Pfade** auf.
 
+Einen eigenen Pfad schützt der Tab **Einstellungen** der Sitzung im rechten Bereich, das Zahnrad: unter Berechtigungen mit **Schützen**, für diese Sitzung oder für alle Sitzungen. Das speichert eine Verbotsregel für jedes Werkzeug auf dem Pfad und allem darunter, die in jedem Modus gilt, auch im Umgehungsmodus, und in der Sandbox; **Entfernen** nimmt sie wieder weg. Die eingebauten lassen sich nicht entfernen.
+
 In einem Projekt:
 
 - Agenten schreiben nie in `.git` oder `.freeloop` und nie außerhalb des Projekts.

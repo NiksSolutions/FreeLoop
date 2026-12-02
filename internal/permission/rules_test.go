@@ -199,3 +199,36 @@ func TestRulePathSeparators(t *testing.T) {
 		}
 	}
 }
+
+// SEC-022 (issue 094): the rule that protects a path from every tool covers the path
+// and what is under it, whatever it is or whether it is there yet; relative inside the
+// root, as RuleFor writes one, absolute outside it, and a name's own * stays a name.
+func TestProtectRule(t *testing.T) {
+	root := t.TempDir()
+	for _, c := range []struct{ p, want string }{
+		{filepath.Join(root, "notes"), "notes/**"},
+		{filepath.Join(root, "src", "keys.json"), "src/keys.json/**"},
+		{root, "**"},
+		{"/etc/hosts", "/etc/hosts/**"},
+	} {
+		if r := ProtectRule(c.p, root); r.Effect != Deny || r.Tool != "*" || r.Path != c.want || r.Literal {
+			t.Errorf("%s: %+v, want %s", c.p, r, c.want)
+		}
+	}
+	r := ProtectRule(filepath.Join(root, "notes"), root)
+	read := func(p string) Request { return Request{Tool: "read_file", Kind: KindRead, Paths: []string{p}} }
+	for _, p := range []string{"notes", "notes/a.txt", "notes/deep/b.txt"} {
+		if !r.Matches(read(filepath.Join(root, p)), root) {
+			t.Errorf("%s is not covered", p)
+		}
+	}
+	if r.Matches(read(filepath.Join(root, "notes2", "a.txt")), root) {
+		t.Error("a folder beside it is covered")
+	}
+	if runtime.GOOS != "windows" {
+		star := ProtectRule(filepath.Join(root, "a*b"), root)
+		if star.Path != `a\*b/**` || !star.Matches(read(filepath.Join(root, "a*b", "x")), root) || star.Matches(read(filepath.Join(root, "aXb", "x")), root) {
+			t.Errorf("a name with a star: %+v", star)
+		}
+	}
+}

@@ -2154,6 +2154,12 @@ button.ghost[aria-pressed="true"] {
   max-width: 100%;
 }
 
+/* Protect a path (SEC-022): the path takes the room the rest leaves. */
+.protect-path input {
+  flex: 1;
+  min-width: 8em;
+}
+
 .session-control-name {
   font-size: calc(11rem / 14);
 }

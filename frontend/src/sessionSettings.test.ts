@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Session, SessionOption } from "./api.ts";
-import { folderRows, runsOnRows } from "./sessionSettings.ts";
+import type { Rule, Session, SessionOption } from "./api.ts";
+import { folderRows, isProtectRule, runsOnRows, userProtected } from "./sessionSettings.ts";
 
 const base = {
   id: "s",
@@ -66,6 +66,24 @@ test("Folders shows the session's folder, and a worktree's project and branch", 
       ["panel.settings.folder", "/code/.worktrees/app-x"],
       ["panel.info.project", "/code/app"],
       ["panel.settings.worktreeBranch", "freeloop/x"],
+    ],
+  );
+});
+
+// SEC-022 (issue 094): the paths the user protected are deny rules with every tool on a
+// path; those of the session and of every session can be removed here, the session's first.
+test("protected paths are the user's deny rules on a path for every tool", () => {
+  const rule = (over: Partial<Rule>) => ({ effect: "deny", tool: "*", path: "private/**", scope: "session", ...over }) as Rule;
+  assert.equal(isProtectRule(rule({})), true);
+  assert.equal(isProtectRule(rule({ effect: "allow" })), false);
+  assert.equal(isProtectRule(rule({ tool: "write_file" })), false);
+  assert.equal(isProtectRule(rule({ path: "", command: "git push" })), false);
+  const list = userProtected([rule({ path: "/etc/x/**", scope: "global" }), rule({ scope: "project" }), rule({}), rule({ tool: "shell", path: "", command: "rm" })]);
+  assert.deepEqual(
+    list.map((r) => [r.path, r.scope]),
+    [
+      ["private/**", "session"],
+      ["/etc/x/**", "global"],
     ],
   );
 });

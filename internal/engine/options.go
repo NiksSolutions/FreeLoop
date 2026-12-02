@@ -399,6 +399,33 @@ func (e *Engine) AddSessionRule(sid string, r permission.Rule) error {
 	return nil
 }
 
+// ProtectPath keeps every tool away from path p and what is under it, for session sid
+// or, global, for every session (SEC-022, issue 094): a deny rule, as a protected path
+// is, which the session's settings list with the built-in ones and can remove. A
+// relative p is in the session's folder.
+func (e *Engine) ProtectPath(ctx context.Context, sid, p string, global bool) (permission.Rule, error) {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return permission.Rule{}, err
+	}
+	if p = strings.TrimSpace(p); p == "" {
+		return permission.Rule{}, errors.New("choose a path to protect")
+	}
+	root := ses.WorkRoot()
+	// A relative path is the session folder's, joined before it is resolved, which
+	// would otherwise read it from the app's own working folder.
+	if p != "~" && !strings.HasPrefix(p, "~/") && !filepath.IsAbs(p) {
+		p = filepath.Join(root, p)
+	}
+	r := permission.ProtectRule(expandHome(environment.Canonical(e.home), p), root)
+	if global {
+		r.Scope = permission.ScopeGlobal
+		return r, e.AddRule(r)
+	}
+	r.Scope = permission.ScopeSession
+	return r, e.AddSessionRule(sid, r)
+}
+
 // DeleteSessionRule removes one of a session's rules.
 func (e *Engine) DeleteSessionRule(sid string, r permission.Rule) error {
 	if !e.rules.deleteSession(sid, r) {

@@ -1210,6 +1210,36 @@ func RuleFor(req Request, root string, scope Scope) (Rule, bool) {
 	return r, true
 }
 
+// ProtectRule is the rule that keeps every tool away from p and what is under it
+// (SEC-022): a deny rule, which holds in bypass, in search results and in the sandbox
+// (DeniedPathPatterns). Inside root its path is written relative to it, as RuleFor
+// writes one; elsewhere it is absolute. A trailing ** also matches p itself, so it
+// holds for a file, a folder or what is not there yet.
+func ProtectRule(p, root string) Rule {
+	p = filepath.Clean(p)
+	pattern := escapeGlob(filepath.ToSlash(p))
+	for _, rt := range canonical(root) {
+		if rel, err := filepath.Rel(rt, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			pattern = escapeGlob(filepath.ToSlash(rel))
+			break
+		}
+	}
+	if pattern == "." {
+		return Rule{Effect: Deny, Tool: "*", Path: "**"}
+	}
+	return Rule{Effect: Deny, Tool: "*", Path: pattern + "/**"}
+}
+
+// escapeGlob keeps a path's own *, ? and [ from reading as a pattern. On Windows a
+// backslash in a glob is a separator (rulePath), so there a name with one of them
+// stays as it is.
+func escapeGlob(p string) string {
+	if goruntime.GOOS == "windows" {
+		return p
+	}
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(p)
+}
+
 // RuleSource supplies the rules in force for a session, every scope
 // together. An error means some rules could not be read; the broker then
 // fails closed.

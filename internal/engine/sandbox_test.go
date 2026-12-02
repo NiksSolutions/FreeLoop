@@ -667,6 +667,48 @@ func TestSandboxAWideWriteFolderKeepsTheSessionsCommits(t *testing.T) {
 	}
 }
 
+// SEC-022 (issue 094): a path protected from a session's settings holds in the
+// sandbox too, from the next command, and removing it opens it again.
+func TestSandboxHoldsAProtectedPath(t *testing.T) {
+	e, _, repo, _ := sandboxedProject(t)
+	ctx := context.Background()
+	os.MkdirAll(filepath.Join(repo, "private"), 0o755)
+	os.WriteFile(filepath.Join(repo, "private", "a.txt"), []byte("hidden"), 0o644)
+	e.mu.Lock()
+	e.providers.built["p"] = &configuredProvider{cfg: config.Provider{ID: "p", Name: "p", Type: "scripted"}, p: scripted.New("p")}
+	e.mu.Unlock()
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: repo, ProviderID: "p", Model: "scripted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Environment{ID: "sandboxed", Kind: "local", Sandbox: &config.Sandbox{Enabled: true}}
+	env, done, err := e.sandboxEnv(ctx, ses, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	r, err := e.ProtectPath(ctx, ses.ID, "private", false)
+	if err != nil || r.Path != "private/**" {
+		t.Fatalf("protected = %+v, %v", r, err)
+	}
+	if out, code := inSandbox(t, env, "cat private/a.txt"); code == 0 || strings.Contains(out, "hidden") {
+		t.Errorf("a protected file was read: %s", out)
+	}
+	inSandbox(t, env, "echo x > private/b.txt")
+	if _, err := os.Stat(filepath.Join(repo, "private", "b.txt")); err == nil {
+		t.Error("a protected folder was written")
+	}
+	if out, code := inSandbox(t, env, "cat a.txt"); code != 0 {
+		t.Errorf("the rest of the project: %s", out)
+	}
+	if err := e.DeleteSessionRule(ses.ID, r); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := inSandbox(t, env, "cat private/a.txt"); code != 0 || !strings.Contains(out, "hidden") {
+		t.Errorf("after removing it: exit %d: %s", code, out)
+	}
+}
+
 // OQ-060: the built-in agent loads an AGENTS.md beside the files it touches, Claude
 // Code a CLAUDE.md and direnv an .envrc, so a command cannot plant one in a
 // subfolder; a package's own, in node_modules, can still be unpacked and removed.

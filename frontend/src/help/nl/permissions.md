@@ -43,6 +43,8 @@ Op een goedkeuringskaart bewaart **Altijd toestaan** een regel voor precies die 
 
 Sommige plekken worden nooit gelezen of beschreven, in geen enkele modus, wat een regel ook zegt. Daaronder vallen `~/.ssh`, `~/.aws`, de {{sleutelhangerbestanden|bestanden met referenties|sleutelbosbestanden}}, browsergegevens, aanmeldbestanden van andere hulpprogramma's en de gegevensmap van Freeloop. Instellingen → Beleid toont ze onder **Beschermde paden**.
 
+Een eigen pad beschermt het tabblad **Instellingen** van de sessie in het rechterpaneel, het tandwiel: onder Rechten met **Beschermen**, voor die sessie of voor alle sessies. Dat bewaart een weigerregel voor elk hulpprogramma op het pad en alles daaronder, die in elke modus geldt, ook in de omzeilmodus, en in de sandbox; **Verwijderen** haalt hem weg. De ingebouwde zijn niet te verwijderen.
+
 In een project:
 
 - Agents schrijven nooit in `.git` of `.freeloop`, en nooit buiten het project.

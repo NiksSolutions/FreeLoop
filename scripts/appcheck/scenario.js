@@ -1568,6 +1568,19 @@ await step("a session's settings change it as the composer does", async () => {
   set(inComposer("Permissions"), "ask");
   const back = await until("the tab's mode", () => inTab("Permissions")?.value === "ask", 5000).catch(() => false);
   check("and one chosen beside the composer shows in the tab", back, inTab("Permissions")?.value);
+  // SEC-022 (issue 094): a path protected from the tab is listed with the user's own,
+  // and Remove takes it away; the built-in ones have no Remove.
+  const field = document.querySelector('aside.panel input[aria-label="Path to protect"]');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "private");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  await sleep(50);
+  withText("aside.panel .protect-path button", "Protect").click();
+  const listed = await until("the protected path", () => withText("aside.panel .protected-paths li", "private/**"), 5000).catch(() => null);
+  check("a path protected in the tab is listed", !!listed);
+  named("aside.panel button", "Stop protecting private/**")?.click();
+  const gone = await until("the path no longer protected", () => !withText("aside.panel .protected-paths li", "private/**"), 5000).catch(() => false);
+  check("and Remove takes it away", gone);
+  check("the built-in paths are listed, with no Remove", !!document.querySelector("aside.panel .protected-builtin li") && !document.querySelector("aside.panel .protected-builtin button"));
 });
 
 await step("a session's header has the git mark", async () => {

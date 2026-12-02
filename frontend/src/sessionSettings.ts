@@ -2,7 +2,7 @@
 // Folders groups, beside the controls the engine offers for the session's harness, the
 // same for every harness (HRN-001). Pure, so sessionSettings.test.ts covers it;
 // SessionSettings.tsx draws it.
-import type { Session, SessionOption } from "./api.ts";
+import type { Rule, Session, SessionOption } from "./api.ts";
 import { t, type PlainKey } from "./i18n.ts";
 
 export interface SettingRow {
@@ -49,4 +49,19 @@ export function folderRows(s: Session): SettingRow[] {
   ];
   if (s.worktreeBranch) rows.push({ label: "panel.settings.worktreeBranch", value: s.worktreeBranch, code: true });
   return rows;
+}
+
+// isProtectRule says a rule is a protected path the user added (SEC-022): a deny rule
+// with every tool on a path, as Protect a path makes one. The Settings tab lists these
+// under Protected paths, and the rest under the session's rules.
+export function isProtectRule(r: Rule): boolean {
+  return r.effect === "deny" && r.tool === "*" && !!r.path && !r.command;
+}
+
+// userProtected are the paths the user protected from the app, the session's first:
+// those it can take away again here. Those of an environment, a profile or a project
+// are in their files.
+export function userProtected(rules: readonly Rule[]): Rule[] {
+  const rank = (r: Rule) => (r.scope === "session" ? 0 : 1);
+  return rules.filter((r) => isProtectRule(r) && (r.scope === "session" || r.scope === "global")).sort((a, b) => rank(a) - rank(b));
 }
