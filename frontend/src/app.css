@@ -45,18 +45,17 @@
   --series-4: #eda100;
   --series-5: #e87ba4;
   --series-other: #b4b8bf;
-  /* What a session runs on (GUI-034): a colour with its letters, apart from the status
-     colours and the accent. */
+  /* What a session runs on (GUI-034): the colour of a mark's outline and letters, apart
+     from the status colours and the accent; text on every surface, so AA there. */
   --source-1: #7c3aed;
-  --source-2: #c2410c;
+  --source-2: #b43c0b;
   --source-3: #0f766e;
   --source-4: #be185d;
   --source-5: #0369a1;
   --source-6: #9f1239;
   --source-7: #4338ca;
   --source-8: #57534e;
-  --source-none: #6b7280;
-  --source-text: #ffffff;
+  --source-none: #5b6170;
 
   /* Corners by level. */
   --r-xs: 6px;
@@ -118,7 +117,7 @@
     --series-4: #f9e2af;
     --series-5: #f5c2e7;
     --series-other: #6c7086;
-    --source-1: #b78cf5;
+    --source-1: #c4a1f7;
     --source-2: #fab387;
     --source-3: #94e2d5;
     --source-4: #f58fc6;
@@ -126,8 +125,7 @@
     --source-6: #eba0ac;
     --source-7: #b4befe;
     --source-8: #f5e0dc;
-    --source-none: #9399b2;
-    --source-text: #11111b;
+    --source-none: #a6adc8;
   }
 }
 
@@ -164,7 +162,7 @@
   --series-4: #f9e2af;
   --series-5: #f5c2e7;
   --series-other: #6c7086;
-  --source-1: #b78cf5;
+  --source-1: #c4a1f7;
   --source-2: #fab387;
   --source-3: #94e2d5;
   --source-4: #f58fc6;
@@ -172,8 +170,7 @@
   --source-6: #eba0ac;
   --source-7: #b4befe;
   --source-8: #f5e0dc;
-  --source-none: #9399b2;
-  --source-text: #11111b;
+  --source-none: #a6adc8;
 }
 
 :root[data-theme="light"] {
@@ -686,7 +683,7 @@ fieldset {
 }
 
 /* The agent's mark is quiet until its row is pointed at or open (GUI-034). */
-.session-row:not([aria-current="true"]):not(:hover) .source-mark:not(.source-mark-logo):not(.source-mark-picture) {
+.session-row:not([aria-current="true"]):not(:hover) .source-mark:not(.source-mark-picture) {
   filter: grayscale(1);
   opacity: 0.55;
 }
@@ -6107,7 +6104,8 @@ table.hooks .hook-command {
   text-align: center;
 }
 
-/* What a session runs on (GUI-034): a colour and two letters, so it reads without the colour. */
+/* What a session runs on (GUI-034): two letters in an outline, both in the source's colour,
+   drawn as the line icons are; the letters read without the colour. */
 .source-mark {
   display: inline-flex;
   flex: none;
@@ -6117,10 +6115,10 @@ table.hooks .hook-command {
   height: 16px;
   padding-inline: 2px;
   box-sizing: border-box;
+  border: 1.5px solid var(--source);
   border-radius: 4px;
-  background: var(--source);
-  color: var(--source-text);
-  font-size: calc(9.5rem / 14);
+  color: var(--source);
+  font-size: calc(9rem / 14);
   font-weight: var(--weight-bold);
   line-height: 1;
   letter-spacing: 0.02em;
@@ -6165,50 +6163,21 @@ table.hooks .hook-command {
   pointer-events: none;
 }
 
-/* A picture in place of the letters (GUI-034): the user's, or a vendor's logo, on the
-   page's own background, as the logos' owners ask, not on the source's colour; neither is
-   greyed or faded in the sidebar, where a grey picture read as an empty square. Of a logo's two files the one for the appearance in
-   force shows. */
-.source-mark-logo,
+/* A picture in place of the letters (GUI-034), the user's own, on the page's background;
+   it is not greyed or faded in the sidebar, where a grey picture read as an empty square. */
 .source-mark-picture {
   width: 16px;
   min-width: 16px;
   padding: 0;
-  background: none;
+  border: none;
 }
 
-.source-mark-logo img,
 .source-mark-picture img {
   display: block;
   width: 16px;
   height: 16px;
   object-fit: contain;
-}
-
-.source-mark-picture img {
   border-radius: 4px;
-}
-
-.vendor-logo-on-dark {
-  display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .source-mark-logo .vendor-logo-on-light {
-    display: none;
-  }
-
-  :root:not([data-theme="light"]) .source-mark-logo .vendor-logo-on-dark {
-    display: block;
-  }
-}
-
-:root[data-theme="dark"] .source-mark-logo .vendor-logo-on-light {
-  display: none;
-}
-
-:root[data-theme="dark"] .source-mark-logo .vendor-logo-on-dark {
-  display: block;
 }
 
 /* One grid whose rows share its columns, so the actions take the width of the widest

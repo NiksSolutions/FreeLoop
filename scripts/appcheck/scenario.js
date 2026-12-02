@@ -21,18 +21,20 @@ await step("a session shows what it runs on", async () => {
   const inner = document.createRange();
   inner.selectNodeContents(title);
   check("the title stands next to its mark", gap < 14 && inner.getBoundingClientRect().left - demo.getBoundingClientRect().right < 14, `${Math.round(inner.getBoundingClientRect().left - demo.getBoundingClientRect().right)} px apart`);
-  const startColour = agent && getComputedStyle(agent).backgroundColor;
-  check("a provider has its colour before the list of agents arrives", getComputedStyle(mark("Check agent")).backgroundColor !== getComputedStyle(document.documentElement).getPropertyValue("--source-none"));
+  const startColour = agent && getComputedStyle(agent).color;
+  check("a provider has its colour before the list of agents arrives", getComputedStyle(mark("Check agent")).color !== getComputedStyle(document.documentElement).getPropertyValue("--source-none"));
   // The agents take a moment to list, each looked for through the login shell.
   await until("the agent's name", () => /^Provider: Claude Code/.test(mark("Check agent").getAttribute("aria-label")), 20000);
   check("the mark names the provider for a screen reader", /^Provider: Scripted demo/.test(demo.getAttribute("aria-label")), demo.getAttribute("aria-label"));
   check("two providers differ in letters", mark("Check alpha").textContent !== mark("Check agent").textContent, `${mark("Check alpha").textContent} and ${mark("Check agent").textContent}`);
-  check("its colour stays once the list has arrived", getComputedStyle(mark("Check agent")).backgroundColor === startColour, `${startColour} became ${getComputedStyle(mark("Check agent")).backgroundColor}`);
-  check("two providers differ in colour", getComputedStyle(mark("Check alpha")).backgroundColor !== getComputedStyle(mark("Check agent")).backgroundColor, getComputedStyle(mark("Check alpha")).backgroundColor);
+  check("its colour stays once the list has arrived", getComputedStyle(mark("Check agent")).color === startColour, `${startColour} became ${getComputedStyle(mark("Check agent")).color}`);
+  check("two providers differ in colour", getComputedStyle(mark("Check alpha")).color !== getComputedStyle(mark("Check agent")).color, getComputedStyle(mark("Check alpha")).color);
+  const look = getComputedStyle(mark("Check alpha"));
+  check("a mark is its letters in an outline of its colour, with no fill (GUI-034)", look.backgroundColor === "rgba(0, 0, 0, 0)" && look.borderTopColor === look.color && look.borderTopStyle === "solid", `${look.backgroundColor}, ${look.borderTopStyle} ${look.borderTopColor}, ${look.color}`);
   // The providers' list comes on its own; the colours settle once it has. Both marks
   // are looked up now: the sidebar may have drawn the rows again since (CI, 2026-11-29,
   // read the first one's colour off a row no longer in the page).
-  const colour = (title) => getComputedStyle(mark(title)).backgroundColor;
+  const colour = (title) => getComputedStyle(mark(title)).color;
   const same = await until("one provider's colour", () => colour("Check alpha") === colour("Check long"), 5000).catch(() => false);
   check("the sessions of one provider match", same, `${colour("Check alpha")} and ${colour("Check long")}`);
 
@@ -80,7 +82,7 @@ await step("a session shows what it runs on", async () => {
   document.querySelector(".settings-nav .settings-back").click();
   await until("the sidebar row", () => mark("Check agent"));
   await soon("chosen letters apply", () => mark("Check agent").textContent === "Zz", () => mark("Check agent").textContent);
-  check("a chosen colour applies", getComputedStyle(mark("Check agent")).backgroundColor === chosen, getComputedStyle(mark("Check agent")).backgroundColor);
+  check("a chosen colour applies", getComputedStyle(mark("Check agent")).color === chosen, getComputedStyle(mark("Check agent")).color);
 });
 
 // A profile on an agent with its own sign-in hides the provider, and says how to get it.

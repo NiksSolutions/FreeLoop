@@ -1,9 +1,9 @@
 // What a session runs on, and the mark that shows it at a glance (GUI-034): an external
-// agent if it has one, else its provider. A mark is a colour and the vendor's logo, or two
-// letters where there is no logo or the user chose letters; colour alone would fail anyone
-// who cannot tell the colours apart. Pure, so source.test.ts covers it.
+// agent if it has one, else its provider. A mark is two letters drawn in one colour, or a
+// picture the user chose; the letters say it to anyone who cannot tell the colours apart.
+// No vendor's logo: the app ships none and fetches none (TRADEMARKS.md). Pure, so
+// source.test.ts covers it.
 import { locale, t } from "./i18n.ts";
-import { agentVendor, providerVendor, type Vendor } from "./vendors.ts";
 
 export const SLOTS = 8;
 
@@ -26,9 +26,6 @@ export interface Source {
   letters: string;
   // 1 to SLOTS; 0 is the neutral colour, for what no longer exists.
   slot: number;
-  // Whose logo the mark shows instead of the letters; none for a custom endpoint, the
-  // demo, an agent of the user's own, or letters the user chose.
-  vendor?: Vendor | null;
   // The picture the user chose, shown before anything else.
   icon?: string | null;
 }
@@ -110,15 +107,8 @@ export function sourceIndex(providers: readonly ProviderNamed[], harnesses: read
     const chosen = choices?.[id]?.letters;
     const letters = chosen && validLetters(chosen) ? chosen : "";
     const icon = validIcon(choices?.[id]?.icon) ? choices![id]!.icon! : null;
-    return { id, name, letters: letters || defaultLetters(name), slot: slots.get(id) ?? 0, vendor: icon || letters ? null : vendorOf(r, providers), icon };
+    return { id, name, letters: letters || defaultLetters(name), slot: slots.get(id) ?? 0, icon };
   };
-}
-
-// vendorOf is whose a session's source is, for its logo.
-export function vendorOf(r: Runs, providers: readonly ProviderNamed[]): Vendor | null {
-  if (external(r)) return agentVendor(r.harnessId!);
-  const p = providers.find((x) => x.id === r.providerId);
-  return p ? providerVendor(p) : null;
 }
 
 // sourceColor is a slot's colour, as a style sheet value.

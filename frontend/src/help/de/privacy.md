@@ -27,13 +27,12 @@ Was ein Anbieter mit den Daten macht, regeln seine eigenen Bedingungen. Ein Mode
 
 ## Weitere Verbindungen
 
-Neben dem, was eingerichtet oder angefordert wird, etwa Anbieter, MCP-Server, Agenten, SSH-Rechner, die Git-Adresse einer Fähigkeit oder eine Seite, die der Agent mit Freigabe abruft, verbindet sich Freeloop mit sieben Dingen, und nur, wenn sie genutzt werden:
+Neben dem, was eingerichtet oder angefordert wird, etwa Anbieter, MCP-Server, Agenten, SSH-Rechner, die Git-Adresse einer Fähigkeit oder eine Seite, die der Agent mit Freigabe abruft, verbindet sich Freeloop mit sechs Dingen, und nur, wenn sie genutzt werden:
 
 - Die Suche nach Updates ist aus, bis **Einmal täglich nach einer neueren Version suchen** unter Einstellungen → Netzwerk eingeschaltet wird. Die Suche fragt GitHub nach der neuesten Veröffentlichung und sendet nichts über diese Kopie der App. **Jetzt prüfen** führt sie einmal aus. Eine neuere Version wird erst nach einem Klick auf **Herunterladen und installieren** geladen, von GitHub, und nur behalten, wenn das Freeloop-Projekt sie signiert hat.
 - Der Download eines Token-Optimierers geschieht nur beim Klick auf seine Schaltfläche zum Installieren, etwa **RTK installieren**, unter Einstellungen → Token-Optimierer. Er kommt von GitHub, in einer festgelegten Version, und wird gegen eine bekannte Prüfsumme geprüft.
 - Das Sprachmodell der Spracheingabe wird nur beim Klick auf **Herunterladen** geladen, im Nachrichtenfeld oder unter Einstellungen → Spracheingabe. Es kommt von Hugging Face, unter Windows und Linux whisper.cpp von GitHub, jeweils festgelegt und gegen eine bekannte Prüfsumme geprüft. Das Gesagte wird auf diesem Computer zu Text und nirgendwohin gesendet.
 - Node.js für die Agenten, die es brauchen, wird nur beim Klick auf **Node.js installieren** auf der Karte eines Agenten geladen. Es kommt von nodejs.org, in einer festgelegten Version, und wird gegen eine bekannte Prüfsumme geprüft. Nur diese Agenten laufen damit.
-- Das Logo eines Anbieters oder Agenten wird nur beim Klick auf **Offizielles Logo** an seinem Kennzeichen unter Einstellungen → Darstellung geladen, von der eigenen Website seines Herstellers, und auf diesem Computer behalten.
 - Das MCP-Verzeichnis wird nur kontaktiert, wenn es über **Ein Verzeichnis durchsuchen…** auf der Seite MCP-Server durchsucht wird. Es erhält die Suchbegriffe an der gewählten Verzeichnisadresse.
 - Die Benachrichtigung für ein Telefon geht an dessen Push-Dienst (den von Apple, Google oder Mozilla, je nachdem, welchen sein Browser nutzt), und nur für ein Telefon, bei dem **Benachrichtige mich** an ist. Die Nachricht ist so verschlüsselt, dass nur dieses Telefon sie lesen kann, und enthält nur, was geschehen ist, und die ID einer Sitzung, nie ihren Inhalt. Der Push-Dienst sieht, dass eine Nachricht gesendet wurde und wann. Der Nur-lokal-Modus sendet keine.
 
