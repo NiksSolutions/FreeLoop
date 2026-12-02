@@ -11,6 +11,28 @@ The limits: this decides what an agent asks to do. An approved shell command run
 
 Status: early. The fourth beta, 0.1.0-beta.4, follows 0.1.0-beta.3 (2026-11-30) and the first, 0.1.0-beta.1 (2026-11-22), for a few testers. Most of what v1 lists is built; [docs/ROADMAP.md](docs/ROADMAP.md) says what each milestone covers and what remains. The Mac app is in daily use; the Windows and Linux builds are new: they have run on Windows 11 and Ubuntu 24.04, so expect rough edges there. The release files are not signed for Apple or Microsoft. The specification is in `docs/`.
 
+## At a glance
+
+Freeloop hosts the agents you already use, and its own agent runs on the models you bring.
+
+![A host, not another agent: Freeloop at the centre, with the agents on an inner ring (the built-in agent, Claude Code, Codex CLI, Gemini CLI, Copilot CLI, OpenCode, Goose) and model providers on an outer ring (Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama, LM Studio, llama.cpp, vLLM)](docs/images/slide-host.jpg)
+
+One Go process. Every tool call from every agent passes one permission broker, and every file and command goes through one environment layer.
+
+![How it works: the window talks to the engine's sessions; each session's harness (the built-in loop or an ACP client for external agents) sends every tool call through the permission broker, which hands it to the environment (local, sandbox, Docker or SSH); providers reach your models; the store writes every event to disk before it is shown](docs/images/slide-architecture.jpg)
+
+Rules come from five scopes, and a deny at any of them wins, even in bypass mode, which has to be allowed in Settings first. A project can tighten your rules, never loosen them.
+
+![Five scopes, deny always wins: session, project, profile, environment and global rules drawn as stacked layers with a deny passing through all of them, and the modes ask, accept edits, plan and bypass](docs/images/slide-rules.jpg)
+
+Each session picks its agent. A vendor's agent runs as the vendor's own program and signs in by itself; Freeloop never sees the login.
+
+![Switching agents is a dropdown: the new-session form listing the built-in agent, Claude Code, Codex CLI, Gemini CLI, Copilot CLI, OpenCode, Goose and your own agent from a YAML preset](docs/images/slide-agents.jpg)
+
+Tokens and estimated cost for every agent on one page. The numbers in this picture are examples.
+
+![One honest bill: a bar chart of estimated cost by agent for a week, with example numbers, beside the views it comes with: by agent, model and project, your accounts' limits, what each commit and workflow run cost](docs/images/slide-bill.jpg)
+
 ## What it does
 
 - **Your models.** The built-in agent is the one that needs no vendor. It runs on providers you add: Anthropic, OpenAI, Google Gemini, Ollama and OpenAI-compatible endpoints (OpenRouter, LM Studio, llama.cpp, vLLM). API keys go to the system's keychain (the macOS Keychain, Windows Credential Manager or the Secret Service on Linux), never into files.
