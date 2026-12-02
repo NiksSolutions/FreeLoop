@@ -697,7 +697,7 @@ export const de = translationOf<typeof en>()({
   "voice.try.how": "Das Mikrofon drücken, einen Satz sagen und es erneut drücken.",
   "composer.attach.tip":
     "Dateien von überall auf dem Computer anhängen: Kurzer Text kommt in die Nachricht, Bilder gehen als Bilder an das Modell, und alles andere bis 500 MB wird ins Projekt kopiert, wo der Agent es liest. Auf die Sitzung ziehen geht auch.",
-  "composer.resource": "MCP-Ressource…",
+  "composer.resource": "MCP-Ressource anhängen",
   "composer.resource.tip": "Eine Ressource eines MCP-Servers der Sitzung anhängen",
   "composer.resourcePicker.label": "Ressource anhängen",
   "composer.resourcePicker.find": "Ressource suchen",

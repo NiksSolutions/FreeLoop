@@ -696,7 +696,7 @@ export const nl = translationOf<typeof en>()({
   "voice.try.how": "Op de microfoon drukken, een zin zeggen en er nog eens op drukken.",
   "composer.attach.tip":
     "Bestanden van overal op de computer toevoegen: korte tekst gaat in het bericht, afbeeldingen gaan als afbeeldingen naar het model, en al het andere tot 500 MB wordt in het project gekopieerd, waar de agent het leest. Naar de sessie slepen kan ook.",
-  "composer.resource": "MCP-bron…",
+  "composer.resource": "MCP-bron toevoegen",
   "composer.resource.tip": "Een bron van een van de MCP-servers van de sessie toevoegen",
   "composer.resourcePicker.label": "Bron toevoegen",
   "composer.resourcePicker.find": "Bron zoeken",

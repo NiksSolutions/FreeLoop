@@ -48,7 +48,7 @@ import { contextHigh, contextLabel, contextTitle, shortTokens } from "./contextM
 import type { Source } from "./source.ts";
 import { draftOf, extrasOf, forgetSent, rememberDraft, rememberExtras, storeDraft, unsentOf, unsentText } from "./drafts.ts";
 import { MAX_IMAGES, room } from "./images.ts";
-import { CheckIcon, CloseIcon, CompactIcon, CopyIcon, ForkIcon, InfoIcon, MoreIcon, PanelRightIcon, PaperclipIcon, QueueIcon, RewindIcon, SendIcon, StopIcon } from "./icons.tsx";
+import { CheckIcon, CloseIcon, CompactIcon, CopyIcon, ForkIcon, InfoIcon, MoreIcon, PanelRightIcon, PaperclipIcon, PlugIcon, QueueIcon, RewindIcon, SendIcon, StopIcon } from "./icons.tsx";
 import { Markdown } from "./Markdown.tsx";
 import SessionPanel, { showTool, type Tab as PanelTab } from "./SessionPanel.tsx";
 import { REVIEW_PLAN_EVENT } from "./PlanReview.tsx";
@@ -2066,13 +2066,16 @@ export default function SessionView({ session, transcript, focus, prices, onFork
               <span className="composer-spacer" />
               {(mcp?.resources ?? []).length > 0 && (
                 <button
+                  className="ghost composer-attach"
+                  aria-label={t("composer.resource")}
+                  aria-expanded={attaching !== null}
                   title={t("composer.resource.tip")}
                   onClick={() => {
                     refreshMcp();
                     setAttaching(attaching === null ? "" : null);
                   }}
                 >
-                  {t("composer.resource")}
+                  <PlugIcon />
                 </button>
               )}
               <DictateButton active={active} onText={dictated} onAnnounce={setAnnouncement} />

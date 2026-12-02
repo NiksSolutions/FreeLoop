@@ -728,7 +728,7 @@ export const en = {
   "voice.try.how": "Press the microphone, say a sentence, and press it again.",
   "composer.attach.tip":
     "Attach files from anywhere on your computer: short text goes in the message, pictures go to the model as pictures, and anything else up to 500 MB is copied into the project for the agent to read. You can also drop them on the session.",
-  "composer.resource": "MCP resource…",
+  "composer.resource": "Attach an MCP resource",
   "composer.resource.tip": "Attach a resource of one of the session's MCP servers",
   "composer.resourcePicker.label": "Attach a resource",
   "composer.resourcePicker.find": "Find a resource",
