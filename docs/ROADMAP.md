@@ -441,7 +441,7 @@ Goals, each measurable:
 
 In the checklist's order of risk, recording each result in `docs/CHECKLIST-0.1.md`:
 1. Claude Code on a subscription, from the app, with an MCP server; nothing of its sign-in stored by the app.
-2. Real providers: Anthropic, OpenRouter and Ollama, three sessions on three repositories at once.
+2. Real providers: Anthropic, OpenRouter and Ollama, three sessions on three repositories at once. *Closed 2026-12-02 by the user's decision, without Anthropic's API: checklist, item 2.*
 3. A `kill -9` of the packaged app while an agent streams; relaunch; nothing lost, and nothing left running (`running.json`).
 4. Ten busy sessions on the user's Mac: typing lag, memory (`make memcheck`), no crossed sessions.
 5. A first run on an empty data folder, timed to a first reply (B-G3). *Done 2026-12-02, well under five minutes: checklist, item 9.*
