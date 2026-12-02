@@ -2126,6 +2126,38 @@ button.ghost[aria-pressed="true"] {
   text-align: left;
 }
 
+/* A session's Settings tab (GUI-055): five groups, and the composer's controls with
+   their names showing, side by side where they fit. */
+.settings-group + .settings-group {
+  margin-top: 18px;
+}
+
+.settings-group h4 {
+  margin: 12px 0 4px;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+}
+
+.session-settings-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 6px 0;
+}
+
+.session-settings-controls .session-control {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.session-settings-controls .session-control select {
+  max-width: 100%;
+}
+
+.session-control-name {
+  font-size: calc(11rem / 14);
+}
+
 .panel-info {
   margin: 8px 0 0;
 }

@@ -51,6 +51,9 @@ type runtime struct {
 	noCheckpoints bool
 	// optimizer rewrites a built-in session's commands (HRN-019).
 	optimizer *sessionOptimizer
+	// agentTools are the MCP servers and skills an external agent started with
+	// (issue 093); nil for the built-in agent, which looks them up on every call.
+	agentTools *SessionTools
 	// toldOptimizer is the optimizer the model last heard about (HRN-019). Only the
 	// turn running reads or writes it, and turns run one at a time.
 	toldOptimizer string
@@ -393,6 +396,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 			params.Optimizer = r.optimizer
 		}
 		params.MCPServers = e.agentServers(prof)
+		r.agentTools = e.startedTools(params.MCPServers, preset, project, prof)
 		params.ExternalID = ses.ExternalID
 		params.Recap = func() string { return recapOf(ses, events) }
 		params.KeepTitle = ses.ImportedFrom != ""

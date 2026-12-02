@@ -1,6 +1,6 @@
 ---
 title: A session's settings in one tab
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: session-settings
@@ -22,3 +22,6 @@ The session panel's Info tab becomes Settings, in five groups: Runs on, Permissi
 - GUI-055 in REQUIREMENTS.md ("A session's settings in one place"), with the accept line from here; GUI-007 points to it.
 - The settings come from the Session the window folds from events (`eventBatch.ts`), not from `panelData`. The engine has no event for how a session was made; the row holds it.
 - The tab's name and groups in en, de and nl.
+
+## Done
+2026-12-02. `SessionSettings.tsx` (rows from `sessionSettings.ts`) replaces Info, drawn as the app's gear: "Settings" pushed the tabs under the close button in a narrow panel, and "Einstellungen" more. Model, effort and agent options use the composer's own `useSessionOptions`/`OptionSelect`, the mode its `ModeSelect` (split out of `SessionControls.tsx`). Continue with… opens More actions. Tools uses a new `Engine.SessionTools`: an external agent's servers and skills as it started (`runtime.agentTools`), the built-in agent's as they are now. The stale model: `config_option_update`'s model option now sets the row's model in the store (append and rebuild) and in the window's fold, as it already priced the agent's turns; the window folds `effort_changed` too. The app check seeds "Check settings" on Demo small first, so it takes no other session's place among the recent ones an empty pane offers.

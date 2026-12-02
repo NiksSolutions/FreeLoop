@@ -44,7 +44,9 @@ const OTHER = "\u0000other";
 // The permissions menu's way to the session's rules.
 const RULES = "\u0000rules";
 
-export default function SessionControls({ sessionId, mode, canBypass, offersAuto, canAuto, bypassOn, version, onMode, onOtherModel, onRules, optimizer, workflow, onError }: Props) {
+// useSessionOptions reads what the engine says can be changed in a session, and
+// changes it; the composer's row and the session's Settings tab both use it.
+export function useSessionOptions(sessionId: string, version: number, onOtherModel: () => void, onError: (err: unknown) => void) {
   const [report, setReport] = useState<SessionOptionsReport | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -71,34 +73,82 @@ export default function SessionControls({ sessionId, mode, canBypass, offersAuto
       .catch(onError)
       .finally(() => setLoading(false));
   };
-  const hint = modeHint(mode);
+  return { report, loading, choose, load };
+}
 
+// OptionSelect is one thing the engine says can be changed: the model, the effort or
+// another of the agent's. In the composer's row its name is for screen readers; in the
+// Settings tab it shows.
+export function OptionSelect({ o, onChoose, named }: { o: SessionOption; onChoose: (o: SessionOption, value: string) => void; named?: boolean }) {
+  return (
+    <label className="session-control" title={o.choices?.find((c) => c.value === o.current)?.description || undefined}>
+      <span className={named ? "session-control-name" : "sr-only"}>{o.name || o.id}</span>
+      <select value={o.current} onChange={(e) => onChoose(o, e.target.value)}>
+        {grouped(o).map((g) =>
+          g.group ? (
+            <optgroup key={g.group} label={g.group}>
+              {g.choices.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.name || c.value}
+                </option>
+              ))}
+            </optgroup>
+          ) : (
+            g.choices.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.name || c.value}
+              </option>
+            ))
+          ),
+        )}
+        {o.custom && <option value={OTHER}>{t("controls.other")}</option>}
+      </select>
+    </label>
+  );
+}
+
+// What the permission mode select needs from the session.
+export interface ModeChoice {
+  mode: string;
+  canBypass: boolean;
+  // Whether the agent has an auto mode, and whether it can be used here.
+  offersAuto: boolean;
+  canAuto: boolean;
+  // Whether Settings allows bypass mode.
+  bypassOn: boolean;
+  onMode: (mode: string) => void;
+  onRules: () => void;
+}
+
+// ModeSelect is the session's permission mode, with its rules a choice away.
+export function ModeSelect({ mode, canBypass, offersAuto, canAuto, bypassOn, onMode, onRules, named }: ModeChoice & { named?: boolean }) {
+  return (
+    <label className="session-control" data-mode={mode} title={modeHint(mode)}>
+      <span className={named ? "session-control-name" : "sr-only"}>{t("settings.page.permissions")}</span>
+      <select value={mode} onChange={(e) => (e.target.value === RULES ? onRules() : onMode(e.target.value))}>
+        {MODES.filter((m) => m.id !== "auto" || offersAuto || mode === "auto").map((m) => {
+          const blocked = m.id !== mode && ((m.id === "bypass" && !canBypass) || (m.id === "auto" && !canAuto));
+          const why = m.id === "bypass" && !bypassOn ? "controls.mode.needsSettings" : "controls.mode.needsTrust";
+          return (
+            <option key={m.id} value={m.id} disabled={blocked} title={t(m.hint)}>
+              {blocked ? t(why, { mode: t(m.name) }) : t(m.name)}
+            </option>
+          );
+        })}
+        <option value={RULES} title={t("controls.rulesHint")}>
+          {t("controls.rules")}
+        </option>
+      </select>
+    </label>
+  );
+}
+
+export default function SessionControls({ sessionId, mode, canBypass, offersAuto, canAuto, bypassOn, version, onMode, onOtherModel, onRules, optimizer, workflow, onError }: Props) {
+  const { report, loading, choose, load } = useSessionOptions(sessionId, version, onOtherModel, onError);
   return (
     <div className="session-controls">
       {(report?.options ?? []).map((o) => (
-        <label key={o.id} className="session-control" title={o.choices?.find((c) => c.value === o.current)?.description || undefined}>
-          <span className="sr-only">{o.name || o.id}</span>
-          <select value={o.current} onChange={(e) => choose(o, e.target.value)}>
-            {grouped(o).map((g) =>
-              g.group ? (
-                <optgroup key={g.group} label={g.group}>
-                  {g.choices.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.name || c.value}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : (
-                g.choices.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.name || c.value}
-                  </option>
-                ))
-              ),
-            )}
-            {o.custom && <option value={OTHER}>{t("controls.other")}</option>}
-          </select>
-        </label>
+        <OptionSelect key={o.id} o={o} onChoose={choose} />
       ))}
       {report?.unknown && (
         <button onClick={load} disabled={loading} title={t("controls.loadHint")}>
@@ -108,23 +158,7 @@ export default function SessionControls({ sessionId, mode, canBypass, offersAuto
       {report?.note && <span className="muted session-control-note">{report.note}</span>}
       {workflow}
       {optimizer}
-      <label className="session-control" data-mode={mode} title={hint}>
-        <span className="sr-only">{t("settings.page.permissions")}</span>
-        <select value={mode} onChange={(e) => (e.target.value === RULES ? onRules() : onMode(e.target.value))}>
-          {MODES.filter((m) => m.id !== "auto" || offersAuto || mode === "auto").map((m) => {
-            const blocked = m.id !== mode && ((m.id === "bypass" && !canBypass) || (m.id === "auto" && !canAuto));
-            const why = m.id === "bypass" && !bypassOn ? "controls.mode.needsSettings" : "controls.mode.needsTrust";
-            return (
-              <option key={m.id} value={m.id} disabled={blocked} title={t(m.hint)}>
-                {blocked ? t(why, { mode: t(m.name) }) : t(m.name)}
-              </option>
-            );
-          })}
-          <option value={RULES} title={t("controls.rulesHint")}>
-            {t("controls.rules")}
-          </option>
-        </select>
-      </label>
+      <ModeSelect mode={mode} canBypass={canBypass} offersAuto={offersAuto} canAuto={canAuto} bypassOn={bypassOn} onMode={onMode} onRules={onRules} />
     </div>
   );
 }

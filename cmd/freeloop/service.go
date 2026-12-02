@@ -373,6 +373,11 @@ func (s *EngineService) ListMCPServers() []engine.MCPServerInfo {
 	return s.eng.ListMCPServers()
 }
 
+// SessionTools lists the MCP servers and skills a session gets (issue 093).
+func (s *EngineService) SessionTools(ctx context.Context, sessionID string) (engine.SessionTools, error) {
+	return s.eng.SessionTools(ctx, sessionID)
+}
+
 // SearchMCPRegistry returns a page of a server registry (MCP-009).
 func (s *EngineService) SearchMCPRegistry(ctx context.Context, query, cursor string) (engine.RegistryPage, error) {
 	return s.eng.SearchMCPRegistry(ctx, query, cursor)

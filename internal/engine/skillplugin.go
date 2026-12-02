@@ -33,13 +33,12 @@ const (
 // skillPluginName names the plugin; its skills show as freeloop:<name>.
 const skillPluginName = "freeloop"
 
-// skillPlugin builds session sid's plugin folder and returns it, or "" when
-// no skill goes into it.
-func (e *Engine) skillPlugin(sid, harnessID string, containerized bool, project session.Project, prof config.Profile) (string, error) {
+// pluginSkills are the session's skills that go into its plugin: not those the agent
+// finds by itself, a project's .claude/skills and store skills imported from
+// ~/.claude/skills.
+func (e *Engine) pluginSkills(project session.Project, prof config.Profile) []skill.Skill {
 	fromClaude := filepath.Join(e.home, ".claude", "skills") + string(filepath.Separator)
-	files := map[string][]byte{}
-	var names []string
-	total := 0
+	var out []skill.Skill
 	for _, s := range e.enabledSkills(project, prof) {
 		if s.Source == skill.SourceClaude {
 			continue
@@ -49,6 +48,18 @@ func (e *Engine) skillPlugin(sid, harnessID string, containerized bool, project 
 				continue
 			}
 		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// skillPlugin builds session sid's plugin folder and returns it, or "" when
+// no skill goes into it.
+func (e *Engine) skillPlugin(sid, harnessID string, containerized bool, project session.Project, prof config.Profile) (string, error) {
+	files := map[string][]byte{}
+	var names []string
+	total := 0
+	for _, s := range e.pluginSkills(project, prof) {
 		fs, err := e.fsFor(project, s)
 		if err != nil {
 			log.Printf("engine: skill %s for session %s: %v", s.Name, sid, err)

@@ -791,11 +791,11 @@ export const en = {
   // {text} is the cost so far, as above.
   "cost.unreported": { one: "{text}; {count} turn not reported", other: "{text}; {count} turns not reported" },
 
-  // The context meter's tooltip (contextMeter.ts). "Context limit" and "Info" name a
+  // The context meter's tooltip (contextMeter.ts). "Context limit" and "Settings" name a
   // field and a tab of the right panel.
   "context.title": "Context: {tokens} of {window} tokens. Every message sends this again, so a fuller context uses your limits faster.",
   "context.titleNoLimit":
-    "Context: {tokens} tokens. Every message sends this again, so a fuller context uses your limits faster. This model's limit is not known, so nothing warns or compacts by itself: set it under Context limit, on the Info tab of the right panel.",
+    "Context: {tokens} tokens. Every message sends this again, so a fuller context uses your limits faster. This model's limit is not known, so nothing warns or compacts by itself: set it under Context limit, on the Settings tab of the right panel.",
 
   // What trusting a project lets run (trust.ts); {event}, {command}, {hooks} and {path}
   // are from the project's files, as given.
@@ -857,7 +857,6 @@ export const en = {
   "session.palette.files": "Show files",
   "session.palette.terminal": "Show the terminal",
   "session.palette.preview": "Show the app preview",
-  "session.palette.info": "Show session details",
   "session.palette.rewindLast": "Rewind to before the last message…",
   // {text} is the start of a message of the user's.
   "session.palette.rewindTo": "Rewind to before “{text}”…",
@@ -1185,7 +1184,6 @@ export const en = {
   "panel.tab.files": "Files",
   "panel.tab.terminal": "Terminal",
   "panel.tab.preview": "Preview",
-  "panel.tab.info": "Info",
   "panel.hide": "Hide the panel",
   "panel.loading": "Loading…",
 
@@ -1244,11 +1242,28 @@ export const en = {
   "panel.rules.add": "Add",
 
   // The Info tab: what the session runs on, and its usage.
+  "panel.tab.settings": "Settings",
+  "session.palette.settings": "Show the session's settings",
+  "panel.settings.runsOn": "Runs on",
+  "panel.settings.permissions": "Permissions",
+  "panel.settings.folders": "Folders",
+  "panel.settings.tools": "Tools",
+  "panel.settings.details": "Details",
+  "panel.settings.continueWith": "Continue with…",
+  "panel.settings.continueWithTip": "A new session with another profile or harness, told what happened here; More actions lists them",
+  "panel.settings.off": "Off",
+  "panel.settings.effortProfile": "The profile's",
+  "panel.settings.folder": "Folder",
+  "panel.settings.worktreeBranch": "Worktree branch",
+  "panel.settings.oneFolder": "Git, the Diff tab, checkpoints and @ mentions follow this folder.",
+  "panel.settings.mcpNone": "No MCP servers",
+  "panel.settings.skillsNone": "No skills",
+  "panel.settings.started": "As the agent started with them; a change reaches it when it starts again.",
+  "panel.settings.change": "Change in Settings",
+  "panel.settings.changeTip": "Opens {page} in Settings",
   "panel.info.status": "Status",
   "panel.info.harness": "Harness",
-  "panel.info.permissions": "Permissions",
   "panel.info.project": "Project",
-  "panel.info.worktree": "Worktree",
   "panel.info.branch": "Branch",
   "panel.info.baseCommit": "Base commit",
   "panel.info.turns": "Turns",
@@ -1884,7 +1899,7 @@ export const en = {
     one: "{count} thing an agent or a repository would have gone ahead with.",
     other: "{count} things an agent or a repository would have gone ahead with.",
   },
-  "insights.approvals.heldWhere": "A session's Info tab lists them, each with a link to the moment.",
+  "insights.approvals.heldWhere": "A session's Settings tab lists them, each with a link to the moment.",
   "insights.approvals.heldColumn": "Held",
   "insights.approvals.repeats": "Questions you keep answering yes to",
   "insights.approvals.commandOrFile": "Command or file",

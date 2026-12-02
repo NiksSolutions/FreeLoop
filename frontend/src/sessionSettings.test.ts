@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Session, SessionOption } from "./api.ts";
+import { folderRows, runsOnRows } from "./sessionSettings.ts";
+
+const base = {
+  id: "s",
+  harnessId: "builtin",
+  profileId: "",
+  providerId: "demo",
+  model: "demo-model",
+  effort: "",
+  optimizer: "",
+  workflow: "",
+  projectRoot: "/code/app",
+  worktree: "",
+  worktreeBranch: "",
+} as unknown as Session;
+
+const option = (id: string, category: string): SessionOption => ({ id, name: id, category, current: "x", choices: [], custom: false }) as unknown as SessionOption;
+
+const names = { harness: "Built-in agent", profile: "Default", provider: "Demo", optimizer: "", workflow: "" };
+
+// GUI-055 (issue 093): what Runs on lists for each harness, beside the controls the
+// engine offers for it.
+test("Runs on names the built-in agent's provider, and leaves model and effort to their controls", () => {
+  const rows = runsOnRows(base, names, [option("model", "model"), option("effort", "thought_level")]);
+  assert.deepEqual(
+    rows.map((r) => [r.label, r.value]),
+    [
+      ["panel.info.harness", "Built-in agent"],
+      ["settings.defaults.profile", "Default"],
+      ["settings.defaults.provider", "Demo"],
+      ["composer.workflow", "Off"],
+      ["composer.optimizer", "Off"],
+    ],
+  );
+});
+
+test("without their controls, the model and the effort are rows", () => {
+  const rows = runsOnRows({ ...base, effort: "low" }, names, []);
+  const value = (label: string) => rows.find((r) => r.label === label)?.value;
+  assert.equal(value("settings.defaults.model"), "demo-model");
+  assert.equal(value("profiles.effort"), "low");
+  // No effort chosen: the profile's.
+  assert.equal(runsOnRows(base, names, []).find((r) => r.label === "profiles.effort")?.value, "The profile's");
+});
+
+test("an external agent has no provider row, and names its optimizer and workflow", () => {
+  const agent = { ...base, harnessId: "claude-code", providerId: "", model: "agent-large", optimizer: "rtk", workflow: "afk" } as Session;
+  const rows = runsOnRows(agent, { ...names, harness: "Claude Code", optimizer: "RTK", workflow: "Plan, slice, run AFK" }, [option("model", "model")]);
+  assert.equal(rows.some((r) => r.label === "settings.defaults.provider"), false);
+  assert.equal(rows.find((r) => r.label === "composer.optimizer")?.value, "RTK");
+  assert.equal(rows.find((r) => r.label === "composer.workflow")?.value, "Plan, slice, run AFK");
+});
+
+test("Folders shows the session's folder, and a worktree's project and branch", () => {
+  assert.deepEqual(
+    folderRows(base).map((r) => [r.label, r.value, r.code]),
+    [["panel.settings.folder", "/code/app", true]],
+  );
+  const wt = { ...base, worktree: "/code/.worktrees/app-x", worktreeBranch: "freeloop/x" } as Session;
+  assert.deepEqual(
+    folderRows(wt).map((r) => [r.label, r.value]),
+    [
+      ["panel.settings.folder", "/code/.worktrees/app-x"],
+      ["panel.info.project", "/code/app"],
+      ["panel.settings.worktreeBranch", "freeloop/x"],
+    ],
+  );
+});

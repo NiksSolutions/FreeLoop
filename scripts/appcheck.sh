@@ -122,6 +122,12 @@ restart_app() {
 }
 start_app "$DATA/app.log"
 
+# One on Demo small, whose model takes an effort, for the session's Settings tab
+# (GUI-055). Made first, so it is the oldest and takes no other session's place in the
+# lists of recent sessions the steps pick from.
+mkdir -p "$DATA/projects/settings"
+"$APP" new "$DATA/projects/settings" -title "Check settings" -provider demo-small -model small >/dev/null
+
 # A session whose transcript holds a tool call that cannot be drawn (its tool is a number,
 # which a model or a hand-edited file could put there): its pane must fail alone (GUI-017).
 mkdir -p "$DATA/projects/boom"

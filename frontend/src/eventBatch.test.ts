@@ -101,6 +101,21 @@ test("foldSessions moves touched sessions to the front, applies changes and name
   assert.equal(list[1].title, "b");
 });
 
+// Issue 093: an external agent's model, switched through its own options, and an effort
+// change reach the session list, which the header and the sidebar show.
+test("an agent's model option and an effort change reach the session list", () => {
+  const options = [
+    { type: "select", id: "model", name: "Model", category: "model", currentValue: "agent-large", options: [] },
+    { type: "select", id: "effort", name: "Effort", category: "thought_level", currentValue: "high", options: [] },
+  ];
+  const r = foldSessions([session("a")], [ev(1, "config_option_update", "a", { configOptions: options }), ev(2, "effort_changed", "a", { effort: "low" })]);
+  assert.equal(r.sessions[0].model, "agent-large");
+  assert.equal(r.sessions[0].effort, "low");
+  // Options naming no model leave the model as it was.
+  const kept = foldSessions([{ ...session("b"), model: "profile-model" }], [ev(1, "config_option_update", "b", { configOptions: [options[1]] })]);
+  assert.equal(kept.sessions[0].model, "profile-model");
+});
+
 test("a read session list keeps what the window learned after asking for it", () => {
   const asked = Date.parse("2026-11-20T10:00:00Z");
   const at = (id: string, createdAt: string, lastSeq = 0): Session => ({ ...session(id), createdAt, lastSeq }) as unknown as Session;

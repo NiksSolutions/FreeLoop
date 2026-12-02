@@ -51,6 +51,7 @@ import { MAX_IMAGES, room } from "./images.ts";
 import { CheckIcon, CloseIcon, CompactIcon, CopyIcon, ForkIcon, InfoIcon, MoreIcon, PanelRightIcon, PaperclipIcon, PlugIcon, QueueIcon, RewindIcon, SendIcon, StopIcon } from "./icons.tsx";
 import { Markdown } from "./Markdown.tsx";
 import SessionPanel, { showTool, type Tab as PanelTab } from "./SessionPanel.tsx";
+import type { SettingsPage } from "./SessionSettings.tsx";
 import { REVIEW_PLAN_EVENT } from "./PlanReview.tsx";
 import { usePaletteActions } from "./Palette.tsx";
 import DictateButton from "./Dictation.tsx";
@@ -76,6 +77,8 @@ interface Props {
   onRunAFK?: (root: string, workflowId: string, fromSession: string) => void;
   // Opens the Workflows settings, where the model sets are (WFL-014).
   onOpenModelSets?: () => void;
+  // Opens a Settings page the session's Settings tab links to (GUI-055).
+  onOpenSettings?: (page: SettingsPage) => void;
   // Shows a project's AFK run in full (WFL-009).
   onShowRun?: (root: string) => void;
   // Text for the composer, as after a fork (SES-009).
@@ -148,7 +151,7 @@ function panelOpenInitially(): boolean {
   return stored === null ? window.innerWidth > 1000 : stored === "1";
 }
 
-export default function SessionView({ session, transcript, focus, prices, onForked, profiles, provider, providers, environment, harness, project, onProjectsChanged, allowBypass, configVersion, onError, onDeleted, onOpenWindow, knownTags = [], onOpenCompare, active = true, onClosePane, onPaneDrag, source, onRunAFK, onOpenModelSets, onShowRun }: Props) {
+export default function SessionView({ session, transcript, focus, prices, onForked, profiles, provider, providers, environment, harness, project, onProjectsChanged, allowBypass, configVersion, onError, onDeleted, onOpenWindow, knownTags = [], onOpenCompare, active = true, onClosePane, onPaneDrag, source, onRunAFK, onOpenModelSets, onOpenSettings, onShowRun }: Props) {
   // Beside other panes the panel starts closed and only the active pane shows
   // it; the remembered choice is for a session alone in the window.
   const split = !!onClosePane;
@@ -1309,7 +1312,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     act("files", t("session.palette.files"), () => showPanel("files"), { keywords: "tree browse viewer open" }),
     act("terminal", t("session.palette.terminal"), () => showPanel("terminal"), { keywords: "shell console pty command line" }),
     act("preview", t("session.palette.preview"), () => showPanel("preview"), { keywords: "browser dev server localhost port" }),
-    act("info", t("session.palette.info"), () => showPanel("info"), { keywords: "info panel tokens" }),
+    act("settings", t("session.palette.settings"), () => showPanel("settings"), { keywords: "settings info details panel tokens model" }),
     ...(project && !project.trusted && !project.missing
       ? [act("trust", t("trust.palette"), () => trustProject(true), { detail: trustHooks.length ? t("trust.paletteDetail", { root: project.root, count: trustHooks.length }) : project.root })]
       : []),
@@ -1369,6 +1372,14 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     : queued > 0
       ? t("composer.sendTipQueued", { count: queued })
       : t("composer.send");
+  // Continue with… in the session's Settings tab opens More actions, which lists the
+  // profiles to continue with (GUI-055).
+  const openContinue = () => {
+    const menu = moreMenu.current;
+    if (!menu) return;
+    menu.open = true;
+    requestAnimationFrame(() => menu.querySelector<HTMLButtonElement>(".export-options button:not(:disabled)")?.focus());
+  };
   const fromMenu = (act: () => void) => () => {
     if (moreMenu.current) moreMenu.current.open = false;
     act();
@@ -2119,6 +2130,18 @@ export default function SessionView({ session, transcript, focus, prices, onFork
           environment={environment}
           configVersion={configVersion}
           costLabel={costLabel}
+          names={{
+            harness: harness?.name ?? session.harnessId,
+            profile: profiles.find((p) => p.id === (session.profileId || "default"))?.name ?? (session.profileId || t("panel.info.defaultProfile")),
+            provider: provider?.name ?? session.providerId,
+            optimizer: session.optimizer ? (optimizers.find((o) => o.id === session.optimizer)?.name ?? session.optimizer) : "",
+            workflow: session.workflow ? (workflow?.name ?? session.workflow) : "",
+          }}
+          modes={{ mode, canBypass, offersAuto, canAuto, bypassOn: allowBypass, onMode: setMode, onRules: showRules }}
+          onOtherModel={() => setSwitching({ providerId: session.providerId, model: session.model })}
+          canContinue={otherProfiles.length > 0 && !switchingTo}
+          onContinue={openContinue}
+          onOpenSettings={onOpenSettings}
           terminalNonce={terminalNonce}
           onJump={(seq) => setAim({ seq, n: ++aims.current })}
           onReview={(text) => {

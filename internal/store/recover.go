@@ -307,6 +307,8 @@ func foldEvents(ses *session.Session, events []event.Event) {
 			ses.Workflow = d.Workflow
 		case event.EffortChanged:
 			ses.Effort = d.Effort
+		case event.ConfigOptionUpdate:
+			ses.Model = cmp.Or(agentModel(ev.Data), ses.Model)
 		case event.SessionImported:
 			ses.ImportedFrom = d.Harness + ":" + d.Source
 		case event.UserMessageChunk:

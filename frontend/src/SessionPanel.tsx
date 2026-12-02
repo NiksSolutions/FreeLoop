@@ -1,11 +1,12 @@
-import ModelSees from "./ModelSees.tsx";
-import ContextLimit from "./ContextLimit.tsx";
+import SessionSettings, { type SettingsPage } from "./SessionSettings.tsx";
+import type { ModeChoice } from "./SessionControls.tsx";
+import type { SourceNames } from "./sessionSettings.ts";
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { visibleCommand } from "./a11y.ts";
 import { scrollMotion, tabAfterKey } from "./a11y.ts";
 import { describeRule, RULE_TOOLS } from "./Rules.tsx";
-import { EngineService, modeName, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
-import { HELD_BY, optimizerCounts, panelData, type SessionView, type ToolItem } from "./transcript.ts";
+import { EngineService, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
+import { panelData, type SessionView, type ToolItem } from "./transcript.ts";
 import { HOLD_PLACE } from "./scrollPlace.ts";
 import Splitter from "./Splitter.tsx";
 import { clampPanel, PANEL_MIN, panelMax, setPanelWidth } from "./sizes.ts";
@@ -13,7 +14,8 @@ import DiffPanel from "./DiffPanel.tsx";
 import { PlanPanel } from "./PlanReview.tsx";
 import { planVersions } from "./planView.ts";
 import FilesPanel from "./FilesPanel.tsx";
-import { locale, t, type PlainKey } from "./i18n.ts";
+import { t, type PlainKey } from "./i18n.ts";
+import { NavIcon } from "./icons.tsx";
 import { tNodes } from "./i18nNodes.tsx";
 // xterm.js is large; it loads when a terminal is first shown.
 const TerminalPanel = lazy(() => import("./TerminalPanel.tsx"));
@@ -24,7 +26,7 @@ import PreviewPanel from "./PreviewPanel.tsx";
 // details. It reads the same
 // folded transcript as the conversation, so it never disagrees with it.
 
-export type Tab = "approvals" | "plan" | "diff" | "files" | "terminal" | "preview" | "info";
+export type Tab = "approvals" | "plan" | "diff" | "files" | "terminal" | "preview" | "settings";
 
 // A rule's effect, and where a rule applies, as the list in the panel says them.
 const EFFECT: Record<string, PlainKey> = { allow: "panel.rule.allow", deny: "panel.rule.deny" };
@@ -62,8 +64,15 @@ interface Props {
   provider?: ProviderInfo;
   environment?: EnvironmentInfo;
   configVersion: number;
-  // The session's estimated cost, as the Info tab shows it.
+  // The session's estimated cost, as the Settings tab shows it.
   costLabel: string;
+  // What the Settings tab names and changes (GUI-055).
+  names: SourceNames;
+  modes: ModeChoice;
+  onOtherModel: () => void;
+  canContinue: boolean;
+  onContinue: () => void;
+  onOpenSettings?: (page: SettingsPage) => void;
   // Puts a review of the diff into the composer (GUI-019).
   onReview: (text: string) => void;
   // Changes when a terminal was opened elsewhere, to show it.
@@ -86,7 +95,7 @@ export function showTool(toolCallId: string) {
   el.scrollIntoView({ block: "center", behavior: scrollMotion() });
 }
 
-export default function SessionPanel({ session, tab, onTab: setTab, view, provider, environment, configVersion, costLabel, onReview, terminalNonce, onClose, onError, onJump }: Props) {
+export default function SessionPanel({ session, tab, onTab: setTab, view, provider, environment, configVersion, costLabel, names, modes, onOtherModel, canContinue, onContinue, onOpenSettings, onReview, terminalNonce, onClose, onError, onJump }: Props) {
   const data = panelData(view);
   const plans = planVersions(view.items);
   // Uncommitted files, from the latest git state.
@@ -157,8 +166,10 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
           <TabButton id="preview" tab={tab} setTab={setTab}>
             {t("panel.tab.preview")}
           </TabButton>
-          <TabButton id="info" tab={tab} setTab={setTab}>
-            {t("panel.tab.info")}
+          {/* The app's own gear: a word would push the tabs under the close button
+              in a narrow panel, and Einstellungen more than Settings. */}
+          <TabButton id="settings" tab={tab} setTab={setTab} label={t("panel.tab.settings")}>
+            <NavIcon name="general" />
           </TabButton>
         </div>
         <button className="panel-close" onClick={onClose} aria-label={t("panel.hide")} title={t("panel.hide")}>
@@ -176,13 +187,19 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
           </Suspense>
         )}
         {tab === "preview" && <PreviewPanel session={session} onError={onError} />}
-        {tab === "info" && (
-          <Info
+        {tab === "settings" && (
+          <SessionSettings
             session={session}
             view={view}
             turns={data.turns}
+            names={names}
+            environmentName={environment?.name ?? (session.environmentId || t("settings.defaults.local"))}
             provider={provider}
-            environment={environment}
+            modes={modes}
+            onOtherModel={onOtherModel}
+            canContinue={canContinue}
+            onContinue={onContinue}
+            onOpenSettings={onOpenSettings}
             configVersion={configVersion}
             costLabel={costLabel}
             onJump={onJump}
@@ -194,7 +211,7 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
   );
 }
 
-function TabButton({ id, tab, setTab, children }: { id: Tab; tab: Tab; setTab: (t: Tab) => void; children: ReactNode }) {
+function TabButton({ id, tab, setTab, label, children }: { id: Tab; tab: Tab; setTab: (t: Tab) => void; label?: string; children: ReactNode }) {
   return (
     <button
       role="tab"
@@ -203,6 +220,8 @@ function TabButton({ id, tab, setTab, children }: { id: Tab; tab: Tab; setTab: (
       aria-controls={tab === id ? "panel-body" : undefined}
       tabIndex={tab === id ? 0 : -1}
       className={tab === id ? "tab tab-on" : "tab"}
+      aria-label={label}
+      title={label}
       onClick={() => setTab(id)}
     >
       {children}
@@ -363,141 +382,6 @@ function Approvals({
           );
         })}
       </ul>
-    </>
-  );
-}
-
-interface InfoProps {
-  session: Session;
-  view: SessionView;
-  turns: number;
-  provider?: ProviderInfo;
-  environment?: EnvironmentInfo;
-  configVersion: number;
-  costLabel: string;
-  onJump: (seq: number) => void;
-  onError: (err: unknown) => void;
-}
-
-// How many of what the policy held are listed; the count covers them all.
-const HELD_SHOWN = 50;
-
-function Info({ session, view, turns, provider, environment, configVersion, costLabel, onJump, onError }: InfoProps) {
-  const [rules, setRules] = useState<Rule[]>([]);
-  // What the token optimizer did (HRN-019). Its savings are its own report, which
-  // not every optimizer has, so no answer shows only the count.
-  const optimized = optimizerCounts(view, !!session.optimizer);
-  const [savings, setSavings] = useState<{ input: number; saved: number } | null>(null);
-  useEffect(() => {
-    if (!session.optimizer) return setSavings(null);
-    EngineService.OptimizerSavings(session.id)
-      .then((s) => setSavings(s && s.input > 0 ? s : null))
-      .catch(() => setSavings(null));
-  }, [session.id, session.optimizer, turns]);
-  // Refetched when a decision may have saved a rule or the files changed.
-  const saved = view.items.filter((i) => i.kind === "tool" && i.permission?.decided?.persisted).length;
-  const failed = useEffectEvent((err: unknown) => onError(err));
-  useEffect(() => {
-    EngineService.ListRules(session.id)
-      .then((list) => setRules((list ?? []).filter((r) => r.scope === "session")))
-      .catch(failed);
-  }, [session.id, saved, configVersion]);
-
-  const mode = view.mode ?? session.mode;
-  const u = view.usage;
-  // Each row's label is a catalogue key, translated as it renders. The thousands of
-  // tokens are written as they always were, 1000k rather than 1,000k.
-  const rows: [PlainKey, ReactNode][] = [
-    ["panel.info.status", view.status ?? session.status],
-    ["panel.info.harness", session.harnessId],
-    ["settings.defaults.profile", session.profileId || t("panel.info.defaultProfile")],
-    ["settings.defaults.provider", provider?.name ?? session.providerId],
-    ["settings.defaults.model", <code>{session.model}</code>],
-    ["panel.info.permissions", modeName(mode)],
-    ["settings.defaults.environment", environment?.name ?? (session.environmentId || t("settings.defaults.local"))],
-    ["panel.info.project", <code>{session.projectRoot}</code>],
-    ...(session.worktree ? ([["panel.info.worktree", <code>{session.worktree}</code>]] as [PlainKey, ReactNode][]) : []),
-    ["panel.info.branch", view.git?.repo ? view.git.branch || t("panel.info.detached") : t("panel.info.noRepo")],
-    ["panel.info.baseCommit", session.baseCommit ? <code title={session.baseCommit}>{session.baseCommit.slice(0, 12)}</code> : t("panel.info.none")],
-    ["panel.info.turns", turns],
-    ["panel.info.inputTokens", u.inputTokens.toLocaleString(locale())],
-    ["panel.info.cacheTokens", `${u.cacheReadTokens.toLocaleString(locale())} / ${u.cacheWriteTokens.toLocaleString(locale())}`],
-    ["panel.info.outputTokens", u.outputTokens.toLocaleString(locale())],
-    ...(view.context
-      ? ([
-          [
-            "panel.info.context",
-            view.context.window > 0
-              ? t("panel.info.contextShare", { share: Math.round((100 * view.context.tokens) / view.context.window), window: String(Math.round(view.context.window / 1000)) })
-              : t("panel.info.contextTokens", { tokens: String(Math.round(view.context.tokens / 1000)) }),
-          ],
-        ] as [PlainKey, ReactNode][])
-      : []),
-    ...(session.providerId && session.model
-      ? ([["panel.info.contextLimit", <ContextLimit key={`${session.providerId}/${session.model}`} providerId={session.providerId} model={session.model} onError={onError} />]] as [PlainKey, ReactNode][])
-      : []),
-    ["panel.info.cost", costLabel],
-    ["panel.info.held", view.held.length === 0 ? t("panel.info.heldNone") : t("panel.info.heldCount", { count: view.held.length })],
-    ...(session.optimizer
-      ? ([
-          [
-            "pending.kind.optimizer",
-            savings
-              ? t("panel.info.optimizerSaved", { rewritten: optimized.rewritten, commands: optimized.commands, saved: savings.saved, input: savings.input })
-              : t("panel.info.optimizer", { rewritten: optimized.rewritten, commands: optimized.commands }),
-          ],
-        ] as [PlainKey, ReactNode][])
-      : []),
-    ...(session.portBase > 0 ? ([["panel.info.ports", `${session.portBase}–${session.portBase + 9}`]] as [PlainKey, ReactNode][]) : []),
-    ["panel.info.sessionId", <code>{session.id}</code>],
-  ];
-  return (
-    <>
-      <dl className="panel-info">
-        {rows.map(([k, v]) => (
-          <div key={k}>
-            <dt>{t(k)}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {view.held.length > 0 && (
-        <>
-          <h3>{t("panel.info.held")}</h3>
-          <ul className="panel-list held-list">
-            {view.held
-              .slice(-HELD_SHOWN)
-              .reverse()
-              .map((h, i) => (
-                <li key={`${h.seq}-${i}`}>
-                  <button className="link" title={t("panel.held.show")} onClick={() => onJump(h.seq)}>
-                    <code>{h.what}</code>
-                  </button>
-                  <div className="muted">
-                    {HELD_BY[h.kind] ?? h.kind.replace(/_/g, " ")}
-                    {h.reason ? `: ${h.reason}` : ""}
-                  </div>
-                </li>
-              ))}
-          </ul>
-          {view.held.length > HELD_SHOWN && <p className="muted">{t("panel.held.latest", { shown: HELD_SHOWN, total: view.held.length })}</p>}
-        </>
-      )}
-      <h3>{t("panel.sessionRules.title")}</h3>
-      {rules.length === 0 && <p className="muted">{t("panel.sessionRules.none")}</p>}
-      <ul className="panel-list">
-        {rules.map((r, i) => (
-          <li key={i} className="row">
-            <span className={`decision decision-${r.effect === "deny" ? "denied" : "allowed"}`}>{EFFECT[r.effect] ? t(EFFECT[r.effect]) : r.effect}</span>
-            <code>
-              {r.tool}
-              {r.command ? `: ${r.command}` : r.path ? `: ${r.path}` : ""}
-            </code>
-          </li>
-        ))}
-      </ul>
-      {rules.length > 0 && <p className="muted">{t("panel.sessionRules.note")}</p>}
-      <ModelSees records={view.modelContext} />
     </>
   );
 }

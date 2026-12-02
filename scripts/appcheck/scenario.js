@@ -142,7 +142,7 @@ await step("a pane shows how full its context is", async () => {
   const panelToggle = named(".session-actions button", "Panel", activePane());
   const panelWasOpen = panelToggle.getAttribute("aria-pressed") === "true";
   if (!panelWasOpen) panelToggle.click();
-  (await until("the Info tab", () => withText(".panel-tabs [role=tab]", "Info"))).click();
+  (await until("the Settings tab", () => named(".panel-tabs [role=tab]", "Settings"))).click();
   const field = await until("the limit's field", () => document.querySelector("aside.panel .context-limit input"));
   // In the number format of the interface's language (GUI-048), not the Mac's region.
   const detected = `${(100000).toLocaleString(document.documentElement.lang || undefined)} (detected)`;
@@ -1431,14 +1431,14 @@ await step("the policy page says what a call would meet", async () => {
   await until("the conversation", () => document.querySelector(".conversation"));
 });
 
-await step("the Info tab says what the model sees", async () => {
+await step("the Settings tab says what the model sees", async () => {
   // NFR-PRIV-003: the system prompt and the tools a built-in session's calls carry.
   const info = async (title) => {
     openSession(title);
     await until(title, () => activePane().querySelector(".session-titleline h2")?.textContent === title);
     const panel = named(".session-actions button", "Panel", activePane());
     if (panel.getAttribute("aria-pressed") !== "true") panel.click();
-    (await until("the Info tab", () => withText(".panel-tabs [role=tab]", "Info"))).click();
+    (await until("the Settings tab", () => named(".panel-tabs [role=tab]", "Settings"))).click();
     return until("what the model sees", () => document.querySelector("aside.panel .model-sees"), 8000);
   };
   const sees = await info("Check alpha");
@@ -1536,6 +1536,40 @@ await step("panes fit, and the keyboard moves between them", async () => {
   await sleep(200);
 });
 
+await step("a session's settings change it as the composer does", async () => {
+  // GUI-055 (issue 093): the Settings tab lists what the session runs on in five groups
+  // and changes its model's effort and its mode with the composer's own controls, each
+  // seen in the other.
+  openSession("Check settings");
+  await until("Check settings", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check settings");
+  const panel = named(".session-actions button", "Panel", activePane());
+  if (panel.getAttribute("aria-pressed") !== "true") panel.click();
+  (await until("the Settings tab", () => named(".panel-tabs [role=tab]", "Settings"))).click();
+  const groups = await until("the groups", () => all("aside.panel .settings-group > h3").map((h) => h.textContent).join(", "));
+  check("the tab has its five groups", groups === "Runs on, Permissions, Folders, Tools, Details", groups);
+  const rows = all("aside.panel .panel-info dt").map((d) => d.textContent);
+  check("it names the harness, profile, provider, folder and environment", ["Harness", "Profile", "Provider", "Folder", "Environment", "MCP servers", "Skills"].every((r) => rows.includes(r)), rows.join(", "));
+  const set = (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const inTab = (name) => all("aside.panel .session-settings-controls label").find((l) => l.querySelector(".session-control-name")?.textContent === name)?.querySelector("select");
+  const inComposer = (name) => all(".session-controls label", activePane()).find((l) => l.querySelector(".sr-only")?.textContent === name)?.querySelector("select");
+  const effort = await until("the effort in the tab", () => inTab("Effort"), 8000).catch(() => null);
+  check("the tab offers the model's effort", !!effort);
+  if (effort) {
+    set(effort, "low");
+    const shown = await until("the composer's effort", () => inComposer("Effort")?.value === "low", 5000).catch(() => false);
+    check("an effort chosen in the tab shows beside the composer", shown, inComposer("Effort")?.value);
+  }
+  set(inTab("Permissions"), "accept_edits");
+  const mode = await until("the composer's mode", () => inComposer("Permissions")?.value === "accept_edits", 5000).catch(() => false);
+  check("a mode chosen in the tab shows beside the composer", mode, inComposer("Permissions")?.value);
+  set(inComposer("Permissions"), "ask");
+  const back = await until("the tab's mode", () => inTab("Permissions")?.value === "ask", 5000).catch(() => false);
+  check("and one chosen beside the composer shows in the tab", back, inTab("Permissions")?.value);
+});
+
 await step("a session's header has the git mark", async () => {
   openSession("Check alpha");
   await until("Check alpha", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check alpha");
@@ -1630,9 +1664,9 @@ await step("a plan reads as a document and is reviewed in the panel", async () =
   withText("button", "Approve", decision).click();
   await until("the plan approved", () => document.querySelector("aside.panel .plan-panel select[aria-label=Version]")?.selectedOptions[0]?.textContent.includes("Approved"), 15000);
   await until("the turn to end", () => !withText(".composer-actions button", "Stop", pane), 15000);
-  withText(".panel-tabs [role=tab]", "Info").click();
-  const permissions = await until("the mode", () => [...document.querySelectorAll("aside.panel .panel-info > div")].find((d) => d.querySelector("dt")?.textContent === "Permissions"));
-  check("approving goes on in the mode chosen", /accept/i.test(permissions.querySelector("dd").textContent), permissions.querySelector("dd").textContent);
+  named(".panel-tabs [role=tab]", "Settings").click();
+  const permissions = await until("the mode", () => document.querySelector("aside.panel .session-settings-controls label[data-mode] select"));
+  check("approving goes on in the mode chosen", /accept/i.test(permissions.selectedOptions[0]?.textContent ?? ""), permissions.selectedOptions[0]?.textContent);
   withText(".panel-tabs [role=tab]", "Approvals")?.click();
 });
 

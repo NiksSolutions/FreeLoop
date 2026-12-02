@@ -90,7 +90,18 @@ function touch(s: Session, ev: TranscriptEvent): Session {
   if (ev.type === "optimizer_changed") next.optimizer = d.optimizer ?? "";
   if (ev.type === "workflow_changed") next.workflow = (ev.data as { workflow?: string }).workflow ?? "";
   if (ev.type === "tags_changed") next.tags = (ev.data as { tags?: string[] }).tags ?? [];
+  if (ev.type === "effort_changed") next.effort = d.effort ?? "";
+  if (ev.type === "config_option_update") next.model = agentModel(ev.data) || next.model;
   return next;
+}
+
+// agentModel is the model an external agent says it is on, in its config options' model
+// setting, or "": switched through the agent's options, the session is on that one, as
+// the engine's row says (issue 093).
+export function agentModel(data: unknown): string {
+  const options = (data as { configOptions?: { type?: string; category?: string; currentValue?: unknown }[] } | null)?.configOptions ?? [];
+  const o = options.find((x) => x.category === "model" && x.type === "select" && typeof x.currentValue === "string");
+  return (o?.currentValue as string | undefined) ?? "";
 }
 
 // foldSessions moves each session a batch touches to the front of the list, the one

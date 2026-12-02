@@ -92,6 +92,6 @@ test("the tooltip is in the language set", () => {
   setLanguage("en");
   assert.equal(
     contextTitle({ tokens: 1000, window: 0 }),
-    "Context: 1,000 tokens. Every message sends this again, so a fuller context uses your limits faster. This model's limit is not known, so nothing warns or compacts by itself: set it under Context limit, on the Info tab of the right panel.",
+    "Context: 1,000 tokens. Every message sends this again, so a fuller context uses your limits faster. This model's limit is not known, so nothing warns or compacts by itself: set it under Context limit, on the Settings tab of the right panel.",
   );
 });

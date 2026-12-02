@@ -1442,6 +1442,7 @@ export default function App() {
       prices={prices}
       onRunAFK={(root, workflowId, fromSession) => setAfkFor({ root, workflowId, startedBy: "/afk", fromSession })}
       onOpenModelSets={() => setScreen({ kind: "workflows" })}
+      onOpenSettings={(page) => setScreen({ kind: page })}
       onShowRun={(root) => setRunFor(root)}
       knownTags={tagsInUse}
       onOpenCompare={(tag) => setScreen({ kind: "compare", tag })}

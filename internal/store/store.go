@@ -450,10 +450,36 @@ func sessionFields(typ event.Type, data []byte) []sessionField {
 		return []sessionField{{"workflow", d.Workflow}}
 	case typ == event.EffortChanged:
 		return []sessionField{{"effort", d.Effort}}
+	case typ == event.ConfigOptionUpdate:
+		if m := agentModel(data); m != "" {
+			return []sessionField{{"model", m}}
+		}
 	case typ == event.SessionImported:
 		return []sessionField{{"imported_from", d.Harness + ":" + d.Source}}
 	}
 	return nil
+}
+
+// agentModel is the model an external agent says it is on, in its config options'
+// model setting, or "": switched through the agent's options, the session's model is
+// that one, which also prices its turns (issue 093, PRV-008).
+func agentModel(data []byte) string {
+	var d struct {
+		ConfigOptions []struct {
+			Type         string `json:"type"`
+			Category     string `json:"category"`
+			CurrentValue any    `json:"currentValue"`
+		} `json:"configOptions"`
+	}
+	if json.Unmarshal(data, &d) != nil {
+		return ""
+	}
+	for _, o := range d.ConfigOptions {
+		if v, ok := o.CurrentValue.(string); ok && o.Category == "model" && o.Type == "select" {
+			return v
+		}
+	}
+	return ""
 }
 
 // replaySets is the row update for what events say about their session, the last
