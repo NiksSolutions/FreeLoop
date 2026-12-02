@@ -444,7 +444,7 @@ In the checklist's order of risk, recording each result in `docs/CHECKLIST-0.1.m
 2. Real providers: Anthropic, OpenRouter and Ollama, three sessions on three repositories at once.
 3. A `kill -9` of the packaged app while an agent streams; relaunch; nothing lost, and nothing left running (`running.json`).
 4. Ten busy sessions on the user's Mac: typing lag, memory (`make memcheck`), no crossed sessions.
-5. A first run on an empty data folder, timed to a first reply (B-G3).
+5. A first run on an empty data folder, timed to a first reply (B-G3). *Done 2026-12-02, well under five minutes: checklist, item 9.*
 6. The hostile PDF in the packaged app; notifications in the background; light and dark; keyboard only, and a short VoiceOver pass over an approval.
 7. `TRUST_NEW_AGENT=1 make verify-agents`, which pins goose and runs every agent's checks. *Done 2026-11-22: goose 1.57.0 pinned and all five agents pass; the script's exit status fixed on the way.*
 
