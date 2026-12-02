@@ -1,6 +1,6 @@
 ---
 title: Windows and Linux are run once on a real machine
-status: open
+status: done
 type: human
 blockedBy: []
 prd: before-going-public
@@ -25,3 +25,4 @@ OQ-045 says macOS, Windows and Linux work essentially the same before the reposi
 - 2026-11-22: no machine at hand yet, so the fallback is done: the README's first screen says the Windows and Linux builds have not been run on a desktop, and OQ-045 notes that the repository went public that way. The issue stays open for the first run on a real machine (or a virtual one).
 - 2026-11-25: OQ-046 is closed and built (issue 087); the line on git on Windows under Acceptance is what to check there, since it was tested only on a Mac with stand-in system configs.
 - 2026-11-25: OQ-048 is closed and built (issue 088), tried only in the Linux build image under Xvfb with WebKit's mock microphone; the line on voice input on Linux under Acceptance is what to check on a desktop.
+- 2026-12-02: done by the user's decision, on the runs of 2026-12-01 that `docs/CHECKLIST-0.1.md` records under item 19, both in virtual machines on arm64. Linux, Ubuntu 24.04.5: the `.deb` installed, Node.js downloaded from the app, a 15 MB file attached, and a sandboxed Claude Code session ran a command on it and answered. Windows 11 (build 26300): the installer installed for the user without an administrator prompt, Node.js downloaded from the app, an OpenCode session wrote a file and ran `git --version` through Git Bash with approvals, and the Terminal tab opened Git Bash in the project. What those runs found is fixed (item 19 lists it). Not checked from the acceptance above: the demo to its end and a quit and reopen on each; on Windows, the line-ending cases of the diff panel, Create pull request through Git Credential Manager, and another system credential helper; on Linux, voice input, the sandbox's own tests on a desktop with user namespaces, `npm ci` and the refused write to `AGENTS.md` in a sandboxed session, and a large module cache; x64 on either system, which CI's tests and packages alone cover.
