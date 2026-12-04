@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentOf, editPreview, moved, oldestFirst } from "./attentionview.ts";
+import { currentOf, editPreview, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
 
 const r = (id: string, at: string) => ({ requestId: id, createdAt: at });
 
@@ -32,4 +32,13 @@ test("an edit's change is found in the spellings in use", () => {
   assert.equal(editPreview({ command: "ls" }), null);
   assert.equal(editPreview(null), null);
   assert.equal(editPreview("text"), null);
+});
+
+test("only an edit call's input reads as a change to a file", () => {
+  assert.deepEqual(proposedEdit("edit", { path: "notes.md", content: "hi\n" }), { oldText: "", newText: "hi\n" });
+  assert.deepEqual(proposedEdit("edit", { file_path: "a.go", old_string: "x", new_string: "y" }), { oldText: "x", newText: "y" });
+  // An MCP tool's content, a message's text, is not a file's.
+  assert.equal(proposedEdit("other", { channel: "dev", content: "hello" }), null);
+  assert.equal(proposedEdit(undefined, { path: "a", content: "x" }), null);
+  assert.equal(proposedEdit("edit", { path: "a" }), null);
 });

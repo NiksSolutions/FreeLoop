@@ -7,6 +7,7 @@ import { ApprovalTarget, approvalClock, approvalHint, approvalKey, coveredByDial
 import { awaitingDecision, hookFailedText, lineDiff, phoneName, type Item, type PermissionOption, type ToolContent } from "./transcript.ts";
 import { planText } from "./planView.ts";
 import { agentQuestions } from "./forms.ts";
+import { proposedEdit } from "./attentionview.ts";
 import { PlanCard, PlanDecision } from "./PlanReview.tsx";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
@@ -119,6 +120,9 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
   const via = item.via ?? item.content.find((c) => c.via)?.via;
   // An agent's questions read as questions (HRN-021).
   const questions = plan === null ? agentQuestions(item.input) : null;
+  // An edit reads as its change (GUI-006), until the call's result brings its own diff.
+  const edit = plan === null && !questions ? proposedEdit(item.toolKind, item.input) : null;
+  const resultDiff = item.content.some((c) => c.type === "diff");
   // A closed card draws its line only, and what it holds once it is opened: a long
   // conversation drew every command's input and output folded away (issue 046).
   const startsOpen = waiting || plan !== null;
@@ -185,6 +189,19 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
                 ))}
               </ul>
             )
+          ) : edit ? (
+            <>
+              {!resultDiff && (
+                <div className="diff">
+                  <DiffLines oldText={edit.oldText} newText={edit.newText} />
+                </div>
+              )}
+              {/* The input it came as stays one click away. */}
+              <details className="tool-input-raw">
+                <summary className="muted">{t("attention.input")}</summary>
+                <pre className="tool-input">{JSON.stringify(item.input, null, 2)}</pre>
+              </details>
+            </>
           ) : (
             <pre className="tool-input">{JSON.stringify(item.input, null, 2)}</pre>
           )}
@@ -270,18 +287,25 @@ function KindIcon({ kind }: { kind: string }) {
   return null;
 }
 
+// DiffLines draws a change line by line, what it adds and removes marked.
+export function DiffLines({ oldText, newText }: { oldText: string; newText: string }) {
+  return (
+    <pre>
+      {lineDiff(oldText, newText).map((l, i) => (
+        <div key={i} className={l.sign === "+" ? "add" : l.sign === "-" ? "del" : ""}>
+          {l.sign} {l.text}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
 function ContentView({ c }: { c: ToolContent }) {
   if (c.type === "diff") {
     return (
       <div className="diff">
         <div className="muted">{c.path}</div>
-        <pre>
-          {lineDiff(c.oldText ?? "", c.newText ?? "").map((l, i) => (
-            <div key={i} className={l.sign === "+" ? "add" : l.sign === "-" ? "del" : ""}>
-              {l.sign} {l.text}
-            </div>
-          ))}
-        </pre>
+        <DiffLines oldText={c.oldText ?? ""} newText={c.newText ?? ""} />
       </div>
     );
   }

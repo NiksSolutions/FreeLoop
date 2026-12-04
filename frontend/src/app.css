@@ -1289,7 +1289,7 @@ button.ghost[aria-pressed="true"] {
   margin-bottom: 4px;
 }
 
-.tool summary {
+.tool > summary {
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1298,21 +1298,21 @@ button.ghost[aria-pressed="true"] {
 }
 
 /* Only the title gives way on a narrow card; what follows it stays on its one line. */
-.tool summary > * {
+.tool > summary > * {
   flex: none;
   white-space: nowrap;
 }
 
-.tool summary > .tool-title {
+.tool > summary > .tool-title {
   flex: 0 1 auto;
   min-width: 0;
 }
 
-.tool summary::-webkit-details-marker {
+.tool > summary::-webkit-details-marker {
   display: none;
 }
 
-.tool[open] summary {
+.tool[open] > summary {
   margin-bottom: 6px;
 }
 
@@ -1364,6 +1364,20 @@ button.ghost[aria-pressed="true"] {
 
 .decision-allowed {
   color: var(--ok);
+}
+
+/* An edit's input as it came, folded under its diff (GUI-006). */
+.tool-input-raw {
+  margin-top: 6px;
+}
+
+.tool-input-raw > summary {
+  cursor: pointer;
+  font-size: calc(12rem / 14);
+}
+
+.tool-input-raw[open] > summary {
+  margin-bottom: 4px;
 }
 
 .tool-input,

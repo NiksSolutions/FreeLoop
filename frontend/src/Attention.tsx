@@ -2,11 +2,12 @@ import { visibleCommand } from "./a11y.ts";
 import { optionLabel, formLabel } from "./shortcuts.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EngineService, type AttentionItem, type PermissionRequest } from "./api.ts";
-import { currentOf, editPreview, moved, oldestFirst } from "./attentionview.ts";
+import { currentOf, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
 import { since } from "./board.ts";
 import { approvalClock, approvalKey, coveredByDialog, isTextField, keyTime, optionKind } from "./shortcuts.ts";
 import { isPlan } from "./planView.ts";
-import { hookFailedText, lineDiff } from "./transcript.ts";
+import { hookFailedText } from "./transcript.ts";
+import { DiffLines } from "./ToolView.tsx";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { basename } from "./paths.ts";
 import { t } from "./i18n.ts";
@@ -184,7 +185,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const edit = req.command ? null : editPreview(req.input);
+  const edit = req.command ? null : proposedEdit(req.kind, req.input);
   return (
     <div ref={box} className={current ? "attention-request attention-current" : "attention-request"} aria-current={current ? "true" : undefined}>
       <div>
@@ -200,13 +201,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
       {req.hookFailed && <p className="warn-text">{hookFailedText(req.hookFailed)}</p>}
       {edit && (
         <div className="diff">
-          <pre>
-            {lineDiff(edit.oldText, edit.newText).map((l, i) => (
-              <div key={i} className={l.sign === "+" ? "add" : l.sign === "-" ? "del" : ""}>
-                {l.sign} {l.text}
-              </div>
-            ))}
-          </pre>
+          <DiffLines oldText={edit.oldText} newText={edit.newText} />
         </div>
       )}
       {req.input && !req.command && !edit && (

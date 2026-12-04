@@ -39,3 +39,9 @@ export function editPreview(input: unknown): EditPreview | null {
   const written = text("content", "contents");
   return written !== null ? { oldText: "", newText: written } : null;
 }
+
+// proposedEdit is the change a call proposes, to be read before it is allowed
+// (GUI-006): only a call of kind edit, since another tool's content is not a file's.
+export function proposedEdit(kind: string | undefined, input: unknown): EditPreview | null {
+  return kind === "edit" ? editPreview(input) : null;
+}

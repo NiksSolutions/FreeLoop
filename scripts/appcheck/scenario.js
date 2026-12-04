@@ -2221,10 +2221,20 @@ await step("the demo runs a tour and removes itself", async () => {
   // a double click or a key and a click can: the card sends one answer, so no error
   // says the request is gone.
   const answered = new Set();
+  // GUI-006: what the edit's card shows while it waits, read before it is allowed.
+  let waitingEdit = null;
   await until("the closing message", () => {
     for (const b of all(".approval-buttons button", pane)) {
       const card = b.closest(".approval");
       if (b.textContent.includes("Allow once") && !answered.has(card)) {
+        const tool = card.closest(".tool");
+        if (!waitingEdit && tool?.querySelector(".tool-title")?.textContent.includes("notes.md")) {
+          waitingEdit = {
+            added: tool.querySelector(":scope > .diff pre .add")?.textContent.trim() ?? "",
+            folded: !!tool.querySelector(":scope > .tool-input-raw:not([open]) > .tool-input"),
+            json: !!tool.querySelector(":scope > .tool-input"),
+          };
+        }
         b.click();
         if (answered.size === 0) b.click();
         answered.add(card);
@@ -2238,6 +2248,14 @@ await step("the demo runs a tour and removes itself", async () => {
   const doubled = all(".banner.error").map((b) => b.textContent.trim()).filter((t) => t.includes("no pending request"));
   check("a double click answers once, with no error", doubled.length === 0, doubled.join(" | "));
   check("it asks about notes.md and .env", asked.some((t) => t.includes("notes.md")) && asked.some((t) => t.includes(".env")), asked.map((t) => t.slice(0, 60)).join(" | "));
+  check("a waiting edit shows its change, its input folded away", waitingEdit?.added === "+ Notes from the Freeloop demo." && waitingEdit.folded && !waitingEdit.json, JSON.stringify(waitingEdit));
+  // Once written, its card shows the change once: the result's diff, not the proposal too.
+  // A finished card holds its content once opened.
+  const written = all(".tool", pane).find((t) => t.querySelector(".tool-title")?.textContent.includes("notes.md"));
+  if (written) written.open = true;
+  await sleep(200);
+  check("a written edit shows its diff once", written?.querySelectorAll(".diff").length === 1 && !!written.querySelector(":scope > .tool-input-raw"), written?.innerHTML.slice(0, 300));
+  if (written) written.open = false;
   const refused = all(".conversation .decision-denied", pane).map((d) => d.textContent.trim());
   check("the git push is refused by the rule", refused.includes("denied by rule"), refused.join(", "));
   check("the hook is refused as a protected path", refused.includes("denied by protected_path"), refused.join(", "));
@@ -2249,7 +2267,7 @@ await step("the demo runs a tour and removes itself", async () => {
   // is in its tooltip.
   const kindIcon = (title, label) => all(".tool", pane).find((t) => t.querySelector(".tool-title")?.textContent.includes(title))?.querySelector(`.kind-mark:not(.edit-mark)[aria-label="${label}"] svg`);
   check("a command and a read show their kind's icon", !!kindIcon("git push origin main", "Runs a command · shell") && !!kindIcon("Read README.md", "Reads files · read_file"));
-  const words = all(".tool summary .muted", pane).map((m) => m.textContent).filter((t) => /\b(shell|read_file|list_dir|write_file)\b/.test(t));
+  const words = all(".tool > summary .muted", pane).map((m) => m.textContent).filter((t) => /\b(shell|read_file|list_dir|write_file)\b/.test(t));
   check("and no card names its tool in words", words.length === 0, words.join(" | "));
   // On a narrow card only the title gives way: what follows it (the tool's name, "via
   // RTK", a decision, the pen) stays on its one line and inside the card.
@@ -2257,7 +2275,7 @@ await step("the demo runs a tour and removes itself", async () => {
   runs.forEach((d) => (d.open = true));  const talk = pane.querySelector(".conversation");
   talk.style.maxWidth = "340px";
   await sleep(150);
-  const summaries = all(".tool summary", pane).filter((s) => s.getBoundingClientRect().width > 0);
+  const summaries = all(".tool > summary", pane).filter((s) => s.getBoundingClientRect().width > 0);
   const tail = (s) => [...s.children].filter((c) => !c.matches(".tool-title, .sr-only"));
   const wrapped = summaries.flatMap((s) => tail(s).filter((c) => c.getBoundingClientRect().height > 1.8 * parseFloat(getComputedStyle(c).fontSize))).map((c) => c.textContent.trim());
   const past = summaries.filter((s) => tail(s).some((c) => c.getBoundingClientRect().right > s.getBoundingClientRect().right + 1)).map((s) => s.textContent.trim());
