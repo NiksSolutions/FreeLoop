@@ -101,7 +101,7 @@ test("every picture a page shows is there in each language, and every one is sho
   }
   assert.ok(shown.size > 0, "no page shows a picture");
   for (const lang of LANGS) {
-    const files = new Set(readdirSync(new URL(`./help/shots/${lang}/`, import.meta.url)).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)));
+    const files = new Set(readdirSync(new URL(`./help/shots/${lang}/`, import.meta.url)).filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -5)));
     assert.deepEqual([...shown].filter((n) => !files.has(n)), [], `${lang} screenshots missing`);
     assert.deepEqual([...files].filter((n) => !shown.has(n)), [], `${lang} screenshots no page shows`);
   }

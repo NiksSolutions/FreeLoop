@@ -22,6 +22,9 @@ HOME_DIR="$SHARED/Freeloop"
 P="$SHARED/Projects"
 # A home folder of its own too, so no path under the real one (a cache, a log) shows.
 FAKE_HOME="$SHARED/Home"
+# The pictures are kept as lossless WebP: the same pixels in about a third of a PNG's
+# bytes, which every download carries.
+command -v cwebp >/dev/null || { echo "make help-shots needs cwebp: brew install webp" >&2; exit 2; }
 for d in "$HOME_DIR" "$HOME_DIR-demo" "$P" "$FAKE_HOME"; do
   [ ! -e "$d" ] || { echo "$d is there already; move it away first" >&2; exit 2; }
 done
@@ -186,5 +189,9 @@ YAML
   wait "$pid" 2>/dev/null || true
   pid=
   [ "$status" = 0 ] || { echo "the $lang shots failed" >&2; tail -20 "$DATA/app.log" >&2; exit "$status"; }
+  for png in "$OUT"/*.png; do
+    [ -e "$png" ] || continue
+    cwebp -quiet -lossless -z 9 -metadata none "$png" -o "${png%.png}.webp" && rm "$png"
+  done
   echo "$lang: $(ls "$OUT" | wc -l | tr -d ' ') pictures, $(du -sh "$OUT" | cut -f1)"
 done

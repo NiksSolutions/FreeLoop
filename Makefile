@@ -243,7 +243,7 @@ memcheck: package ## Measure idle memory with ten sessions against the 300 MB bu
 check-app: ## Drive the real interface in a real WebKit view, on scratch data with the demo provider
 	scripts/appcheck.sh
 
-help-shots: ## Make the help pages' screenshots from the app, in every language (GUI-047; a Mac; LANGS="de" for one)
+help-shots: ## Make the help pages' screenshots from the app, in every language (GUI-047; a Mac with cwebp; LANGS="de" for one)
 	scripts/helpshots.sh $(LANGS)
 
 verify-agents: ## Run the HRN-005 scenario with each preset's real agent on a local stand-in model (HRN-007; downloads the agents)

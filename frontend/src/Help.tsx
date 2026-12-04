@@ -19,11 +19,12 @@ for (const [path, text] of Object.entries(files)) {
 }
 
 // The screenshots the pages show (GUI-047), in src/help/shots/<language>/, made from the
-// app itself by `make help-shots`: each language's own, the English one where it has none.
-const shotFiles = import.meta.glob("./help/shots/*/*.png", { query: "?url", import: "default", eager: true }) as Record<string, string>;
+// app itself by `make help-shots` as lossless WebP: each language's own, the English one
+// where it has none.
+const shotFiles = import.meta.glob("./help/shots/*/*.webp", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 const SHOTS: Record<string, Record<string, string>> = {};
 for (const [path, url] of Object.entries(shotFiles)) {
-  const m = path.match(/^\.\/help\/shots\/([a-z]+)\/([a-z0-9-]+)\.png$/);
+  const m = path.match(/^\.\/help\/shots\/([a-z]+)\/([a-z0-9-]+)\.webp$/);
   if (m) (SHOTS[m[1]] ??= {})[m[2]] = url;
 }
 

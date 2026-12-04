@@ -2099,7 +2099,7 @@ await step("the help is a book of topics, searchable, leading into the app", asy
   const hit = await until("a search result", () => nav.querySelector(".help-snippet"), 4000);
   check("a search quotes what it found", /deny/i.test(hit.textContent), hit.textContent);
   // Nothing from the text becomes markup: the only pictures are the app's own screenshots.
-  const own = (e) => e.tagName === "IMG" && e.closest(".md-figure") && new URL(e.src).origin === location.origin && new URL(e.src).pathname.endsWith(".png");
+  const own = (e) => e.tagName === "IMG" && e.closest(".md-figure") && new URL(e.src).origin === location.origin && new URL(e.src).pathname.endsWith(".webp");
   const strays = all(".help-page script, .help-page img, .help-page iframe").filter((e) => !own(e));
   check("the page renders no markup from its text", strays.length === 0, strays.map((e) => e.outerHTML.slice(0, 120)).join(" "));
   withText(".help-opens button", "Open Policy").click();
