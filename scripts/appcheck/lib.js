@@ -10,6 +10,15 @@ const check = (name, ok, detail = "") => {
   if (!ok) window.webkit.messageHandlers.snap?.postMessage(name)?.catch(() => {});
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// heard does act, which changes target, and waits for the page to have had the event that
+// sends, a scroll or a toggle: a busy machine sends it late, and a step that went on first
+// changed the page before the app knew where the reader was. At most a second, since a
+// change to what already is sends none.
+const heard = async (target, type, act) => {
+  const got = new Promise((r) => target.addEventListener(type, r, { once: true }));
+  act();
+  await Promise.race([got, sleep(1000)]);
+};
 const until = async (what, fn, ms = 15000) => {
   const end = Date.now() + ms;
   for (;;) {

@@ -49,9 +49,8 @@ await step("a session shows what it runs on", async () => {
   document.querySelector('.layout-switch button[aria-label="2 panes"]').click();
   (await until("an offer", () => withText(".pane-offer", "Check agent"))).click();
   await until("two sessions in panes", () => all(".pane .session-header").length === 2);
-  await sleep(200);
-  const lines = all(".pane-split").map((p) => getComputedStyle(p, "::before").backgroundColor);
-  check("each pane has its provider's line", lines.length === 2 && lines[0] !== lines[1] && lines.every((c) => c !== "rgba(0, 0, 0, 0)"), lines.join(" and "));
+  const lines = () => all(".pane-split").map((p) => getComputedStyle(p, "::before").backgroundColor);
+  await soon("each pane has its provider's line", () => { const l = lines(); return l.length === 2 && l[0] !== l[1] && l.every((c) => c !== "rgba(0, 0, 0, 0)"); }, () => lines().join(" and "));
   const rowsFit = all(".session-row").every((r) => all("*", r).every((e) => e.getBoundingClientRect().right <= r.getBoundingClientRect().right + 1));
   check("nothing runs past a row", rowsFit);
   // The line stands clear of the active pane's outline, and the title clear of the line.
@@ -62,7 +61,7 @@ await step("a session shows what it runs on", async () => {
   check("the provider's line clears the pane's outline", lineTop >= 4, `${lineTop} px from the top`);
   check("the title clears the provider's line", titleTop - lineBottom >= 6, `${Math.round(titleTop - lineBottom)} px`);
   document.querySelector('.layout-switch button[aria-label="One pane"]').click();
-  await sleep(200);
+  await until("one pane", () => all(".pane").length === 1, 5000);
 
   // Choosing: at once, for every session on that provider.
   document.querySelector(".settings-link").click();
@@ -191,9 +190,8 @@ await step("a provider can be reached from any profile", async () => {
   if (!external) throw new Error("no Claude Code profile to start from");
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(profile, external.value);
   profile.dispatchEvent(new Event("change", { bubbles: true }));
-  await sleep(200);
   const provider = () => [...document.querySelectorAll("label")].find((l) => l.firstChild?.textContent?.trim() === "Provider")?.querySelector("select");
-  check("an agent's own profile hides the provider", !provider());
+  await soon("an agent's own profile hides the provider", () => !provider());
   const offer = await until("the offer", () => withText(".provider-offer button", "Use a provider"), 3000);
   offer.click();
   await until("the provider field", provider, 3000);
@@ -256,8 +254,8 @@ await step("a session's right-click menu", async () => {
   };
   await rightClick("Check menu renamed");
   item("Delete").click();
-  await sleep(600);
-  check("deleting asks first", asked === 1, `asked ${asked} times`);
+  await soon("deleting asks first", () => asked === 1, () => `asked ${asked} times`);
+  await sleep(300);
   check("declining keeps the session", withText(".session-row", "Check menu renamed"));
   answer = "OK";
   await rightClick("Check menu renamed");
@@ -304,7 +302,10 @@ await step("a long transcript opens at its end", async () => {
 });
 
 const conversation = () => activePane().querySelector(".conversation");
-const atEnd = async (c) => { c.scrollTop = c.scrollHeight; await sleep(150); };
+const atEnd = async (c) => {
+  if (toTheEnd(c) > 1) await heard(c, "scroll", () => { c.scrollTop = c.scrollHeight; });
+  await sleep(150);
+};
 const taller = async () => {
   const last = [...conversation().children].filter((e) => e.getBoundingClientRect().height > 0).at(-1);
   last.style.paddingBottom = `${(parseInt(last.style.paddingBottom) || 0) + 400}px`;
@@ -315,7 +316,7 @@ await step("content growing with no event is followed", async () => {
   const c = conversation();
   await atEnd(c);
   await taller();
-  check("content growing with no event is followed", toTheEnd(c) <= 60, `${Math.round(toTheEnd(c))} px from the end`);
+  await soon("content growing with no event is followed", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
 });
 
 await step("a wheel twitch that scrolls nothing does not stop the following", async () => {
@@ -324,7 +325,7 @@ await step("a wheel twitch that scrolls nothing does not stop the following", as
   c.dispatchEvent(new WheelEvent("wheel", { deltaY: -0.5, bubbles: true }));
   await sleep(700);
   await taller();
-  check("a wheel twitch that scrolls nothing does not stop the following", toTheEnd(c) <= 60, `${Math.round(toTheEnd(c))} px from the end`);
+  await soon("a wheel twitch that scrolls nothing does not stop the following", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
 });
 
 await step("scrolling inside a code block does not stop the following", async () => {
@@ -343,7 +344,7 @@ await step("scrolling inside a code block does not stop the following", async ()
   await sleep(100);
   await atEnd(c);
   await taller();
-  check("scrolling inside a code block does not stop the following", toTheEnd(c) <= 60, `${Math.round(toTheEnd(c))} px from the end`);
+  await soon("scrolling inside a code block does not stop the following", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
 });
 
 await step("a small nudge near the end keeps following", async () => {
@@ -353,7 +354,7 @@ await step("a small nudge near the end keeps following", async () => {
   c.scrollTop -= 20;
   await sleep(700);
   await taller();
-  check("a small nudge near the end keeps following", toTheEnd(c) <= 60, `${Math.round(toTheEnd(c))} px from the end`);
+  await soon("a small nudge near the end keeps following", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
 });
 
 await step("scrolling well up holds through new content, and the end resumes", async () => {
@@ -366,10 +367,9 @@ await step("scrolling well up holds through new content, and the end resumes", a
   await taller();
   check("scrolling well up holds through new content", Math.abs(c.scrollTop - top) <= 1, `${Math.round(top)} became ${Math.round(c.scrollTop)}`);
   c.dispatchEvent(new WheelEvent("wheel", { deltaY: 5000, bubbles: true }));
-  c.scrollTop = c.scrollHeight;
-  await sleep(150);
+  await atEnd(c);
   await taller();
-  check("back at the end it follows again", toTheEnd(c) <= 60, `${Math.round(toTheEnd(c))} px from the end`);
+  await soon("back at the end it follows again", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
 });
 
 await step("opening a tool card to read it is not pulled away", async () => {
@@ -377,7 +377,7 @@ await step("opening a tool card to read it is not pulled away", async () => {
   await atEnd(c);
   const card = all("details.tool", c).filter((d) => !d.open).at(-1) ?? all("summary", c).at(-1)?.parentElement;
   if (!card) throw new Error("no card to open");
-  card.querySelector("summary").click();
+  await heard(card, "toggle", () => card.querySelector("summary").click());
   await sleep(200);
   const top = card.getBoundingClientRect().top;
   await taller();
@@ -429,9 +429,10 @@ await step("a session left in every pane gives up its events, and opening it sho
     openSession("Check beta");
     await until("the row to say what alpha waits for", () => withText(".session-row", "Check alpha")?.title);
     check("the sidebar knows what a session left on screen waits for", true, withText(".session-row", "Check alpha").title);
-    await sleep(2000);
-    const { events, held } = window.__freeloopCount;
-    check("only the session on screen holds events", held <= 1, `${held} sessions hold events, ${events} events arrived`);
+    // A session left lets go of its events after letGoMs; on a busy machine, a while after.
+    await sleep(1000);
+    const counted = () => window.__freeloopCount;
+    await soon("only the session on screen holds events", () => counted().held <= 1, () => `${counted().held} sessions hold events, ${counted().events} events arrived`, 5000);
     openSession("Check alpha");
     await until("the approval in the reopened session", () => activePane().querySelector(".approval-buttons button.primary"), 30000);
     check("the reopened session shows its running turn", true);
@@ -594,9 +595,9 @@ await step("the terminal says what it is and counts wide characters", async () =
     // Once more if the first went unanswered: twice here, typed while the shell was still
     // starting, it was lost, and the shell left open spoilt the steps after this one.
     await ask();
-    if (!(await until("the shell's answer", answered, 6000).catch(() => false))) {
+    if (!(await until("the shell's answer", answered, 15000).catch(() => false))) {
       await ask();
-      await until("the shell's answer", answered, 10000).catch((e) => {
+      await until("the shell's answer", answered, 20000).catch((e) => {
         throw new Error(`${e.message}; the terminal shows "${box.textContent.replace(/\s+/g, " ").slice(-200)}"`);
       });
     }
@@ -746,7 +747,7 @@ await step("the view follows a running agent", async () => {
   await sleep(300);
   const c = activePane().querySelector(".conversation");
   check("the conversation has outgrown the view", c.scrollHeight > c.clientHeight, `${c.scrollHeight} against ${c.clientHeight}`);
-  check("the view follows a running agent", toTheEnd(c) <= 60, `${Math.round(toTheEnd(c))} px from the end`);
+  await soon("the view follows a running agent", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
 });
 
 await step("the view moving by itself does not stop the following", async () => {
@@ -762,8 +763,7 @@ await step("the view moving by itself does not stop the following", async () => 
   await sleep(200);
   const box = activePane().querySelector(".composer textarea");
   type(box, "a\nb\nc\nd\ne\nf");
-  await sleep(300);
-  check("the view moving by itself does not stop the following", toTheEnd(c) <= 60, `${Math.round(toTheEnd(c))} px from the end`);
+  await soon("the view moving by itself does not stop the following", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
   type(box, "");
   await sleep(200);
   c.scrollTop = c.scrollHeight;
@@ -972,8 +972,7 @@ await step("the side parts are resizable", async () => {
   const talk = activePane().querySelector(".conversation");
   [x, y] = centre(document.querySelector(".splitter-panel"));
   await mouse(x, y, 1, 10, y);
-  await sleep(200);
-  check("a wide panel leaves the conversation its room", talk.getBoundingClientRect().width >= 279, `${Math.round(talk.getBoundingClientRect().width)} px`);
+  await soon("a wide panel leaves the conversation its room", () => talk.getBoundingClientRect().width >= 279, () => `${Math.round(talk.getBoundingClientRect().width)} px`);
   const line = document.querySelector(".splitter-panel");
   line.focus();
   const before = panel.getBoundingClientRect().width;
@@ -1064,8 +1063,7 @@ await step("a shortcut is recorded after a click on its key", async () => {
   await until("waiting for a key", () => key.textContent.includes("Press a key"), 3000).catch(() => null);
   check("the key has the focus after a click", document.activeElement === key, document.activeElement?.outerHTML.slice(0, 80));
   document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "L", metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-  await sleep(300);
-  check("the press is taken", key.textContent === "⌘⇧L", key.textContent);
+  await soon("the press is taken", () => key.textContent === "⌘⇧L", () => key.textContent);
   // Reset and left at once, as a quick person might, while the save of the press may
   // still be under way: on CI's runner the press used to win (issue 091). The text
   // size keys below need the Reset in force, and the page is looked at again after.
@@ -1221,8 +1219,8 @@ await step("a style keeps the fonts and colors, and choosing it brings them back
     check("a change offers Update and Revert", !!withText(".style-picker button", "Update style") && !!withText(".style-picker button", "Revert"));
     await sleep(500);
     pick("");
-    await sleep(600);
-    check("switching away from a change asks first", asked === 1, `asked ${asked} times`);
+    await soon("switching away from a change asks first", () => asked === 1, () => `asked ${asked} times`);
+    await sleep(300);
     check("declining keeps the change", accent() === "#1f9d55" && shown() === "Check paper (changed)", `${accent()} ${shown()}`);
     withText(".style-picker button", "Revert").click();
     await until("the style's accent again", () => accent() === "#d14b8f", 3000);
@@ -1236,7 +1234,7 @@ await step("a style keeps the fonts and colors, and choosing it brings them back
     check("the palette switches to a style", shown() === "Check paper", shown());
 
     answer = "OK";
-    withText(".style-picker button", "Delete style").click();
+    (await until("Delete style", () => withText(".style-picker button", "Delete style"), 5000)).click();
     await until("the style gone", () => !all("option", select()).some((o) => o.value === id), 5000);
     check("deleting leaves the look as it is", accent() === "#d14b8f" && shown() === "Freeloop (default) (changed)", `${accent()} ${shown()}`);
 
@@ -1513,9 +1511,7 @@ await step("panes fit, and the keyboard moves between them", async () => {
   check("panes fit", over.length === 0, `${over.length} elements past a pane, such as ${over[0]?.className}`);
   const before = document.querySelector(".pane-active")?.dataset.position;
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", ctrlKey: true, shiftKey: true, bubbles: true }));
-  await sleep(200);
-  const after = document.querySelector(".pane-active")?.dataset.position;
-  check("the keyboard moves between panes", before !== after, `stayed on ${before}`);
+  await soon("the keyboard moves between panes", () => document.querySelector(".pane-active")?.dataset.position !== before, () => `stayed on ${before}`);
   // Inactive panes keep only the input.
   const hidden = getComputedStyle(document.querySelector(".pane-split:not(.pane-active) .composer-actions")).display === "none";
   check("a pane the user is not in hides its controls", hidden);
@@ -1528,9 +1524,7 @@ await step("panes fit, and the keyboard moves between them", async () => {
     const was = left.getBoundingClientRect().width;
     const [x, y] = middle();
     await mouse(x, y, 1, x + 120, y);
-    await sleep(200);
-    const moved = left.getBoundingClientRect().width;
-    check("dragging the panes' divider moves them", Math.abs(moved - was - 120) <= 12, `${Math.round(was)} became ${Math.round(moved)} px`);
+    await soon("dragging the panes' divider moves them", () => Math.abs(left.getBoundingClientRect().width - was - 120) <= 12, () => `${Math.round(was)} became ${Math.round(left.getBoundingClientRect().width)} px`);
     const nothingOver = all(".pane").every((p) => all("*", p).every((e) => e.closest(".export-options") || e.getBoundingClientRect().width === 0 || e.getBoundingClientRect().right <= p.getBoundingClientRect().right + 1));
     check("nothing runs past a resized pane", nothingOver);
     const [mx, my] = middle();
@@ -1561,9 +1555,8 @@ await step("panes fit, and the keyboard moves between them", async () => {
   const running = document.querySelector(".pane-active");
   const other = all(".pane").find((p) => p !== running);
   await turn(running.querySelector("h2").textContent, () => other.querySelector("textarea").focus());
-  await sleep(300);
   const c = running.querySelector(".conversation");
-  check("a pane the user left keeps following", toTheEnd(c) <= 60, `${Math.round(toTheEnd(c))} px from the end`);
+  await soon("a pane the user left keeps following", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
   document.querySelector('.layout-switch button[aria-label="One pane"]').click();
   await sleep(200);
 });
@@ -1891,7 +1884,8 @@ await step("the usage pane cycles through its views", async () => {
   // Nothing is cut off: the pane and its chart card never scroll sideways, and every
   // label is drawn inside the chart.
   const card = usage.querySelector(".usage-card");
-  check("the pane and its chart fit their width", usage.scrollWidth <= usage.clientWidth + 1 && card.scrollWidth <= card.clientWidth + 1, `pane ${usage.scrollWidth}/${usage.clientWidth}, card ${card.scrollWidth}/${card.clientWidth}`);
+  // The chart takes its pane's width once it has measured it.
+  await soon("the pane and its chart fit their width", () => usage.scrollWidth <= usage.clientWidth + 1 && card.scrollWidth <= card.clientWidth + 1, () => `pane ${usage.scrollWidth}/${usage.clientWidth}, card ${card.scrollWidth}/${card.clientWidth}`);
   check("the chart card cuts nothing off", getComputedStyle(card).overflowX === "visible", getComputedStyle(card).overflowX);
   // The controls, the totals and the chart's heading are evenly spaced.
   const strip = usage.querySelector(".live-usage-strip").getBoundingClientRect();
@@ -2038,6 +2032,9 @@ await step("no control or heading is clipped in German or Dutch", async () => {
       for (let i = 0; i < pages; i++) {
         const button = all(".settings-nav button:not(.settings-back)")[i];
         button.click();
+        // The page it opens, then a moment for what the page loads. The list is drawn again
+        // with each page, so its button is looked up again: the one clicked is gone.
+        await until("the page shown", () => all(".settings-nav button:not(.settings-back)")[i]?.getAttribute("aria-current") === "page", 5000).catch(() => {});
         await sleep(250);
         found.push(...clipped(document.querySelector(".settings-content"), `${lang} Settings, ${button.textContent.trim()}`));
       }
@@ -2285,8 +2282,7 @@ await step("the demo runs a tour and removes itself", async () => {
   // A finished card holds its content once opened.
   const written = all(".tool", pane).find((t) => t.querySelector(".tool-title")?.textContent.includes("notes.md"));
   if (written) written.open = true;
-  await sleep(200);
-  check("a written edit shows its diff once", written?.querySelectorAll(".diff").length === 1 && !!written.querySelector(":scope > .tool-input-raw"), written?.innerHTML.slice(0, 300));
+  await soon("a written edit shows its diff once", () => written?.querySelectorAll(".diff").length === 1 && !!written.querySelector(":scope > .tool-input-raw"), () => written?.innerHTML.slice(0, 300));
   if (written) written.open = false;
   const refused = all(".conversation .decision-denied", pane).map((d) => d.textContent.trim());
   check("the git push is refused by the rule", refused.includes("denied by rule"), refused.join(", "));
@@ -2840,8 +2836,8 @@ await step("the bypass setting", async () => {
     return real(u, o);
   };
   box().click();
-  await sleep(800);
-  check("the setting asks first", asked === 1, `asked ${asked} times`);
+  await soon("the setting asks first", () => asked === 1, () => `asked ${asked} times`);
+  await sleep(300);
   check("declining leaves it off", !box().checked);
   answer = "OK";
   box().click();
@@ -3013,9 +3009,8 @@ await step("a picture opens over the whole window, and zooms where the pointer i
   check("the corner's mark is in view, enlarged", mark.left < innerWidth && mark.top < innerHeight && mark.left > 0 && mark.top > 0, JSON.stringify(mark));
   // A real drag moves it by as much.
   await mouse(500, 300, 1, 800, 500);
-  await sleep(150);
-  const moved = img.getBoundingClientRect();
-  check("a drag moves the picture", Math.abs(moved.left - zoomed.left - 300) < 2 && Math.abs(moved.top - zoomed.top - 200) < 2 && moved.width === zoomed.width, JSON.stringify([moved.left - zoomed.left, moved.top - zoomed.top]));
+  const moved = () => img.getBoundingClientRect();
+  await soon("a drag moves the picture", () => Math.abs(moved().left - zoomed.left - 300) < 2 && Math.abs(moved().top - zoomed.top - 200) < 2 && moved().width === zoomed.width, () => JSON.stringify([moved().left - zoomed.left, moved().top - zoomed.top]));
   // A real double-click: zoomed, back to fitted; fitted, to the picture's own size.
   await mouse(700, 360, 2);
   await soon("a double-click goes back to fitted", () => Math.abs(scale(img.getBoundingClientRect()) - fit) < 0.01, () => scale(img.getBoundingClientRect()));

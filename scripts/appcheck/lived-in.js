@@ -240,9 +240,8 @@ await step("a new session starts from an external default profile", async () => 
   const project = all("label", form).find((l) => l.firstChild?.textContent?.trim() === "Project")?.querySelector("select");
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(project, project.options[1].value);
   project.dispatchEvent(new Event("change", { bubbles: true }));
-  await sleep(500);
-  const cannot = form.querySelector(".error-text")?.textContent ?? "";
-  check("the default agent is ready, or the form says why not", !start.disabled || /cannot start/.test(cannot), cannot || "disabled without a reason");
+  const cannot = () => form.querySelector(".error-text")?.textContent ?? "";
+  await soon("the default agent is ready, or the form says why not", () => !start.disabled || /cannot start/.test(cannot()), () => cannot() || "disabled without a reason", 8000);
   openSession("Work 30");
   await until("back in a session", () => activePane().querySelector(".session-titleline h2")?.textContent === "Work 30", 8000);
 });

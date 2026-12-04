@@ -15,7 +15,7 @@ const lines = (el) => {
 await until("the tabs", () => withText(".phone-tabs button", "Sessions"));
 withText(".phone-tabs button", "Sessions").click();
 (await until("the session", () => withText(".phone-session", "Check phone session"))).click();
-await until("the conversation", () => all(".phone-agent").length >= 3 && all(".phone-tool").length >= 3);
+await until("the conversation", () => all(".phone-agent").length >= 3 && all(".phone-tool").length >= 3, 30000);
 await sleep(300);
 
 await step("nothing is wider than the phone", async () => {
@@ -49,9 +49,8 @@ await step("a tool call is one line, its mark beside its title", async () => {
   check("each mark stands beside its title, on one line", tools.length >= 3 && off.length === 0, off.map((t) => t.textContent.slice(0, 40)).join(" | "));
   const long = tools.find((t) => t.textContent.includes("Application Support"));
   long.querySelector("summary").click();
-  await sleep(100);
-  const full = long.querySelector(".phone-tool-full");
-  check("tapping a tool shows its whole title", long.open && full && full.textContent.includes("limit_test.go") && full.scrollWidth <= full.clientWidth + 1, full?.textContent);
+  const full = () => long.querySelector(".phone-tool-full");
+  await soon("tapping a tool shows its whole title", () => long.open && full() && full().textContent.includes("limit_test.go") && full().scrollWidth <= full().clientWidth + 1, () => full()?.textContent);
   long.querySelector("summary").click();
 });
 
@@ -107,7 +106,7 @@ await step("the newest message stays in view while the reader is at the end", as
   await sleep(400);
   check("and the keyboard closing", shows(), where());
   // Scrolled up to read, the reader stays where they are.
-  window.scrollTo(0, document.scrollingElement.scrollHeight - innerHeight - 400);
+  await heard(window, "scroll", () => window.scrollTo(0, document.scrollingElement.scrollHeight - innerHeight - 400));
   await sleep(300);
   const y = window.scrollY;
   await resize(tall - 300);

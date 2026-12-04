@@ -197,8 +197,9 @@ let driver = Driver(scenario: scenario)
 web.uiDelegate = ui
 web.navigationDelegate = driver
 web.load(URLRequest(url: url))
-// The whole scenario's time, which the workflow's AFK run (WFL-005) made longer.
-let deadline = Double(ProcessInfo.processInfo.environment["APPCHECK_DEADLINE"] ?? "") ?? 420
+// The whole scenario's time, which the workflow's AFK run (WFL-005) made longer. It ends a
+// run that hangs; a busy machine's run takes longer, and waits rather than fails.
+let deadline = Double(ProcessInfo.processInfo.environment["APPCHECK_DEADLINE"] ?? "") ?? 600
 DispatchQueue.main.asyncAfter(deadline: .now() + deadline) {
   // What ran so far, and the step it stopped in (lib.js keeps both in the page), for
   // a run no one watched; a page that does not answer still ends the run.

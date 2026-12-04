@@ -13,7 +13,8 @@
 #   scripts/appcheck.sh
 #
 # APPCHECK_SLOW=1 runs the app and the page at background priority, on the slow cores,
-# about as slow as CI's runner: a failure seen only there shows here too.
+# about as slow as CI's runner: a failure seen only there shows here too. Its scenarios
+# get twice the time, unless APPCHECK_DEADLINE says how long.
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -206,6 +207,7 @@ status=0
 # APPCHECK_SCENARIO runs another scenario on the same data, to try one step alone.
 # headCommit is the commit this checkout is at, which the served build says it is from.
 { echo "const headCommit = \"$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)\";"; cat "$HERE/appcheck/lib.js" "${APPCHECK_SCENARIO:-$HERE/appcheck/scenario.js}"; } > "$DATA/fresh.js"
+[ -z "${APPCHECK_SLOW:-}" ] || export APPCHECK_DEADLINE="${APPCHECK_DEADLINE:-1200}"
 ${APPCHECK_SLOW:+taskpolicy -c background} "$DATA/drive" "http://localhost:$PORT/" "$DATA/fresh.js" > "$OUT/results.txt" || status=$?
 cat "$OUT/results.txt"
 
