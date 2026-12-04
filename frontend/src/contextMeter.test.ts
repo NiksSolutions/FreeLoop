@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contextHigh, contextLabel, contextResent, contextTitle, parseLimit, shortTokens } from "./contextMeter.ts";
+import { contextHigh, contextLabel, contextResent, contextShare, contextTitle, parseLimit, shortTokens } from "./contextMeter.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("the meter says a share with a window and a size without one", () => {
@@ -94,4 +94,12 @@ test("the tooltip is in the language set", () => {
     contextTitle({ tokens: 1000, window: 0 }),
     "Context: 1,000 tokens. Every message sends this again, so a fuller context uses your limits faster. This model's limit is not known, so nothing warns or compacts by itself: set it under Context limit, on the Settings tab of the right panel.",
   );
+});
+
+test("the bar fills with the share of the window, and has none without one (GUI-036)", () => {
+  assert.equal(contextShare({ tokens: 50_000, window: 200_000 }), 0.25);
+  assert.equal(contextShare({ tokens: 300_000, window: 200_000 }), 1);
+  assert.equal(contextShare({ tokens: 50_000, window: 0 }), null);
+  assert.equal(contextShare({ tokens: 0, window: 200_000 }), null);
+  assert.equal(contextShare(null), null);
 });

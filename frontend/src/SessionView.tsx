@@ -44,7 +44,7 @@ import { addCopied, addText, droppedHere, fileSize, isPicture, pathsComeNatively
 import SessionControls from "./SessionControls.tsx";
 import SourceMark from "./SourceMark.tsx";
 import GitMark from "./GitMark.tsx";
-import { contextHigh, contextLabel, contextTitle, shortTokens } from "./contextMeter.ts";
+import { contextHigh, contextLabel, contextShare, contextTitle, shortTokens } from "./contextMeter.ts";
 import type { Source } from "./source.ts";
 import { draftOf, extrasOf, forgetSent, rememberDraft, rememberExtras, storeDraft, unsentOf, unsentText } from "./drafts.ts";
 import { MAX_IMAGES, room } from "./images.ts";
@@ -1395,6 +1395,12 @@ export default function SessionView({ session, transcript, focus, prices, onFork
               <SourceMark source={source} detail={session.model || undefined} />
               {view.context && contextLabel(view.context) && (
                 <span className={contextHigh(view.context) ? "context-meter context-high" : "context-meter"} title={contextTitle(view.context)}>
+                  {/* A bar under the figures that fills says what they are at a glance (GUI-036). */}
+                  {contextShare(view.context) !== null && (
+                    <span className="context-bar" aria-hidden="true">
+                      <span style={{ width: `${Math.max(4, 100 * contextShare(view.context)!)}%` }} />
+                    </span>
+                  )}
                   {contextLabel(view.context)}
                 </span>
               )}

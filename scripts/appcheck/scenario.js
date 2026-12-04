@@ -117,6 +117,7 @@ await step("a pane shows how full its context is", async () => {
   const low = await until("the meter", meter);
   check("a session's context shows on its pane", /^[\d.]+[kM]? · (<1|\d+) %$/.test(low.textContent) && !low.classList.contains("context-high"), low.textContent);
   check("the meter explains itself", /tokens/.test(low.title), low.title);
+  check("and has a bar that fills with its share", !!low.querySelector(".context-bar > span"), low.innerHTML.slice(0, 200));
   check("an ordinary context offers no Compact", !compactButton());
   await open("Check agent");
   await sleep(300);
@@ -130,6 +131,9 @@ await step("a pane shows how full its context is", async () => {
   (await until("Send", () => { const b = named(".composer-actions button.primary", "Send", activePane()); return b && !b.disabled && b; })).click();
   await until("the meter to rise", () => meter()?.classList.contains("context-high"), 30000);
   check("a full context stands out", /^[\d.]+[kM]? · 8\d %$/.test(meter().textContent), meter().textContent);
+  const bar = meter().querySelector(".context-bar");
+  const fill = bar?.firstElementChild?.getBoundingClientRect().width / bar?.getBoundingClientRect().width;
+  check("and its bar is as full", fill >= 0.8 && fill <= 1.01, String(fill));
   check("a full context shows in the sidebar", rowMeter("Check full")?.classList.contains("context-high"), rowMeter("Check full")?.textContent);
   check("a quiet context stays out of the sidebar", !rowMeter("Check long"));
   const compact = await until("Compact to be enabled", () => { const b = compactButton(); return b && !b.disabled && b; }, 30000);
@@ -898,6 +902,9 @@ await step("the year at a glance", async () => {
   const cells = await until("the calendar", () => { const c = all(".usage-calendar-day", box); return c.length > 300 && c; }, 8000);
   check("the calendar has a square per day", cells.length >= 365 && cells.length <= 371, `${cells.length} squares`);
   check("the overview shows five figures", all(".usage-overview-tiles strong", box).length === 5);
+  // A date or a session's title wraps to a second line rather than being cut.
+  const cut = all(".usage-tile-label", box).filter((l) => l.scrollHeight > l.clientHeight + 1 || l.scrollWidth > l.clientWidth + 1).map((l) => l.textContent);
+  check("no figure's words are cut", cut.length === 0, cut.join(" | "));
   const used = cells.filter((c) => !c.getAttribute("aria-label").endsWith("no use"));
   check("the turns above show as today's use", used.length >= 1 && all(".usage-calendar-model", box).length >= 1, `${used.length} days with use, ${all(".usage-calendar-model", box).length} models`);
   check("a used day has its colour", used.length === 0 || getComputedStyle(used[0]).backgroundColor !== getComputedStyle(cells.find((c) => c.getAttribute("aria-label").endsWith("no use"))).backgroundColor);

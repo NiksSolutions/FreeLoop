@@ -3560,6 +3560,7 @@ button.issue-title:hover {
 }
 
 .context-meter {
+  position: relative;
   flex: none;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
@@ -3569,6 +3570,26 @@ button.issue-title:hover {
 
 .context-high {
   color: var(--warn);
+}
+
+/* The meter's bar fills with the share of the window, in the meter's colour, so the
+   figures over it read as how full the context is (GUI-036). Under them, it takes none
+   of the width the title needs. */
+.context-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.context-bar > span {
+  display: block;
+  height: 100%;
+  background: currentColor;
 }
 
 .compaction summary {
@@ -6121,6 +6142,15 @@ table.hooks .hook-command {
   font-size: calc(12rem / 14);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A label with a date or a title wraps to a second line before it is cut. */
+.usage-overview-tiles .usage-tile-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .usage-calendar-scroll {

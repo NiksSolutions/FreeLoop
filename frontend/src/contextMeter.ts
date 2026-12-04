@@ -41,6 +41,13 @@ export function contextLabel(c: ContextSize | null | undefined): string | null {
   return `${shortTokens(c.tokens)} · ${share}`;
 }
 
+// contextShare is how full the window is, 0 to 1, for the meter's bar; null when the
+// window is unknown, since a size alone does not say how close the limit is.
+export function contextShare(c: ContextSize | null | undefined): number | null {
+  if (!c || c.tokens <= 0 || c.window <= 0) return null;
+  return Math.min(1, c.tokens / c.window);
+}
+
 // contextHigh needs a window: a size alone does not say how close the limit is.
 export function contextHigh(c: ContextSize | null | undefined): boolean {
   return !!c && c.window > 0 && c.tokens >= HIGH_SHARE * c.window;

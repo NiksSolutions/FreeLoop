@@ -144,13 +144,11 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
         </div>
         <div>
           <strong>{overview.peak ? compact(overview.peak.tokens) : t("overview.none")}</strong>
-          <span className="muted">{overview.peak ? t("overview.biggestDayOn", { date: dateLabel(overview.peak.day) }) : t("overview.biggestDay")}</span>
+          <Label text={overview.peak ? t("overview.biggestDayOn", { date: dateLabel(overview.peak.day) }) : t("overview.biggestDay")} />
         </div>
         <div>
           <strong>{chat ? duration(chat.millis) : t("overview.none")}</strong>
-          <span className="muted" title={chat ? titles.get(chat.sessionId) : undefined}>
-            {chat && titles.get(chat.sessionId) ? t("overview.longestChatNamed", { title: titles.get(chat.sessionId)! }) : t("overview.longestChat")}
-          </span>
+          <Label text={chat && titles.get(chat.sessionId) ? t("overview.longestChatNamed", { title: titles.get(chat.sessionId)! }) : t("overview.longestChat")} />
         </div>
         <div>
           <strong>{streak(overview.currentStreak)}</strong>
@@ -158,7 +156,7 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
         </div>
         <div>
           <strong>{streak(overview.longestStreak)}</strong>
-          <span className="muted">{t("overview.longestStreak", { days: streak(overview.activeDays) })}</span>
+          <Label text={t("overview.longestStreak", { days: streak(overview.activeDays) })} />
         </div>
       </div>
       <div ref={grid} className="usage-calendar-scroll">
@@ -238,5 +236,15 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
         </details>
       )}
     </div>
+  );
+}
+
+// Label is a tile's words, on up to two lines: what follows a figure, a date or a
+// session's title, was cut at the tile's edge. All of it is in the tooltip.
+function Label({ text }: { text: string }) {
+  return (
+    <span className="muted usage-tile-label" title={text}>
+      {text}
+    </span>
   );
 }
