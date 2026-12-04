@@ -2305,6 +2305,7 @@ export const de = translationOf<typeof en>()({
   "newSession.modeFromEnvironment": "Aus der Umgebung ({mode})",
   "newSession.title": "Titel",
   "newSession.optional": "(optional)",
+  "newSession.more": "Weitere Optionen",
   "newSession.compare": "Diese Aufgabe zum Vergleich auch auf anderen Profilen ausführen",
   "newSession.compareNote":
     "Jedes Profil bekommt einen eigenen Worktree; die Aufgabe geht an alle zugleich, und eine Seite zeigt die Durchläufe nebeneinander.",

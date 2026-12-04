@@ -45,7 +45,7 @@ API-keys worden bewaard in {{de macOS-sleutelhanger|Windows Referentiebeheer|de 
 
 Het veld **Model** in het formulier voor een nieuwe sessie toont de modellen die het eindpunt meldt. Elke model-ID kan ook worden getypt, om een model te gebruiken dat het eindpunt niet vermeldt.
 
-- **☆ Favoriet** zet het gekozen model bovenaan de lijst.
+- **☆ Favoriet** onder **Meer opties** zet het gekozen model bovenaan de lijst.
 - **Verbergen** laat het weg. Met **Verborgen tonen** verschijnen verborgen modellen, en Tonen haalt er een terug.
 
 ## Tool-aanroepen controleren

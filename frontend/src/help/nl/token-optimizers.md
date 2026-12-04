@@ -16,7 +16,7 @@ Kortere uitvoer kan iets weglaten wat de agent nodig heeft, zoals een commitberi
 
 - **Voor nieuwe sessies** bepaalt de standaard. **Uit** is de beginkeuze.
 - Een profiel heeft een eigen veld **Token-optimalisator**.
-- Het formulier voor een nieuwe sessie heeft een lijst waarvan het eerste item het profiel of de standaard volgt.
+- Het formulier voor een nieuwe sessie heeft onder **Meer opties** een lijst waarvan het eerste item het profiel of de standaard volgt.
 - Een open sessie heeft een lijst in de kop, of **Token-optimalisator: ...** in het opdrachtenpalet.
 
 Een optimalisator die niet is geïnstalleerd, toont **(niet geïnstalleerd)**.

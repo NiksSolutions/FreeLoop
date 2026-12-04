@@ -45,7 +45,7 @@ API keys are stored in {{the macOS Keychain|Windows Credential Manager|the syste
 
 The new-session form's **Model** field lists the models the endpoint reports. You can also type any model ID, to use a model the endpoint doesn't list.
 
-- **☆ Favorite** puts the chosen model first in the list.
+- **☆ Favorite**, under **More options**, puts the chosen model first in the list.
 - **Hide** leaves it out. Tick **Show hidden** to see hidden models, and use Unhide to restore one.
 
 ## Check tool calling

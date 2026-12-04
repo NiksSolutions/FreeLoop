@@ -2299,6 +2299,7 @@ export const nl = translationOf<typeof en>()({
   "newSession.modeFromEnvironment": "Uit de omgeving ({mode})",
   "newSession.title": "Titel",
   "newSession.optional": "(optioneel)",
+  "newSession.more": "Meer opties",
   "newSession.compare": "Deze taak ter vergelijking ook op andere profielen uitvoeren",
   "newSession.compareNote":
     "Elk profiel krijgt een eigen worktree; de taak gaat naar allemaal tegelijk, en een pagina toont de uitvoeringen naast elkaar.",

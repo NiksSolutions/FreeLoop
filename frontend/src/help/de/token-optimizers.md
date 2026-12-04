@@ -16,7 +16,7 @@ Kürzere Ausgabe kann etwas auslassen, das der Agent braucht, etwa eine Commit-N
 
 - **Für neue Sitzungen** legt die Vorgabe fest. **Aus** ist die Ausgangswahl.
 - Ein Profil hat ein eigenes Feld **Token-Optimierer**.
-- Das Formular für neue Sitzungen hat eine Liste, deren erster Eintrag dem Profil oder der Vorgabe folgt.
+- Das Formular für neue Sitzungen hat unter **Weitere Optionen** eine Liste, deren erster Eintrag dem Profil oder der Vorgabe folgt.
 - Eine offene Sitzung hat eine Liste in ihrer Kopfzeile, oder **Token-Optimierer: ...** in der Befehlspalette.
 
 Ein Optimierer, der nicht installiert ist, zeigt **(nicht installiert)**.

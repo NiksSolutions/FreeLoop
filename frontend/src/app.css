@@ -994,6 +994,19 @@ fieldset {
   align-items: center;
 }
 
+/* What most sessions leave as it is, folded under one line that says what the
+   optimizer and the workflow come to (HRN-004). */
+.more-options > summary {
+  cursor: pointer;
+}
+
+.more-options-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
 /* Session */
 .session-layout {
   position: relative;

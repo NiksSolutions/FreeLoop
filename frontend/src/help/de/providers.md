@@ -45,7 +45,7 @@ API-Keys liegen in {{dem macOS-Schlüsselbund|der Windows-Anmeldeinformationsver
 
 Das Feld **Modell** im Formular für neue Sitzungen listet die Modelle, die der Endpunkt meldet. Es lässt sich auch jede beliebige Modell-ID eintippen, um ein Modell zu nutzen, das der Endpunkt nicht listet.
 
-- **☆ Favorit** setzt das gewählte Modell an den Anfang der Liste.
+- **☆ Favorit** unter **Weitere Optionen** setzt das gewählte Modell an den Anfang der Liste.
 - **Ausblenden** lässt es weg. Mit **Ausgeblendete zeigen** erscheinen ausgeblendete Modelle, und Einblenden holt eines zurück.
 
 ## Werkzeugaufrufe prüfen

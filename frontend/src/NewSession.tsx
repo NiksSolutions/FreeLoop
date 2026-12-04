@@ -21,7 +21,7 @@ import {
   type WorkflowInfo,
   type StartWaits,
 } from "./api.ts";
-import { inheritedLabel, OPTIMIZER_OFF } from "./optimizers.ts";
+import { chosenOrInherited, foldedChoice, inheritedLabel, OPTIMIZER_OFF } from "./optimizers.ts";
 import { orderModels } from "./models.ts";
 import { folderPlaceholder } from "./platform.ts";
 import { profileGroups, startingEnvironment, startingModel, startingProfile } from "./newSession.ts";
@@ -366,6 +366,17 @@ export default function NewSession({ providers, projects, environments, profiles
     </button>
   );
 
+  const showsModel = (!harness || harness.usesProvider) && providers.length > 0;
+  const showsOptimizer = (usesProvider || harness?.takesOptimizer) && extra.length === 0;
+  // An optimizer that waits for approval leaves the session without one.
+  const optimizerOn = !optimizer && waits?.optimizer ? "" : chosenOrInherited(optimizer, profile?.optimizer, defaults?.optimizer);
+  const folded = [
+    showsOptimizer && foldedChoice("optimizer", optimizerOn, optimizers),
+    workflows.length > 0 && foldedChoice("workflow", chosenOrInherited(workflow, profile?.workflow, defaults?.workflow), workflows),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <section className="page">
       <h2>{initialWorkflow ? t("newSession.startWorkflow") : t("app.newSession")}</h2>
@@ -585,34 +596,14 @@ export default function NewSession({ providers, projects, environments, profiles
             </span>
           )}
         </label>
-        {!current?.builtin && (
+        {!current?.builtin && favorites.length > 0 && (
           <div className="row wrap model-flags">
-            {favorites.length > 0 && <span className="muted">{t("newSession.favorites")}</span>}
+            <span className="muted">{t("newSession.favorites")}</span>
             {favorites.map((f) => (
               <button type="button" key={f} className={f === chosen ? "chip chip-on" : "chip"} onClick={() => setModel(f)}>
                 {f}
               </button>
             ))}
-            {chosen && (
-              <>
-                <button
-                  type="button"
-                  aria-pressed={favorites.includes(chosen)}
-                  onClick={() => flag(!favorites.includes(chosen), false)}
-                  title={t("newSession.favoritesTip")}
-                >
-                  {favorites.includes(chosen) ? `★ ${t("newSession.unfavorite")}` : `☆ ${t("newSession.favorite")}`}
-                </button>
-                <button type="button" onClick={() => flag(false, !hidden.includes(chosen))} title={t("newSession.hideTip")}>
-                  {hidden.includes(chosen) ? t("newSession.unhide") : t("newSession.hide")}
-                </button>
-              </>
-            )}
-            {hidden.length > 0 && (
-              <label className="row">
-                <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> {t("newSession.showHidden")}
-              </label>
-            )}
           </div>
         )}
 
@@ -651,12 +642,6 @@ export default function NewSession({ providers, projects, environments, profiles
             </span>
           )}
         </div>
-        {providerId && chosen && capsState === "idle" && caps && (
-          <label className="context-limit-row">
-            {t("panel.info.contextLimit")} <span className="muted">{t("newSession.contextLimitHint")}</span>
-            <ContextLimit providerId={providerId} model={chosen} onChanged={() => loadCaps(false)} onError={onError} />
-          </label>
-        )}
           </>
         )}
 
@@ -695,35 +680,6 @@ export default function NewSession({ providers, projects, environments, profiles
             env?.kind === "local" && <span className="muted">{t("newSession.unsandboxed")}</span>
           )}
         </label>
-        {(usesProvider || harness?.takesOptimizer) && extra.length === 0 && (
-          <label>
-            {t("newSession.optimizer")}
-            <select value={optimizer} onChange={(e) => setOptimizer(e.target.value)}>
-              <option value="">{waits?.optimizer ? t("newSession.optimizerWaits") : inheritedLabel(profile?.optimizer, defaults?.optimizer, optimizers)}</option>
-              <option value={OPTIMIZER_OFF}>{t("newSession.off")}</option>
-              {optimizers.map((o) => (
-                <option key={o.id} value={o.id} disabled={o.needsApproval || (!o.path && env?.kind !== "docker")}>
-                  {o.needsApproval ? t("newSession.notApproved", { name: o.name }) : o.path || env?.kind === "docker" ? o.name : t("newSession.notInstalled", { name: o.name })}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {workflows.length > 0 && (
-          <label>
-            {t("composer.workflow")}
-            <select value={workflow} onChange={(e) => setWorkflow(e.target.value)}>
-              <option value="">{inheritedLabel(profile?.workflow, defaults?.workflow, workflows)}</option>
-              <option value={OPTIMIZER_OFF}>{t("newSession.off")}</option>
-              {workflows.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.reason ? t("newSession.notApproved", { name: w.name }) : w.name}
-                </option>
-              ))}
-            </select>
-            <span className="muted">{t("newSession.workflowTip")}</span>
-          </label>
-        )}
         <label>
           {t("newSession.mode")}
           <select value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -739,10 +695,80 @@ export default function NewSession({ providers, projects, environments, profiles
             ))}
           </select>
         </label>
-        <label>
-          {t("newSession.title")} <span className="muted">{t("newSession.optional")}</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("app.newSession")} />
-        </label>
+        {/* What most sessions leave as it is folds away, its line saying what the
+            optimizer and the workflow come to (HRN-004). */}
+        <details className="more-options">
+          <summary>
+            {t("newSession.more")}
+            {folded && <span className="muted"> · {folded}</span>}
+          </summary>
+          <div className="more-options-body">
+            {showsModel && !current?.builtin && (chosen || hidden.length > 0) && (
+              <div className="row wrap model-flags">
+                {chosen && (
+                  <>
+                    <span className="muted">{chosen}</span>
+                    <button
+                      type="button"
+                      aria-pressed={favorites.includes(chosen)}
+                      onClick={() => flag(!favorites.includes(chosen), false)}
+                      title={t("newSession.favoritesTip")}
+                    >
+                      {favorites.includes(chosen) ? `★ ${t("newSession.unfavorite")}` : `☆ ${t("newSession.favorite")}`}
+                    </button>
+                    <button type="button" onClick={() => flag(false, !hidden.includes(chosen))} title={t("newSession.hideTip")}>
+                      {hidden.includes(chosen) ? t("newSession.unhide") : t("newSession.hide")}
+                    </button>
+                  </>
+                )}
+                {hidden.length > 0 && (
+                  <label className="row">
+                    <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> {t("newSession.showHidden")}
+                  </label>
+                )}
+              </div>
+            )}
+            {showsModel && providerId && chosen && capsState === "idle" && caps && (
+              <label className="context-limit-row">
+                {t("panel.info.contextLimit")} <span className="muted">{t("newSession.contextLimitHint")}</span>
+                <ContextLimit providerId={providerId} model={chosen} onChanged={() => loadCaps(false)} onError={onError} />
+              </label>
+            )}
+            {showsOptimizer && (
+              <label>
+                {t("newSession.optimizer")}
+                <select value={optimizer} onChange={(e) => setOptimizer(e.target.value)}>
+                  <option value="">{waits?.optimizer ? t("newSession.optimizerWaits") : inheritedLabel(profile?.optimizer, defaults?.optimizer, optimizers)}</option>
+                  <option value={OPTIMIZER_OFF}>{t("newSession.off")}</option>
+                  {optimizers.map((o) => (
+                    <option key={o.id} value={o.id} disabled={o.needsApproval || (!o.path && env?.kind !== "docker")}>
+                      {o.needsApproval ? t("newSession.notApproved", { name: o.name }) : o.path || env?.kind === "docker" ? o.name : t("newSession.notInstalled", { name: o.name })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {workflows.length > 0 && (
+              <label>
+                {t("composer.workflow")}
+                <select value={workflow} onChange={(e) => setWorkflow(e.target.value)}>
+                  <option value="">{inheritedLabel(profile?.workflow, defaults?.workflow, workflows)}</option>
+                  <option value={OPTIMIZER_OFF}>{t("newSession.off")}</option>
+                  {workflows.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.reason ? t("newSession.notApproved", { name: w.name }) : w.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="muted">{t("newSession.workflowTip")}</span>
+              </label>
+            )}
+            <label>
+              {t("newSession.title")} <span className="muted">{t("newSession.optional")}</span>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("app.newSession")} />
+            </label>
+          </div>
+        </details>
         {settings?.trusted && allProfiles.length > 1 && (
           <details className="compare-choice" open={extra.length > 0}>
             <summary>{t("newSession.compare")}</summary>

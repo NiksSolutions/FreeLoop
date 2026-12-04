@@ -2589,6 +2589,7 @@ export const en = {
   "newSession.modeFromEnvironment": "From the environment ({mode})",
   "newSession.title": "Title",
   "newSession.optional": "(optional)",
+  "newSession.more": "More options",
   "newSession.compare": "Also run this task on other profiles, to compare",
   "newSession.compareNote": "Each profile gets its own worktree; the task is sent to all of them at once, and a page shows the runs side by side.",
   "newSession.task": "Task",

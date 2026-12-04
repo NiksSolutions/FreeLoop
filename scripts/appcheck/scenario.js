@@ -173,6 +173,16 @@ await step("a pane shows how full its context is", async () => {
 await step("a provider can be reached from any profile", async () => {
   named(".sidebar header button", "New session").click();
   const profile = await until("the new-session form", () => withText("label", "Profile")?.querySelector("select"));
+  // HRN-004: what most sessions leave as it is folds away, under a line saying what the
+  // optimizer comes to; where the session runs and what it may do stay in sight.
+  const more = document.querySelector("main.main form .more-options");
+  const labelled = (name, inside) => all("main.main form label").some((l) => l.firstChild?.textContent?.trim() === name && !!l.closest(".more-options") === inside);
+  check(
+    "the form folds the optimizer and the title, its line saying what the optimizer is",
+    !!more && !more.open && labelled("Token optimizer", true) && labelled("Title", true) && /Optimizer( off|: )/.test(more.querySelector("summary").textContent),
+    more?.querySelector("summary").textContent,
+  );
+  check("and keeps the environment and the permission mode in sight", labelled("Environment", false) && labelled("Permission mode", false));
   const external = [...profile.options].find((o) => o.value === "claude-code");
   if (!external) throw new Error("no Claude Code profile to start from");
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(profile, external.value);
