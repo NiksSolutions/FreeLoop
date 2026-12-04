@@ -191,6 +191,9 @@ func (e *Engine) DeleteSession(ctx context.Context, sid string) error {
 	e.stopRuntime(sid)
 	e.closeTerminals(sid)
 	e.removeSessionData(ses)
+	e.mu.Lock()
+	delete(e.subagentChoices, sid)
+	e.mu.Unlock()
 	// Whatever the environment is now (it may have been deleted or changed
 	// kind), a container the session had, and an image built for it, go.
 	if err := e.removeSSHCopy(ctx, ses); err != nil {

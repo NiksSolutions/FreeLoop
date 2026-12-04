@@ -125,7 +125,7 @@ func decode(input json.RawMessage, v any, required ...string) error {
 }
 
 func tools() []*tool {
-	return []*tool{readFile(), listDir(), globTool(), grepTool(), writeFile(), editFile(), shellTool(), presentPlan(), askUser(), loadSkill(), taskTool(), webFetch(), webSearch(), todoWrite()}
+	return []*tool{readFile(), listDir(), globTool(), grepTool(), writeFile(), editFile(), shellTool(), presentPlan(), askUser(), loadSkill(), taskTool(), configureSubagents(), webFetch(), webSearch(), todoWrite()}
 }
 
 func readFile() *tool {
@@ -691,15 +691,16 @@ func askUser() *tool {
 }
 
 // taskTool hands a self-contained task to a subagent (HRN-014): a child
-// session with the same folder, profile, model and mode, whose own tool
-// calls go through the permission broker like any session's. The tool
-// itself does nothing but start it, so it needs no approval; the result is
-// the child's final reply, and its transcript stays open to the user.
+// session with the same folder and profile, on the model and mode the user
+// chose for subagents, else the session's own, whose own tool calls go
+// through the permission broker like any session's. The tool itself does
+// nothing but start it, so it needs no approval; the result is the child's
+// final reply, and its transcript stays open to the user.
 func taskTool() *tool {
 	return &tool{
 		spec: provider.ToolSpec{
 			Name:        "task",
-			Description: "Hand a self-contained task to a subagent that works in the same project with the same tools, and get back its final answer. Use it for research or work that would fill your own context, such as surveying a large codebase. The subagent cannot see this conversation: put everything it needs in the prompt.",
+			Description: "Hand a self-contained task to a subagent that works in the same project with the same tools, and get back its final answer. Use it for research or work that would fill your own context, such as surveying a large codebase. The subagent cannot see this conversation: put everything it needs in the prompt. It runs on your model and asks before edits and commands, unless the user chose otherwise through configure_subagents.",
 			InputSchema: schema([]string{"description", "prompt"}, map[string]any{
 				"description": str("A short title for the task, three to six words."),
 				"prompt":      str("The full instructions for the subagent, with every detail it needs."),
@@ -725,7 +726,9 @@ func taskTool() *tool {
 					if text == "" {
 						text = "The subagent finished without a reply."
 					}
-					return result{text: text, content: []any{
+					// The model learns what it ran on, as a choice ends with a restart.
+					ran := fmt.Sprintf("%s\n\n(The subagent ran on %s in %s mode.)", text, res.Model, res.Mode)
+					return result{text: ran, content: []any{
 						map[string]any{"type": "content", "content": map[string]any{"type": "resource_link", "uri": "freeloop://session/" + res.SessionID, "name": "The subagent's transcript"}},
 						textContent(truncate(text, 4000)),
 					}}, nil

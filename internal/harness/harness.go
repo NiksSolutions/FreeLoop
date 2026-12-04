@@ -353,15 +353,46 @@ type Prompt struct {
 }
 
 // Subagents runs a child agent on a task and returns its final reply and
-// the session that holds its transcript.
+// the session that holds its transcript. A child runs on the parent's model
+// and mode until the user chooses others for it.
 type Subagents interface {
 	Run(ctx context.Context, description, prompt string) (SubagentResult, error)
+	// Choices lists the models and modes the user can give the children, and
+	// what the next one gets.
+	Choices(ctx context.Context) (SubagentChoices, error)
+	// Choose sets what the children started from now on run on and may do
+	// without asking. Only the user's answer may set it: a form, which no
+	// rule, mode or hook answers (SEC-001).
+	Choose(ctx context.Context, c SubagentChoice) error
 }
 
-// SubagentResult is a finished subagent.
+// SubagentChoice is a model, and a permission mode, for subagents.
+type SubagentChoice struct {
+	Provider string
+	Model    string
+	Mode     permission.Mode
+}
+
+// SubagentModel is a model the user can give subagents.
+type SubagentModel struct {
+	Provider     string
+	ProviderName string
+	Model        string
+}
+
+// SubagentChoices are what the user can give subagents, and what they get now.
+type SubagentChoices struct {
+	Models  []SubagentModel
+	Modes   []permission.Mode
+	Current SubagentChoice
+}
+
+// SubagentResult is a finished subagent, with the model and mode it ran on.
 type SubagentResult struct {
 	SessionID string
 	Text      string
+	Model     string
+	Mode      permission.Mode
 }
 
 // Fallback is the model a call goes to when the session's model keeps

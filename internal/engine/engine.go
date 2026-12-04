@@ -24,6 +24,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/mcp"
 	"github.com/FinanceNik/Freeloop/internal/netguard"
@@ -190,6 +191,9 @@ type Engine struct {
 	folderArgv func(path string) []string
 	// modelLists remembers each provider's models for the session's model menu.
 	modelLists map[string]modelList
+	// subagentChoices holds, by session, the model and mode the user chose for
+	// its subagents (HRN-014); a session not in it gives them its own.
+	subagentChoices map[string]harness.SubagentChoice
 	// keyAddresses holds, by provider, the address its key is for.
 	keyAddresses map[string]string
 	// approvalSecret signs MCP approvals; read from the Keychain when first needed.
@@ -1012,6 +1016,9 @@ type CreateSessionRequest struct {
 	shareWorktree *session.Session
 	// parent makes the session a subagent of another (HRN-014).
 	parent string
+	// chosenMode says the user chose Mode for this subagent, so bypass holds
+	// as in a session they switched to it (HRN-014, SEC-001).
+	chosenMode bool
 	// Optimizer is the token optimizer to use, or off for none; empty takes
 	// the profile's, then the global default (HRN-019). It is run once to see
 	// that it works. optimizer is a parent's or source's choice, carried over
@@ -1074,7 +1081,7 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 	if mode == "" {
 		mode = permission.Mode(envCfg.DefaultMode)
 	}
-	if !mode.Valid() || mode.Unattended() {
+	if !mode.Valid() || (mode.Unattended() && !req.chosenMode) {
 		mode = permission.ModeAsk
 	}
 	harnessID, model, planEffort := builtin.ID, "", ""

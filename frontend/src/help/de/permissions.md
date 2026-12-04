@@ -24,6 +24,8 @@ Das Modusmenü neben dem Nachrichtenfeld zeigt den aktuellen Modus.
 
 > Neue Sitzungen starten in Fragen, Änderungen annehmen oder Planen. Automatisch oder Umgehen wird innerhalb einer Sitzung gewählt, und nur in einem vertrauenswürdigen Projekt. Umgehen setzt zuerst **Umgehungsmodus für Sitzungen wählbar machen** unter Einstellungen → Berechtigungen voraus. Ein Befehl, der eine Sandbox verlässt, fragt jedes Mal nach, auch im Umgehungsmodus.
 
+**Subagenten.** Der eingebaute Agent kann eine Aufgabe an einen Subagenten übergeben. Dieser läuft mit dem Modell der Sitzung und in ihrem Modus, oder in Fragen, wenn die Sitzung in Automatisch oder Umgehen ist. Bitten Sie den Agenten um Subagenten mit einem anderen Modell oder um solche, die ohne Rückfrage arbeiten, zeigt er Ihnen ein Formular: Sie wählen das Modell und den Modus, in dem seine Subagenten von da an laufen, bis er erneut fragt oder Freeloop neu startet. Umgehen wird nur angeboten, wo Sie es für eine Sitzung wählen könnten, und solange die Sitzung plant, lesen ihre Subagenten nur.
+
 ## Regeln
 
 Eine Regel nennt ein Werkzeug und optional einen Befehl oder Pfad und erlaubt oder verbietet ihn. Globale Regeln kommen aus Einstellungen → Richtlinie oder von **Immer: überall** und liegen in `rules.yaml`. **Immer: diese Sitzung** speichert eine Regel, die mit der Sitzung endet. Auch Umgebungen, Profile und vertrauenswürdige Projekte können Regeln mitbringen, doch die Regeln eines Projekts können nur verbieten.

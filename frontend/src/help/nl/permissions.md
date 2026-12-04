@@ -24,6 +24,8 @@ Het modusmenu naast het berichtvak toont de huidige modus.
 
 > Nieuwe sessies starten in Vragen, Wijzigingen accepteren of Plannen. Automatisch of Omzeilen wordt binnen een sessie gekozen, en alleen in een vertrouwd project. Omzeilen vereist eerst **Omzeilmodus kiesbaar maken voor een sessie** in Instellingen → Toestemmingen. Een opdracht die een sandbox verlaat, vraagt elke keer, ook bij omzeilen.
 
+**Subagents.** De ingebouwde agent kan een taak aan een subagent overdragen. Die draait op het model van de sessie en in haar modus, of in Vragen als de sessie in Automatisch of Omzeilen staat. Vraag je de agent om subagents op een ander model, of om subagents die zonder vragen werken, dan toont hij je een formulier: je kiest het model en de modus waarin zijn subagents vanaf dan draaien, tot hij opnieuw vraagt of Freeloop opnieuw start. Omzeilen wordt alleen aangeboden waar je het voor een sessie zou kunnen kiezen, en zolang de sessie plant, lezen haar subagents alleen.
+
 ## Regels
 
 Een regel noemt een hulpprogramma en optioneel een opdracht of pad, en staat het toe of weigert het. Globale regels komen uit Instellingen → Beleid of van **Altijd: overal** en staan in `rules.yaml`. **Altijd: deze sessie** bewaart een regel die met de sessie eindigt. Ook omgevingen, profielen en vertrouwde projecten kunnen regels meebrengen, maar de regels van een project kunnen alleen weigeren.

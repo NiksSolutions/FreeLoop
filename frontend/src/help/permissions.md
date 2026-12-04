@@ -24,6 +24,8 @@ The mode menu beside the message box shows the current mode.
 
 > New sessions start in Ask, Accept edits or Plan. You choose Auto or Bypass inside a session, and only in a trusted project. Bypass first needs **Allow bypass mode to be chosen for a session** in Settings → Permissions. A command that leaves a sandbox asks every time, even in bypass.
 
+**Subagents.** The built-in agent can hand a task to a subagent. It runs on the session's model and in its mode, or in Ask if the session is in Auto or Bypass. Ask the agent for subagents on another model, or for ones that work without asking, and it shows you a form: you choose the model and the mode its subagents run in from then on, until it asks again or Freeloop restarts. Bypass is offered only where you could choose it for a session, and while the session plans, its subagents only read.
+
 ## Rules
 
 A rule names a tool and, optionally, a command or path, and allows or denies it. Global rules come from Settings → Policy or **Always: everywhere** and live in `rules.yaml`. **Always: this session** saves a rule that ends with the session. Environments, profiles and trusted projects can carry rules too, but a project's rules can only deny.

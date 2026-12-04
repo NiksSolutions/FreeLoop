@@ -61,10 +61,16 @@ func (Harness) NewSession(_ context.Context, p harness.Params) (harness.Session,
 		if t.spec.Name == "load_skill" && p.Skills == nil {
 			allowed = false
 		}
-		if t.spec.Name == "task" && p.Subagents == nil {
+		// configure_subagents goes with task: a tool set that offers task offers both.
+		name := t.spec.Name
+		if name == "configure_subagents" {
+			name = "task"
+			allowed = len(p.Tools) == 0 || slices.Contains(p.Tools, name)
+		}
+		if name == "task" && p.Subagents == nil {
 			allowed = false
 		}
-		if allowed && !slices.Contains(p.DisabledTools, t.spec.Name) {
+		if allowed && !slices.Contains(p.DisabledTools, t.spec.Name) && !slices.Contains(p.DisabledTools, name) {
 			offered = append(offered, t)
 		}
 	}
@@ -681,6 +687,9 @@ func (s *session) runTool(ctx context.Context, c provider.Part, mode permission.
 		// hook that denies the plan is reported as such below.
 		if c.ToolName == "ask_user" && d.Actor == permission.ActorUser {
 			return fail("The user chose not to answer. Go on with your best judgement, and say what you assumed.", "failed")
+		}
+		if c.ToolName == "configure_subagents" && d.Actor == permission.ActorUser {
+			return fail("The user chose not to change the subagents: they run as before. Do not ask again unless the user wants to change them.", "failed")
 		}
 		if c.ToolName == "present_plan" && d.Actor == permission.ActorUser {
 			msg := "The user wants to keep planning."
