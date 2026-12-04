@@ -70,11 +70,20 @@ func TestSaveColorsRoundTripAndRefusal(t *testing.T) {
 	}
 }
 
-// The names must stay in step with the tokens the style sheet defines.
+// The names must stay in step with the tokens the style sheet defines, in the parts
+// frontend/src/app.css imports.
 func TestColorTokensExistInTheStyleSheet(t *testing.T) {
-	css, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "app.css"))
-	if err != nil {
-		t.Fatal(err)
+	parts, err := filepath.Glob(filepath.Join("..", "..", "frontend", "src", "styles", "*.css"))
+	if err != nil || len(parts) == 0 {
+		t.Fatalf("no parts of the style sheet: %v", err)
+	}
+	var css []byte
+	for _, p := range parts {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		css = append(css, b...)
 	}
 	for _, name := range ColorTokens {
 		if !strings.Contains(string(css), "--"+name+":") {

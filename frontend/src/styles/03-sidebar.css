@@ -1,0 +1,516 @@
+/* Part 3 of the look, in the order app.css imports them. The sidebar: its sessions and their status, the way into Settings and its page list, status pills. */
+
+/* Sidebar: the darkest layer, like the panel. */
+.sidebar {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-app);
+  border-right: 1px solid var(--border);
+  min-height: 0;
+}
+
+.sidebar header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 12px 10px 16px;
+}
+
+.sidebar h1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(15rem / 14);
+  font-weight: min(900, calc(var(--weight-text) + 250));
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.sidebar nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px;
+}
+
+.sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sidebar footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--border);
+}
+
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.footer-links button {
+  padding: 3px 10px;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.footer-links button:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: transparent;
+  color: var(--text);
+}
+
+/* The queue's icon says how many tasks wait, as a small number on its corner. */
+.footer-links .footer-queue {
+  position: relative;
+}
+
+.footer-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 1.1em;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: calc(10rem / 14);
+  line-height: 1.5;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.footer-links .footer-cost {
+  flex: none;
+  margin-left: auto;
+  padding-inline: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Help ends the row, over Settings; the cost, when shown, sits just before it. */
+.footer-links .footer-help {
+  margin-left: auto;
+}
+
+.footer-links .footer-cost + .footer-help {
+  margin-left: 0;
+}
+
+.footer-links button[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--link);
+}
+
+.footer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Settings sits at the row's end; the layout icons start where the row above does. */
+.footer-row .settings-link {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* The bell's place while the attention link above stands in for it. */
+.footer-gap {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+/* One entry for the whole settings area, as in most Mac apps. */
+.settings-link,
+.settings-nav button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.settings-link:hover:not(:disabled),
+.settings-nav button:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.settings-link[aria-current="page"],
+.settings-nav button[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--link);
+}
+
+.icon {
+  flex: none;
+}
+
+/* The settings area: a column of its pages beside the page itself. */
+.settings-area {
+  display: grid;
+  grid-template-columns: 208px 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-nav {
+  overflow-y: auto;
+  padding: 12px 8px;
+  border-right: 1px solid var(--border);
+}
+
+.settings-nav h2 {
+  margin: 14px 10px 4px;
+  font-size: calc(11rem / 14);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.settings-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-nav li + li {
+  margin-top: 1px;
+}
+
+.settings-nav .settings-back {
+  width: auto;
+  padding: 4px 10px 4px 6px;
+  font-size: calc(13rem / 14);
+}
+
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Narrow windows: the page list goes across the top. */
+@media (max-width: 900px) {
+  .settings-area {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .settings-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-nav section,
+  .settings-nav ul {
+    display: contents;
+  }
+
+  .settings-nav h2 {
+    display: none;
+  }
+
+  .settings-nav button {
+    width: auto;
+  }
+}
+
+.session-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 1px;
+  padding: 5px 8px;
+  text-align: left;
+  background: transparent;
+  /* Flat: only the row under the pointer and the open one have a background. */
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+}
+
+.session-row:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: transparent;
+}
+
+.session-row[aria-current="true"] {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+/* A session's status as a dot before its title; the word is in its tooltip. */
+.status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.status-running {
+  background: var(--link);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.status-waiting_permission {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.status-waiting_input {
+  background: transparent;
+  border: 1.5px solid var(--link);
+}
+
+.status-queued {
+  background: transparent;
+  border: 1.5px dashed var(--muted);
+}
+
+.status-error {
+  background: var(--danger);
+}
+
+/* The agent's mark is quiet until its row is pointed at or open (GUI-034). */
+.session-row:not([aria-current="true"]):not(:hover) .source-mark:not(.source-mark-picture) {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.session-row[aria-current="true"] .session-title {
+  color: var(--text);
+}
+
+/* The title and, unless the session is idle, its status. */
+.session-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.session-line .badge {
+  flex: none;
+}
+
+.session-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 2em;
+  max-width: 45%;
+  margin-left: auto;
+  font-size: calc(11rem / 14);
+}
+
+.session-project-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-by {
+  justify-content: space-between;
+  font-size: calc(12rem / 14);
+}
+
+.session-title {
+  min-width: 0;
+  font-weight: var(--weight-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  /* Clipping is to the line box, and an emoji is taller than the text around it. */
+  line-height: 1.5;
+}
+
+.session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
+  font-size: calc(12rem / 14);
+}
+
+.project-group {
+  margin-bottom: 12px;
+}
+
+.project-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(11rem / 14);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  margin: 6px 10px 3px 5px;
+}
+
+/* The name lines up with the sessions under it, with the arrow after it. */
+.project-toggle {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 4px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border-color: transparent;
+}
+
+.project-toggle:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+}
+
+/* The arrow shows when it can be used, or when the project is closed. */
+.project-toggle svg {
+  flex: none;
+  opacity: 0;
+  transition: transform 0.1s;
+}
+
+.project-group:hover .project-toggle svg,
+.project-toggle:focus-visible svg,
+.project-toggle[aria-expanded="false"] svg {
+  opacity: 1;
+}
+
+.project-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+
+.filter-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.filters input[type="search"] {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 4px 6px;
+  color: var(--muted);
+}
+
+.filter-toggle[aria-expanded="true"] {
+  color: var(--link);
+}
+
+.filters > .row {
+  flex-wrap: wrap;
+}
+
+.filters > .row select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.filters > .row label {
+  white-space: nowrap;
+}
+
+/* Status pills */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: calc(11rem / 14);
+  line-height: 18px;
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+}
+
+.badge-running {
+  color: var(--link);
+  border-color: transparent;
+  background: var(--accent-soft);
+}
+
+.badge-running::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+/* Waiting for the user: the blue. */
+.badge-waiting_permission {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.badge-error {
+  color: var(--danger);
+  border-color: transparent;
+  background: var(--danger-soft);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.chip-on {
+  border-color: var(--accent);
+  color: var(--link);
+  background: var(--accent-soft);
+}

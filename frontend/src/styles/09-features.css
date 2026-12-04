@@ -1,0 +1,1399 @@
+/* Part 9 of the look, in the order app.css imports them. MCP resources, handoffs, the file viewer, subagents, the terminal, tags, the usage dashboard, Appearance's fonts, styles and colors, review comments, pictures, worktree setup, pull requests, issues, compared runs, the to-do list and the app preview. */
+
+/* MCP resources and prompts (MCP-007) */
+.attach-picker {
+  display: flex;
+  flex-direction: column;
+}
+
+.attach-picker input {
+  margin: 4px;
+}
+
+.attach-picker ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  margin-block: 0 4px;
+  padding: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px 1px 8px;
+  font-size: calc(12rem / 14);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+}
+
+.prompt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prompt-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Handoff from another session (HRN-012) */
+.handoff {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-card);
+  font-size: calc(13rem / 14);
+}
+
+.handoff summary {
+  cursor: pointer;
+}
+
+.handoff .md,
+.handoff pre {
+  margin: 6px 0 0;
+  max-height: 24em;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+/* Skill authoring (SKL-007) */
+.skill-create,
+.skill-test {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.skill-create label,
+.skill-test label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* File tree and viewer (GUI-013) */
+.files-panel {
+  display: grid;
+  grid-template-columns: minmax(140px, 2fr) 3fr;
+  gap: 8px;
+  min-height: 0;
+  height: 100%;
+}
+
+.file-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  font-size: calc(13rem / 14);
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 6px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--r-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-row:hover,
+.file-on {
+  background: var(--bg-card);
+}
+
+.file-icon {
+  display: inline-block;
+  width: 1em;
+  color: var(--muted);
+}
+
+.file-agent {
+  font-weight: var(--weight-strong);
+}
+
+.file-mark {
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.file-git .file-mark {
+  background: var(--muted);
+}
+
+.file-view {
+  min-width: 0;
+  overflow: auto;
+}
+
+.file-view-head {
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+/* A PDF takes the height, and most of the width from the tree. */
+.files-panel:has(.file-pdf) {
+  grid-template-columns: minmax(100px, 1fr) 3fr;
+}
+
+.file-view:has(.file-pdf) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.file-pdf {
+  flex: 1;
+  min-height: 240px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.file-view-switch {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.file-view-switch button {
+  padding: 2px 8px;
+  font-size: calc(12rem / 14);
+}
+
+/* Wrapped, unlike source, and with room to read. */
+.file-markdown {
+  max-width: 72ch;
+  padding-right: 8px;
+  overflow-wrap: break-word;
+}
+
+.file-text {
+  margin: 0;
+  font-size: calc(12rem / 14);
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.file-line {
+  display: inline-block;
+  min-width: 3em;
+  margin-right: 10px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+
+/* Subagents under their parent (HRN-014) */
+/* Under the chat that started them, further in, on a line back to it. */
+.sidebar .subagents {
+  list-style: none;
+  margin: 0 0 8px 12px;
+  padding: 0 0 0 14px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.session-child {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  font-size: calc(12rem / 14);
+}
+
+/* Skills from git (SKL-006) */
+.skill-diff {
+  max-height: 20em;
+  overflow: auto;
+  font-size: calc(12rem / 14);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 6px 8px;
+}
+
+.skill-update {
+  margin-top: 6px;
+}
+
+.pr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pr-form p {
+  margin: 0;
+}
+
+.pr-base {
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+  padding: 0 4px;
+}
+
+.row-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The integrated terminal (GUI-012). */
+.terminal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  min-height: 320px;
+}
+
+.terminal-tabs {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.terminal-tab-on button:first-child {
+  font-weight: var(--weight-strong);
+}
+
+.terminal-where {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-box {
+  flex: 1;
+  min-height: 280px;
+  padding: 4px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+/* Session tags and saved filters (SES-013). */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: calc(11rem / 14);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.tags form {
+  display: contents;
+}
+
+.tag-editable button {
+  border: 0;
+  background: none;
+  padding: 0 0 0 2px;
+  color: var(--faint);
+  font-size: calc(12rem / 14);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tag-editable button:hover,
+.tag-editable button:focus-visible {
+  color: var(--text);
+}
+
+.tag-input {
+  width: 110px;
+  padding: 1px 8px;
+  font-size: calc(11rem / 14);
+  border-radius: 999px;
+}
+
+.tag-add {
+  font-size: calc(11rem / 14);
+}
+
+.saved-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.saved-filters form input {
+  width: 100px;
+  min-width: 0;
+}
+
+.saved-filter {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: calc(12rem / 14);
+}
+
+.saved-filter button {
+  border: 0;
+  background: none;
+  padding: 1px 4px 1px 8px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.saved-filter .saved-filter-remove {
+  padding: 1px 8px 1px 2px;
+  color: var(--faint);
+}
+
+.saved-filter-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Agent text shown as it is when it cannot be formatted. */
+.md-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  margin: 0;
+}
+
+/* Usage dashboard (PRV-008). */
+.usage-page {
+  max-width: 1100px;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.segmented button {
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: calc(12.5rem / 14);
+  white-space: nowrap;
+}
+
+.segmented button:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.segmented button.on,
+.segmented button.on:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.segmented button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The fonts of Settings → Appearance (GUI-025). */
+.font-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.font-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The font and its weight side by side; the weight's menu as wide as its names. */
+.font-pick {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.font-pick .font-family {
+  flex: 1;
+  min-width: 0;
+}
+
+.font-pick .font-weight {
+  flex: none;
+}
+
+.font-note {
+  color: var(--warn);
+  font-size: calc(12rem / 14);
+}
+
+/* The styles of Settings → Appearance (GUI-053). */
+.style-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.style-picker p {
+  margin: 0;
+}
+
+.style-name {
+  width: 16em;
+  max-width: 100%;
+}
+
+/* The colors of Settings → Appearance (GUI-022). */
+.color-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.color-editor > .row {
+  flex-wrap: wrap;
+}
+
+.color-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.color-group legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+}
+
+.color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.color-row input[type="color"] {
+  flex: none;
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: 1px solid var(--input-border);
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.color-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.color-row .color-text {
+  flex: none;
+  width: 190px;
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+  font-size: calc(12rem / 14);
+}
+
+.color-row .color-text[aria-invalid] {
+  border-color: var(--danger);
+}
+
+.color-reset {
+  flex: none;
+  font-size: calc(12rem / 14);
+}
+
+.color-reset:disabled {
+  visibility: hidden;
+}
+
+.color-warning {
+  margin: 0;
+  color: var(--warn);
+}
+
+.usage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 18px;
+}
+
+.usage-filters-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* A reload keeps the last numbers in place, dimmed. */
+.usage-body {
+  transition: opacity 0.15s;
+}
+
+.usage-loading {
+  opacity: 0.55;
+}
+
+.usage-empty {
+  padding: 40px 0;
+  text-align: center;
+}
+
+.usage-figures {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.usage-hero,
+.usage-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  min-width: 0;
+}
+
+.usage-hero > span,
+.usage-tile > span {
+  font-size: calc(12rem / 14);
+}
+
+.usage-hero strong {
+  font-size: calc(44rem / 14);
+  font-weight: var(--weight-strong);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.usage-tile strong {
+  font-size: calc(22rem / 14);
+  font-weight: var(--weight-strong);
+}
+
+.usage-note {
+  margin: 4px 0 14px;
+  font-size: calc(12.5rem / 14);
+}
+
+.usage-card {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow-x: auto;
+}
+
+.usage-card h3 {
+  margin: 0 0 10px;
+  font-size: calc(13rem / 14);
+  font-weight: var(--weight-strong);
+}
+
+.usage-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  align-items: baseline;
+}
+
+.usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+}
+
+.usage-legend li {
+  display: inline-flex;
+  align-items: center;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-swatch {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 7px;
+  vertical-align: baseline;
+}
+
+.usage-chart {
+  position: relative;
+  width: 100%;
+}
+
+.usage-chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.usage-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.usage-baseline {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.usage-axis {
+  fill: var(--faint);
+  font-size: calc(11rem / 14);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-hit {
+  fill: transparent;
+  outline: none;
+}
+
+.usage-col-on path {
+  filter: brightness(1.12);
+}
+
+.usage-col-on .usage-hit,
+.usage-hit:focus-visible {
+  fill: var(--accent-soft);
+  fill-opacity: 0.5;
+}
+
+.usage-hit:focus-visible {
+  stroke: var(--focus);
+  stroke-width: 2px;
+}
+
+.usage-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  min-width: min(150px, 100%);
+  max-width: min(260px, 100%);
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+  font-size: calc(12rem / 14);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.usage-tip-head {
+  margin-bottom: 4px;
+}
+
+.usage-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.usage-key-line {
+  flex: none;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: calc(12.5rem / 14);
+}
+
+.usage-table th {
+  text-align: left;
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.usage-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.usage-table tr:last-child td {
+  border-bottom: none;
+}
+
+.usage-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.usage-share-col {
+  width: 22%;
+  min-width: 120px;
+}
+
+.usage-share-col .muted {
+  font-size: calc(11.5rem / 14);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-share {
+  display: inline-block;
+  width: calc(100% - 44px);
+  height: 8px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.usage-share span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+}
+
+.usage-table-view {
+  margin-top: 8px;
+}
+
+.usage-table-view summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: calc(12rem / 14);
+}
+
+.usage-table-view table {
+  margin-top: 8px;
+}
+
+.usage-table td:first-child {
+  white-space: nowrap;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Review comments on the diff (GUI-019). */
+.diff-no-button {
+  border: none;
+  background: none;
+  border-radius: 0;
+  padding: 0 6px 0 0;
+  font: inherit;
+  color: var(--muted);
+  text-align: right;
+  cursor: pointer;
+}
+
+.diff-no-button:hover,
+.diff-no-button:focus-visible {
+  color: var(--accent-text);
+  background: var(--accent);
+  outline: none;
+}
+
+.review-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin: 6px 0;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+
+.review-hint {
+  font-size: calc(12rem / 14);
+}
+
+.review-count {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.review-comment,
+.review-editor {
+  white-space: normal;
+  font-family: var(--font-text);
+  font-size: calc(12.5rem / 14);
+  margin: 4px 8px 6px 6.4em;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  max-width: 520px;
+}
+
+.review-comment-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.review-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.review-editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  margin-bottom: 6px;
+}
+
+/* Pictures in prompts (SES-015). */
+.composer-drop textarea,
+.session.file-drop-target-active .composer textarea {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+/* Files dragged over a session's pane (SES-019): the Wails runtime marks the pane while
+   a drop would land there, and the pane and its message box show it. */
+.session.file-drop-target-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+.attach-copying {
+  margin-block: 0 4px;
+  font-size: calc(12rem / 14);
+}
+
+/* Long names wrap, here and in a sent message. */
+.chip,
+.attached code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A child of .composer keeps its auto side margins, or it leaves the column. */
+.picture-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picture-strip li {
+  position: relative;
+}
+
+.picture-strip img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+}
+
+.picture-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  line-height: 1;
+  font-size: calc(13rem / 14);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+
+.msg-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.msg-picture {
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.msg-picture img {
+  display: block;
+  max-width: 220px;
+  max-height: 160px;
+  border-radius: var(--r-sm);
+}
+
+.msg-picture-loading {
+  display: inline-block;
+  width: 120px;
+  height: 80px;
+  background: var(--surface-2);
+}
+
+/* A picture over the whole window, zoomed and moved by the user (PictureViewer.tsx).
+   Drawn on the document's body, so no transcript item or pane confines it. */
+.picture-view {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.85);
+  outline: none;
+}
+
+.picture-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.picture-stage img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+}
+
+.picture-movable img {
+  cursor: grab;
+}
+
+.picture-dragging,
+.picture-dragging img {
+  cursor: grabbing;
+}
+
+.picture-tools {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: rgba(20, 20, 24, 0.75);
+  color: #f2f2f2;
+}
+
+.picture-tools button {
+  min-width: 30px;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+
+.picture-tools button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.picture-zoom {
+  min-width: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.picture-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: var(--r-md);
+  background: rgba(20, 20, 24, 0.6);
+  color: #d8d8d8;
+  font-size: calc(12rem / 14);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* Worktree setup and scripts (SES-016). */
+.setup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: calc(13rem / 14);
+}
+
+.setup-running {
+  border-color: var(--accent);
+}
+
+.setup-failed {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.setup-output {
+  max-height: 220px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 8px;
+  font-size: calc(12rem / 14);
+  white-space: pre-wrap;
+  background: var(--bg);
+  border-radius: var(--r-sm);
+}
+
+.worktree-scripts {
+  margin: 4px 0 2px 24px;
+  font-size: calc(12.5rem / 14);
+}
+
+.worktree-scripts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.worktree-scripts-list code {
+  margin-right: 4px;
+}
+
+.worktree-scripts-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.worktree-scripts-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Pull request checks (SES-018). */
+.pr-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.pr-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: calc(12.5rem / 14);
+}
+
+.pr-check-mark {
+  display: inline-block;
+  width: 1.2em;
+  font-weight: var(--weight-strong);
+}
+
+.pr-check-pass .pr-check-mark {
+  color: var(--ok);
+}
+
+.pr-check-fail .pr-check-mark,
+.pr-check-cancel .pr-check-mark {
+  color: var(--danger);
+}
+
+.pr-check-pending .pr-check-mark {
+  color: var(--warn);
+}
+
+/* Starting from a GitHub issue (SES-017). */
+.issue-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.issue-picker input[type="search"] {
+  flex: 1;
+}
+
+.issue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.issue-list button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 6px 4px;
+  border-radius: var(--r-sm);
+}
+
+.issue-list button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+/* Compare runs (HRN-016). */
+.compare-page {
+  max-width: 1200px;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.compare-run {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  min-width: 0;
+}
+
+.compare-run header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-model {
+  font-size: calc(12rem / 14);
+}
+
+.compare-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+}
+
+.compare-stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.compare-stats dt {
+  font-size: calc(11rem / 14);
+  color: var(--muted);
+}
+
+.compare-stats dd {
+  margin: 0;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-reply {
+  margin: 0;
+  font-size: calc(12.5rem / 14);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--surface);
+  border-radius: var(--r-sm);
+}
+
+/* The agent's to-do list (HRN-017). */
+.todo-list {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: calc(12.5rem / 14);
+}
+
+.todo-list summary {
+  cursor: pointer;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.todo-list ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.todo-completed {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.todo-in_progress {
+  font-weight: var(--weight-strong);
+}
+
+/* Review by a second agent (HRN-018). */
+.agent-review input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.agent-review-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-review-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.agent-review-reply {
+  margin: 0;
+  font-size: calc(12.5rem / 14);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 200px;
+  overflow: auto;
+}
+
+/* App preview (GUI-020). */
+.preview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+}
+
+.preview-bar input {
+  flex: 1;
+  min-width: 120px;
+}
+
+.preview-note {
+  font-size: calc(12.5rem / 14);
+}
+
+.preview-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 320px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: #fff;
+}

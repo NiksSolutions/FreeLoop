@@ -1,0 +1,603 @@
+/* Part 4 of the look, in the order app.css imports them. The main column and a session: its header, the conversation, tool calls. */
+
+/* Main column */
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.banner {
+  margin: 10px 16px 0;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.banner.warn {
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+  background: color-mix(in srgb, var(--warn) 9%, var(--surface));
+}
+
+.banner.error {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.empty {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.page {
+  padding: 24px 32px 40px;
+  overflow-y: auto;
+  max-width: 760px;
+}
+
+.page > h2:first-child {
+  margin-top: 4px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 14px 16px;
+  margin-bottom: 10px;
+}
+
+.provider-list {
+  list-style: none;
+  padding: 0;
+}
+
+.provider-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.provider-list li > .row button {
+  white-space: nowrap;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.form label.row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.form .row input {
+  flex: 1;
+}
+
+.model-flags {
+  gap: 6px;
+  align-items: center;
+}
+
+/* What most sessions leave as it is, folded under one line that says what the
+   optimizer and the workflow come to (HRN-004). */
+.more-options > summary {
+  cursor: pointer;
+}
+
+.more-options-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* Session */
+.session-layout {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  /* A pane narrower than the conversation's column (760px) squeezes the
+     column; without this the session keeps its width and runs past the pane. */
+  min-width: 0;
+}
+
+.session-layout > .session {
+  min-width: 0;
+}
+
+.session {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.session-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 12px 8px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.session-header h2 {
+  flex: 0 1 auto;
+  min-width: 4em;
+  margin: 0;
+  overflow: hidden;
+  font-size: calc(14rem / 14);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.session-header p {
+  margin: 3px 0 0;
+  font-size: calc(12rem / 14);
+}
+
+/* One line: the title, then what it is on, which gives way first. */
+.session-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-titleline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.session-sub {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: calc(12rem / 14);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-size: calc(12rem / 14);
+}
+
+.session-actions > button,
+.session-actions .export-menu summary {
+  padding: 2px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.session-actions > button:hover:not(:disabled),
+.session-actions .export-menu summary:hover {
+  background: var(--surface);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.export-group {
+  padding: 2px 10px;
+  font-size: calc(11rem / 14);
+}
+
+button[aria-pressed="true"],
+button.ghost[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--link);
+  border-color: transparent;
+}
+
+/* The conversation: a readable column in the middle. */
+.conversation {
+  flex: 1;
+  overflow-y: auto;
+  /* One long word must not make everything scroll sideways; code blocks and
+     tables scroll by themselves. Not "anywhere", which would squeeze table cells. */
+  overflow-x: hidden;
+  overflow-wrap: break-word;
+  padding: 20px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.conversation > * {
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+
+.msg {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.msg-agent {
+  white-space: normal;
+}
+
+/* Long transcripts: WebKit skips layout and paint of items off screen. drawOnce in
+   scrollPlace.ts draws each once, since until then this height is only a guess and
+   scrolling up jumps. */
+.conversation > *:not(:nth-last-child(-n + 3)) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+/* The user's message: a bubble on the right of the column (it sits in an
+   unstyled wrapper, so margins rather than align-self move it). */
+.msg-user {
+  width: fit-content;
+  max-width: min(80%, 620px);
+  margin-left: auto;
+  margin-right: 0;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  border-bottom-right-radius: var(--r-xs);
+  padding: 9px 14px;
+}
+
+.thought summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: calc(12rem / 14);
+}
+
+.msg-thought {
+  white-space: pre-wrap;
+  color: var(--muted);
+  font-size: calc(12rem / 14);
+  padding: 4px 0 0 12px;
+  border-left: 2px solid var(--border);
+}
+
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md-table,
+.md-code {
+  margin: 0 0 10px;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 14px 0 6px;
+}
+
+.md ul,
+.md ol {
+  padding-left: 22px;
+}
+
+.md code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  padding: 1px 5px;
+}
+
+.md blockquote {
+  border-left: 3px solid var(--border-strong);
+  padding-left: 12px;
+  color: var(--muted);
+}
+
+.md a {
+  color: var(--link);
+}
+
+.md-table {
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+}
+
+.md th,
+.md td {
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  text-align: left;
+}
+
+.md-code {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-app);
+  overflow: hidden;
+}
+
+.md-code-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 4px 3px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: calc(11rem / 14);
+  color: var(--muted);
+}
+
+.md-code-bar button {
+  font-size: calc(11rem / 14);
+  padding: 1px 8px;
+  border-radius: var(--r-xs);
+}
+
+.md-code pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.md-code code {
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+/* Tool calls */
+.tool {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  padding: 8px 12px;
+}
+
+/* A finished call is a line; it becomes a card when opened. */
+.tool-completed:not([open]) {
+  border-color: transparent;
+  background: transparent;
+  padding-block: 2px;
+}
+
+.tool-run > summary {
+  cursor: pointer;
+  padding: 2px 12px;
+  font-size: calc(12rem / 14);
+}
+
+.tool-run > summary:hover {
+  color: var(--text);
+}
+
+.tool-run[open] > summary {
+  margin-bottom: 4px;
+}
+
+.tool > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+
+/* Only the title gives way on a narrow card; what follows it stays on its one line. */
+.tool > summary > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.tool > summary > .tool-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.tool > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool[open] > summary {
+  margin-bottom: 6px;
+}
+
+/* A call waiting for the user carries the blue. */
+.tool-waiting {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.tool-title {
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+  font-size: calc(12rem / 14);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: none;
+}
+
+.dot-in_progress {
+  background: var(--link);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.dot-completed {
+  background: var(--ok);
+}
+
+.dot-failed {
+  background: var(--danger);
+}
+
+.decision {
+  margin-left: auto;
+  font-size: calc(11rem / 14);
+}
+
+.decision-denied,
+.decision-cancelled {
+  color: var(--danger);
+}
+
+.decision-allowed {
+  color: var(--ok);
+}
+
+/* An edit's input as it came, folded under its diff (GUI-006). */
+.tool-input-raw {
+  margin-top: 6px;
+}
+
+.tool-input-raw > summary {
+  cursor: pointer;
+  font-size: calc(12rem / 14);
+}
+
+.tool-input-raw[open] > summary {
+  margin-bottom: 4px;
+}
+
+.tool-input,
+.tool-output,
+.diff pre {
+  max-height: 320px;
+  overflow: auto;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diff .add {
+  background: var(--add);
+}
+
+.diff .del {
+  background: var(--del);
+}
+
+.plan {
+  white-space: pre-wrap;
+  padding: 8px 0;
+}
+
+.approval {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.approval p {
+  margin: 0;
+}
+
+.approval-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.approval-buttons kbd {
+  margin-left: 6px;
+  padding: 0 5px;
+  font: inherit;
+  font-size: 0.78em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+.mcp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 420px;
+}
+
+.mcp-field-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.mcp-field .muted {
+  font-size: calc(12rem / 14);
+}
+
+.turn-end {
+  color: var(--faint);
+  font-size: calc(12rem / 14);
+  text-align: center;
+  padding: 2px 0;
+}
+
+.turn-end-warn {
+  color: var(--warn);
+}
+
+.working {
+  font-size: calc(12rem / 14);
+  color: var(--link);
+}
+
+/* The composer: a rounded box floating at the foot of the column. */
+.composer {
+  position: relative;
+  padding: 8px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.composer > * {
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}

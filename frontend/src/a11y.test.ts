@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { contrast, editMark, heardChange, kindMark, pickLabel, quietCommand, screenName, scrollMotion, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand } from "./a11y.ts";
 import { setLanguage } from "./i18n.ts";
+import { appCss } from "./appCss.ts";
 
 test("a screen has a name, and a session goes by its title", () => {
   assert.equal(screenName("board"), "Board");
@@ -60,7 +61,7 @@ test("contrast follows WCAG's formula", () => {
 
 // NFR-A11Y-002: every colour used for text is AA on every surface, in each
 // theme block of the stylesheet, and an input's outline can be seen (WCAG 1.4.11).
-const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
+const css = appCss((url) => readFileSync(url, "utf8"));
 function themes(): Record<string, Record<string, string>> {
   const out: Record<string, Record<string, string>> = {};
   const blocks: [string, RegExp][] = [

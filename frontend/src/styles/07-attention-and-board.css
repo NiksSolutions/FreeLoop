@@ -1,0 +1,657 @@
+/* Part 7 of the look, in the order app.css imports them. The first-run guide, Needs attention, the Board and its runs, a review's answer. */
+
+/* First-run guide: the two ways to run agents (GUI-010). */
+.choice {
+  margin-bottom: 14px;
+}
+
+.choice h3 {
+  margin: 0 0 4px;
+}
+
+.agent-choices {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-lg);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.agent-choice p {
+  margin: 4px 0 0;
+}
+
+.agent-choice button {
+  flex: none;
+}
+
+/* The Node.js an agent needs, and its download (HRN-022): beside the card's text in
+   the first-run guide, under it on the Providers page. */
+.node-offer {
+  min-width: 0;
+}
+
+.agent-choice > .node-offer {
+  flex: none;
+  width: 18rem;
+}
+
+.node-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.node-progress progress {
+  width: 100%;
+}
+
+details.choice {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 14px 18px;
+  background: var(--surface);
+}
+
+details.choice > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+details.choice > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.choice > summary h3::after {
+  content: " ›";
+  color: var(--muted);
+}
+
+details.choice[open] > summary {
+  margin-bottom: 12px;
+}
+
+details.choice[open] > summary h3::after {
+  content: "";
+}
+
+/* Attention view (GUI-002) */
+.attention-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 8px 8px;
+  padding: 7px 10px;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+.attention-link:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: transparent;
+}
+
+.attention-link[aria-current="page"] {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+.attention-link-on {
+  font-weight: var(--weight-strong);
+}
+
+/* Board view (GUI-016). */
+.board-page {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* The Board itself scrolls; an open issue panel stands beside it. */
+.board-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 20px;
+  box-sizing: border-box;
+}
+
+.issue-panel {
+  flex: none;
+  width: min(28rem, 45%);
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+}
+
+.issue-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.issue-panel-head h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.issue-panel-file code {
+  overflow-wrap: anywhere;
+}
+
+.issue-panel-text {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+.issue-panel-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issue-panel-sessions li {
+  overflow-wrap: anywhere;
+}
+
+button.issue-title {
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+button.issue-title:hover {
+  text-decoration: underline;
+}
+
+.board-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.board-header h2 {
+  margin: 0;
+  font-size: calc(16rem / 14);
+}
+
+/* The Board's rows, one a project, scroll sideways together when the window is
+   narrower than four columns of cards, rather than squeeze them (GUI-016). */
+.board-lanes {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 18px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.board-lane {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: calc(4 * 14rem + 3 * 12px + 24px);
+  background: var(--bg-side);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 10px 12px 12px;
+}
+
+/* The last open row reaches the bottom of the page, its columns with it, so the
+   Board reads as one board however few cards it has. */
+.board-lane-open:last-child {
+  flex-grow: 1;
+}
+
+/* The row's header is one line: the project and its counts at the left, what can be
+   done at the right, the main action last. */
+.board-lane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 4px;
+}
+
+.board-lane-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-left: auto;
+}
+
+/* How the run stands, quietly, under the header. */
+.board-lane-status {
+  margin: 0 4px 10px 30px;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.board-lane-title {
+  font-size: calc(13rem / 14);
+  overflow-wrap: anywhere;
+}
+
+.board-lane-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+/* A row folds away under its header: the chevron points down while it is open. */
+.board-lane-toggle {
+  padding: 2px;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.board-lane-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.board-lane-toggle:disabled {
+  opacity: 0.4;
+}
+
+.board-lane-untrusted .board-lane-head {
+  margin: 0;
+}
+
+.board-empty-board {
+  max-width: 44rem;
+}
+
+.board-empty-board p {
+  margin: 0 0 8px;
+}
+
+.board-lane-note {
+  margin: 0 0 8px;
+  font-size: calc(12rem / 14);
+}
+
+.board-filter select {
+  font-size: calc(12rem / 14);
+}
+
+.board-done-more {
+  margin: 6px 4px 0;
+  font-size: calc(12rem / 14);
+}
+
+.board-lane-archive {
+  font-size: calc(12rem / 14);
+}
+
+/* Each column a faint well, as tall as the row, so the four read as columns. */
+.board-lane-columns {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: repeat(4, minmax(14rem, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.board-col {
+  min-width: 0;
+  padding: 6px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface) 35%, transparent);
+}
+
+.board-col h3 {
+  margin: 2px 4px 8px;
+  font-size: calc(12rem / 14);
+  font-weight: var(--weight-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.board-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 2rem;
+}
+
+/* A card: nothing in it is wider than it is, whatever the title or the file. */
+.board-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: default;
+}
+
+.board-card:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.issue-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: calc(12rem / 14);
+}
+
+.issue-id {
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-mark,
+.issue-actions {
+  min-width: 0;
+  font-size: calc(12rem / 14);
+  overflow-wrap: anywhere;
+}
+
+/* An issue whose agent waits for the user is what to find first: a strong mark and border. */
+.issue-needs {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.issue-mark-needs {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--weight-strong);
+}
+
+/* In review: the agent's review is quiet; the user's QA is what to do next. */
+.issue-mark-qa {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--link);
+  font-weight: var(--weight-strong);
+}
+
+.issue-review-qa {
+  border-color: var(--accent);
+}
+
+/* The review's answer, as plain text, cut after a few lines. */
+.issue-reply {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  font-size: calc(12rem / 14);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.issue-mark-stopped {
+  color: var(--danger);
+  font-weight: var(--weight-strong);
+}
+
+.issue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.board-waiting {
+  font-weight: var(--weight-strong);
+}
+
+.issue-done {
+  opacity: 0.7;
+}
+
+.issue-backlog.backlog-ready {
+  background: var(--accent-soft, var(--surface));
+}
+
+
+/* A run whose issue has not started, and that issue's card, say so in the
+   warning colour: until it starts, nothing else moves. */
+.backlog-run-waiting,
+.backlog-step-waiting {
+  color: var(--warn);
+}
+
+
+.attention-qa-badge {
+  margin-right: 4px;
+}
+
+.attention-qa-review {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--border-strong);
+  white-space: pre-wrap;
+}
+
+.afk-dialog {
+  width: min(620px, 100%);
+  max-height: min(720px, 86vh);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  padding: 16px 18px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+}
+
+.afk-dialog p {
+  margin: 0;
+}
+
+.afk-dialog h2 {
+  margin: 0;
+  font-size: calc(16rem / 14);
+}
+
+.afk-dialog .afk-profiles {
+  display: grid;
+  gap: 8px;
+}
+
+/* A stage the workflow's model set could not start (WFL-014), above the composer. */
+.stage-blocked {
+  margin: 0 12px 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warning, var(--accent));
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.stage-blocked p {
+  margin: 0 0 6px;
+}
+
+.stage-blocked .row {
+  gap: 6px;
+  margin: 0;
+}
+
+/* Model sets (WFL-013): each set with its three rows, and the editor's rows. */
+.model-set-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.model-set-list > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.model-set-list dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 6px 0;
+}
+
+.model-set-list dl > div {
+  display: contents;
+}
+
+.model-set-list dt {
+  color: var(--muted);
+}
+
+.model-set-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.model-set-row {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+}
+
+.afk-commands {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+}
+
+.afk-commands label.row {
+  gap: 8px;
+  align-items: center;
+}
+
+.afk-add-command {
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.afk-add-command input {
+  flex: 1;
+  min-width: 0;
+}
+
+.board-empty {
+  padding: 4px;
+  font-size: calc(12rem / 14);
+}
+
+.attention-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.attention-status-waiting_permission {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.attention-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.attention-error p {
+  margin: 0;
+}
+
+.attention-status-error {
+  border-color: var(--danger);
+}
+
+.attention-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.attention-head h3 {
+  margin: 2px 0 0;
+  font-size: 1em;
+}
+
+.attention-project {
+  font-size: 0.85em;
+}
+
+.attention-request {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.attention-command {
+  word-break: break-all;
+}

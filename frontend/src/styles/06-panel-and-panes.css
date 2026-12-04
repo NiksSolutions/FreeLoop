@@ -1,0 +1,393 @@
+/* Part 6 of the look, in the order app.css imports them. The right panel, and the workspace of up to four panes. */
+
+/* Right panel (GUI-001): the darkest layer, like the sidebar. */
+.panel {
+  position: relative;
+  width: var(--panel-width, 344px);
+  /* What was dragged in a wider pane leaves the conversation its room here too. */
+  max-width: max(260px, calc(100% - 280px));
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg-app);
+}
+
+.panel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 10px 8px 4px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+/* Tabs that do not fit wrap onto a second row rather than run under the close
+   button or out of sight: a badge, a Plan tab or longer words in another language
+   can each take the room the last one needed. */
+.panel-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panel-tabs .tab {
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  padding: 4px 5px;
+  color: var(--muted);
+  font-size: calc(12.5rem / 14);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+}
+
+.panel-tabs .tab:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.panel-tabs .tab-on,
+.panel-tabs .tab-on:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.panel-close {
+  flex: none;
+  align-self: flex-start;
+  margin-left: auto;
+  border: none;
+  background: none;
+  font-size: 1.15em;
+  line-height: 1;
+  padding: 2px 6px;
+  color: var(--muted);
+}
+
+.panel-tabs .badge {
+  margin-left: 5px;
+  padding: 0 5px;
+  line-height: 15px;
+}
+
+.panel-body {
+  overflow-y: auto;
+  padding: 4px 14px 16px;
+}
+
+.panel-body h3 {
+  font-size: calc(12rem / 14);
+  font-weight: var(--weight-strong);
+  color: var(--muted);
+  margin: 16px 0 8px;
+}
+
+.panel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panel-list button.link {
+  text-align: left;
+}
+
+.panel-list code {
+  overflow-wrap: anywhere;
+}
+
+.panel-rule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: baseline;
+}
+
+.panel-rule-meta {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: calc(12rem / 14);
+}
+
+.panel-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.held-list li {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.held-list code {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* A session's Settings tab (GUI-055): five groups, and the composer's controls with
+   their names showing, side by side where they fit. */
+.settings-group + .settings-group {
+  margin-top: 18px;
+}
+
+.settings-group h4 {
+  margin: 12px 0 4px;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+}
+
+.session-settings-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 6px 0;
+}
+
+.session-settings-controls .session-control {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.session-settings-controls .session-control select {
+  max-width: 100%;
+}
+
+/* Protect a path (SEC-022): the path takes the room the rest leaves. */
+.protect-path input {
+  flex: 1;
+  min-width: 8em;
+}
+
+.session-control-name {
+  font-size: calc(11rem / 14);
+}
+
+.panel-info {
+  margin: 8px 0 0;
+}
+
+.panel-info > div {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.panel-info dt {
+  color: var(--muted);
+}
+
+.panel-info dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* On narrow windows the panel floats over the conversation. */
+@media (max-width: 1000px) {
+  .panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(var(--panel-width, 344px), 85%);
+    max-width: none;
+    box-shadow: var(--shadow);
+    z-index: 5;
+  }
+}
+
+/* The workspace (GUI-017): up to four sessions side by side. */
+.workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.panes {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--border);
+}
+
+.panes[data-layout="2"],
+.panes[data-layout="3"],
+.panes[data-layout="4"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  background: var(--bg-app);
+}
+
+.panes[data-layout="3"] > .pane[data-position="0"] {
+  grid-row: span 2;
+}
+
+.panes[data-layout="4"] {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.pane {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.pane[hidden] {
+  display: none;
+}
+
+.pane-split {
+  container-type: size;
+  /* Each pane a card of its own on the app's darker background. Not clipped, so a
+     menu or tooltip can still reach past its edge. */
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+
+.pane-split > * {
+  border-radius: inherit;
+}
+
+/* A pane moves by its header. */
+.session-header[draggable="true"],
+.session-header[draggable="true"] h2,
+.pane-usage-head[draggable="true"] {
+  cursor: grab;
+}
+
+/* A line around the pane the keyboard goes to, drawn over its contents. */
+.pane-split.pane-active::after,
+.pane-drop::after {
+  content: "";
+  position: absolute;
+  /* Over the pane's own border, whose corners it follows. */
+  inset: -1px;
+  z-index: 6;
+  pointer-events: none;
+  border: 2px solid var(--focus);
+  border-radius: 10px;
+}
+
+.pane-drop::after {
+  border-width: 2px;
+  background: var(--accent-soft);
+}
+
+.pane-close {
+  padding-inline: 8px;
+}
+
+/* A panel that does not fit beside a pane's conversation floats over it. */
+@container (max-width: 860px) {
+  .pane-split .panel,
+  .pane-split .panel.panel-wide {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(var(--panel-width, 344px), 85%);
+    max-width: none;
+    box-shadow: var(--shadow);
+    z-index: 5;
+  }
+}
+
+.pane-empty ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.pane-empty .row {
+  justify-content: center;
+}
+
+.pane-offer {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Windows too narrow for the panes side by side show them as tabs. */
+.pane-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  background: var(--bg-app);
+  border-bottom: 1px solid var(--border);
+}
+
+.pane-tab {
+  flex: 0 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.pane-tab-on {
+  background: var(--accent-soft);
+  color: var(--link);
+}
+
+.layout-switch {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.layout-switch button {
+  display: flex;
+  padding: 7px;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.layout-switch button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--link);
+}
+
+.session-row[data-shown]:not([aria-current]) {
+  background: var(--surface);
+}

@@ -1,0 +1,1472 @@
+/* Part 10 of the look, in the order app.css imports them. Keyboard shortcuts, the usage page's views and overview, approval keys, the context menu, a pane's header line, plans, the policy check, budgets, the phone and a long session's drawn part. */
+
+/* Keyboard shortcuts (SET-006). */
+.shortcut-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shortcut-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 4px 0;
+}
+
+.shortcut-list .error-text {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.shortcut-key {
+  min-width: 72px;
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+}
+
+.shortcut-listening {
+  border-color: var(--focus);
+}
+
+/* The MCP registry (MCP-009): a long description needs the card's width. */
+.registry-list li {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+/* The analytics beyond tokens (GUI-021). */
+.usage-tabs {
+  margin: 0 0 14px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.usage-filters select {
+  max-width: 15rem;
+}
+
+.usage-filter-on {
+  border-color: var(--accent);
+}
+
+.usage-pick {
+  text-align: left;
+}
+
+/* All of a command that a rule would be made from, never cut off. */
+.usage-table td.usage-mono {
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+  font-size: calc(12.5rem / 14);
+  max-width: none;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Weekday by hour; one hue, darker for more. */
+.usage-heat {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.6rem repeat(24, minmax(0, 1fr));
+  grid-auto-rows: 16px;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.usage-heat-hour,
+.usage-heat-day {
+  font-size: calc(11rem / 14);
+  color: var(--muted);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.usage-heat-cell {
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+
+.usage-heat-cell:hover,
+.usage-heat-cell:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.heat-1 { background: color-mix(in srgb, var(--series-1) 32%, var(--surface)); }
+.heat-2 { background: color-mix(in srgb, var(--series-1) 48%, var(--surface)); }
+.heat-3 { background: color-mix(in srgb, var(--series-1) 64%, var(--surface)); }
+.heat-4 { background: color-mix(in srgb, var(--series-1) 80%, var(--surface)); }
+.heat-5 { background: var(--series-1); }
+
+.usage-heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 10px;
+  font-size: calc(11.5rem / 14);
+  color: var(--muted);
+}
+
+.usage-heat-legend i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.usage-heat-legend span:first-child {
+  margin-right: 6px;
+}
+
+.usage-heat-legend span:last-child {
+  margin-left: 6px;
+}
+
+.restore-preview {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.restore-preview h4 {
+  margin: 0 0 6px;
+}
+
+.restore-preview code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.restore-preview ul {
+  margin: 4px 0 10px;
+  padding-left: 18px;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.banner li,
+.banner.row > span {
+  overflow-wrap: anywhere;
+}
+
+.banner.row > button {
+  flex: none;
+}
+
+.pending-list {
+  max-height: 26rem;
+  overflow-y: auto;
+}
+
+.restore-preview .pending-list ul {
+  max-height: none;
+  overflow: visible;
+}
+
+.pending-list h4,
+.pending-list h5 {
+  margin: 10px 0 4px;
+}
+
+.pending-list code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pending-row {
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.pending-row > span {
+  min-width: 0;
+}
+
+.pending-row > button {
+  flex: none;
+}
+
+.pending-all {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+/* Recent usage, on the usage page and in a pane (GUI-023). */
+.live-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.live-usage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.live-usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px;
+}
+
+.usage-recent {
+  margin-bottom: 24px;
+}
+
+.pane-usage {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+}
+
+.pane-usage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pane-usage-head h2 {
+  margin: 0;
+  font-size: calc(15rem / 14);
+}
+
+.pane-usage-head .spacer {
+  flex: 1;
+}
+
+/* Its text gets the whole width: several buttons beside it left it one letter wide. */
+.optimizer-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.optimizer-help p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+/* The session import (SES-020). */
+.session-import-where {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.session-import-where input[type="search"] {
+  flex: 1 1 200px;
+}
+
+.session-import-list {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.session-import-list strong {
+  overflow-wrap: anywhere;
+}
+
+/* A session that finished out of sight (SES-022). */
+.unread-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+/* The request the approval keys act on (GUI-002). */
+.attention-current {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* An account's limits (GUI-028): one number each, so tiles rather than a chart. The
+   words say the state; the colour of the fill only repeats them. */
+.usage-limits {
+  margin-bottom: 24px;
+}
+.limits-empty {
+  margin: 4px 0 8px;
+}
+.limits-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.limit-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.limit-meter {
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--border);
+}
+.limit-meter > div {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--series-1);
+}
+.limit-warning .limit-meter > div,
+.limit-refused .limit-meter > div {
+  background: var(--warn);
+}
+.limit-state {
+  font-weight: var(--weight-strong);
+}
+.limit-warning .limit-state,
+.limit-refused .limit-state {
+  color: var(--warn);
+}
+.limits-history {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.limits-history caption {
+  text-align: left;
+  padding-bottom: 6px;
+}
+.limits-history th,
+.limits-history td {
+  padding: 4px 8px 4px 0;
+  text-align: right;
+  font-weight: var(--weight-text);
+  border-bottom: 1px solid var(--border);
+}
+.limits-history th:first-child {
+  text-align: left;
+}
+.limits-history thead th {
+  color: var(--muted);
+}
+
+/* Limits read as one line and a bar on the usage page's tiles; label and figure share
+   the line, with the state beneath only when there is one. */
+.limit-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+/* The usage pane: everything above the chart stays short, and the chart takes what is
+   left, so it is on screen in a pane of any size. A very small pane scrolls. */
+.pane-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+.pane-usage-head h2 {
+  margin: 0;
+}
+.limits-compact .limits-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  margin-bottom: 0;
+}
+/* In a pane the limits are lines, not boxes in a box (GUI-042). */
+.limits-compact .limits-tiles {
+  gap: 8px 20px;
+}
+.limits-compact .limit-tile {
+  gap: 4px;
+  padding: 0;
+  border: none;
+}
+.limits-compact .limit-tile .muted {
+  font-size: 0.8em;
+}
+.limits-compact .limit-meter {
+  height: 4px;
+}
+.live-usage-compact {
+  flex: 1;
+  gap: 8px;
+  min-height: 300px;
+}
+.live-usage-compact .live-usage-controls {
+  gap: 6px 8px;
+  font-size: 0.8em;
+}
+.live-usage-controls select {
+  max-width: 170px;
+}
+.live-usage-strip {
+  margin: 0;
+  font-size: 0.87em;
+}
+.live-usage-compact .usage-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 170px;
+  /* The same 8 px as between the controls and the totals; and no clipping, which cut
+     the heading's first letter at the card's unpadded edge. The chart fits the pane. */
+  margin-top: 0;
+  overflow: visible;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.live-usage-compact .usage-card-head h3 {
+  font-size: 0.8em;
+}
+.usage-chart-fill {
+  flex: 1;
+  min-height: 120px;
+}
+/* Out of the flow, so its height follows the space and never the other way around. */
+.usage-chart-fill svg {
+  position: absolute;
+  inset: 0;
+}
+
+/* The summary to share (GUI-029). */
+.cost-summary {
+  margin-bottom: 18px;
+}
+.cost-summary-picture {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* The General page's Save stays in sight while something waits for it. */
+.settings-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex-wrap: wrap;
+  padding-block: 8px;
+  background: var(--surface);
+}
+
+/* A menu at the pointer, in the look of the header's. */
+.context-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+}
+
+.context-menu button {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  white-space: nowrap;
+}
+
+.context-menu button:hover:not(:disabled),
+.context-menu button:focus-visible {
+  background: var(--surface-2);
+  border-color: transparent;
+}
+
+.context-menu hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 4px 2px;
+}
+
+.session-rename {
+  margin-bottom: 3px;
+}
+
+.session-rename input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* A draggable line between parts of the window (GUI-032): wider than it looks. */
+.splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  z-index: 7;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  background: transparent;
+  transition: background 0.1s;
+}
+
+.splitter:hover::after,
+.splitter:focus-visible::after,
+.resizing .splitter:active::after {
+  background: var(--accent);
+}
+
+.splitter:focus-visible {
+  outline: none;
+}
+
+.splitter-sidebar {
+  right: -5px;
+}
+
+.splitter-panel {
+  left: -5px;
+}
+
+.splitter-panes {
+  transform: translateX(-5px);
+}
+
+/* While dragging, nothing else reacts and no text gets selected. */
+.resizing,
+.resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.provider-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The usage overview (GUI-033): a year's totals and one square per day. */
+.usage-overview {
+  margin-bottom: 20px;
+}
+
+.usage-overview h3 {
+  margin: 0 0 10px;
+}
+
+.usage-overview-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.usage-overview-tiles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.usage-overview-tiles strong {
+  font-size: calc(18rem / 14);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-overview-tiles span {
+  overflow: hidden;
+  font-size: calc(12rem / 14);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A label with a date or a title wraps to a second line before it is cut. */
+.usage-overview-tiles .usage-tile-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.usage-calendar-scroll {
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.usage-calendar {
+  display: grid;
+  grid-template-columns: 2rem repeat(53, 12px);
+  grid-auto-rows: 12px;
+  gap: 2px;
+  width: max-content;
+  margin-inline: auto;
+}
+
+.usage-calendar-month {
+  overflow: visible;
+  font-size: calc(10.5rem / 14);
+  line-height: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.usage-calendar-weekday {
+  font-size: calc(10.5rem / 14);
+  line-height: 12px;
+  color: var(--muted);
+}
+
+.usage-calendar-day {
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+
+.usage-calendar-day:hover,
+.usage-calendar-day:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.usage-calendar-readout {
+  min-height: 1.4em;
+  margin: 8px 0 6px;
+  font-size: calc(12rem / 14);
+  text-align: center;
+}
+
+.usage-calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+}
+
+.usage-calendar-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.usage-calendar-model i {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.usage-calendar-table {
+  margin-top: 10px;
+  font-size: calc(12rem / 14);
+}
+
+.usage-calendar-table summary {
+  cursor: pointer;
+  text-align: center;
+}
+
+/* What a session runs on (GUI-034): two letters in an outline, both in the source's colour,
+   drawn as the line icons are; the letters read without the colour. */
+.source-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding-inline: 2px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--source);
+  border-radius: 4px;
+  color: var(--source);
+  font-size: calc(9rem / 14);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* Next to the mark; what else is on the line goes to the far end. */
+.session-line > .session-title {
+  flex: 1;
+}
+
+.session-child > .source-mark {
+  margin-right: 6px;
+}
+
+.session-child {
+  justify-content: flex-start;
+}
+
+.session-child > .badge {
+  margin-left: auto;
+}
+
+.session-titleline {
+  align-items: center;
+}
+
+.pane-tab .source-mark {
+  vertical-align: text-bottom;
+}
+
+/* Along the top of a pane, so a grid of them reads at once. */
+.pane-split::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 3px;
+  z-index: 5;
+  border-radius: 0 0 2px 2px;
+  background: var(--pane-source, transparent);
+  pointer-events: none;
+}
+
+/* A picture in place of the letters (GUI-034), the user's own, on the page's background;
+   it is not greyed or faded in the sidebar, where a grey picture read as an empty square. */
+.source-mark-picture {
+  width: 16px;
+  min-width: 16px;
+  padding: 0;
+  border: none;
+}
+
+.source-mark-picture img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+/* One grid whose rows share its columns, so the actions take the width of the widest
+   row's and a row's colours and letters stay put when its actions change. */
+.source-marks {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) auto auto auto;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-marks li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.source-marks-name {
+  min-width: 0;
+}
+
+.source-marks-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.source-marks li > [role="status"] {
+  grid-column: 2 / -1;
+}
+
+.source-marks-slots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.source-marks-slot {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: var(--source);
+}
+
+.source-marks-slot:hover:not(:disabled) {
+  background: var(--source);
+  border-color: var(--border-strong);
+}
+
+.source-marks-slot[aria-pressed="true"] {
+  background: var(--source);
+  border-color: var(--text);
+}
+
+.source-marks input {
+  width: 3.5em;
+  text-align: center;
+}
+
+/* Icon-only actions (GUI-041): one size. The footer's are larger, with a 32 px
+   target, since they are the sidebar's only way to the pages they open. */
+.footer-links .icon-button,
+.footer-row .settings-link.icon-button {
+  flex: none;
+  width: auto;
+  padding: 7px;
+}
+
+.footer-links .icon-button svg,
+.footer-row .settings-link.icon-button svg,
+.layout-switch button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--link);
+}
+
+.composer-send.icon-button {
+  padding: 6px 9px;
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.composer-send.icon-button:hover:not(:disabled) {
+  color: var(--accent-text);
+  background: var(--accent-hover);
+}
+
+.composer-send.icon-button:disabled {
+  opacity: 0.45;
+}
+
+/* How many messages wait for the turn to end, as a badge on the button. */
+.composer-send-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.composer-queued {
+  pointer-events: none;
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--surface);
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: calc(10rem / 14);
+  font-weight: var(--weight-strong);
+  line-height: 14px;
+  text-align: center;
+}
+
+.composer-stop.icon-button {
+  padding: 6px 9px;
+  color: var(--danger);
+}
+
+.chip .link svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+
+/* A mode banner on one line, its detail in the tooltip (GUI-042). */
+.banner.banner-slim {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  font-size: calc(12rem / 14);
+}
+
+.banner.demo-banner {
+  justify-content: space-between;
+}
+
+.banner.banner-slim svg {
+  flex: none;
+}
+
+.decision-icon {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.decision-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* A call's kind as an icon (GUI-042) is grey; the pen on a file edit is coloured as the
+   dot is once the call ends, green or red. Beside a decision it sits next to it, not
+   halfway. */
+.kind-mark {
+  color: var(--muted);
+}
+
+.edit-mark-completed {
+  color: var(--ok);
+}
+
+.edit-mark-failed {
+  color: var(--danger);
+}
+
+.decision ~ .kind-mark {
+  margin-left: 0;
+}
+
+/* The usage pane's views (GUI-038): arrows either side of the view's name. */
+.usage-views {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.usage-views h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.usage-view-previous svg {
+  transform: scaleX(-1);
+}
+.usage-view-count {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.pane-usage-head {
+  flex-wrap: wrap;
+}
+.pane-range {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+.pane-range > .segmented {
+  align-self: flex-start;
+}
+.pane-range .usage-figures {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  margin-bottom: 0;
+}
+.pane-range .usage-legend {
+  margin: 0;
+}
+.pane-shares h3 {
+  margin: 4px 0 6px;
+  font-size: 0.85rem;
+}
+.pane-shares ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pane-shares li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(40px, 2fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.pane-share-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pane-share-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usage-overview-compact .usage-overview-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+/* A pane's header has room (2026-11-06): the provider's line stands clear of the outline
+   of the active pane, which is drawn over the pane's top 2 px, and the title stands clear
+   of the line. */
+.pane-split::before {
+  top: 5px;
+  left: 16px;
+  right: 16px;
+  border-radius: 2px;
+}
+.pane-split .session-header {
+  padding: 16px 14px 10px 20px;
+}
+.session-titleline {
+  gap: 10px;
+}
+.session-actions {
+  gap: 4px;
+}
+.pane-split .banner {
+  margin-top: 8px;
+}
+
+/* Plans (GUI-043): a document to read, comment on and decide about. */
+.plan-card .plan {
+  white-space: normal;
+  max-height: 22em;
+  overflow-y: auto;
+  padding: 4px 12px;
+  border-left: 3px solid var(--border-strong);
+}
+.plan-review-link {
+  margin-top: 6px;
+}
+.plan-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plan-decision-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.plan-decision textarea,
+.plan-comment {
+  width: 100%;
+  box-sizing: border-box;
+}
+.plan-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.plan-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.plan-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.plan-block {
+  position: relative;
+  padding: 2px 8px;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+}
+.plan-block:hover,
+.plan-block:focus-within {
+  background: var(--surface);
+}
+.plan-block-noted {
+  border-left-color: var(--accent);
+}
+.plan-comment-add {
+  visibility: hidden;
+  font-size: 0.8rem;
+}
+.plan-block:hover .plan-comment-add,
+.plan-comment-add:focus-visible {
+  visibility: visible;
+}
+.plan-diff .add {
+  color: var(--ok);
+}
+.plan-diff .del {
+  color: var(--danger);
+}
+
+/* An agent's questions (HRN-021): choices as a list, each with what it means. */
+.mcp-choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mcp-choices legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: var(--weight-strong);
+}
+.mcp-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.mcp-choice:has(input:checked) {
+  border-color: var(--accent);
+}
+.mcp-choice input {
+  margin-top: 3px;
+}
+.mcp-choice-detail {
+  display: block;
+  font-size: 0.85em;
+}
+.agent-questions {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+/* A session in a git repository (GUI-044): a small mark after its title. */
+.git-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--git);
+  line-height: 0;
+}
+.session-line .git-mark {
+  margin-left: 4px;
+}
+
+
+/* The policy page's check (SEC-018). */
+.warn-text {
+  color: var(--warn);
+}
+
+.policy-check h3 {
+  margin: 0;
+}
+
+.policy-check .row input {
+  flex: 1;
+  min-width: 10rem;
+}
+
+.policy-verdict p {
+  margin: 4px 0;
+}
+
+.policy-paths {
+  columns: 2;
+  margin: 4px 0;
+  font-size: calc(12rem / 14);
+}
+
+/* Budgets (PRV-017). */
+.budgets {
+  display: grid;
+  gap: 10px;
+}
+
+.budget-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: calc(13rem / 14);
+}
+
+.budget meter {
+  width: 100%;
+  height: 8px;
+}
+
+.budget-reached .budget-head span:first-child {
+  color: var(--danger);
+}
+
+.budget-warning .budget-head span:first-child {
+  color: var(--warn);
+}
+
+.footer-links .footer-cost.footer-cost-warning {
+  color: var(--warn);
+}
+
+.footer-links .footer-cost.footer-cost-reached {
+  color: var(--danger);
+}
+
+.budget-row input[type="number"] {
+  width: 8rem;
+}
+
+/* The usage pane's one row of controls (GUI-042): range, measure, and the rest behind
+   the filter button, whose count says how much is set. */
+/* One row in any usual pane; a second only when the pane is too narrow for one, since
+   a row wider than the pane makes it scroll sideways and cut its text off. */
+.live-usage-bar {
+  flex-wrap: wrap;
+}
+.usage-filter-menu {
+  position: relative;
+}
+.usage-filter-menu > summary {
+  position: relative;
+  list-style: none;
+}
+.usage-filter-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.usage-filter-menu[open] > summary {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.filter-count {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: calc(10rem / 14);
+  line-height: 14px;
+  text-align: center;
+}
+.usage-filter-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: max-content;
+  max-width: min(280px, 80vw);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  font-size: calc(13rem / 14);
+}
+.usage-filter-panel select {
+  max-width: none;
+}
+.usage-filter-panel label.row {
+  justify-content: space-between;
+  gap: 8px;
+}
+.usage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.usage-chips .chip {
+  cursor: pointer;
+}
+.usage-chips .chip svg {
+  width: 11px;
+  height: 11px;
+}
+.live-usage-compact .usage-card-head h3 {
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+
+/* What the model sees (NFR-PRIV-003): long text scrolls in its own box, wrapped. */
+.model-sees-kind {
+  margin: 6px 0 10px;
+}
+.model-sees-kind > summary {
+  cursor: pointer;
+  font-weight: var(--weight-strong);
+}
+.model-sees-head {
+  justify-content: space-between;
+  margin: 6px 0 4px;
+}
+.model-sees-part {
+  margin: 2px 0;
+}
+.model-sees-part > summary {
+  cursor: pointer;
+}
+.model-sees pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: calc(12rem / 14);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.model-sees-repo {
+  margin-left: 6px;
+  color: var(--warn);
+}
+.model-sees-tools li {
+  margin-bottom: 6px;
+}
+
+/* Voice input (GUI-050): the mic in the message box turns red while it records,
+   with a level meter and the time beside it. */
+.composer-dictate.recording {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.dictation-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-size: calc(12rem / 14);
+}
+
+.dictation-meter {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--danger);
+  transform-origin: left center;
+  transition: transform 80ms linear;
+}
+
+.dictation-clock {
+  color: var(--danger);
+}
+
+.dictation-note {
+  max-width: 28em;
+  font-size: calc(12rem / 14);
+  color: var(--muted, inherit);
+}
+
+.voice-progress {
+  width: 100%;
+}
+
+.voice-try {
+  align-items: center;
+}
+
+/* Settings → Phone (GUI-052). */
+/* Where a long session's drawn part ends, above or below (issue 046). */
+.conversation .earlier {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin: 8px auto;
+  text-align: center;
+}
+
+/* The PNG carries its white quiet zone, which a camera needs in either theme. */
+.phone-qr {
+  display: block;
+  width: 180px;
+  height: 180px;
+  margin: 8px 0;
+  image-rendering: pixelated;
+}
+
+.phone-code {
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+  font-size: calc(22rem / 14);
+  letter-spacing: 0.06em;
+  margin: 4px 0;
+}
+
+.phone-link-text {
+  overflow-wrap: anywhere;
+}
+
+.phone-command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.phone-confirm {
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+}
+
+.phone-devices {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.phone-devices li {
+  display: grid;
+  grid-template-columns: minmax(8em, 16em) 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.msg-via,
+.decision-via {
+  font-size: calc(12rem / 14);
+}
+
+.pane-failed {
+  max-width: 560px;
+}
+
+.pane-failed pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+  max-height: 160px;
+  overflow: auto;
+}
+
+/* Updating in place (SET-008): the offer, the download and the restart, under the check. */
+.update-install {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.update-install progress {
+  width: 160px;
+}
+.update-busy {
+  color: var(--warn);
+}
+.update-failed {
+  color: var(--danger);
+}

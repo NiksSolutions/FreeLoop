@@ -1,0 +1,1060 @@
+/* Part 8 of the look, in the order app.css imports them. The Diff tab, Settings pages (profiles, trust, skills, MCP, import, the profile editor), worktrees, the context meter, checkpoints, search, prices and Help. */
+
+/* Diff and commit panel (GUI-005) */
+.panel.panel-wide {
+  width: var(--panel-width, 460px);
+}
+
+@media (max-width: 1000px) {
+  .panel.panel-wide {
+    width: min(var(--panel-width, 460px), 92%);
+    max-width: none;
+  }
+}
+
+.diff-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.diff-head {
+  justify-content: space-between;
+}
+
+.diff-files {
+  gap: 2px;
+}
+
+.diff-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.diff-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-path code {
+  word-break: normal;
+}
+
+.diff-agent {
+  margin-left: auto;
+  font-size: 0.85em;
+}
+
+.diff-committed {
+  width: 13px;
+  text-align: center;
+  color: var(--ok);
+}
+
+.diff-status {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  font-weight: var(--weight-strong);
+  width: 1em;
+  text-align: center;
+}
+
+.diff-status-added,
+.diff-status-untracked {
+  color: var(--ok);
+}
+
+.diff-status-modified {
+  color: var(--warn);
+}
+
+.diff-status-deleted {
+  color: var(--danger);
+}
+
+.diff-body {
+  margin: 4px 0 8px;
+}
+
+.diff-tools {
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.diff-plus {
+  color: var(--ok);
+}
+
+.diff-minus {
+  color: var(--danger);
+}
+
+.diff-view {
+  margin: 0;
+  padding: 4px 0;
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  font-size: 0.85em;
+  line-height: 1.45;
+}
+
+.diff-line {
+  display: grid;
+  grid-template-columns: 3.2em 3.2em max-content;
+  min-width: 100%;
+  width: max-content;
+}
+
+.diff-no {
+  color: var(--muted);
+  text-align: right;
+  padding-right: 6px;
+  user-select: none;
+}
+
+.diff-text {
+  white-space: pre;
+  padding-right: 8px;
+}
+
+.diff-line.diff-add {
+  background: var(--add);
+}
+
+.diff-line.diff-del {
+  background: var(--del);
+}
+
+.diff-line.diff-hunk,
+.diff-line.diff-meta {
+  color: var(--muted);
+}
+
+.diff-line.diff-hunk .diff-text,
+.diff-line.diff-meta .diff-text {
+  padding-left: 4px;
+}
+
+.commit-message {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: inherit;
+}
+
+/* Profiles (HRN-003) */
+.profile-command {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-command input[aria-label="Description"] {
+  flex: 1;
+}
+
+.form input[type="checkbox"] {
+  flex: none;
+}
+
+/* Project trust (SEC-006) */
+.trust-box p {
+  margin: 6px 0;
+}
+
+/* A small ring, named by its tooltip; the session itself says more in its banner. */
+.untrusted {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--warn);
+  border-radius: 50%;
+}
+
+.banner.row {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* First-run guide (GUI-010) */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  padding-left: 0;
+  list-style-position: inside;
+  color: var(--muted);
+}
+
+.steps .step-on {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+.steps .step-done {
+  color: var(--ok);
+}
+
+.onboarding .page {
+  padding: 0;
+}
+
+.onboarding-nav {
+  margin-top: 12px;
+  align-items: center;
+}
+
+.demo-offer {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.demo-offer p {
+  margin: 6px 0 0;
+}
+
+/* Skills (SKL-002) */
+.skill-switches {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+}
+
+.skill code {
+  word-break: break-all;
+}
+
+.skill-install {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-style: dashed;
+}
+
+.skill-candidate {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skill-changes {
+  margin: 0;
+  font-size: 0.85em;
+}
+
+.badge.skill-new,
+.badge.skill-changed {
+  color: var(--link);
+  border-color: var(--accent);
+}
+
+.badge.skill-invalid {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.skill-install form input {
+  flex: 1;
+}
+
+/* MCP servers (MCP-001) */
+.mcp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mcp-cmd {
+  word-break: break-all;
+}
+
+.mcp-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+}
+
+.mcp-approve pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 6px 0;
+}
+
+.badge.mcp-running {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.badge.mcp-error {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.badge.mcp-approval {
+  color: var(--accent-text);
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+.badge.mcp-sign_in {
+  color: var(--accent-text);
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+/* Import from Claude Code (MCP-002, SET-003) */
+.import-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-detail {
+  margin-left: 24px;
+  overflow-wrap: anywhere;
+}
+
+.badge.import-new,
+.badge.import-changed {
+  color: var(--link);
+  border-color: var(--accent);
+}
+
+.badge.import-unsupported,
+.badge.import-invalid {
+  color: var(--muted);
+}
+
+/* Model switch (PRV-006) */
+.model-switch {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.model-switch input {
+  flex: 1;
+  min-width: 8em;
+}
+
+.badge-queued {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+/* Profile YAML editor (GUI-009) */
+.yaml-editor {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+  font-size: 0.9em;
+  tab-size: 2;
+}
+
+/* Accessibility (NFR-A11Y-001, NFR-A11Y-002): a visible focus ring for
+   keyboard users, no motion for those who asked for less, and text for
+   screen readers only. Colours meet WCAG AA in both themes, which
+   a11y.test.ts checks. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Focus put here by the app, after moving to another screen, or on a dialog
+   until it has a control ready. */
+.main:focus,
+.main:focus-visible,
+.afk-dialog:focus,
+.afk-dialog:focus-visible {
+  outline: none;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
+
+.session-row:focus-visible,
+.panel-tabs .tab:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* What ⌘+ and ⌘- did, for a moment (App.tsx). */
+.text-size-note {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Worktrees (SES-010) */
+.worktree-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.worktree-choice p {
+  margin: 0;
+}
+
+.worktree-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Context meter and compaction (HRN-013, GUI-036) */
+.context-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.context-limit input {
+  width: 12em;
+  max-width: 100%;
+}
+
+.context-limit-row {
+  display: block;
+}
+
+.context-meter {
+  position: relative;
+  flex: none;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.context-high {
+  color: var(--warn);
+}
+
+/* The meter's bar fills with the share of the window, in the meter's colour, so the
+   figures over it read as how full the context is (GUI-036). Under them, it takes none
+   of the width the title needs. */
+.context-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.context-bar > span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+
+.compaction summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.compaction .md {
+  margin: 4px 0 8px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--border);
+}
+
+/* Checkpoints and rewind (SES-014) */
+.rewound {
+  color: var(--muted);
+}
+
+/* A message of the user's: the bubble, and under it the icon actions,
+   which show when the message is pointed at or focused. */
+.user-turn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 26px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.user-turn:hover .msg-actions,
+.user-turn:focus-within .msg-actions,
+.msg-actions-open {
+  opacity: 1;
+}
+
+.msg-actions-open {
+  gap: 8px;
+  font-size: calc(12rem / 14);
+}
+
+.msg-actions-open button {
+  padding: 3px 10px;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  line-height: 0;
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--r-xs);
+  color: var(--muted);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-actions {
+    transition: none;
+  }
+}
+
+/* Search across sessions (SES-007) */
+.search-results ul ul {
+  margin: 2px 0 8px;
+}
+
+.search-session {
+  display: block;
+  font-size: calc(13rem / 14);
+  padding: 2px 6px;
+}
+
+.search-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  margin-bottom: 2px;
+  text-align: left;
+  font-size: calc(12rem / 14);
+  background: transparent;
+  border-color: transparent;
+}
+
+.search-hit:hover {
+  background: var(--bg-card);
+  border-color: var(--border);
+}
+
+.search-kind {
+  font-size: calc(11rem / 14);
+}
+
+.search-snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.search-snippet mark,
+.found {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit;
+  border-radius: var(--r-xs);
+}
+
+.found {
+  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-offset: 2px;
+  transition: background 0.4s;
+}
+
+/* Prices and usage (PRV-008) */
+table.prices,
+table.usage {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: calc(13rem / 14);
+}
+
+table.prices th,
+table.usage th {
+  text-align: left;
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  padding: 2px 6px;
+}
+
+table.prices td,
+table.usage td {
+  padding: 2px 6px;
+}
+
+table.prices th {
+  vertical-align: bottom;
+}
+
+table.prices input {
+  box-sizing: border-box;
+}
+
+table.prices input[type="number"] {
+  width: 5em;
+  padding-inline: 6px;
+}
+
+table.prices input:not([type="number"]) {
+  width: 100%;
+  min-width: 8em;
+}
+
+/* A narrow pane scrolls the table, not the page. */
+.prices-scroll {
+  overflow-x: auto;
+}
+
+table.usage td:nth-child(n + 3),
+table.usage th:nth-child(n + 3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.usage tr.day-first td {
+  border-top: 1px solid var(--border);
+}
+
+ul.unpriced {
+  margin: 0 0 8px;
+}
+
+.sidebar .today {
+  align-self: flex-start;
+  margin: 2px 8px 6px;
+  padding: 2px 10px;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+}
+
+.report-preview {
+  max-height: 320px;
+  overflow: auto;
+  margin-top: 10px;
+  font-size: calc(11.5rem / 14);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* Suggested MCP servers (MCP-010). */
+.mcp-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.mcp-suggestion p {
+  margin: 6px 0;
+}
+
+.mcp-suggestion-head {
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+/* Help (GUI-047): its topics beside the page being read. */
+.help {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+.help-nav {
+  overflow-y: auto;
+  padding: 12px 8px;
+  border-right: 1px solid var(--border);
+}
+
+.help-nav h2 {
+  margin: 4px 10px 10px;
+  font-size: calc(15rem / 14);
+}
+
+.help-nav input {
+  width: calc(100% - 4px);
+  margin: 0 2px 8px;
+}
+
+.help-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.help-topic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.help-topic:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.help-topic[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--link);
+}
+
+.help-snippet {
+  font-size: calc(11.5rem / 14);
+  color: var(--muted);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.help-none {
+  padding: 6px 10px;
+}
+
+.help-page {
+  overflow-y: auto;
+  padding: 28px 40px 56px;
+  outline: none;
+}
+
+.help-page > * {
+  max-width: 680px;
+}
+
+.help-page h1 {
+  margin: 0 0 6px;
+  font-size: calc(26rem / 14);
+  letter-spacing: -0.01em;
+}
+
+.help-lead {
+  margin-bottom: 14px;
+  font-size: calc(15.5rem / 14);
+  color: var(--muted);
+}
+
+.help-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0 0 14px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: calc(12.5rem / 14);
+}
+
+.help-toc button.link {
+  padding: 0;
+}
+
+.help-body {
+  font-size: calc(14.5rem / 14);
+  line-height: 1.62;
+}
+
+.help-body h4 {
+  margin: 30px 0 8px;
+  font-size: calc(16.5rem / 14);
+  scroll-margin-top: 12px;
+}
+
+.help-body p,
+.help-body ul,
+.help-body ol,
+.help-body .md-table,
+.help-body blockquote {
+  margin: 0 0 12px;
+}
+
+.help-body li + li {
+  margin-top: 4px;
+}
+
+.help-body strong {
+  font-weight: var(--weight-strong);
+}
+
+.help-body blockquote {
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--text);
+}
+
+.help-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* A screenshot of the app (GUI-047): dark, framed so it also sits on a light page. */
+.help-body .md-figure {
+  margin: 6px 0 18px;
+}
+
+.help-body .md-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}
+
+.help-body table {
+  width: 100%;
+}
+
+.help-body th,
+.help-body td {
+  padding: 7px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.help-body th {
+  background: var(--surface);
+  font-weight: var(--weight-strong);
+}
+
+.help-opens {
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+
+.help-turn {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 720px) {
+  .help {
+    grid-template-columns: 1fr;
+  }
+  .help-nav {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    max-height: 40vh;
+  }
+  .help-page {
+    padding: 16px;
+  }
+}
+
+/* Command palette (GUI-014): a search field over sections of results, each
+   under a small heading, one line per result. */
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 16px 16px;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.palette {
+  width: min(600px, 100%);
+  max-height: min(560px, 76vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.palette input {
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 14px 16px;
+  font-size: calc(15rem / 14);
+  background: transparent;
+}
+
+.palette input:focus {
+  outline: none;
+}
+
+.palette-list {
+  overflow-y: auto;
+  padding: 4px 6px 6px;
+}
+
+.palette-section + .palette-section {
+  margin-top: 4px;
+}
+
+.palette-heading {
+  padding: 8px 10px 4px;
+  font-size: calc(11rem / 14);
+  font-weight: var(--weight-strong);
+  color: var(--muted);
+}
+
+.palette-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  cursor: default;
+}
+
+.palette-on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.palette-title {
+  flex: 0 1 auto;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: calc(12rem / 14);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-shortcut {
+  margin-left: auto;
+  flex: none;
+  font-size: calc(11rem / 14);
+  color: var(--muted);
+}
+
+.palette-empty {
+  padding: 14px 10px;
+  color: var(--muted);
+}
+
+.palette-keys {
+  display: flex;
+  gap: 16px;
+  padding: 7px 16px;
+  border-top: 1px solid var(--border);
+  font-size: calc(11rem / 14);
+  color: var(--muted);
+}
+
+.palette-keys kbd {
+  margin-right: 3px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  font-family: inherit;
+  font-size: inherit;
+}
+
+table.hooks .hook-command {
+  width: 100%;
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+}

@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { applyFonts, CODE_FONTS, fontPresent, fontStack, isFontName, isWeight, TEXT_FONTS, WEIGHTS } from "./fonts.ts";
+import { appCss } from "./appCss.ts";
 
 test("only family names pass", () => {
   for (const v of ["Menlo", "SF Mono", "JetBrains Mono NL", "Source Sans 3", "M+ 1m", "Noto_Sans.Mono-Bold", "ヒラギノ角ゴシック", "3270"]) {
@@ -86,7 +87,7 @@ test("a font is present when text in it measures differently from a fallback", (
 });
 
 test("every font in app.css goes through the variables", () => {
-  const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
+  const css = appCss((url) => readFileSync(url, "utf8"));
   const used = [...css.matchAll(/font-family:\s*([^;]+);/g)].map((m) => m[1].trim());
   assert.ok(used.length > 5);
   for (const v of used) assert.ok(["var(--font-text)", "var(--mono)", "inherit"].includes(v), v);
@@ -110,7 +111,7 @@ test("weights go on the page as CSS counts them, and only those", () => {
 test("every weight in app.css follows the text's or the code's", () => {
   // A fixed weight would not move with the user's: a label at 600 under text at 600
   // would no longer stand out.
-  const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
+  const css = appCss((url) => readFileSync(url, "utf8"));
   const used = [...css.matchAll(/font-weight:\s*([^;]+);/g)].map((m) => m[1].trim());
   assert.ok(used.length > 30);
   for (const v of used) assert.ok(/^(var\(--weight-[a-z]+\)|inherit|min\(900, calc\(var\(--weight-text\) \+ \d+\)\))$/.test(v), v);

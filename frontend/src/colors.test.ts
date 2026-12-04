@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { COLOR_GROUPS, colorSheet, contrast, hardToRead, isColor, pickerValue } from "./colors.ts";
 import { setLanguage, t } from "./i18n.ts";
+import { appCss } from "./appCss.ts";
 
 test("only plain colors pass", () => {
   for (const v of ["#fff", "#2563eb", "#2563eb80", "rgb(1, 2, 3)", "rgba(37, 99, 235, 0.1)"]) assert.equal(isColor(v), true, v);
@@ -67,7 +68,7 @@ test("hard to read pairs are named", () => {
 });
 
 test("the editor's tokens exist in the style sheet", () => {
-  const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
+  const css = appCss((url) => readFileSync(url, "utf8"));
   for (const g of COLOR_GROUPS) {
     for (const t of g.tokens) assert.ok(css.includes(`--${t.id}:`), t.id);
   }

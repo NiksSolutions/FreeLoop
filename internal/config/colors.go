@@ -22,8 +22,8 @@ type Colors struct {
 	Dark    map[string]string `json:"dark"`
 }
 
-// ColorTokens are the names a colors file may set: the tokens at the top of
-// frontend/src/app.css that hold plain colors.
+// ColorTokens are the names a colors file may set: the tokens of the style sheet's
+// first part, frontend/src/styles/01-tokens.css, that hold plain colors.
 var ColorTokens = []string{
 	"bg-app", "bg", "surface", "surface-2", "input",
 	"border", "border-strong", "input-border",

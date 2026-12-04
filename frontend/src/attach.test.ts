@@ -1,8 +1,9 @@
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addCopied, addText, droppedHere, fileSize, isPicture, MAX_FILE_BYTES, MAX_FILES, pathsComeNatively, textOf } from "./attach.ts";
 import { setLanguage } from "./i18n.ts";
+import { appCss } from "./appCss.ts";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 
@@ -52,7 +53,7 @@ test("a refused file says why in the language set", () => {
 // A pasted picture once landed at the far edge of a wide window: its own margin
 // rule replaced the auto side margins that keep the composer's children in line.
 test("what shows above the message box stays in the composer's column", () => {
-  const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
+  const css = appCss((url) => readFileSync(url, "utf8"));
   for (const name of ["picture-strip", "attachments", "todo-list"]) {
     const rule = new RegExp(`^\\.${name} \\{([^}]*)\\}`, "m").exec(css);
     assert.ok(rule, name);

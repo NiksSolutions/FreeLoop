@@ -15,7 +15,7 @@ import sys
 import zlib
 
 WIDTH, HEIGHT = 164, 314
-# The sidebar's colour in the light look, --bg-side in frontend/src/app.css.
+# The sidebar's colour in the light look, --bg-side in frontend/src/styles/01-tokens.css.
 BACKGROUND = (0xF3, 0xF4, 0xF6)
 # The icon is drawn at a whole eighth of its 1024 pixels, so each pixel of the picture
 # is the average of an 8 by 8 block and needs no other resampling.

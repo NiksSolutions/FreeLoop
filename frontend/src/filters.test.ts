@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { allTags, isEmpty, matches, normalizeTags, parseQuery, sameFilter, saveFilter, SESSION_STATUSES, statusDot, statusSummary, dateGroups } from "./filters.ts";
 import { setLanguage, type Language } from "./i18n.ts";
+import { appCss } from "./appCss.ts";
 
 const s = (title: string, tags: string[], status = "idle") => ({ title, projectRoot: "/code/app", branch: "main", status, tags });
 
@@ -58,7 +59,7 @@ test("every session status is told apart in the sidebar", () => {
   const engine = readFileSync(new URL("../../internal/session/session.go", import.meta.url), "utf8");
   const statuses = [...engine.matchAll(/^\s+Status\w+\s+Status = "(\w+)"/gm)].map((m) => m[1]);
   assert.deepEqual([...statuses].sort(), [...SESSION_STATUSES].sort());
-  const css = readFileSync(new URL("./app.css", import.meta.url), "utf8");
+  const css = appCss((url) => readFileSync(url, "utf8"));
   const rule = (cls: string) => {
     const found = css.match(new RegExp(`^\\.${cls} \\{([^}]*)\\}`, "m"));
     return found ? found[1].trim() : "";

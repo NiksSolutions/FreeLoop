@@ -1,0 +1,529 @@
+/* Part 5 of the look, in the order app.css imports them. The message box and what goes with it, an AFK run in full, the header's menus and the mode banners. */
+
+/* The message and what applies to it are one box. */
+.composer-box {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+}
+
+.composer-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.composer textarea,
+.composer textarea:focus {
+  box-sizing: border-box;
+  resize: none;
+  /* Of the pane in a grid; a single pane is no container, so of the window there. */
+  max-height: 40cqh;
+  overflow-y: auto;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+}
+
+/* The text and the grey suggestion behind it (GUI-049) lie the same way, so the
+   suggestion starts where the text ends. */
+.composer textarea,
+.composer textarea:focus,
+.composer-ghost {
+  margin: 0;
+  padding: 10px 14px 6px;
+  line-height: 1.5;
+}
+
+.composer-input {
+  position: relative;
+}
+
+/* Over the suggestion, which shows through its transparent background. */
+.composer-input textarea {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.composer-ghost {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  color: var(--muted);
+}
+
+.composer-ghost-typed {
+  visibility: hidden;
+}
+
+.composer-ghost-hint,
+.command-hint {
+  font-style: italic;
+}
+
+.composer-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 6px 8px;
+}
+
+.composer-attach {
+  display: inline-flex;
+  padding: 4px 6px;
+  color: var(--muted);
+}
+
+/* A pane the user is not in keeps its conversation's room; these come back
+   when they click into it. */
+.pane-split:not(.pane-active) .composer-actions,
+.pane-split:not(.pane-active) .workflow-strip {
+  display: none;
+}
+
+/* Where the session is in its workflow, above the composer (WFL-008). */
+/* It sits in the composer's column. Nothing in it can overflow onto anything else:
+   the stages and the actions wrap onto a second line instead, and in a narrow
+   strip (a container query on the strip's own width) the stages that are not the
+   current one shrink to dots, so the path still reads at a glance. */
+.workflow-strip {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  box-sizing: border-box;
+  width: calc(100% - 48px);
+  max-width: 760px;
+  margin: 0 auto 6px;
+  font-size: calc(12rem / 14);
+}
+
+.workflow-steps {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-step {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.workflow-step-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workflow-step-mark {
+  flex: none;
+}
+
+.workflow-step-done {
+  color: var(--text);
+}
+
+.workflow-step-done .workflow-step-mark {
+  color: var(--ok);
+}
+
+.workflow-step-running,
+.workflow-step-next {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.workflow-step-running .workflow-step-mark {
+  color: var(--accent);
+}
+
+.workflow-step-detail {
+  color: var(--muted);
+}
+
+.workflow-strip-actions {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.workflow-strip-actions > button {
+  flex: none;
+}
+
+.workflow-wrote {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  max-width: 14rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workflow-next {
+  padding: 2px 10px;
+  font-size: calc(12rem / 14);
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.workflow-next:hover {
+  background: var(--accent-hover);
+}
+
+.workflow-strip-note {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A narrow strip: the path as dots with the current stage named, and the actions on a
+   line of their own, the written files giving way to the buttons. */
+@container (max-width: 34rem) {
+  .workflow-steps {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .workflow-step:not(.workflow-step-current) {
+    flex: none;
+    box-sizing: border-box;
+    width: 0.7rem;
+    height: 0.7rem;
+    padding: 0;
+    border-radius: 50%;
+    background: transparent;
+  }
+
+  .workflow-step-done:not(.workflow-step-current) {
+    background: var(--ok);
+    border-color: var(--ok);
+  }
+
+  .workflow-step-running:not(.workflow-step-current),
+  .workflow-step-next:not(.workflow-step-current) {
+    background: var(--accent);
+  }
+
+  /* Still read out, by name and state; only the sight of them shrinks. */
+  .workflow-step:not(.workflow-step-current) > * {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .workflow-step-current {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .workflow-strip-actions {
+    flex: 1 1 100%;
+  }
+
+  .workflow-wrote {
+    flex: 1 1 0;
+    max-width: none;
+    text-align: left;
+  }
+}
+
+/* Where a workflow stage starts in the conversation: a turn-end line, but
+   standing out, since what follows is the stage's work. */
+.workflow-stage-marker {
+  padding: 2px 0;
+  color: var(--text);
+  font-size: calc(12rem / 14);
+  font-weight: var(--weight-strong);
+  text-align: center;
+}
+
+/* An AFK run in full (WFL-009). */
+.afk-run-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.afk-run-step {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.afk-run-step-qa {
+  border-color: var(--ok);
+}
+
+.afk-run-step-failed {
+  border-color: var(--danger);
+}
+
+.afk-run-step-state {
+  margin-top: 2px;
+  font-size: calc(12rem / 14);
+}
+
+.afk-run-step-actions {
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.afk-run-to-come {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+
+.workflow-brief textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+/* A short pane keeps room for its conversation. */
+.pane-split .composer textarea,
+.pane-split .composer textarea:focus {
+  max-height: 30cqh;
+}
+
+.pane-split:not(.pane-active) .composer textarea {
+  padding-bottom: 10px;
+}
+
+/* And its placeholder stays on its one line, whatever the width. */
+.pane-split:not(.pane-active) .composer textarea::placeholder {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-spacer {
+  flex: 1;
+}
+
+/* Model, effort and permissions, beside the message they apply to (PRV-014). */
+.composer-actions {
+  flex-wrap: wrap;
+}
+
+.session-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.session-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Quiet menus that read as text until pointed at. */
+.session-control select {
+  appearance: none;
+  field-sizing: content;
+  max-width: 11rem;
+  padding: 2px 8px;
+  overflow: hidden;
+  font-size: calc(12rem / 14);
+  text-overflow: ellipsis;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.session-control select:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Anything looser than asking stands out, bypass the most. */
+.session-control[data-mode="accept_edits"] select,
+.session-control[data-mode="auto"] select {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.session-control[data-mode="bypass"] select {
+  color: var(--danger);
+  background: var(--danger-soft);
+  font-weight: var(--weight-strong);
+}
+
+.session-control-note {
+  max-width: 24rem;
+}
+
+.session-rule-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.session-rule-form input {
+  flex: 1;
+  min-width: 6rem;
+}
+
+.composer-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mention-picker {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: max(24px, calc((100% - 760px) / 2));
+  right: 24px;
+  max-width: 560px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+  z-index: 10;
+}
+
+.mention-picker li {
+  padding: 5px 10px;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mention-picker li.picked {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.mention-picker li.picked .muted {
+  color: inherit;
+  }
+
+.attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.attached code::before {
+  content: "@";
+  opacity: 0.6;
+}
+
+.caps {
+  min-height: 1.5em;
+  font-size: calc(12rem / 14);
+}
+
+.caps button {
+  margin-left: 4px;
+}
+
+/* The header's menus (Continue with, More). */
+.export-menu {
+  position: relative;
+}
+
+.export-menu summary {
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 5px 12px;
+  background: var(--surface);
+}
+
+.export-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.export-menu summary:hover {
+  background: var(--surface-2);
+}
+
+.export-menu[open] summary {
+  border-color: var(--border-strong);
+}
+
+.export-options {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+}
+
+.export-options button {
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  white-space: nowrap;
+}
+
+.export-options button:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+}
+
+.export-options hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 4px 2px;
+}
