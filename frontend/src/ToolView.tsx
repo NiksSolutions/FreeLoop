@@ -8,6 +8,7 @@ import { awaitingDecision, hookFailedText, lineDiff, phoneName, type Item, type 
 import { planText } from "./planView.ts";
 import { agentQuestions } from "./forms.ts";
 import { proposedEdit } from "./attentionview.ts";
+import { PathText } from "./PathText.tsx";
 import { PlanCard, PlanDecision } from "./PlanReview.tsx";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
@@ -233,7 +234,9 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
               )}
               {item.permission?.paths?.map((p) => (
                 <p key={p} className="muted">
-                  <code>{p}</code>
+                  <code>
+                    <PathText path={p} />
+                  </code>
                 </p>
               ))}
               {item.permission?.hookFailed && <p className="warn-text">{hookFailedText(item.permission.hookFailed)}</p>}

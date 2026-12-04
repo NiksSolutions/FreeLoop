@@ -20,6 +20,7 @@ import { tNodes } from "./i18nNodes.tsx";
 // xterm.js is large; it loads when a terminal is first shown.
 const TerminalPanel = lazy(() => import("./TerminalPanel.tsx"));
 import PreviewPanel from "./PreviewPanel.tsx";
+import { PathText } from "./PathText.tsx";
 
 // SessionPanel is the right panel of the main window (GUI-001): approvals,
 // the diff against the session's base commit (GUI-005), and the session's
@@ -260,16 +261,19 @@ function SessionRules({ session, version, onError }: { session: Session; version
       {rules.length === 0 && <p className="muted">{t("panel.rules.none")}</p>}
       <ul className="panel-list">
         {rules.map((r, i) => (
-          <li key={i} className="row">
+          // The pattern has the panel's width; where it holds and Remove go under it.
+          <li key={i} className="panel-rule">
             <span className={`decision decision-${r.effect === "deny" ? "denied" : "allowed"}`}>{EFFECT[r.effect] ? t(EFFECT[r.effect]) : r.effect}</span>
             <code>{describeRule(r)}</code>
-            <span className="muted">{LISTED_SCOPE[r.scope] ? t(LISTED_SCOPE[r.scope]) : String(r.scope)}</span>
-            {r.pending && <span className="muted">{t("panel.rules.pending")}</span>}
-            {(r.scope === "session" || r.scope === "global") && (
-              <button className="link" onClick={() => remove(r)} aria-label={t("panel.rules.remove", { rule: describeRule(r) })}>
-                {t("common.remove")}
-              </button>
-            )}
+            <span className="panel-rule-meta">
+              <span className="muted">{LISTED_SCOPE[r.scope] ? t(LISTED_SCOPE[r.scope]) : String(r.scope)}</span>
+              {r.pending && <span className="muted">{t("panel.rules.pending")}</span>}
+              {(r.scope === "session" || r.scope === "global") && (
+                <button className="link" onClick={() => remove(r)} aria-label={t("panel.rules.remove", { rule: describeRule(r) })}>
+                  {t("common.remove")}
+                </button>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -337,7 +341,9 @@ function Approvals({
             </button>
             {item.permission?.command && <code>{visibleCommand(item.permission.command)}</code>}
             {item.permission?.paths?.map((p) => (
-              <code key={p}>{p}</code>
+              <code key={p}>
+                <PathText path={p} />
+              </code>
             ))}
             <div className="row">
               {item.permission?.form ? (

@@ -859,6 +859,21 @@ await step("the panel's tabs clear its close button", async () => {
   const last = all(".panel-tablist [role=tab]").at(-1);
   const list = document.querySelector(".panel-tablist");
   check("the panel's tabs clear its close button", last.getBoundingClientRect().right <= close.getBoundingClientRect().left + 1 && list.scrollWidth <= list.clientWidth, `the last tab ends at ${Math.round(last.getBoundingClientRect().right)}, the button starts at ${Math.round(close.getBoundingClientRect().left)}`);
+  // At the narrowest the panel goes, the tabs wrap rather than hide: every one is in
+  // sight, inside the strip, and none lies under the close button.
+  const aside = document.querySelector("aside.panel");
+  aside.style.setProperty("--panel-width", "260px");
+  await sleep(150);
+  const lr = list.getBoundingClientRect();
+  const cr = close.getBoundingClientRect();
+  const hidden = all(".panel-tablist [role=tab]")
+    .filter((tab) => {
+      const r = tab.getBoundingClientRect();
+      return r.right > lr.right + 1 || r.left < lr.left - 1 || (r.right > cr.left + 1 && r.top < cr.bottom - 1);
+    })
+    .map((tab) => tab.getAttribute("aria-label") || tab.textContent);
+  check("at its narrowest, every tab is in sight", aside.getBoundingClientRect().width <= 262 && hidden.length === 0 && list.scrollWidth <= list.clientWidth, `${Math.round(aside.getBoundingClientRect().width)} px; hidden: ${hidden.join(", ")}`);
+  aside.style.removeProperty("--panel-width");
 });
 
 // The header's title is renamed in place; Escape leaves it as it was, and the blur

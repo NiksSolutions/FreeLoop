@@ -13,6 +13,12 @@ export function basename(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 }
 
+// pathParts cuts a path after each separator, so a long one can break between its
+// folders rather than inside a name; joined, the parts are the path.
+export function pathParts(p: string): string[] {
+  return p.match(/[^\\/]*[\\/]+|[^\\/]+$/g) ?? [p];
+}
+
 // nameStart is the index where the last part of a path begins.
 export function nameStart(p: string): number {
   return Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1;

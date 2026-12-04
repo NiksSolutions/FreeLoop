@@ -2054,14 +2054,15 @@ button.ghost[aria-pressed="true"] {
   border-radius: var(--r-md);
 }
 
-/* At a large text size the tabs scroll, rather than run under the close button. */
+/* Tabs that do not fit wrap onto a second row rather than run under the close
+   button or out of sight: a badge, a Plan tab or longer words in another language
+   can each take the room the last one needed. */
 .panel-tablist {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .panel-tabs .tab {
@@ -2089,6 +2090,7 @@ button.ghost[aria-pressed="true"] {
 
 .panel-close {
   flex: none;
+  align-self: flex-start;
   margin-left: auto;
   border: none;
   background: none;
@@ -2130,7 +2132,24 @@ button.ghost[aria-pressed="true"] {
 }
 
 .panel-list code {
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.panel-rule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: baseline;
+}
+
+.panel-rule-meta {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: calc(12rem / 14);
 }
 
 .panel-pending {

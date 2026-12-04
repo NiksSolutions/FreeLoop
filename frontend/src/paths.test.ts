@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { basename, isAbsolute, nameStart, relative, relativeToAny, isMarkdownFile, isPdfFile } from "./paths.ts";
+import { basename, isAbsolute, isMarkdownFile, isPdfFile, nameStart, pathParts, relative, relativeToAny } from "./paths.ts";
 
 test("basename is the last part", () => {
   assert.equal(basename("/a/b/c"), "c");
@@ -55,4 +55,13 @@ test("the viewer knows Markdown and PDF files by their names", () => {
   for (const other of ["md", "a.md.txt", "a.mdx", "README"]) assert.ok(!isMarkdownFile(other), other);
   assert.ok(isPdfFile("paper.PDF"));
   assert.ok(!isPdfFile("paper.pdf.txt"));
+});
+
+test("a path breaks between its folders, on every system", () => {
+  assert.deepEqual(pathParts("/Users/x/login.html"), ["/", "Users/", "x/", "login.html"]);
+  assert.deepEqual(pathParts("C:\\Users\\x\\a.ts"), ["C:\\", "Users\\", "x\\", "a.ts"]);
+  assert.deepEqual(pathParts("src/"), ["src/"]);
+  assert.deepEqual(pathParts("notes.md"), ["notes.md"]);
+  assert.deepEqual(pathParts(""), [""]);
+  for (const p of ["/a//b/c", "\\\\server\\share\\f", "C:/x/y"]) assert.equal(pathParts(p).join(""), p);
 });
