@@ -1,55 +1,48 @@
-import { Browser, Clipboard, Events } from "@wailsio/runtime";
+import { Clipboard } from "@wailsio/runtime";
 import { inFileManager, isMac, primaryKey, showInFiles } from "./platform.ts";
 import { nameStart } from "./paths.ts";
 import { ask as askUser } from "./ask.ts";
 import { isDemo } from "./demo.ts";
-import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent } from "react";
 import { insertMention, mentionAt, rankFiles, sessionFiles, type Mention } from "./mentions.ts";
-import { commandHint, matchCommands, modeCommands, modeCommand, slashQuery, type SlashCommand } from "./commands.ts";
+import { commandHint, matchCommands, modeCommand, slashQuery, type SlashCommand } from "./commands.ts";
 import { historyEntries, nextWord, onFirstLine, onLastLine, recallList, rememberPrompt, rightToLeft, searchPrompts, subscribeHistory, suggestion, type PastPrompt } from "./history.ts";
-import { stageCall, stageCommands, withoutStageSkills } from "./workflows.ts";
+import { stageCall } from "./workflows.ts";
 import WorkflowStrip from "./WorkflowStrip.tsx";
 import {
   EngineService,
-  FILES_DROPPED_EVENT_NAME,
   MODES,
   modeName,
   type EnvironmentInfo,
   type OptimizerInfo,
-  type AFKRun,
-  type WorkflowInfo,
   type HarnessInfo,
   type ProjectInfo,
   type ProviderInfo,
   type Profile,
-  type ResourceRef,
   type Session,
-  type SessionMCPContext,
 } from "./api.ts";
 import {
   viewOf,
   type Item,
   type Transcript,
-  phoneName,
 } from "./transcript.ts";
 import { heardChange, pickLabel } from "./a11y.ts";
-import AttachedImages from "./AttachedImages.tsx";
 import { useDismiss } from "./useDismiss.ts";
 import { placeholder, tabAction } from "./composer.ts";
-import ToolView, { noteApprovalTarget, openSessionEvent } from "./ToolView.tsx";
+import { noteApprovalTarget, openSessionEvent } from "./ToolView.tsx";
+import { ItemView, TodoList } from "./TranscriptItem.tsx";
+import { AttachmentChips, useAttachments, type ComposerExtras } from "./ComposerAttachments.tsx";
+import { useSessionCommands } from "./useSessionCommands.ts";
+import { useConversationScroll } from "./useConversationScroll.ts";
 import Tags from "./Tags.tsx";
-import { prepareImage, type PreparedImage } from "./imageprep.ts";
-import { windowSession } from "./windows.ts";
-import { addCopied, addText, droppedHere, fileSize, isPicture, pathsComeNatively, type CopiedFile, type Dropped, type TextFile } from "./attach.ts";
+import { pathsComeNatively } from "./attach.ts";
 import SessionControls from "./SessionControls.tsx";
 import SourceMark from "./SourceMark.tsx";
 import GitMark from "./GitMark.tsx";
-import { contextHigh, contextLabel, contextShare, contextTitle, shortTokens } from "./contextMeter.ts";
+import { contextHigh, contextLabel, contextShare, contextTitle } from "./contextMeter.ts";
 import type { Source } from "./source.ts";
-import { draftOf, extrasOf, forgetSent, rememberDraft, rememberExtras, storeDraft, unsentOf, unsentText } from "./drafts.ts";
-import { MAX_IMAGES, room } from "./images.ts";
-import { CheckIcon, CloseIcon, CompactIcon, CopyIcon, ForkIcon, InfoIcon, MoreIcon, PanelRightIcon, PaperclipIcon, PlugIcon, QueueIcon, RewindIcon, SendIcon, StopIcon } from "./icons.tsx";
-import { Markdown } from "./Markdown.tsx";
+import { draftOf, forgetSent, rememberDraft, storeDraft, unsentOf, unsentText } from "./drafts.ts";
+import { CloseIcon, CompactIcon, InfoIcon, MoreIcon, PanelRightIcon, PaperclipIcon, PlugIcon, QueueIcon, SendIcon, StopIcon } from "./icons.tsx";
 import SessionPanel, { showTool, type Tab as PanelTab } from "./SessionPanel.tsx";
 import type { SettingsPage } from "./SessionSettings.tsx";
 import { REVIEW_PLAN_EVENT } from "./PlanReview.tsx";
@@ -57,14 +50,11 @@ import { usePaletteActions } from "./Palette.tsx";
 import DictateButton from "./Dictation.tsx";
 import { insertDictation } from "./voice.ts";
 import type { PaletteItem } from "./palette.ts";
-import { itemForSeq } from "./search.ts";
-import { around, endFor, shownFrom, startFor } from "./shownRuns.ts";
-import { drawOnce, HOLD_PLACE, holdsPlace, READER_PAUSE, readerScrolling, scrollsByKey, scrollsUpByKey, settledPlace } from "./scrollPlace.ts";
+import { holdsPlace, readerScrolling, scrollsByKey, scrollsUpByKey, settledPlace } from "./scrollPlace.ts";
 import { costText, estimate, formatCost, tallyCalls, type CostTally, type PriceEntry } from "./cost.ts";
 import { trustLines, trustStep } from "./trust.ts";
-import { locale, t, type PlainKey } from "./i18n.ts";
+import { locale, t } from "./i18n.ts";
 import { rewindCheck } from "./rewind.ts";
-import { tNodes } from "./i18nNodes.tsx";
 
 interface Props {
   session: Session;
@@ -112,21 +102,6 @@ interface Props {
   source: Source;
 }
 
-const STOP_LABEL: Partial<Record<string, PlainKey>> = {
-  end_turn: "session.stop.endTurn",
-  cancelled: "session.stop.cancelled",
-  max_tokens: "session.stop.maxTokens",
-  max_turns: "session.stop.maxTurns",
-  refusal: "session.stop.refusal",
-  error: "session.stop.error",
-};
-
-// stopLabel says why a turn ended, or the reason as the harness gave it.
-function stopLabel(reason: string): string {
-  const key = STOP_LABEL[reason];
-  return key ? t(key) : reason;
-}
-
 // firstLine is a prompt's first line, marked when more follows.
 function firstLine(text: string, rest = false): string {
   const at = text.indexOf("\n");
@@ -137,8 +112,6 @@ function firstLine(text: string, rest = false): string {
 // The right panel's open state is a per-viewer convenience; storage may be
 // unavailable, so every access is guarded. Without a stored choice the panel
 // starts open only where it fits beside the conversation.
-type KeptPicture = PreparedImage & { id: number };
-type ComposerExtras = { attached: ResourceRef[]; pictures: KeptPicture[]; textFiles: TextFile[]; copied: CopiedFile[] };
 
 const PANEL_KEY = "freeloop.panelOpen";
 function panelOpenInitially(): boolean {
@@ -400,142 +373,18 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   // session's harness advertises.
   const [slash, setSlash] = useState<string | null>(null);
   const [slashDismissed, setSlashDismissed] = useState(false);
-  // The resources and prompts of the session's MCP servers (MCP-007), read
-  // when the session opens and again when a picker opens, since servers
-  // start in the background.
-  const [mcp, setMcp] = useState<SessionMCPContext | null>(null);
-  const refreshMcp = () =>
-    EngineService.SessionMCP(session.id)
-      .then(setMcp)
-      .catch(() => setMcp(null));
+  // The session's MCP servers, its workflow and the project's AFK run, and the slash
+  // commands they make (MCP-007, WFL-002, WFL-008).
+  const { mcp, refreshMcp, workflows, loadWorkflows, workflow, setWorkflow, afkRun, commands } = useSessionCommands({ session, view, modeAllowed, loc, onError });
+  // MCP servers start in the background, so a picker opening asks again.
   const refreshMcpNow = useEffectEvent(refreshMcp);
-  useEffect(() => {
-    refreshMcpNow();
-  }, [session.id, view.running]);
   const slashClosed = slash === null;
   useEffect(() => {
     if (!slashClosed) refreshMcpNow();
   }, [slashClosed]);
-  // Workflows (WFL-002): the session's workflow's stages are slash commands.
-  const [workflows, setWorkflows] = useState<WorkflowInfo[]>([]);
-  const loadWorkflows = () =>
-    EngineService.Workflows()
-      .then((list) => setWorkflows(list ?? []))
-      .catch(onError);
-  const loadWorkflowsNow = useEffectEvent(loadWorkflows);
-  useEffect(() => {
-    loadWorkflowsNow();
-  }, [session.id]);
-  const workflow = workflows.find((w) => w.id === session.workflow);
-  const setWorkflow = (id: string) => EngineService.SetWorkflow(session.id, id).catch(onError);
-  // The project's AFK run, for the stage strip's AFK stage (WFL-008).
-  const [afkRun, setAfkRun] = useState<AFKRun | null>(null);
-  const workflowId = workflow?.id;
-  useEffect(() => {
-    if (!workflowId) return setAfkRun(null);
-    const load = () =>
-      EngineService.Backlog(session.projectRoot, workflowId)
-        .then((b) => setAfkRun(b.run ?? null))
-        .catch(() => setAfkRun(null));
-    load();
-    const timer = setInterval(load, 10000);
-    return () => clearInterval(timer);
-  }, [workflowId, session.projectRoot, view.running]);
-  const commands = useMemo<SlashCommand[]>(
-    () => [
-      ...modeCommands().filter((c) => modeAllowed(c.mode ?? "")),
-      ...stageCommands(workflow),
-      // The agent's own command for a stage's skill would duplicate the stage (WFL-008).
-      ...withoutStageSkills(view.commands, workflow).map((c) => ({ name: c.name, description: c.description, hint: c.input?.hint || undefined })),
-      ...(mcp?.prompts ?? []).map((p) => ({
-        name: p.command,
-        description: p.description || p.title || t("session.promptFrom", { server: p.server }),
-        prompt: { server: p.server, name: p.name, arguments: p.arguments ?? [] },
-      })),
-    ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the language is a cache key: the words come from t(), which reads it
-    [view.commands, modeAllowed, mcp, workflow, loc],
-  );
-  // Resources attached to the next message, and the open prompt form.
-  const keptExtras = extrasOf<ComposerExtras>(session.id);
-  const [attached, setAttached] = useState<ResourceRef[]>(keptExtras?.attached ?? []);
-  // Pictures for the next message (SES-015), already scaled down.
-  const [pictures, setPictures] = useState<KeptPicture[]>(keptExtras?.pictures ?? []);
-  const [dragging, setDragging] = useState(false);
-  const addPictures = (files: File[]) => {
-    const take = files.filter((f) => f.type.startsWith("image/")).slice(0, room(pictures.length, files.length));
-    if (files.some((f) => f.type.startsWith("image/")) && take.length === 0) onError(new Error(t("attach.tooManyPictures", { max: MAX_IMAGES })));
-    for (const f of take) {
-      prepareImage(f)
-        .then((p) => setPictures((list) => (list.length >= MAX_IMAGES ? (URL.revokeObjectURL(p.url), list) : [...list, { ...p, id: ++pictureCount }])))
-        .catch(onError);
-    }
-  };
-  const dropPicture = (id: number) =>
-    setPictures((list) => {
-      list.filter((p) => p.id === id).forEach((p) => URL.revokeObjectURL(p.url));
-      return list.filter((p) => p.id !== id);
-    });
-  // Text files for the next message (SES-019), and files the engine copied into the
-  // project, which go as their paths.
-  const [textFiles, setTextFiles] = useState<TextFile[]>(keptExtras?.textFiles ?? []);
-  const [copied, setCopied] = useState<CopiedFile[]>(keptExtras?.copied ?? []);
-  useEffect(() => rememberExtras(session.id, { attached, pictures, textFiles, copied } satisfies ComposerExtras), [session.id, attached, pictures, textFiles, copied]);
-  const addFiles = (files: File[]) => {
-    addPictures(files.filter((f) => isPicture(f.type)));
-    for (const f of files.filter((f) => !isPicture(f.type))) {
-      f.arrayBuffer()
-        .then((b) => {
-          const bytes = new Uint8Array(b);
-          setTextFiles((list) => {
-            const r = addText(list, f.name, bytes, copied.length);
-            if (r.error) onError(new Error(r.error));
-            return r.list;
-          });
-        })
-        .catch(onError);
-    }
-  };
-  // Files by their paths, dropped on the pane or chosen with Attach: the engine says
-  // what each is, and copies one too large or not text into the project.
-  const [copying, setCopying] = useState(0);
-  const attachPaths = (paths: string[]) => {
-    if (paths.length === 0) return;
-    setCopying((n) => n + paths.length);
-    EngineService.AttachFiles(session.id, paths)
-      .then((list) => {
-        for (const a of list ?? []) {
-          if (a.error) onError(new Error(a.error));
-          else if (a.kind === "picture") {
-            const bytes = Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0));
-            addPictures([new File([bytes], a.name, { type: a.type })]);
-          } else if (a.kind === "text") {
-            const bytes = new TextEncoder().encode(a.text);
-            setTextFiles((list) => {
-              const r = addText(list, a.name, bytes, copied.length);
-              if (r.error) onError(new Error(r.error));
-              return r.list;
-            });
-          } else if (a.kind === "copied") {
-            setCopied((list) => {
-              const r = addCopied(list, textFiles, { name: a.name, path: a.path, bytes: a.bytes });
-              if (r.error) onError(new Error(r.error));
-              return r.list;
-            });
-          }
-        }
-      })
-      .catch(onError)
-      .finally(() => setCopying((n) => Math.max(0, n - paths.length)));
-  };
-  // Only the main window takes drops by their paths; a session's own window has the
-  // page's, and leaves the event, sent to every window, to the main one.
-  const takeDrop = useEffectEvent((d: Dropped) => !windowSession(window.location.search) && droppedHere(d, session.id) && attachPaths(d.files ?? []));
-  useEffect(() => Events.On(FILES_DROPPED_EVENT_NAME, ({ data }) => takeDrop(data as Dropped)), []);
-  const chooseFiles = () =>
-    EngineService.ChooseAttachments()
-      .then((paths) => attachPaths(paths ?? []))
-      .catch(onError);
+  // What goes with the next message besides its text, kept until sent.
+  const { attached, setAttached, pictures, setPictures, dragging, setDragging, textFiles, setTextFiles, copied, setCopied, addFiles, copying, chooseFiles, dropPicture } = useAttachments(session.id, onError);
+  // The resource picker's search, and the open prompt form.
   const [attaching, setAttaching] = useState<string | null>(null);
   const [promptForm, setPromptForm] = useState<{ command: SlashCommand; values: Record<string, string> } | null>(null);
   // clearSent empties the box of the text a message took, once the engine has it, and
@@ -675,180 +524,8 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     });
   };
 
-  // Follow the conversation as it grows, unless the reader scrolled up or a search
-  // hit is shown.
-  const holdBottom = useRef(false);
-  const conversation = useRef<HTMLDivElement>(null);
-  const lastTop = useRef(0);
-  // When the reader last touched the conversation and last moved up, and whether they
-  // still are: new content waits while they do.
-  const lastInput = useRef(0);
-  const lastUp = useRef(-Infinity);
-  const pointerDown = useRef(false);
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toTheEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
-  const followEnd = () => {
-    const el = conversation.current;
-    if (!el || holdBottom.current || pointerDown.current || performance.now() - lastUp.current < READER_PAUSE) return;
-    el.scrollTop = el.scrollHeight;
-  };
-  const readerInput = () => {
-    lastInput.current = performance.now();
-  };
-  // The reader moved up, or may have: their input can scroll something else or nothing,
-  // so where the view ends up decides.
-  const readerMovedUp = () => {
-    readerInput();
-    lastUp.current = performance.now();
-    if (settle.current) clearTimeout(settle.current);
-    settle.current = setTimeout(() => {
-      const el = conversation.current;
-      if (!el) return;
-      holdBottom.current = settledPlace(holdBottom.current, toTheEnd(el));
-      followEnd();
-    }, READER_PAUSE);
-  };
-  // Before the frame is drawn, so the view never shows itself away from the end.
-  useLayoutEffect(followEnd, [view]);
-  // The conversation changes size without any event too: the composer grows, a pane
-  // becomes active and shows its controls, a hidden tab comes back. So do its items: one
-  // has a placeholder height until first drawn, and a picture or a card can grow later.
-  useEffect(() => {
-    const el = conversation.current;
-    if (!el) return;
-    const resized = new ResizeObserver(followEnd);
-    resized.observe(el);
-    for (const item of el.children) resized.observe(item, { box: "border-box" });
-    const items = new MutationObserver((changes) => {
-      for (const c of changes) {
-        c.addedNodes.forEach((n) => n instanceof Element && resized.observe(n, { box: "border-box" }));
-        c.removedNodes.forEach((n) => n instanceof Element && resized.unobserve(n));
-      }
-    });
-    items.observe(el, { childList: true });
-    const hold = () => {
-      holdBottom.current = true;
-    };
-    el.addEventListener(HOLD_PLACE, hold);
-    const released = () => {
-      pointerDown.current = false;
-    };
-    // WebKit may not report the release of a scroll bar.
-    const moved = (e: PointerEvent) => {
-      if (e.buttons === 0) pointerDown.current = false;
-    };
-    window.addEventListener("pointerup", released);
-    window.addEventListener("pointercancel", released);
-    window.addEventListener("pointermove", moved);
-    return () => {
-      resized.disconnect();
-      items.disconnect();
-      el.removeEventListener(HOLD_PLACE, hold);
-      if (settle.current) clearTimeout(settle.current);
-      window.removeEventListener("pointerup", released);
-      window.removeEventListener("pointercancel", released);
-      window.removeEventListener("pointermove", moved);
-    };
-  }, []);
-  useEffect(() => (conversation.current ? drawOnce(conversation.current) : undefined), []);
-
-  // The conversation draws its last items, and earlier ones as the reader nears the top
-  // (shownRuns.ts, issue 046). from is the key of the first item drawn, kept once there,
-  // so what arrives before or after it moves nothing on screen.
-  const [from, setFrom] = useState<string | null>(null);
-  const start = shownFrom(view.runs, from);
-  // After a jump far back, until is the key of the first item not drawn, and later ones
-  // are drawn as the reader nears the bottom; null draws to the end and follows it.
-  const [until, setUntil] = useState<string | null>(null);
-  const end = until === null ? view.runs.length : Math.max(shownFrom(view.runs, until), start + 1);
-  const drawnRuns = start > 0 || end < view.runs.length ? view.runs.slice(start, end) : view.runs;
-  const firstDrawn = view.runs[start]?.items[0]?.key ?? null;
-  useEffect(() => {
-    if (firstDrawn !== null && firstDrawn !== from) setFrom(firstDrawn);
-  }, [firstDrawn, from]);
-  // The app check reads when the conversation was first drawn, through the probe App.tsx
-  // describes: a layout effect runs where timers in a window behind others wait a second.
-  useLayoutEffect(() => {
-    const probe = (window as unknown as { __freeloopCount?: { drawn?: number } }).__freeloopCount;
-    if (probe && probe.drawn === undefined && drawnRuns.length > 0) probe.drawn = performance.now();
-  });
-  // Earlier items are drawn with the place kept: what was drawn first stays where it was
-  // on screen, whatever else changes in the same moment (a jump also draws later items).
-  const keepPlace = useRef<{ el: Element; top: number } | null>(null);
-  const drawEarlier = () => {
-    const box = conversation.current;
-    if (!box || start === 0 || keepPlace.current !== null) return;
-    const first = [...box.children].find((c) => c.matches("[data-item], details.tool-run"));
-    keepPlace.current = first ? { el: first, top: first.getBoundingClientRect().top } : null;
-    setFrom(view.runs[startFor(view.runs, start)].items[0].key);
-  };
-  const drawLater = () => {
-    if (until === null) return;
-    const next = endFor(view.runs, end);
-    setUntil(next >= view.runs.length ? null : view.runs[next].items[0].key);
-  };
-  // Back to the end, which the view follows again.
-  const drawTheEnd = () => {
-    holdBottom.current = false;
-    setUntil(null);
-    setFrom(null);
-  };
-  useLayoutEffect(() => {
-    const box = conversation.current;
-    const kept = keepPlace.current;
-    if (!box || !kept) return;
-    keepPlace.current = null;
-    if (kept.el.isConnected) box.scrollTop += kept.el.getBoundingClientRect().top - kept.top;
-  }, [from]);
-  // What is drawn fills two screens at least, so there is something to scroll up into.
-  const fillEarlier = useEffectEvent(() => {
-    const el = conversation.current;
-    if (el && start > 0 && el.scrollHeight < 2 * el.clientHeight) drawEarlier();
-  });
-  useEffect(() => {
-    fillEarlier();
-  }, [start, view.runs]);
-
-  // Scroll to a search hit once its item is there and mark it for a moment.
-  const [focused, setFocused] = useState<string | null>(null);
-  const shown = useRef(0);
-  // A search hit from outside, or a link in the panel.
-  const aims = useRef(0);
-  const [aim, setAim] = useState<{ seq: number; n: number } | null>(null);
-  useEffect(() => {
-    if (focus) setAim({ seq: focus.seq, n: ++aims.current });
-  }, [focus]);
-  useEffect(() => {
-    if (!aim || shown.current === aim.n) return;
-    const key = itemForSeq(view.items, aim.seq);
-    if (!key) return;
-    // An item not drawn is drawn first, with what is around it; this runs again once it is.
-    const at = shownFrom(view.runs, key);
-    if (at < start || at >= end) {
-      const near = around(view.runs, at);
-      setFrom(view.runs[near.start].items[0].key);
-      setUntil(near.end >= view.runs.length ? null : view.runs[near.end].items[0].key);
-      return;
-    }
-    const el = layoutBox.current?.querySelector<HTMLElement>(`[data-item="${key}"]`);
-    if (!el) return;
-    shown.current = aim.n;
-    holdBottom.current = true;
-    setFocused(key);
-    const timer = setTimeout(() => setFocused(null), 2500);
-    return () => clearTimeout(timer);
-  }, [aim, view.items, view.runs, start, end]);
-  // The hit is scrolled to once it is drawn as found: in a run of tool calls, that is what
-  // opens the run, and before it the item has no place on the page to scroll to.
-  useLayoutEffect(() => {
-    if (!focused) return;
-    const el = layoutBox.current?.querySelector<HTMLElement>(`[data-item="${focused}"]`);
-    if (!el) return;
-    el.scrollIntoView({ block: "center" });
-    // Items above have estimated heights until drawn; scroll again once they settle.
-    const again = setTimeout(() => el.scrollIntoView({ block: "center" }), 80);
-    return () => clearTimeout(again);
-  }, [focused]);
+  // Following the end, drawing earlier and later items, and a search hit's place.
+  const { holdBottom, conversation, lastTop, lastInput, pointerDown, readerInput, readerMovedUp, toTheEnd, start, until, drawnRuns, drawEarlier, drawLater, drawTheEnd, focused, setAim, aims } = useConversationScroll({ view, focus, layoutBox });
 
   useEffect(() => {
     if (!view.running) setQueued(0);
@@ -1852,59 +1529,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
               </ul>
             </div>
           )}
-          {pictures.length > 0 && (
-            <ul className="picture-strip" aria-label={t("composer.pictures")}>
-              {pictures.map((p, i) => (
-                <li key={p.id}>
-                  <img src={p.url} alt={t("composer.picture", { n: i + 1 })} />
-                  <button className="picture-remove" aria-label={t("composer.removePicture", { n: i + 1 })} title={t("common.remove")} onClick={() => dropPicture(p.id)}>
-                    <CloseIcon />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {textFiles.length > 0 && (
-            <ul className="attachments" aria-label={t("composer.files")}>
-              {textFiles.map((f) => (
-                <li key={f.name} className="chip" title={t("composer.fileSize", { count: f.text.length })}>
-                  {f.name}
-                  <button className="link" aria-label={t("composer.remove", { name: f.name })} onClick={() => setTextFiles((list) => list.filter((x) => x !== f))} title={t("common.remove")}>
-                    <CloseIcon />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {copied.length > 0 && (
-            <ul className="attachments" aria-label={t("composer.copied")}>
-              {copied.map((f) => (
-                <li key={f.path} className="chip" title={t("composer.copiedTip", { size: fileSize(f.bytes), path: f.path })}>
-                  {f.name}
-                  <button className="link" aria-label={t("composer.remove", { name: f.name })} onClick={() => setCopied((list) => list.filter((x) => x !== f))} title={t("common.remove")}>
-                    <CloseIcon />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {copying > 0 && (
-            <p className="muted attach-copying" role="status">
-              {t("composer.copying", { count: copying })}
-            </p>
-          )}
-          {attached.length > 0 && (
-            <ul className="attachments" aria-label={t("composer.attached")}>
-              {attached.map((a) => (
-                <li key={`${a.server} ${a.uri}`} className="chip" title={a.uri}>
-                  {a.server}: {a.name || a.uri}
-                  <button className="link" aria-label={t("composer.remove", { name: a.name || a.uri })} onClick={() => setAttached(attached.filter((x) => x !== a))} title={t("common.remove")}>
-                    <CloseIcon />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <AttachmentChips pictures={pictures} dropPicture={dropPicture} textFiles={textFiles} setTextFiles={setTextFiles} copied={copied} setCopied={setCopied} copying={copying} attached={attached} setAttached={setAttached} />
           {historyOpen && (
             <ul className="mention-picker" id={`composer-options-${session.id}`} role="listbox" aria-label={t("composer.history.title")}>
               {historyMatches.length === 0 && <li className="muted">{t("composer.history.none")}</li>}
@@ -2163,317 +1788,3 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   );
 }
 
-// ItemView re-renders only when its item changed (see Item.rev), or something else it
-// draws from did: whether it is the one found, its cost, the locale its times and counts
-// are written in (GUI-048), the session and roots its files are read from, and what it
-// calls (the same functions unless the window gives it others).
-const ItemView = memo(
-  function ItemView({
-    sid,
-    item,
-    focused,
-    cost,
-    roots,
-    onError,
-    onRewind,
-    onFork,
-    onSignIn,
-  }: {
-    sid: string;
-    item: Item;
-    focused: boolean;
-    cost?: string;
-    locale: string;
-    roots: string[];
-    onError: (err: unknown) => void;
-    onRewind: (seq: number, text: string) => void;
-    onFork: (seq: number) => void;
-    onSignIn: () => void;
-  }) {
-    const cls = [item.rewound && "rewound", focused && "found"].filter(Boolean).join(" ");
-    return (
-      <div data-item={item.key} className={cls || undefined}>
-        {item.rewound && <span className="sr-only">{t("session.item.rewound")}</span>}
-        <ItemBody sid={sid} item={item} cost={cost} roots={roots} onError={onError} onRewind={onRewind} onFork={onFork} onSignIn={onSignIn} />
-      </div>
-    );
-  },
-  (a, b) =>
-    a.item.key === b.item.key &&
-    a.item.rev === b.item.rev &&
-    a.focused === b.focused &&
-    a.cost === b.cost &&
-    a.locale === b.locale &&
-    a.sid === b.sid &&
-    a.roots === b.roots &&
-    a.onError === b.onError &&
-    a.onRewind === b.onRewind &&
-    a.onFork === b.onFork &&
-    a.onSignIn === b.onSignIn,
-);
-
-function ItemBody({
-  sid,
-  item,
-  cost,
-  roots,
-  onError,
-  onRewind,
-  onFork,
-  onSignIn,
-}: {
-  sid: string;
-  item: Item;
-  cost?: string;
-  roots: string[];
-  onError: (err: unknown) => void;
-  onRewind: (seq: number, text: string) => void;
-  onFork: (seq: number) => void;
-  onSignIn: () => void;
-}) {
-  switch (item.kind) {
-    case "user":
-      return (
-        <div className="user-turn">
-          <div className="msg msg-user">
-            <h3 className="sr-only">{t("session.item.you")}</h3>
-            {item.images && item.images.length > 0 && <AttachedImages sid={sid} images={item.images} />}
-            {item.text}
-            {phoneName(item.via) && <div className="muted msg-via">{t("session.item.fromPhone", { name: phoneName(item.via) })}</div>}
-            {item.files.length > 0 && (
-              <div className="attached" role="group" aria-label={t("session.item.attachedFiles")}>
-                {item.files.map((f) => (
-                  <code key={f} title={t("session.item.attachedTip")}>
-                    {f}
-                  </code>
-                ))}
-              </div>
-            )}
-          </div>
-          <MessageActions
-            text={item.text}
-            onFork={item.rewound ? undefined : () => onFork(Number(item.key))}
-            rewind={item.checkpointSeq && !item.rewound ? { filesOnly: !!item.filesOnly, run: () => onRewind(item.checkpointSeq!, item.text) } : undefined}
-          />
-        </div>
-      );
-    case "agent":
-      return (
-        <div className="msg msg-agent">
-          <h3 className="sr-only">{t("session.item.agent")}</h3>
-          <Markdown text={item.text} />
-        </div>
-      );
-    case "thought":
-      return (
-        <details className="thought">
-          <summary>{t("session.item.thinking")}</summary>
-          <div className="msg-thought">{item.text}</div>
-        </details>
-      );
-    case "tool":
-      return <ToolView item={item} roots={roots} onError={onError} />;
-    case "turn_end":
-      return (
-        <div className={`turn-end turn-stop ${item.stopReason !== "end_turn" ? "turn-end-warn" : ""}`}>
-          {/* A turn that ended as usual says only when and what it cost (GUI-042). */}
-          {item.stopReason === "end_turn" ? <span className="sr-only">{t("session.stop.endTurn")} · </span> : `${stopLabel(item.stopReason)} · `}
-          {new Date(item.ts).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}
-          {cost && <span title={t("session.turnCost.tip")}> · {cost}</span>}
-        </div>
-      );
-    case "error":
-      return (
-        <div className="banner error">
-          {item.message}
-          {item.signIn && (
-            <p className="row">
-              <button className="primary" title={t("session.signIn.tip")} onClick={onSignIn}>
-                {t("session.signIn")}
-              </button>
-            </p>
-          )}
-        </div>
-      );
-    case "stage":
-      return <div className="workflow-stage-marker">{t("session.item.stage", { title: item.title })}</div>;
-    case "mode":
-      return <div className="turn-end">{t("session.item.mode", { mode: modeName(item.mode) })}</div>;
-    case "model":
-      return <div className="turn-end">{t("session.item.model", { model: item.model })}</div>;
-    case "notice":
-      return <div className={item.warn ? "turn-end turn-end-warn" : "turn-end"}>{item.message}</div>;
-    case "setup":
-      return <SetupCard sid={sid} item={item} onError={onError} />;
-    case "pull_request": {
-      const title = item.url.startsWith("https://") ? (
-        <a
-          href={item.url}
-          title={item.url}
-          onClick={(e) => {
-            e.preventDefault();
-            Browser.OpenURL(item.url).catch(() => {});
-          }}
-        >
-          {item.title}
-        </a>
-      ) : (
-        <strong>{item.title}</strong>
-      );
-      return <div className="turn-end pr-opened">{tNodes(item.draft ? "session.item.prDraft" : "session.item.pr", { title, head: item.head, base: item.base })}</div>;
-    }
-    case "handoff":
-      return (
-        <details className="handoff">
-          <summary>{tNodes(item.generated ? "session.item.handoff" : "session.item.handoffRaw", { title: <strong>{item.fromTitle}</strong> })}</summary>
-          {item.generated ? <Markdown text={item.summary} /> : <pre>{item.summary}</pre>}
-        </details>
-      );
-    case "cache_resend":
-      return (
-        <p className="turn-end" title={t("session.item.resendTip")}>
-          {t("session.item.resend", { tokens: shortTokens(item.tokens) })}
-        </p>
-      );
-    case "compaction":
-      return (
-        <details className="compaction">
-          <summary className="turn-end">
-            {t(item.reason === "manual" ? "session.item.compacted" : "session.item.compactedAuto", { before: item.before, after: item.after })}
-          </summary>
-          <div className="md">
-            <Markdown text={item.summary} />
-          </div>
-        </details>
-      );
-  }
-}
-
-// MessageActions are the icon buttons under a message of the user's: copy
-// it, rewind the files (and the conversation) to before it, which asks once
-// more (SES-014), and fork a new session from it (SES-009). They show when
-// the message is pointed at or focused.
-function MessageActions({ text, onFork, rewind }: { text: string; onFork?: () => void; rewind?: { filesOnly: boolean; run: () => void } }) {
-  const [copied, setCopied] = useState(false);
-  const [sure, setSure] = useState(false);
-  const copy = () =>
-    Clipboard.SetText(text)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      })
-      .catch(() => {});
-  if (sure && rewind) {
-    return (
-      <div className="msg-actions msg-actions-open" role="group" aria-label={t("session.message.rewindLabel")}>
-        <span className="muted">{t(rewind.filesOnly ? "session.message.restoreFiles" : "session.message.restoreAll")}</span>
-        <button className="danger" onClick={rewind.run} title={rewind.filesOnly ? t("session.message.filesOnlyTip") : undefined}>
-          {t("session.message.rewind")}
-        </button>
-        <button onClick={() => setSure(false)}>{t("session.message.keep")}</button>
-      </div>
-    );
-  }
-  return (
-    <div className="msg-actions" role="group" aria-label={t("session.message.actions")}>
-      <button
-        className="icon-button"
-        onClick={copy}
-        title={t(copied ? "session.message.copied" : "session.message.copy")}
-        aria-label={t(copied ? "session.message.copied" : "session.message.copyLabel")}
-      >
-        {copied ? <CheckIcon /> : <CopyIcon />}
-      </button>
-      {rewind && (
-        <button className="icon-button" onClick={() => setSure(true)} title={t("session.message.rewindTip")} aria-label={t("session.message.rewindHere")}>
-          <RewindIcon />
-        </button>
-      )}
-      {onFork && (
-        <button className="icon-button" onClick={onFork} title={t("session.message.forkTip")} aria-label={t("session.message.fork")}>
-          <ForkIcon />
-        </button>
-      )}
-    </div>
-  );
-}
-
-let pictureCount = 0;
-
-// SetupCard shows the setup of the session's own worktree (SES-016): what
-// was copied and run, the end of the output, and after a failure the
-// choice to retry or start without it.
-function SetupCard({ sid, item, onError }: { sid: string; item: Extract<Item, { kind: "setup" }>; onError: (err: unknown) => void }) {
-  const [busy, setBusy] = useState(false);
-  const act = (p: Promise<unknown>) => {
-    setBusy(true);
-    p.catch(onError).finally(() => setBusy(false));
-  };
-  const parts = [
-    item.copied.length > 0 && t("session.setup.copied", { files: item.copied.join(", ") }),
-    item.missing.length > 0 && t("session.setup.missing", { files: item.missing.join(", ") }),
-  ].filter(Boolean);
-  const title = t(
-    item.status === "running"
-      ? "session.setup.running"
-      : item.status === "done"
-        ? "session.setup.done"
-        : item.status === "skipped"
-          ? "session.setup.skipped"
-          : "session.setup.failed",
-  );
-  return (
-    <div className={`setup-card setup-${item.status}`} role={item.status === "failed" ? "alert" : undefined}>
-      <div>
-        <strong>{title}</strong>
-        {parts.length > 0 && <span className="muted"> · {parts.join(" · ")}</span>}
-      </div>
-      {item.command && (
-        <div className="muted">
-          <code>{item.command}</code>
-        </div>
-      )}
-      {item.error && <div className="error-text">{item.error}</div>}
-      {item.output && (
-        <details open={item.status === "failed"}>
-          <summary className="muted">{t("session.setup.output")}</summary>
-          <pre className="setup-output">{item.output}</pre>
-        </details>
-      )}
-      {item.status === "failed" && (
-        <div className="row">
-          <button className="primary" disabled={busy} onClick={() => act(EngineService.RetrySetup(sid))}>
-            {t("session.setup.retry")}
-          </button>
-          <button disabled={busy} onClick={() => act(EngineService.SkipSetup(sid))}>
-            {t("session.setup.skip")}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// TodoList is the agent's latest to-do list (HRN-017), from the built-in
-// harness or any external agent's plan. It folds to one line once the turn
-// is over. A finished list shows only during the turn that finished it.
-function TodoList({ entries, running, thisTurn }: { entries: { content: string; status: string }[]; running: boolean; thisTurn: boolean }) {
-  const done = entries.filter((e) => e.status === "completed").length;
-  const current = entries.find((e) => e.status === "in_progress");
-  if (done === entries.length && (!running || !thisTurn)) return null;
-  return (
-    <details className="todo-list" open={running}>
-      <summary>
-        {t("session.todo", { done, total: entries.length })}
-        {current ? ` · ${current.content}` : ""}
-      </summary>
-      <ul>
-        {entries.map((e, i) => (
-          <li key={i} className={`todo-${e.status}`}>
-            <span aria-hidden="true">{e.status === "completed" ? "✓" : e.status === "in_progress" ? "•" : "○"}</span> {e.content}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}

@@ -35,7 +35,7 @@ import { formatCost, type PriceEntry } from "./cost.ts";
 import { windowSession } from "./windows.ts";
 import PaneBoundary from "./PaneBoundary.tsx";
 import * as ws from "./workspace.ts";
-import { allTags, dateGroups, isEmpty, matches, parseQuery, sameFilter, saveFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
+import { allTags, dateGroups, isEmpty, matches, parseQuery, sameFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
 import { Palette, PaletteContext, useRegistry } from "./Palette.tsx";
 import type { PaletteItem } from "./palette.ts";
 import SessionView from "./SessionView.tsx";
@@ -62,11 +62,12 @@ import { finishedTurn, markFinished, markRead, onScreen, parseUnread, UNREAD_KEY
 import Profiles from "./Profiles.tsx";
 import Onboarding from "./Onboarding.tsx";
 import Workspace, { SESSION_DRAG_TYPE } from "./Workspace.tsx";
+import SidebarFilters, { STATUS_CHOICES, type GroupBy } from "./SidebarFilters.tsx";
+import SidebarFooter from "./SidebarFooter.tsx";
 import Skills from "./Skills.tsx";
 import MCP from "./MCP.tsx";
 import SettingsNav from "./SettingsNav.tsx";
-import { budgetLine, budgetName, worst } from "./budgets.ts";
-import { BellIcon, BoardIcon, BookIcon, ChevronIcon, FilterIcon, Logo, NavIcon as Icon, NewSessionIcon, QueueIcon, UsageIcon } from "./icons.tsx";
+import { ChevronIcon, Logo, NewSessionIcon } from "./icons.tsx";
 import Help, { shownTopics } from "./Help.tsx";
 import type { HelpPlace } from "./help.ts";
 import { clearSelectionOnClick } from "./selection.ts";
@@ -85,7 +86,7 @@ import { describeActivity, foldActivity, NO_ACTIVITY, type Activity } from "./se
 import { applyColors, type ColorSet } from "./colors.ts";
 import { applyFonts, type FontChoice, type FontWeights } from "./fonts.ts";
 import { followsUpdate, isChanged, lookHash, lookOf, selectedStyle, styleColors, styleFonts } from "./styles.ts";
-import { preferredLanguages, resolveLanguage, setLanguage, t, type PlainKey } from "./i18n.ts";
+import { preferredLanguages, resolveLanguage, setLanguage, t } from "./i18n.ts";
 import { inSettings, isGeneral, isSettingsShortcut, MAX_FONT_SIZE, settingsStart, textSizeAfter, type GeneralPage } from "./settings.ts";
 import ClaudeImport from "./ClaudeImport.tsx";
 import SessionImport from "./SessionImport.tsx";
@@ -137,15 +138,6 @@ const STATUS_COUNT = {
 const statusCount = (status: string, count: number) =>
   Object.hasOwn(STATUS_COUNT, status) ? t(STATUS_COUNT[status as keyof typeof STATUS_COUNT], { count }) : `${count} ${status}`;
 
-// The statuses the sidebar's filter offers, the first showing every one.
-const STATUS_CHOICES: [status: string, label: PlainKey][] = [
-  ["", "sidebar.filter.anyStatus"],
-  ["waiting_permission", "status.waitingPermission"],
-  ["running", "status.running"],
-  ["idle", "status.idle"],
-  ["error", "status.error"],
-];
-
 const PANE_SHORTCUT = { left: "paneLeft", right: "paneRight", up: "paneUp", down: "paneDown" };
 
 // How many events the engine returns at most for one read (engine.MaxEventsPage).
@@ -175,7 +167,6 @@ const reads = {
 const COLLAPSED_KEY ="freeloop.collapsedProjects";
 const GROUP_BY_KEY = "freeloop.groupBy";
 
-type GroupBy = "project" | "date";
 
 function readGroupBy(): GroupBy {
   try {
@@ -313,10 +304,7 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState("");
   // Tags every listed session must have (SES-013).
   const [tagFilter, setTagFilter] = useState<string[]>([]);
-  // The name being typed for a new saved filter, while the field is open.
-  const [filterName, setFilterName] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsedProjects, setCollapsedProjects] = useState<string[]>(readCollapsedProjects);
   const [groupBy, setGroupBy] = useState<GroupBy>(readGroupBy);
   // Full-text results for the sidebar query (SES-007), for that query.
@@ -1504,114 +1492,25 @@ export default function App() {
               <span className="badge badge-waiting_permission">{attentionCount}</span>
             </button>
           )}
-          <div className="filters">
-            <div className="filter-search">
-              <input ref={searchInput} type="search" placeholder={t("sidebar.find")} aria-label={t("sidebar.find")} value={query} onChange={(e) => setQuery(e.target.value)} />
-              <button
-                className="ghost filter-toggle"
-                aria-expanded={filtersOpen}
-                aria-label={filterChips.length > 0 ? t("sidebar.filters.count", { count: filterChips.length }) : t("sidebar.filters")}
-                title={t("sidebar.filters.title")}
-                onClick={() => setFiltersOpen(!filtersOpen)}
-              >
-                <FilterIcon />
-                {filterChips.length > 0 && <span aria-hidden="true">{filterChips.length}</span>}
-              </button>
-            </div>
-            {!filtersOpen && filterChips.length > 0 && (
-              <div className="saved-filters" role="group" aria-label={t("sidebar.filters.on")}>
-                {filterChips.map((c) => (
-                  <span key={c.label} className="saved-filter saved-filter-on">
-                    <span className="saved-filter-name">{c.label}</span>
-                    <button className="saved-filter-remove" aria-label={t("sidebar.filter.remove", { label: c.label })} onClick={c.clear}>
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            {filtersOpen && (
-              <label className="row muted group-by">
-                {t("sidebar.groupBy")}
-                <select value={groupBy} onChange={(e) => chooseGroupBy(e.target.value as GroupBy)}>
-                  <option value="project">{t("sidebar.groupBy.project")}</option>
-                  <option value="date">{t("sidebar.groupBy.date")}</option>
-                </select>
-              </label>
-            )}
-            {filtersOpen && (
-              <div className="row">
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label={t("sidebar.filter.status")}>
-                  {STATUS_CHOICES.map(([v, name]) => (
-                    <option key={v} value={v}>
-                      {t(name)}
-                    </option>
-                  ))}
-                </select>
-                {tagsInUse.length > 0 && (
-                  <select value={tagFilter[0] ?? ""} onChange={(e) => setTagFilter(e.target.value ? [e.target.value] : [])} aria-label={t("sidebar.filter.tag")}>
-                    <option value="">{t("sidebar.filter.anyTag")}</option>
-                    {tagsInUse.map((tag) => (
-                      <option key={tag} value={tag}>
-                        #{tag}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <label className="row muted">
-                  <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> {t("sidebar.filter.archived")}
-                </label>
-              </div>
-            )}
-            {filtersOpen && (savedFilters.length > 0 || !isEmpty(filter)) && (
-              <div className="saved-filters" role="group" aria-label={t("sidebar.savedFilters")}>
-                {savedFilters.map((f) => (
-                  <span key={f.name} className={`saved-filter ${sameFilter(f, filter) ? "saved-filter-on" : ""}`}>
-                    <button
-                      className="saved-filter-name"
-                      aria-pressed={sameFilter(f, filter)}
-                      title={[f.query, f.status && statusText(f.status), ...(f.tags ?? []).map((tag) => `#${tag}`)].filter(Boolean).join(" · ")}
-                      onClick={() => (sameFilter(f, filter) ? applyFilter({ query: "", status: "", tags: [] }) : applyFilter(f))}
-                    >
-                      {f.name}
-                    </button>
-                    <button className="saved-filter-remove" aria-label={t("sidebar.savedFilter.remove", { name: f.name })} onClick={() => saveFilters(savedFilters.filter((x) => x !== f))}>
-                      ×
-                    </button>
-                  </span>
-                ))}
-                {!isEmpty(filter) && !savedFilters.some((f) => sameFilter(f, filter)) && filterName === null && (
-                  <button className="link" onClick={() => setFilterName("")}>
-                    {t("sidebar.savedFilter.save")}
-                  </button>
-                )}
-                {filterName !== null && (
-                  <form
-                    className="row"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!filterName.trim()) return;
-                      saveFilters(saveFilter(savedFilters, filterName, filter));
-                      setFilterName(null);
-                    }}
-                  >
-                    <input
-                      autoFocus
-                      aria-label={t("sidebar.savedFilter.name")}
-                      placeholder={t("sidebar.savedFilter.namePlaceholder")}
-                      value={filterName}
-                      maxLength={40}
-                      onChange={(e) => setFilterName(e.target.value)}
-                      onKeyDown={(e) => e.key === "Escape" && setFilterName(null)}
-                    />
-                    <button type="submit" disabled={!filterName.trim()}>
-                      {t("common.save")}
-                    </button>
-                  </form>
-                )}
-              </div>
-            )}
-          </div>
+          <SidebarFilters
+            searchInput={searchInput}
+            query={query}
+            setQuery={setQuery}
+            filterChips={filterChips}
+            groupBy={groupBy}
+            chooseGroupBy={chooseGroupBy}
+            statusFilter={statusFilter}
+            setStatusFilter={setStatusFilter}
+            tagsInUse={tagsInUse}
+            tagFilter={tagFilter}
+            setTagFilter={setTagFilter}
+            showArchived={showArchived}
+            setShowArchived={setShowArchived}
+            savedFilters={savedFilters}
+            filter={filter}
+            applyFilter={applyFilter}
+            saveFilters={saveFilters}
+          />
           <nav aria-label={t("sidebar.nav")}>
             {groups.map((g) => (
               <section key={g.key} className="project-group">
@@ -1781,102 +1680,18 @@ export default function App() {
               {t(phoneAwake ? "sidebar.phone.awake" : "sidebar.phone")}
             </button>
           )}
-          <footer>
-            <div className="footer-links">
-              {/* With something waiting, the attention link above takes the bell's place; its
-                  cell stays, so the icons below remain in columns under these. */}
-              {attentionCount > 0 && <span className="footer-gap" aria-hidden="true" />}
-              {attentionCount === 0 && (
-                <button
-                  aria-current={screen.kind === "attention" ? "page" : undefined}
-                  aria-keyshortcuts={ariaKeys(bindingOf("attention"))}
-                  title={bindingOf("attention") ? t("sidebar.attention.key", { key: keyLabel(bindingOf("attention")) }) : t("sidebar.attention")}
-                  onClick={openAttention}
-                  className="icon-button"
-                  aria-label={t("sidebar.attention")}
-                >
-                  <BellIcon />
-                </button>
-              )}
-              <button className="icon-button" aria-label={t("app.board")} title={t("app.board")} aria-current={screen.kind === "board" ? "page" : undefined} onClick={() => setScreen({ kind: "board" })}>
-                <BoardIcon />
-              </button>
-              <button
-                className="icon-button footer-queue"
-                aria-label={queueWaiting > 0 ? t("sidebar.queue.waiting", { count: queueWaiting }) : t("app.queue")}
-                title={t("sidebar.queue.title")}
-                aria-current={screen.kind === "queue" ? "page" : undefined}
-                onClick={() => setScreen({ kind: "queue" })}
-              >
-                <QueueIcon />
-                {queueWaiting > 0 && (
-                  <span className="footer-badge" aria-hidden="true">
-                    {queueWaiting}
-                  </span>
-                )}
-              </button>
-              <button
-                aria-current={screen.kind === "usage" ? "page" : undefined}
-                className="icon-button"
-                aria-label={t("app.usage")}
-                title={t("sidebar.usage.title")}
-                draggable={!STANDALONE}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(SESSION_DRAG_TYPE, ws.USAGE_PANE);
-                  e.dataTransfer.effectAllowed = "move";
-                }}
-                onClick={() => setScreen({ kind: "usage" })}
-              >
-                <UsageIcon />
-              </button>
-              {/* Shown once anything is priced today, and whenever a budget is near or reached (PRV-017). */}
-              {((today && (today.models ?? []).some((m) => m.priced)) || worst(budgets) !== "") && (
-                <button
-                  className={`footer-cost${worst(budgets) ? ` footer-cost-${worst(budgets)}` : ""}`}
-                  title={[
-                    t("sidebar.cost.title"),
-                    ...budgets.filter((b) => b.level).map((b) => `${budgetName(b)}: ${budgetLine(b)}`),
-                  ].join("\n")}
-                  onClick={() => setScreen({ kind: "usage" })}
-                >
-                  {`≈ ${formatCost(today?.cost ?? 0)}${today && ((today.models ?? []).some((m) => !m.priced) || (today.unreported ?? 0) > 0) ? "+" : ""}`}
-                </button>
-              )}
-              {/* At the right end, over Settings: the four icons before the cost stand over
-                  the four layout icons, and the two pages about the app itself stack. */}
-              <button className="icon-button footer-help" aria-label={t("app.help")} title={t("sidebar.help.title")} aria-current={screen.kind === "help" ? "page" : undefined} onClick={() => setScreen({ kind: "help" })}>
-                <BookIcon />
-              </button>
-            </div>
-            <div className="footer-row">
-              <div className="layout-switch" role="group" aria-label={t("sidebar.layout")}>
-                {([1, 2, 3, 4] as const).map((n) => (
-                  <button
-                    key={n}
-                    className="ghost"
-                    aria-pressed={work.layout === n}
-                    aria-label={n === 1 ? t("app.layout.onePane") : t("sidebar.layout.panes", { count: n })}
-                    title={n === 1 ? t("sidebar.layout.oneSession") : t("sidebar.layout.sessions", { count: n })}
-                    onClick={() => showWork(ws.chooseLayout(work, n))}
-                  >
-                    <Icon name={`panes-${n}`} />
-                  </button>
-                ))}
-              </div>
-              {/* Alone at the lower right, under the cost, so it is always where the eye
-                  looks for it, and the four layout icons stay under the four above. */}
-              <button
-                className="settings-link icon-button"
-                aria-label={t("settings.title")}
-                aria-current={inSettings(screen.kind) ? "page" : undefined}
-                aria-keyshortcuts={ariaKeys(bindingOf("settings"))}
-                title={bindingOf("settings") ? t("sidebar.settings.key", { key: keyLabel(bindingOf("settings")) }) : t("settings.title")}
-                onClick={() => (inSettings(screen.kind) ? leaveSettings() : setScreen(settingsScreen()))}
-              >
-                <Icon name="general" />
-              </button>
-            </div>
-          </footer>
+          <SidebarFooter
+            screenKind={screen.kind}
+            onOpen={(kind) => setScreen({ kind })}
+            onSettings={() => (inSettings(screen.kind) ? leaveSettings() : setScreen(settingsScreen()))}
+            attentionCount={attentionCount}
+            onAttention={openAttention}
+            queueWaiting={queueWaiting}
+            today={today}
+            budgets={budgets}
+            layout={work.layout}
+            onLayout={(n) => showWork(ws.chooseLayout(work, n))}
+          />
           <Splitter
             className="splitter-sidebar"
             label={t("sidebar.width")}
