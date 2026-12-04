@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,7 +12,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 )
 
@@ -96,10 +94,10 @@ type indexer struct {
 	// calls maps tool call IDs to the seq of their tool_call, where a
 	// result is reported, so a hit points at the call in the conversation.
 	calls map[string]int64
-	// The session's model, for usage events that do not name theirs.
-	providerID, model string
+	// usage reads the usage events (usageread.go).
+	usage *UsageReader
 	// copied is the last seq copied from another session, whose usage
-	// was counted there.
+	// and limits were counted there.
 	copied int64
 }
 
@@ -127,26 +125,18 @@ func (x *indexer) feed(ev event.Event) (batch, int64) {
 		if ev.Seq > x.copied {
 			b.limits = limitRows(ev)
 		}
-	case event.ModelChanged:
-		var d event.ModelChangedData
-		json.Unmarshal(ev.Data, &d)
-		if d.Model != "" {
-			x.providerID, x.model = cmp.Or(d.ProviderID, x.providerID), d.Model
-		}
-	case event.UsageUpdate:
-		var d event.UsageData
-		json.Unmarshal(ev.Data, &d)
+	case event.ModelChanged, event.UsageUpdate:
+		used, ok := x.usage.Read(ev)
 		day := ev.TS.In(time.Local).Format(time.DateOnly)
 		switch {
-		case ev.Seq <= x.copied:
-		case d.Measured == event.MeasuredNone:
+		case !ok:
+		case used.Unreported:
 			// A turn the agent reported nothing for, so a total can say it is missing.
-			b.usage = append(b.usage, usage{day: day, providerID: x.providerID, unreported: 1})
-		case d.InputTokens+d.OutputTokens+d.CacheReadTokens+d.CacheWriteTokens > 0:
-			u := usage{day: day,
-				providerID: cmp.Or(d.ProviderID, x.providerID), model: pricedModel(cmp.Or(d.Model, x.model), d),
-				input: d.InputTokens, output: d.OutputTokens, cacheRead: d.CacheReadTokens, cacheWrite: d.CacheWriteTokens, cacheWrite1h: d.CacheWrite1hTokens, calls: callCount(d)}
-			if d.Measured == event.MeasuredTurn {
+			b.usage = append(b.usage, usage{day: day, providerID: used.ProviderID, unreported: 1})
+		default:
+			u := usage{day: day, providerID: used.ProviderID, model: used.Model,
+				input: used.Input, output: used.Output, cacheRead: used.CacheRead, cacheWrite: used.CacheWrite, cacheWrite1h: used.CacheWrite1h, calls: used.Calls}
+			if used.TurnTotal {
 				u.turnTotals = 1
 			}
 			b.usage = append(b.usage, u)
@@ -350,14 +340,19 @@ func (s *Store) catchUp(ctx context.Context, t *transcript, sid string) error {
 	t.search = indexer{}
 	x := &t.search
 	var from int64
-	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq FROM sessions WHERE id = ?`, sid).Scan(&from, &x.providerID, &x.model, &x.copied); err != nil {
+	var provider, model string
+	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq FROM sessions WHERE id = ?`, sid).Scan(&from, &provider, &model, &x.copied); err != nil {
 		return err
 	}
+	x.usage = NewUsageReader(provider, model, x.copied)
 	x.seen = from
 	if from < t.lastSeq {
 		events, err := readEvents(t.path, from)
 		if err != nil {
 			return err
+		}
+		if from == 0 {
+			x.usage.FromStart(events)
 		}
 		var b batch
 		done := from
@@ -442,12 +437,17 @@ func (s *Store) IndexAll(ctx context.Context) error {
 func (s *Store) catchUpFile(ctx context.Context, sid string) error {
 	var x indexer
 	var from int64
-	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq FROM sessions WHERE id = ?`, sid).Scan(&from, &x.providerID, &x.model, &x.copied); err != nil {
+	var provider, model string
+	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq FROM sessions WHERE id = ?`, sid).Scan(&from, &provider, &model, &x.copied); err != nil {
 		return err
 	}
 	events, err := readEvents(filepath.Join(s.sessionDir(sid), "events.jsonl"), from)
 	if err != nil || len(events) == 0 {
 		return err
+	}
+	x.usage = NewUsageReader(provider, model, x.copied)
+	if from == 0 {
+		x.usage.FromStart(events)
 	}
 	x.seen = from
 	var b batch
@@ -567,23 +567,6 @@ type Usage struct {
 	// turns it gave no tokens for, which no cost includes (PRV-008).
 	TurnTotals int64 `json:"turnTotals"`
 	Unreported int64 `json:"unreported"`
-}
-
-// pricedModel is the model a usage event counts under. An adjustment or a turn's
-// total is a sum of several calls, so its size says nothing about one prompt.
-func pricedModel(model string, d event.UsageData) string {
-	if !d.OnePrompt() {
-		return model
-	}
-	return config.PricedModel(model, d.InputTokens+d.CacheReadTokens+d.CacheWriteTokens)
-}
-
-// callCount is how many model calls a usage event stands for.
-func callCount(d event.UsageData) int64 {
-	if d.Adjustment {
-		return 0
-	}
-	return 1
 }
 
 // UsageSince returns the tokens per day and model from day since

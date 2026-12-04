@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -262,36 +261,11 @@ func (s *Store) foldWorkSession(ctx context.Context, w workSession, since int64,
 		}
 		pending = nil
 	}
-	// The model in force: the session's now, unless it changed. Before its first
-	// change that is not recorded, so it is the one the first call named, and
-	// otherwise none, which prices nothing rather than at the wrong model.
-	inForce, inForceProvider := w.model, w.provider
+	// Read from the start, under the model in force at each call.
+	reader := NewUsageReader(w.provider, w.model, w.copied)
+	reader.FromStart(events)
 	for _, ev := range events {
-		if ev.Type == event.ModelChanged {
-			inForce, inForceProvider = "", ""
-			for _, e2 := range events {
-				if e2.Type == event.ModelChanged {
-					break
-				}
-				if e2.Type == event.UsageUpdate {
-					var d event.UsageData
-					if json.Unmarshal(e2.Data, &d) == nil && d.Model != "" {
-						inForce, inForceProvider = d.Model, d.ProviderID
-						break
-					}
-				}
-			}
-			break
-		}
-	}
-	for _, ev := range events {
-		if ev.Type == event.ModelChanged {
-			var d event.ModelChangedData
-			json.Unmarshal(ev.Data, &d)
-			if d.Model != "" {
-				inForce, inForceProvider = d.Model, cmp.Or(d.ProviderID, inForceProvider)
-			}
-		}
+		used, counts := reader.Read(ev)
 		if ev.Seq <= w.copied {
 			continue
 		}
@@ -306,26 +280,17 @@ func (s *Store) foldWorkSession(ctx context.Context, w workSession, since int64,
 				asked = true
 			}
 		case event.UsageUpdate:
-			var d event.UsageData
-			json.Unmarshal(ev.Data, &d)
-			if d.InputTokens+d.OutputTokens+d.CacheReadTokens+d.CacheWriteTokens == 0 {
+			if !counts || used.Unreported {
 				continue
 			}
-			provider, model := d.ProviderID, d.Model
-			if provider == "" {
-				provider = inForceProvider
-			}
-			if model == "" {
-				model = inForce
-			}
-			model = pricedModel(model, d)
+			provider, model := used.ProviderID, used.Model
 			add := func(r *workUsageRow) {
-				r.input += d.InputTokens
-				r.output += d.OutputTokens
-				r.cacheRead += d.CacheReadTokens
-				r.cacheWrite += d.CacheWriteTokens
-				r.cacheWrite1h += d.CacheWrite1hTokens
-				r.calls += callCount(d)
+				r.input += used.Input
+				r.output += used.Output
+				r.cacheRead += used.CacheRead
+				r.cacheWrite += used.CacheWrite
+				r.cacheWrite1h += used.CacheWrite1h
+				r.calls += used.Calls
 			}
 			k := [2]string{provider, model}
 			if turn[k] == nil {

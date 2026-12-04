@@ -2,14 +2,11 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"slices"
 	"time"
-
-	"github.com/FinanceNik/Freeloop/internal/event"
 )
 
 // Recent usage (GUI-023): tokens per five minutes, for the graphs of the last
@@ -126,29 +123,22 @@ func (s *Store) foldRecent(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("store: recent usage: %w", err)
 		}
+		// Every event goes through the reader, so it follows the model in force.
+		usage := NewUsageReader(st.providerID, st.model, st.copied)
+		if st.from == 0 {
+			usage.FromStart(events)
+		}
 		for _, ev := range events {
-			if ev.Type != event.UsageUpdate || ev.Seq <= st.copied || ev.TS.Before(cutoff) {
-				continue
-			}
-			var d event.UsageData
-			json.Unmarshal(ev.Data, &d)
-			if d.InputTokens+d.OutputTokens+d.CacheReadTokens+d.CacheWriteTokens == 0 {
+			u, ok := usage.Read(ev)
+			if !ok || u.Unreported || ev.TS.Before(cutoff) {
 				continue
 			}
 			bucket := ev.TS.Truncate(RecentBucket).Unix()
-			provider, model := d.ProviderID, d.Model
-			if provider == "" {
-				provider = st.providerID
-			}
-			if model == "" {
-				model = st.model
-			}
-			model = pricedModel(model, d)
 			if _, err := tx.ExecContext(ctx, `INSERT INTO usage_recent (bucket, session_id, provider_id, model, input, output, cache_read, cache_write, cache_write_1h, calls)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (bucket, session_id, provider_id, model) DO UPDATE SET input = input + excluded.input, output = output + excluded.output,
 				cache_read = cache_read + excluded.cache_read, cache_write = cache_write + excluded.cache_write, cache_write_1h = cache_write_1h + excluded.cache_write_1h, calls = calls + excluded.calls`,
-				bucket, st.id, provider, model, d.InputTokens, d.OutputTokens, d.CacheReadTokens, d.CacheWriteTokens, d.CacheWrite1hTokens, callCount(d)); err != nil {
+				bucket, st.id, u.ProviderID, u.Model, u.Input, u.Output, u.CacheRead, u.CacheWrite, u.CacheWrite1h, u.Calls); err != nil {
 				tx.Rollback()
 				return fmt.Errorf("store: recent usage: %w", err)
 			}

@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -12,7 +11,7 @@ import (
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
-	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/store"
 )
 
 // What a workflow run cost (WFL-015): from the usage each of its sessions recorded,
@@ -108,21 +107,21 @@ func (e *Engine) sessionCost(ctx context.Context, prices []config.Price, before 
 		if err != nil {
 			continue
 		}
+		// As every total of usage reads it (store.UsageReader), so a run costs what its
+		// calls cost on the Usage page.
+		usage := store.NewUsageReader(ses.ProviderID, ses.Model, 0)
+		usage.FromStart(evs)
 		for _, ev := range evs {
-			if ev.Type != event.UsageUpdate || (!before.IsZero() && !ev.TS.Before(before)) {
+			u, ok := usage.Read(ev)
+			if !ok || (!before.IsZero() && !ev.TS.Before(before)) {
 				continue
 			}
-			var d event.UsageData
-			if json.Unmarshal(ev.Data, &d) != nil {
-				continue
-			}
-			if d.Measured == event.MeasuredNone {
+			if u.Unreported {
 				unreported = true
 				continue
 			}
 			// The day as the store counts usage by day.
-			calls = append(calls, usedOn{provider: cmp.Or(d.ProviderID, ses.ProviderID), model: cmp.Or(d.Model, ses.Model),
-				day: ev.TS.In(time.Local).Format(time.DateOnly), d: d})
+			calls = append(calls, usedOn{day: ev.TS.In(time.Local).Format(time.DateOnly), u: u})
 		}
 	}
 	part := priceCalls(prices, calls)
@@ -132,8 +131,8 @@ func (e *Engine) sessionCost(ctx context.Context, prices []config.Price, before 
 
 // usedOn is what a model call used, and on which day (YYYY-MM-DD).
 type usedOn struct {
-	provider, model, day string
-	d                    event.UsageData
+	day string
+	u   store.Used
 }
 
 // priceCalls sums calls by model, each at the price that held on its day, as the
@@ -144,17 +143,15 @@ func priceCalls(prices []config.Price, calls []usedOn) CostPart {
 	used := map[key]*tokens{}
 	var order []key
 	for _, c := range calls {
-		k := key{c.provider, c.model, c.day}
-		if c.d.OnePrompt() {
-			k.model = config.PricedModel(k.model, c.d.InputTokens+c.d.CacheReadTokens+c.d.CacheWriteTokens)
-		}
+		// The model is the one the tokens count under, a long prompt's apart.
+		k := key{c.u.ProviderID, c.u.Model, c.day}
 		t := used[k]
 		if t == nil {
 			t = &tokens{}
 			used[k] = t
 			order = append(order, k)
 		}
-		t.in, t.out, t.cr, t.cw, t.cw1h = t.in+c.d.InputTokens, t.out+c.d.OutputTokens, t.cr+c.d.CacheReadTokens, t.cw+c.d.CacheWriteTokens, t.cw1h+c.d.CacheWrite1hTokens
+		t.in, t.out, t.cr, t.cw, t.cw1h = t.in+c.u.Input, t.out+c.u.Output, t.cr+c.u.CacheRead, t.cw+c.u.CacheWrite, t.cw1h+c.u.CacheWrite1h
 	}
 	part := CostPart{Models: []CostByModel{}}
 	index := map[[2]string]int{}
