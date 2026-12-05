@@ -10,6 +10,8 @@ An environment is what a session's commands run with: variables, secrets, the to
 - As a default, the form starts on the project's default environment, or on the one chosen in Settings → Sessions for projects without their own.
 - **New sessions start in** sets the starting mode. A profile that sets its own mode wins.
 
+A trusted project can suggest one of your environments in `.freeloop/settings.yaml`, with a line such as `environment: sandboxed`. The form then starts on it, marked as the project's suggestion, unless you chose a default environment yourself. It only suggests: a session started any other way, such as from the queue, a schedule or an AFK run, keeps your defaults. An environment you don't have, one waiting for your approval or one that can't run here shows among the project's problems instead.
+
 ![The Environments page](environments)
 
 If you want the strongest hold on a repository you don't trust, use Docker. For a quick, quieter session on your own code, use Local, sandboxed.

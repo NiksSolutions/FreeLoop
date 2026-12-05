@@ -2573,6 +2573,7 @@ export const en = {
   "newSession.worktreeTrustFirst": "(trust the project first)",
   "newSession.rememberWorktree": "Remember for {project}",
   "newSession.environmentSecrets": { one: "{name} ({count} secret)", other: "{name} ({count} secrets)" },
+  "newSession.environment.fromProject": "{name} · suggested by this project's .freeloop/",
   "newSession.sandboxed": "The built-in agent's commands run without asking, and can only write in the project. Leaving the sandbox always asks.",
   "newSession.unsandboxed": "Commands ask each time, and run with your full access. Choose a sandboxed environment to confine them to the project.",
   "newSession.optimizer": "Token optimizer",

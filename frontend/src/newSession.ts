@@ -20,12 +20,20 @@ export function startingProfile(defaults: Defaults | undefined, fallback: string
   return project?.defaultProfileId || defaults?.profileId || fallback;
 }
 
-// startingEnvironment is the environment the form preselects: the chosen project's
-// default, else the configured default, else the local one. Before a project is chosen,
-// empty leaves it to the engine.
-export function startingEnvironment(defaults: Defaults | undefined, project?: ProjectDefaults): string {
+// startingEnvironment is the environment the form preselects: the one the chosen
+// project's .freeloop/settings.yaml suggests, else the project's default, else the
+// configured default, else the local one. Before a project is chosen, empty leaves it to
+// the engine. The engine suggests one only for a trusted project and only where the
+// user chose no default environment (SET-002), so the user's own choice wins.
+export function startingEnvironment(defaults: Defaults | undefined, project?: ProjectDefaults, suggested?: string): string {
   if (!project) return defaults?.environmentId ?? "";
-  return project.defaultEnvironmentId || defaults?.environmentId || "local";
+  return suggested || project.defaultEnvironmentId || defaults?.environmentId || "local";
+}
+
+// suggestedEnvironment is the environment the form marks as the project's suggestion:
+// the engine's, when the settings it read are the chosen project's.
+export function suggestedEnvironment(project?: { id: string }, settings?: { projectId: string; environment?: string } | null): string {
+  return project && settings?.projectId === project.id ? (settings.environment ?? "") : "";
 }
 
 // profileGroups lists the form's profiles grouped by harness, in the harnesses' order,

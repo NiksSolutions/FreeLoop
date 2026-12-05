@@ -10,6 +10,8 @@ Eine Umgebung ist das, womit die Befehle einer Sitzung laufen: Variablen, Geheim
 - Als Vorgabe beginnt das Formular mit der Standardumgebung des Projekts oder, bei Projekten ohne eigene, mit der unter Einstellungen → Sitzungen gewählten.
 - **Startmodus neuer Sitzungen** legt den Modus fest, in dem Sitzungen beginnen. Ein Profil mit eigenem Modus hat Vorrang.
 
+Ein vertrautes Projekt kann in `.freeloop/settings.yaml` eine der eingerichteten Umgebungen vorschlagen, mit einer Zeile wie `environment: sandboxed`. Das Formular beginnt dann mit ihr, als Vorschlag des Projekts gekennzeichnet, außer eine selbst gewählte Standardumgebung gilt. Es bleibt ein Vorschlag: Eine Sitzung, die anders startet, etwa aus der Warteschlange, einem Zeitplan oder einem AFK-Lauf, behält die eingestellten Vorgaben. Eine Umgebung, die es nicht gibt, die auf Freigabe wartet oder die hier nicht laufen kann, erscheint stattdessen unter den Problemen des Projekts.
+
 ![Die Seite Umgebungen](environments)
 
 Den stärksten Halt bei einem Repository, dem nicht zu trauen ist, bietet Docker. Für eine schnelle, ruhigere Sitzung am eigenen Code passt Local, sandboxed.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { profileGroups, startingEnvironment, startingModel, startingProfile } from "./newSession.ts";
+import { profileGroups, startingEnvironment, startingModel, startingProfile, suggestedEnvironment } from "./newSession.ts";
 
 const defaults = { providerId: "openrouter", model: "anthropic/claude-sonnet-5-5", environmentId: "ci", profileId: "reviewer" };
 const providers = [
@@ -54,4 +54,22 @@ test("profiles are grouped by harness, and a project's default is preselected", 
     ["claude-code", false, ["claude-code"]],
   ]);
   assert.deepEqual(profileGroups(harnesses, [], []), []);
+});
+
+// SET-002: the environment a trusted project's .freeloop/ suggests is preselected for
+// that project only; the engine leaves it out where the user chose a default.
+test("a project's suggested environment is preselected for that project", () => {
+  const project = { id: "p1", defaultEnvironmentId: "local", defaultProfileId: "" };
+  const settings = { projectId: "p1", environment: "sandboxed" };
+  const suggested = suggestedEnvironment(project, settings);
+  assert.equal(suggested, "sandboxed");
+  assert.equal(startingEnvironment(defaults, project, suggested), "sandboxed");
+  // None suggested: the project's default as before.
+  assert.equal(startingEnvironment(defaults, project, suggestedEnvironment(project, { projectId: "p1", environment: "" })), "local");
+  // Settings still those of the folder before, or of none, suggest nothing.
+  assert.equal(suggestedEnvironment(project, { projectId: "p0", environment: "docker" }), "");
+  assert.equal(suggestedEnvironment(project, null), "");
+  assert.equal(suggestedEnvironment(undefined, settings), "");
+  // Before a project is chosen, a suggestion changes nothing.
+  assert.equal(startingEnvironment(defaults, undefined, "sandboxed"), "ci");
 });
