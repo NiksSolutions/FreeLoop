@@ -35,7 +35,7 @@ import { formatCost, type PriceEntry } from "./cost.ts";
 import { windowSession } from "./windows.ts";
 import PaneBoundary from "./PaneBoundary.tsx";
 import * as ws from "./workspace.ts";
-import { allTags, dateGroups, isEmpty, matches, parseQuery, sameFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
+import { agentChoices, agentName, allTags, dateGroups, isEmpty, LAST_USED_CHOICES, lastUsedText, matches, parseQuery, sameFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
 import { Palette, PaletteContext, useRegistry } from "./Palette.tsx";
 import type { PaletteItem } from "./palette.ts";
 import SessionView from "./SessionView.tsx";
@@ -304,6 +304,9 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState("");
   // Tags every listed session must have (SES-013).
   const [tagFilter, setTagFilter] = useState<string[]>([]);
+  // The agent listed sessions run on, by its harness's ID, and how recently they were used.
+  const [agentFilter, setAgentFilter] = useState("");
+  const [lastUsedFilter, setLastUsedFilter] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [collapsedProjects, setCollapsedProjects] = useState<string[]>(readCollapsedProjects);
   const [groupBy, setGroupBy] = useState<GroupBy>(readGroupBy);
@@ -1104,11 +1107,13 @@ export default function App() {
   // Sessions grouped under their projects (GUI-001); sessions from before
   // projects existed are grouped by folder.
   const groups: { key: string; name: string; project?: ProjectInfo; sessions: Session[] }[] = [];
-  const filter: SessionFilter = { query, status: statusFilter, tags: tagFilter };
+  const filter: SessionFilter = { query, status: statusFilter, tags: tagFilter, harness: agentFilter, lastUsed: lastUsedFilter };
   const applyFilter = (f: SessionFilter) => {
     setQuery(f.query);
     setStatusFilter(f.status);
     setTagFilter(f.tags);
+    setAgentFilter(f.harness);
+    setLastUsedFilter(f.lastUsed);
   };
   const savedFilters: SavedFilter[] = (config?.filters ?? []).map((f) => ({ ...f, tags: f.tags ?? [] }));
   const saveFilters = (filters: SavedFilter[]) => {
@@ -1117,14 +1122,14 @@ export default function App() {
   const tagsInUse = allTags(sessions.filter((s) => s.status !== "archived"));
   // Subagents are listed under the session that started them (HRN-014).
   const subagents = (id: string) => sessions.filter((c) => c.parentId === id && (showArchived || c.status !== "archived"));
-  const visible = sessions.filter(
-    (s) =>
-      !s.parentId &&
-      (showArchived ? s.status === "archived" : s.status !== "archived") &&
-      matches(s, filter),
-  );
+  // What the list holds before the filters, and the agents it offers to filter by.
+  const listable = sessions.filter((s) => !s.parentId && (showArchived ? s.status === "archived" : s.status !== "archived"));
+  const agents = agentChoices(listable, harnesses, agentFilter);
+  const nameAgent = (id: string) => agentName(id, harnesses);
+  const now = new Date();
+  const visible = listable.filter((s) => matches(s, filter, now));
   if (groupBy === "date") {
-    for (const d of dateGroups(visible, new Date())) groups.push({ key: `date:${d.id}`, name: d.label, sessions: d.sessions });
+    for (const d of dateGroups(visible, now)) groups.push({ key: `date:${d.id}`, name: d.label, sessions: d.sessions });
   } else {
     for (const s of visible) {
       const project = projects.find((p) => p.id === s.projectId);
@@ -1162,6 +1167,8 @@ export default function App() {
   const filterChips = [
     ...(statusFilter ? [{ label: statusText(statusFilter), clear: () => setStatusFilter("") }] : []),
     ...tagFilter.map((tag) => ({ label: `#${tag}`, clear: () => setTagFilter(tagFilter.filter((x) => x !== tag)) })),
+    ...(agentFilter ? [{ label: nameAgent(agentFilter), clear: () => setAgentFilter("") }] : []),
+    ...(lastUsedFilter ? [{ label: lastUsedText(lastUsedFilter), clear: () => setLastUsedFilter("") }] : []),
     ...(showArchived ? [{ label: t("sidebar.filter.archived"), clear: () => setShowArchived(false) }] : []),
   ];
   const openAttention = () => {
@@ -1276,6 +1283,23 @@ export default function App() {
         group: "Filter",
         detail: tagFilter.includes(tag) ? t("app.palette.current") : undefined,
         run: () => setTagFilter([tag]),
+      })),
+      // The agents as the sidebar offers them, only when there is more than one.
+      ...(agents.length > 1 ? [{ id: "", name: t("sidebar.filter.anyAgent") }, ...agents] : []).map((a) => ({
+        id: `agent:${a.id}`,
+        title: t("app.palette.showAgent", { agent: a.name }),
+        group: "Filter",
+        keywords: "agent harness",
+        detail: agentFilter === a.id ? t("app.palette.current") : undefined,
+        run: () => setAgentFilter(a.id),
+      })),
+      ...LAST_USED_CHOICES.map(([v, label]) => ({
+        id: `used:${v}`,
+        title: t("app.palette.showLastUsed", { when: t(label) }),
+        group: "Filter",
+        keywords: "date last used recent",
+        detail: lastUsedFilter === v ? t("app.palette.current") : undefined,
+        run: () => setLastUsedFilter(v),
       })),
       ...[...new Set(sessions.flatMap((s) => (s.tags ?? []).filter((tag) => tag.startsWith("compare-"))))].map((tag) => ({
         id: `compare:${tag}`,
@@ -1506,6 +1530,12 @@ export default function App() {
             setTagFilter={setTagFilter}
             showArchived={showArchived}
             setShowArchived={setShowArchived}
+            agents={agents}
+            agentName={nameAgent}
+            agentFilter={agentFilter}
+            setAgentFilter={setAgentFilter}
+            lastUsedFilter={lastUsedFilter}
+            setLastUsedFilter={setLastUsedFilter}
             savedFilters={savedFilters}
             filter={filter}
             applyFilter={applyFilter}

@@ -41,7 +41,7 @@ Om het werk terug te halen: het committen en daarna **Samenvoegen…** kiezen op
 ## Ordenen
 
 - **Naam wijzigen, taggen, archiveren, verwijderen:** in het ⋯-menu van de sessie, of met een rechtsklik op de sessie in de zijbalk.
-- **Zoeken:** de filterknop naast **Sessie zoeken** groepeert en filtert op status, tag en gearchiveerd. **Filter bewaren…** bewaart een filter.
+- **Zoeken:** de filterknop naast **Sessie zoeken** groepeert en filtert op status, tag, gearchiveerd, agent en wanneer een sessie voor het laatst is gebruikt: vandaag, in de afgelopen 7 dagen of in de afgelopen 30 dagen. **Filter bewaren…** bewaart een filter.
 
 > Verwijderen haalt het transcript van de schijf. Dat kan niet ongedaan worden gemaakt.
 

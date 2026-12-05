@@ -478,9 +478,9 @@ export const en = {
   "sidebar.find": "Find a session",
   "sidebar.filters": "Filters",
   "sidebar.filters.count": { one: "Filters, {count} on", other: "Filters, {count} on" },
-  "sidebar.filters.title": "Status, tags, archived and saved filters",
+  "sidebar.filters.title": "Status, tags, agents, last used, archived and saved filters",
   "sidebar.filters.on": "Filters on",
-  // {label} is a status, a #tag or Archived.
+  // {label} is a status, a #tag, an agent, when a session was last used or Archived.
   "sidebar.filter.remove": "Remove the filter {label}",
   "sidebar.groupBy": "Group by",
   "sidebar.groupBy.project": "Project",
@@ -489,6 +489,15 @@ export const en = {
   "sidebar.filter.anyStatus": "Any status",
   "sidebar.filter.tag": "Tag",
   "sidebar.filter.anyTag": "Any tag",
+  "sidebar.filter.agent": "Agent",
+  "sidebar.filter.anyAgent": "Any agent",
+  // The app's own agent, beside external agents such as Claude Code.
+  "sidebar.filter.builtinAgent": "Built-in agent",
+  "sidebar.filter.lastUsed": "Last used",
+  "sidebar.filter.anyTime": "Any time",
+  "sidebar.filter.usedToday": "Used today",
+  "sidebar.filter.used7Days": "Used in the last 7 days",
+  "sidebar.filter.used30Days": "Used in the last 30 days",
   "sidebar.filter.archived": "Archived",
   "sidebar.savedFilters": "Saved filters",
   "sidebar.savedFilter.remove": "Remove the saved filter {name}",
@@ -614,6 +623,10 @@ export const en = {
   // Dimmed beside the filter in use.
   "app.palette.current": "current",
   "app.palette.showTag": "Show sessions tagged #{tag}",
+  // {agent} is an agent's name or Any agent.
+  "app.palette.showAgent": "Show sessions: {agent}",
+  // {when} is Used today, Used in the last 7 days and so on, or Any time.
+  "app.palette.showLastUsed": "Show sessions: {when}",
   "app.palette.compare": "Compare runs: {name}",
   "app.palette.savedFilter": "Saved filter: {name}",
   "app.palette.relink": "Relink {project}…",
