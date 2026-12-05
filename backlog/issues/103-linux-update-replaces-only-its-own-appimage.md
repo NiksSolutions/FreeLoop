@@ -1,6 +1,6 @@
 ---
 title: The Linux updater replaces only its own AppImage (1.0.1)
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: fixes-after-the-1-0-review
@@ -15,3 +15,4 @@ On Linux, Update replaces an AppImage only when this copy runs from it. A copy i
 
 ## Notes
 - `internal/platform/linux/update.go`; keep the check a pure function over the three paths so a unit test covers it on any Linux. SET-008.
+- 2026-12-05: done. `updateKind` and `applyUpdate` take the program's path, `APPIMAGE` and `APPDIR`; `runsFrom` follows links on both and compares whole path parts, so `/tmp/.mount_abc` is not inside `/tmp/.mount_ab`. `ApplyUpdate` asks again before it writes anything. `TestUpdateOnlyItsOwnAppImage` holds the cases; the file has no build constraint, so they run on every system.
