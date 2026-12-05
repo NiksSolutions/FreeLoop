@@ -19,7 +19,7 @@ import (
 // ending in errors. Each says so once a turn, with a profile it could continue on: the
 // session's own profile's onLimit for a limit, else the user's fallback for the agent.
 // Continuing is HandOff, which also ends what the old session was waiting on and
-// carries its last request over.
+// carries its last request over. DismissStuck puts the notice away until the next one.
 
 const (
 	stuckLimit        = "limit"
@@ -54,6 +54,8 @@ type stuckState struct {
 type stuckWatch struct {
 	mu       sync.Mutex
 	sessions map[string]*stuckState
+	// dismissing keeps two dismissals of one notice from both recording it.
+	dismissing sync.Mutex
 }
 
 func (w *stuckWatch) state(sid string) *stuckState {
@@ -221,6 +223,47 @@ func (e *Engine) stuckOn(sid string) *event.StuckData {
 		return s.now
 	}
 	return nil
+}
+
+// DismissStuck puts away what a session is stuck on (HRN-020): the banner goes, and so
+// does the session's entry in Needs attention, until it is stuck again. It records
+// stuck_dismissed with the stuck event it answers; a session not stuck records nothing.
+// A continuation a profile's onLimit set up still happens: this hides the notice and
+// changes nothing else.
+func (e *Engine) DismissStuck(ctx context.Context, sid string) error {
+	e.stuck.dismissing.Lock()
+	defer e.stuck.dismissing.Unlock()
+	seq, err := e.stuckSeq(ctx, sid)
+	if err != nil || seq == 0 {
+		return err
+	}
+	// Gone before the event says so, as sayStuck sets it before its own: what the event
+	// wakes, such as the phone's lists, reads the attention view at once.
+	e.stuck.mu.Lock()
+	if s := e.stuck.sessions[sid]; s != nil {
+		s.now = nil
+	}
+	e.stuck.mu.Unlock()
+	e.emit(sid, event.StuckDismissed, event.StuckDismissedData{StuckSeq: seq})
+	return nil
+}
+
+// stuckSeq is the seq of the stuck event a session's banner shows, or 0: its last one,
+// unless a turn started, the session continued elsewhere or the notice was dismissed
+// after it. It reads the transcript and not the watch, which starts empty with the app.
+func (e *Engine) stuckSeq(ctx context.Context, sid string) (int64, error) {
+	var seq int64
+	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
+		switch ev.Type {
+		case event.Stuck:
+			seq = ev.Seq
+			return true
+		case event.TurnStarted, event.HandedOff, event.StuckDismissed:
+			return true
+		}
+		return false
+	})
+	return seq, err
 }
 
 // HandOffResult is the session a handoff continued in, and the message that carries

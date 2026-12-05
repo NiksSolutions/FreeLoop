@@ -159,6 +159,19 @@
   flex: none;
 }
 
+/* The stuck banner's × (HRN-020) sits in its top right corner, out of the row: the
+   text and the controls keep their places however narrow the pane. */
+.banner.stuck-banner {
+  position: relative;
+  padding-right: 40px;
+}
+
+.banner.stuck-banner > .stuck-dismiss {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+
 .pending-list {
   max-height: 26rem;
   overflow-y: auto;

@@ -484,6 +484,20 @@ test("a stuck session says why and where it could go on, until a turn starts or 
   assert.ok(v.items.some((i) => i.kind === "notice" && i.message === 'Continued in "Next" on Fallback.'));
 });
 
+test("a dismissed stuck banner goes, its notice stays, and the next stuck event shows again (HRN-020)", () => {
+  const stuck = { reason: "tool_failures", detail: "shell failed 3 times in a row" };
+  let v = buildView([at(1, "turn_started", {}), at(2, "stuck", stuck), at(3, "stuck_dismissed", { stuckSeq: 2 })]);
+  assert.equal(v.stuck, null);
+  assert.ok(v.items.some((i) => i.kind === "notice" && i.message.includes("shell failed 3 times")));
+  // Stuck again, in the same turn or a later one: the banner is back.
+  v = buildView([at(1, "turn_started", {}), at(2, "stuck", stuck), at(3, "stuck_dismissed", { stuckSeq: 2 }), at(4, "stuck", { reason: "rewinds", detail: "2 rewinds in one turn" })]);
+  assert.equal(v.stuck?.detail, "2 rewinds in one turn");
+  assert.equal(v.stuck?.seq, 4);
+  // A dismissal answers the stuck event it names, not one said after it.
+  v = buildView([at(1, "stuck", stuck), at(2, "stuck", { reason: "rewinds", detail: "2 rewinds in one turn" }), at(3, "stuck_dismissed", { stuckSeq: 1 })]);
+  assert.equal(v.stuck?.reason, "rewinds");
+});
+
 test("a to-do list finished in an earlier turn does not come back with the next one (HRN-017)", () => {
   const plan = (seq: number, status: string) => at(seq, "plan", { entries: [{ content: "a", status }, { content: "b", status }] });
   // Finished two turns ago: a new turn does not show it.

@@ -40,7 +40,9 @@ A session that isn't making progress shows a banner that starts with "Not gettin
 
 Use the banner's **Continue on** button, or the **Another profile…** menu, to carry on in a new session in the same project, with another profile such as one on a different provider or agent. The old session's last request and a summary of it go with it.
 
-> Continue on names the profile chosen for that agent under **When a session is stuck** on the profiles page. If an account limit was reached and the session's profile sets `onLimit`, the banner says it continues on that profile when the turn ends, and it does so without asking.
+To carry on where you are instead, close the banner with its **×**. That also takes the session off Needs attention. The message stays in the conversation, and the banner comes back if the session gets stuck again.
+
+> Continue on names the profile chosen for that agent under **When a session is stuck** on the profiles page. If an account limit was reached and the session's profile sets `onLimit`, the banner says it continues on that profile when the turn ends, and it does so without asking; closing the banner does not stop it.
 
 ## The sandbox won't start on Linux
 

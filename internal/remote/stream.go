@@ -85,7 +85,7 @@ func (s *Server) openStream(w http.ResponseWriter, d config.Device) (st *stream,
 func changesSummary(t event.Type) bool {
 	switch t {
 	case event.SessionStatus, event.SessionInfoUpdate, event.PermissionRequested, event.PermissionDecided,
-		event.TurnEnded, event.Error, event.Stuck:
+		event.TurnEnded, event.Error, event.Stuck, event.StuckDismissed:
 		return true
 	}
 	return false

@@ -103,6 +103,120 @@ func TestStuckOnRepeatedFailures(t *testing.T) {
 	}
 }
 
+// countOf is how many events of typ sid's transcript holds.
+func countOf(t *testing.T, e *Engine, sid string, typ event.Type) int {
+	t.Helper()
+	evs, err := e.Events(context.Background(), sid, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, ev := range evs {
+		if ev.Type == typ {
+			n++
+		}
+	}
+	return n
+}
+
+// HRN-020: dismissing a stuck notice is recorded once, with the stuck event it answers,
+// and takes the session off Needs attention until it is stuck again; a session not
+// stuck records nothing.
+func TestDismissStuck(t *testing.T) {
+	ctx := context.Background()
+	e, ses := stuckSession(t, "")
+	// Not stuck yet: nothing to dismiss.
+	if err := e.DismissStuck(ctx, ses.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(t, e, ses.ID, event.StuckDismissed); n != 0 {
+		t.Fatalf("dismissed %d times with nothing stuck", n)
+	}
+	e.emit(ses.ID, event.TurnStarted, struct{}{})
+	failCall(e, ses.ID, "a", "shell")
+	failCall(e, ses.ID, "b", "shell")
+	failCall(e, ses.ID, "c", "shell")
+	stuck := waitEvent(t, e, ses.ID, event.Stuck)
+	if stuck == nil {
+		t.Fatal("no stuck event")
+	}
+	if items, _ := e.Attention(ctx); len(items) != 1 || items[0].Stuck == nil {
+		t.Fatalf("attention before: %+v", items)
+	}
+	// Twice, as a double click would: recorded once.
+	for range 2 {
+		if err := e.DismissStuck(ctx, ses.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := countOf(t, e, ses.ID, event.StuckDismissed); n != 1 {
+		t.Fatalf("recorded %d dismissals", n)
+	}
+	var d event.StuckDismissedData
+	json.Unmarshal(waitEvent(t, e, ses.ID, event.StuckDismissed).Data, &d)
+	if d.StuckSeq != stuck.Seq {
+		t.Errorf("dismissed seq %d, the stuck event is %d", d.StuckSeq, stuck.Seq)
+	}
+	if items, _ := e.Attention(ctx); len(items) != 0 {
+		t.Errorf("attention after the dismissal: %+v", items)
+	}
+	// Stuck again in a later turn: it shows again, and can be dismissed again.
+	e.emit(ses.ID, event.TurnStarted, struct{}{})
+	e.emit(ses.ID, event.Rewind, map[string]any{"checkpointSeq": 1})
+	e.emit(ses.ID, event.Rewind, map[string]any{"checkpointSeq": 2})
+	deadline := time.Now().Add(5 * time.Second)
+	for countOf(t, e, ses.ID, event.Stuck) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("not stuck again")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if items, _ := e.Attention(ctx); len(items) != 1 || items[0].Stuck == nil {
+		t.Errorf("attention when stuck again: %+v", items)
+	}
+	if err := e.DismissStuck(ctx, ses.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(t, e, ses.ID, event.StuckDismissed); n != 2 {
+		t.Errorf("recorded %d dismissals", n)
+	}
+	// After a new turn the notice is gone by itself: nothing to dismiss.
+	e.emit(ses.ID, event.TurnStarted, struct{}{})
+	if err := e.DismissStuck(ctx, ses.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(t, e, ses.ID, event.StuckDismissed); n != 2 {
+		t.Errorf("dismissed after a new turn: %d", n)
+	}
+}
+
+// HRN-020: a notice dismissed before the app last started is still dismissed, and one
+// not dismissed still can be: the transcript says, not the watch, which starts empty.
+func TestDismissStuckAfterARestart(t *testing.T) {
+	ctx := context.Background()
+	e, ses := stuckSession(t, "")
+	e.emit(ses.ID, event.TurnStarted, struct{}{})
+	e.emit(ses.ID, event.Stuck, event.StuckData{Reason: stuckRewinds, Detail: "2 rewinds in one turn"})
+	e.stuck.mu.Lock()
+	delete(e.stuck.sessions, ses.ID)
+	e.stuck.mu.Unlock()
+	if err := e.DismissStuck(ctx, ses.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(t, e, ses.ID, event.StuckDismissed); n != 1 {
+		t.Fatalf("recorded %d dismissals", n)
+	}
+	// A notice the session continued past is not there to dismiss.
+	e.emit(ses.ID, event.Stuck, event.StuckData{Reason: stuckRewinds, Detail: "2 rewinds in one turn"})
+	e.emit(ses.ID, event.HandedOff, event.HandedOffData{ToSessionID: "x", ToTitle: "Next", ProfileName: "Fallback"})
+	if err := e.DismissStuck(ctx, ses.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := countOf(t, e, ses.ID, event.StuckDismissed); n != 1 {
+		t.Errorf("dismissed after a handoff: %d", n)
+	}
+}
+
 // HRN-020: rewinds, the turn limit and turns ending in errors.
 func TestStuckOnRewindsTurnLimitAndErrors(t *testing.T) {
 	for _, c := range []struct {

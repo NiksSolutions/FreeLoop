@@ -708,7 +708,7 @@ export default function App() {
     for (const ev of batch) {
       if (ev.type === "turn_ended") turnEnded = true;
       if (finishedTurn(ev)) finished.push(ev.sid);
-      if (ev.type === "permission_requested" || ev.type === "permission_decided" || ev.type === "session_status") attention = true;
+      if (ev.type === "permission_requested" || ev.type === "permission_decided" || ev.type === "session_status" || ev.type === "stuck" || ev.type === "stuck_dismissed") attention = true;
     }
     if (turnEnded) refreshToday();
     if (finished.length) setUnread((list) => finished.reduce((l, sid) => markFinished(l, sid, seenNow.current), list));
