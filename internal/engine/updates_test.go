@@ -58,7 +58,11 @@ func TestVersionOrder(t *testing.T) {
 	}{{"0.1.0", "0.0.1", true}, {"0.0.1", "0.0.1", false}, {"0.0.10", "0.0.9", true}, {"1.0.0", "0.99.99", true}, {"0.0.1", "0.1.0", false}, {"1.0", "0.0.1", false}, {"x.y.z", "0.0.1", false},
 		// Someone on a pre-release hears of its release, and of nothing that is itself one.
 		{"0.1.0", "0.1.0-beta.1", true}, {"0.1.0-beta.2", "0.1.0-beta.1", false}, {"0.2.0-rc.1", "0.1.0", false},
-		{"0.1.0", "0.1.0", false}, {"0.0.9", "0.1.0-beta.1", false}, {"0.1.1", "0.1.0-beta.1", true}, {"0.1.0-", "0.0.1", false}} {
+		{"0.1.0", "0.1.0", false}, {"0.0.9", "0.1.0-beta.1", false}, {"0.1.1", "0.1.0-beta.1", true}, {"0.1.0-", "0.0.1", false},
+		// A copy on any beta hears of 1.0.0, the first release after them; on 1.0.0 it
+		// hears of no beta, nor of a release candidate for the next.
+		{"1.0.0", "0.1.0-beta.4", true}, {"1.0.0", "0.1.0-beta.1", true}, {"0.1.0-beta.4", "1.0.0", false}, {"0.1.0", "1.0.0", false},
+		{"1.0.0", "1.0.0", false}, {"1.0.1", "1.0.0", true}, {"1.1.0-rc.1", "1.0.0", false}} {
 		if got := newerVersion(c.a, c.b); got != c.newer {
 			t.Errorf("newerVersion(%s, %s) = %v", c.a, c.b, got)
 		}
@@ -75,7 +79,7 @@ func TestUpdateCheck(t *testing.T) {
 		hits.Add(1)
 		ua.Store(r.Header.Get("User-Agent") + "|" + r.URL.RawQuery)
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"tag_name":"v0.2.0","html_url":"https://github.com/NiksSolutions/FreeLoop/releases/tag/v0.2.0","draft":false,"prerelease":false}`)
+		io.WriteString(w, `{"tag_name":"v9.0.0","html_url":"https://github.com/NiksSolutions/FreeLoop/releases/tag/v9.0.0","draft":false,"prerelease":false}`)
 	}))
 	defer srv.Close()
 	e := openTest(t, t.TempDir())
@@ -101,7 +105,7 @@ func TestUpdateCheck(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	info := e.UpdateStatus()
-	if !info.Newer || info.Latest != "0.2.0" || info.URL != "https://github.com/NiksSolutions/FreeLoop/releases/tag/v0.2.0" {
+	if !info.Newer || info.Latest != "9.0.0" || info.URL != "https://github.com/NiksSolutions/FreeLoop/releases/tag/v9.0.0" {
 		t.Fatalf("on: %+v", info)
 	}
 	if got := ua.Load().(string); got != "Freeloop-update-check|" {
@@ -126,7 +130,11 @@ func TestUpdateCheck(t *testing.T) {
 func TestUpdateCheckFailures(t *testing.T) {
 	for body, want := range map[string]string{
 		"404": "no release yet", `{"tag_name":"nightly","html_url":"https://github.com/x"}`: "not a version",
-		`{"tag_name":"v9.0.0","html_url":"file:///etc/passwd"}`: "",
+		// GitHub names only a release as the latest, but a pre-release or a draft that
+		// came back all the same is still not offered.
+		`{"tag_name":"v9.0.0","html_url":"https://github.com/x","prerelease":true}`: "not a version",
+		`{"tag_name":"v9.0.0","html_url":"https://github.com/x","draft":true}`:      "not a version",
+		`{"tag_name":"v9.0.0","html_url":"file:///etc/passwd"}`:                     "",
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if body == "404" {

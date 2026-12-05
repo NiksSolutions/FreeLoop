@@ -480,7 +480,7 @@ jobs:
 
   # A tag v<version> makes a release in three jobs, each starting once the one before has
   # passed: `release` builds the Mac's files and puts every platform's under one
-  # SHA256SUMS, `sign` signs that list, and `publish` makes a draft pre-release of exactly
+  # SHA256SUMS, `sign` signs that list, and `publish` makes a draft release of exactly
   # the files it lists. `release` starts only once the packages are built, the
   # reproducibility check has passed and every check above has passed, here or in the dry
   # run of the same commit `proven` found: the tests on Linux and Windows, the build and
@@ -681,7 +681,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The draft pre-release, from the release job's files and the sign job's signature,
+  # The draft release, from the release job's files and the sign job's signature,
   # once both have passed. The only job that may write to the repository, to make the
   # draft; it builds and installs nothing.
   publish:
@@ -721,12 +721,16 @@ jobs:
             exit 1
           fi
 
-      - name: Make a draft pre-release
+      # A version such as 0.1.0-beta.4 is a pre-release, which the update check never
+      # offers; one such as 1.0.0 is a release, which it offers to every older copy.
+      - name: Make a draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.release.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --prerelease --verify-tag \
+          prerelease=
+          case "$VERSION" in *-*) prerelease=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft $prerelease --verify-tag \
             --title "Freeloop $VERSION" --notes-file "docs/release-notes/$VERSION.md" --generate-notes \
             bin/release/*
