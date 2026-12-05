@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -118,13 +120,21 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := cmd.StdoutPipe()
+	r, w, err := os.Pipe()
 	if err != nil {
+		stdin.Close()
 		return nil, err
 	}
+	stdout := &output{f: r}
+	cmd.Stdout = w
 	p := &proc{cmd: cmd, stdin: stdin, stdout: stdout, stderr: &tail{limit: 4096}, done: make(chan struct{})}
 	cmd.Stderr = p.stderr
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	// The process has its own copy of the pipe's end; once it and what it started
+	// close theirs, the reader sees the end.
+	w.Close()
+	if err != nil {
+		stdout.Close()
 		return nil, fmt.Errorf("environment: start %s: %w", spec.Argv[0], startHint(err))
 	}
 	if err := joinGroup(cmd); err != nil {
@@ -140,6 +150,7 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 		stopGroup(cmd.Process.Pid)
 		untrack(cmd.Process.Pid, started)
 		close(p.done)
+		stdout.closeAfter(outputGrace)
 	}()
 	go func() {
 		select {
@@ -149,6 +160,46 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 		}
 	}()
 	return p, nil
+}
+
+// outputGrace is how long a process's stdout stays open after the process ended, for
+// what it wrote last to be read.
+var outputGrace = 10 * time.Second
+
+// output is a spawned process's stdout, on a pipe of its own. The one exec's
+// StdoutPipe makes is closed by Wait, which runs as soon as the process ends, so
+// what a process wrote just before it ended could be lost unread: a spawned echo was
+// read as nothing on CI. This one closes once read to its end, when its reader closes
+// it, or outputGrace after the process ended, for a reader that stopped reading or a
+// pipe something the process started outside its group still holds.
+type output struct {
+	f    *os.File
+	end  atomic.Bool
+	once sync.Once
+}
+
+func (o *output) Read(b []byte) (int, error) {
+	if o.end.Load() {
+		return 0, io.EOF
+	}
+	n, err := o.f.Read(b)
+	if err == io.EOF {
+		o.end.Store(true)
+		o.Close()
+	}
+	return n, err
+}
+
+// Close closes the pipe; closing it again, or after it closed itself, does nothing.
+func (o *output) Close() error {
+	var err error
+	o.once.Do(func() { err = o.f.Close() })
+	return err
+}
+
+// closeAfter closes the pipe after d, unless it is closed by then.
+func (o *output) closeAfter(d time.Duration) {
+	time.AfterFunc(d, func() { o.Close() })
 }
 
 // tail keeps the last limit bytes written to it.
