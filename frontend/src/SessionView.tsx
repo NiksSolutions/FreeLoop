@@ -27,7 +27,7 @@ import {
   type Transcript,
 } from "./transcript.ts";
 import { heardChange, pickLabel } from "./a11y.ts";
-import { useDismiss } from "./useDismiss.ts";
+import { useDismiss, useDismissOpen } from "./useDismiss.ts";
 import { placeholder, tabAction } from "./composer.ts";
 import { noteApprovalTarget, openSessionEvent } from "./ToolView.tsx";
 import { ItemView, TodoList } from "./TranscriptItem.tsx";
@@ -386,6 +386,10 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   const { attached, setAttached, pictures, setPictures, dragging, setDragging, textFiles, setTextFiles, copied, setCopied, addFiles, copying, chooseFiles, dropPicture } = useAttachments(session.id, onError);
   // The resource picker's search, and the open prompt form.
   const [attaching, setAttaching] = useState<string | null>(null);
+  // A click anywhere else closes the resource picker; its plug button toggles it.
+  const attachPicker = useRef<HTMLDivElement>(null);
+  const attachButton = useRef<HTMLButtonElement>(null);
+  useDismissOpen(attaching !== null, attachPicker, attachButton, () => setAttaching(null));
   const [promptForm, setPromptForm] = useState<{ command: SlashCommand; values: Record<string, string> } | null>(null);
   // clearSent empties the box of the text a message took, once the engine has it, and
   // keeps what was typed since. Here as well as in the view: the view may be gone by then.
@@ -1489,7 +1493,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
         >
           {view.plan.length > 0 && <TodoList entries={view.plan} running={view.running} thisTurn={view.planThisTurn} />}
           {attaching !== null && (
-            <div className="mention-picker attach-picker" role="dialog" aria-label={t("composer.resourcePicker.label")}>
+            <div ref={attachPicker} className="mention-picker attach-picker" role="dialog" aria-label={t("composer.resourcePicker.label")}>
               <input
                 autoFocus
                 aria-label={t("composer.resourcePicker.find")}
@@ -1706,6 +1710,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
               <span className="composer-spacer" />
               {(mcp?.resources ?? []).length > 0 && (
                 <button
+                  ref={attachButton}
                   className="ghost composer-attach"
                   aria-label={t("composer.resource")}
                   aria-expanded={attaching !== null}
