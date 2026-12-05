@@ -240,3 +240,140 @@ func TestScopedRulesFailClosed(t *testing.T) {
 		t.Errorf("after the profile went, git push is %s: %s", d.Outcome, d.Reason)
 	}
 }
+
+// SET-002, decided 2026-12-05: a trusted project's .freeloop/settings.yaml suggests one
+// of the user's environments to the new-session form and applies it nowhere: not before
+// trust, not over a default environment the user chose, not to a session started
+// without the form. One the user does not have, or cannot use, is an issue.
+func TestProjectSettingsSuggestAnEnvironment(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	e := openTest(t, dir)
+	defer e.Close()
+	if ci, err := e.SaveEnvironment(SaveEnvironmentRequest{Name: "CI", Kind: "local"}); err != nil || ci.ID != "ci" {
+		t.Fatalf("environment = %+v, %v", ci, err)
+	}
+	// One written by hand, which waits for approval.
+	os.MkdirAll(filepath.Join(dir, config.EnvironmentsDir), 0o755)
+	os.WriteFile(filepath.Join(dir, config.EnvironmentsDir, "handmade.yaml"), []byte("name: Handmade\nkind: local\n"), 0o600)
+	e.loadEnvironments()
+
+	root := gitRepo(t)
+	file := filepath.Join(root, ".freeloop", "settings.yaml")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	suggest := func(body string) ProjectSettings {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e.projects.mu.Lock()
+		clear(e.projects.byDir)
+		e.projects.mu.Unlock()
+		st, err := e.ProjectSettings(ctx, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	issues := func(st ProjectSettings) string {
+		var out []string
+		for _, is := range st.Issues {
+			if is.File == ".freeloop/settings.yaml" {
+				out = append(out, is.Message)
+			}
+		}
+		return strings.Join(out, "\n")
+	}
+	start := func() string {
+		t.Helper()
+		ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: DemoProviderID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ses.EnvironmentID
+	}
+
+	// Untrusted: the file is not read.
+	if st := suggest("environment: ci\n"); st.Environment != "" || issues(st) != "" {
+		t.Fatalf("untrusted = %q, %q", st.Environment, issues(st))
+	}
+	if env := start(); env != DefaultEnvironmentID {
+		t.Errorf("an untrusted project's session runs in %s", env)
+	}
+
+	// Trusted: the form is offered the environment, and nothing else takes it up.
+	if _, err := e.SetProjectTrust(ctx, root, true); err != nil {
+		t.Fatal(err)
+	}
+	if st := suggest("environment: ci\n"); st.Environment != "ci" || issues(st) != "" {
+		t.Fatalf("trusted = %q, %q", st.Environment, issues(st))
+	}
+	if env := start(); env != DefaultEnvironmentID {
+		t.Errorf("a session started without an environment runs in %s, not the user's default", env)
+	}
+	// An unknown key is reported and the rest of the file kept.
+	if st := suggest("environment: ci\nmode: bypass\n"); st.Environment != "ci" || !strings.Contains(issues(st), `unknown field "mode"`) {
+		t.Errorf("unknown key = %q, %q", st.Environment, issues(st))
+	}
+
+	// One the user does not have, one waiting for approval, a value that is no ID and a
+	// file that cannot be read suggest nothing, and say why.
+	for body, want := range map[string]string{
+		"environment: nowhere\n":  `there is no environment "nowhere" here`,
+		"environment: handmade\n": "the environment Handmade waits for approval",
+		"environment: '../ci'\n":  "is not an environment's ID",
+		"environment: [ci]\n":     "cannot unmarshal",
+		"environment: [\n":        "nothing in the file applies",
+	} {
+		if st := suggest(body); st.Environment != "" || !strings.Contains(issues(st), want) {
+			t.Errorf("%q = %q, %q", body, st.Environment, issues(st))
+		}
+	}
+	// Nor does one that cannot run here: the sandbox, where the engine has none.
+	if e.confiner == nil {
+		if st := suggest("environment: sandboxed\n"); st.Environment != "" || !strings.Contains(issues(st), "cannot run here") {
+			t.Errorf("sandboxed without a sandbox = %q, %q", st.Environment, issues(st))
+		}
+	}
+
+	// The user's own choice wins: a default environment set for the project, or in
+	// Settings for projects without their own. Neither is a problem in the file.
+	p, err := e.AddProject(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.DefaultEnvironmentID = "handmade"
+	if err := e.store.UpdateProject(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if st := suggest("environment: ci\n"); st.Environment != "" || issues(st) != "" {
+		t.Errorf("over the project's default = %q, %q", st.Environment, issues(st))
+	}
+	p.DefaultEnvironmentID = DefaultEnvironmentID
+	if err := e.store.UpdateProject(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	cfg := e.Config()
+	cfg.Defaults.EnvironmentID = "handmade"
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if st := suggest("environment: ci\n"); st.Environment != "" || issues(st) != "" {
+		t.Errorf("over the default in Settings = %q, %q", st.Environment, issues(st))
+	}
+	cfg.Defaults.EnvironmentID = ""
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if st := suggest("environment: ci\n"); st.Environment != "ci" {
+		t.Errorf("with Local again = %q, %q", st.Environment, issues(st))
+	}
+
+	// Distrusting ends it.
+	if _, err := e.SetProjectTrust(ctx, root, false); err != nil {
+		t.Fatal(err)
+	}
+	if st := suggest("environment: ci\n"); st.Environment != "" || issues(st) != "" {
+		t.Errorf("distrusted = %q, %q", st.Environment, issues(st))
+	}
+}

@@ -10,6 +10,8 @@ Een omgeving is waarmee de opdrachten van een sessie draaien: variabelen, geheim
 - Als standaard begint het formulier met de standaardomgeving van het project, of, voor projecten zonder eigen omgeving, met de omgeving die in Instellingen → Sessies is gekozen.
 - **Startmodus van nieuwe sessies** bepaalt de modus waarin sessies beginnen. Een profiel met een eigen modus gaat voor.
 
+Een vertrouwd project kan in `.freeloop/settings.yaml` een van de ingestelde omgevingen voorstellen, met een regel zoals `environment: sandboxed`. Het formulier begint dan met die omgeving, gemarkeerd als voorstel van het project, tenzij er zelf een standaardomgeving is gekozen. Het blijft een voorstel: een sessie die op een andere manier start, zoals uit de wachtrij, een planning of een AFK-run, houdt de ingestelde standaarden. Een omgeving die niet bestaat, op goedkeuring wacht of hier niet kan draaien, staat in plaats daarvan bij de problemen van het project.
+
 ![De pagina Omgevingen](environments)
 
 De stevigste greep op een repository dat niet te vertrouwen is, geeft Docker. Voor een snelle, rustigere sessie met eigen code past Local, sandboxed.

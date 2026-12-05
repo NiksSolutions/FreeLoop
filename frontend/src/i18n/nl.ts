@@ -2323,6 +2323,7 @@ export const nl = translationOf<typeof en>()({
   "newSession.worktreeTrustFirst": "(eerst het project vertrouwen)",
   "newSession.rememberWorktree": "Onthouden voor {project}",
   "newSession.environmentSecrets": { one: "{name} ({count} geheim)", other: "{name} ({count} geheimen)" },
+  "newSession.environment.fromProject": "{name} · voorgesteld door .freeloop/ van dit project",
   "newSession.sandboxed":
     "De opdrachten van de ingebouwde agent draaien zonder te vragen en kunnen alleen in het project schrijven. Een opdracht die de sandbox verlaat, vraagt altijd.",
   "newSession.unsandboxed":

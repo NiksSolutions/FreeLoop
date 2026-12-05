@@ -25,8 +25,10 @@ import (
 // trusts a project the app reads none of its instruction files or
 // .freeloop/ settings and runs no git command its config can extend. A
 // trusted project's .freeloop/ can add profiles and deny rules; it can
-// tighten permissions but never loosen them. Its files are read through the
-// project's environment, like every project file.
+// tighten permissions but never loosen them. Its settings.yaml can suggest
+// one of the user's environments, which only the new-session form takes up.
+// Its files are read through the project's environment, like every project
+// file.
 
 // ProjectDir is the project-level settings folder.
 const ProjectDir = permission.ProjectSettingsDir
@@ -53,7 +55,12 @@ type ProjectSettings struct {
 	// like Hooks: an agent reads it, and once the project is trusted Claude Code runs
 	// the hooks in it (SEC-006, SEC-015).
 	AgentConfig []AgentConfigFile `json:"agentConfig"`
-	Issues      []config.Issue    `json:"issues"`
+	// Environment is the environment the project's .freeloop/settings.yaml
+	// suggests, for the form to preselect and mark (SET-002). It is set only
+	// when the project is trusted, the environment is one of the user's own that
+	// can run, and the user chose no default environment; nothing else applies it.
+	Environment string         `json:"environment"`
+	Issues      []config.Issue `json:"issues"`
 }
 
 type projectConfig struct {
@@ -61,6 +68,9 @@ type projectConfig struct {
 	// rulesErr is set when .freeloop/rules.yaml has errors; the broker
 	// then fails closed for the project's sessions.
 	rulesErr error
+	// settings is .freeloop/settings.yaml as read; only ProjectSettings
+	// turns it into a suggestion.
+	settings config.ProjectSettings
 	at       time.Time
 }
 
@@ -116,6 +126,12 @@ func readProjectConfig(e *Engine, p session.Project) projectConfig {
 		c.Hooks = append(c.Hooks, hooks...)
 		c.Issues = append(c.Issues, issues...)
 	}
+	settingsFile := path.Join(ProjectDir, config.ProjectSettingsFileName)
+	if b, err := fs.ReadFile(settingsFile); err == nil {
+		var issues []config.Issue
+		c.settings, issues = config.ParseProjectSettings(b, settingsFile)
+		c.Issues = append(c.Issues, issues...)
+	}
 	dir := path.Join(ProjectDir, config.ProfilesDir)
 	entries, err := fs.ReadDir(dir)
 	if err != nil {
@@ -159,12 +175,54 @@ func (e *Engine) ProjectSettings(ctx context.Context, root string) (ProjectSetti
 		empty.AgentConfig = e.agentConfig(environment.Canonical(root))
 		return empty, nil
 	}
-	s := e.projectConfig(p).ProjectSettings
+	pc := e.projectConfig(p)
+	s := pc.ProjectSettings
 	s.Hooks = e.previewHooks(p.Root)
 	s.Worktree, _ = e.repoScripts(p.Root)
 	s.AgentConfig = e.agentConfig(p.Root)
+	// The cached issues are shared; what is added here is this answer's own.
+	s.Issues = slices.Clip(s.Issues)
+	var issue *config.Issue
+	if s.Environment, issue = e.suggestedEnvironment(p, pc.settings); issue != nil {
+		s.Issues = append(s.Issues, *issue)
+	}
 	return s, nil
 }
+
+// suggestedEnvironment is the environment a trusted project's .freeloop/settings.yaml
+// suggests for the new-session form to preselect (SET-002), or the issue that keeps
+// it from being suggested. It suggests and never applies: nothing but the form asks,
+// and the user's own choice wins, a default environment set for the project or in
+// Settings, so it only ever takes the place of Local. One the user does not have, one
+// waiting for approval and one that cannot run here are issues, and suggest nothing.
+func (e *Engine) suggestedEnvironment(p session.Project, s config.ProjectSettings) (string, *config.Issue) {
+	if !p.Trusted || s.Environment == "" {
+		return "", nil
+	}
+	none := func(format string, args ...any) (string, *config.Issue) {
+		is := s.EnvironmentIssue(fmt.Sprintf(format, args...) + ", so the new-session form preselects none")
+		return "", &is
+	}
+	c, err := e.environment(s.Environment)
+	if err != nil {
+		return none("there is no environment %q here", s.Environment)
+	}
+	if !e.environmentApproved(c) {
+		return none("the environment %s waits for approval in Settings → Permissions", c.Name)
+	}
+	if why := e.envInfo(c).Missing; why != "" {
+		return none("the environment %s cannot run here (%s)", c.Name, why)
+	}
+	if chosenEnvironment(p.DefaultEnvironmentID) || chosenEnvironment(e.Config().Defaults.EnvironmentID) {
+		return "", nil
+	}
+	return c.ID, nil
+}
+
+// chosenEnvironment reports whether a default environment is one the user chose.
+// Local is where every project and the Settings default start, so it cannot be
+// told from no choice, and a suggestion may take its place.
+func chosenEnvironment(id string) bool { return id != "" && id != DefaultEnvironmentID }
 
 // AgentConfigFile is one file a repository brings for an agent, with what matters in
 // it for the user deciding whether to trust the project.

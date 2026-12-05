@@ -24,7 +24,7 @@ import {
 import { chosenOrInherited, foldedChoice, inheritedLabel, OPTIMIZER_OFF } from "./optimizers.ts";
 import { orderModels } from "./models.ts";
 import { folderPlaceholder } from "./platform.ts";
-import { profileGroups, startingEnvironment, startingModel, startingProfile } from "./newSession.ts";
+import { profileGroups, startingEnvironment, startingModel, startingProfile, suggestedEnvironment } from "./newSession.ts";
 import { trustLines } from "./trust.ts";
 import type { Defaults } from "../bindings/github.com/FinanceNik/Freeloop/internal/config/models";
 import { t, type PlainKey } from "./i18n.ts";
@@ -189,11 +189,10 @@ export default function NewSession({ providers, projects, environments, profiles
     return () => clearTimeout(timer);
   }, [providerId, model]);
 
-  // A known project preselects its default environment.
+  // A known project preselects its default profile and worktree choice.
   const project = projects.find((p) => p.root === root);
   const takeProject = useEffectEvent(() => {
     if (!project) return;
-    setEnvironmentId(startingEnvironment(defaults, project));
     pickProfile(startingProfile(defaults, fallbackProfile, project));
     setMakeDefault(false);
     setRememberWorktree(false);
@@ -218,6 +217,15 @@ export default function NewSession({ providers, projects, environments, profiles
     const timer = setTimeout(() => loadSettingsNow(), 300);
     return () => clearTimeout(timer);
   }, [root]);
+  // It preselects its default environment too, or the one its .freeloop/ suggests once
+  // trusted, which the engine offers only where the user chose no default (SET-002).
+  const suggested = suggestedEnvironment(project, settings);
+  const takeEnvironment = useEffectEvent(() => {
+    if (project) setEnvironmentId(startingEnvironment(defaults, project, suggested));
+  });
+  useEffect(() => {
+    takeEnvironment();
+  }, [project?.id, suggested]);
   const trust = () =>
     EngineService.SetProjectTrust(root.trim(), true)
       .then(() => {
@@ -668,11 +676,14 @@ export default function NewSession({ providers, projects, environments, profiles
         <label>
           {t("settings.defaults.environment")}
           <select value={environmentId || "local"} onChange={(e) => setEnvironmentId(e.target.value)}>
-            {environments.map((e) => (
-              <option key={e.id} value={e.id}>
-                {(e.secretNames ?? []).length > 0 ? t("newSession.environmentSecrets", { name: e.name, count: (e.secretNames ?? []).length }) : e.name}
-              </option>
-            ))}
+            {environments.map((e) => {
+              const name = (e.secretNames ?? []).length > 0 ? t("newSession.environmentSecrets", { name: e.name, count: (e.secretNames ?? []).length }) : e.name;
+              return (
+                <option key={e.id} value={e.id}>
+                  {e.id === suggested ? t("newSession.environment.fromProject", { name }) : name}
+                </option>
+              );
+            })}
           </select>
           {env?.sandbox?.enabled ? (
             <span className="muted">{t("newSession.sandboxed")}</span>

@@ -2329,6 +2329,7 @@ export const de = translationOf<typeof en>()({
   "newSession.worktreeTrustFirst": "(erst dem Projekt vertrauen)",
   "newSession.rememberWorktree": "Für {project} merken",
   "newSession.environmentSecrets": { one: "{name} ({count} Geheimnis)", other: "{name} ({count} Geheimnisse)" },
+  "newSession.environment.fromProject": "{name} · vorgeschlagen von .freeloop/ dieses Projekts",
   "newSession.sandboxed":
     "Die Befehle des eingebauten Agenten laufen ohne Rückfrage und können nur im Projekt schreiben. Ein Befehl, der die Sandbox verlässt, fragt immer.",
   "newSession.unsandboxed":
