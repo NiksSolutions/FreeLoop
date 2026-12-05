@@ -2,11 +2,16 @@
 // filters.test.ts covers them.
 import { t, type PlainKey } from "./i18n.ts";
 
-export type SessionFilter = { query: string; status: string; tags: string[] };
+// harness is the agent the sessions run on, by its harness's ID, and lastUsed how
+// far back they were last used (one of LAST_USED_CHOICES); empty for any.
+export type SessionFilter = { query: string; status: string; tags: string[]; harness: string; lastUsed: string };
 
 export type SavedFilter = SessionFilter & { name: string };
 
-type Filterable = { title: string; projectRoot: string; branch?: string; status: string; tags?: string[] | null };
+// The filter that shows every session.
+export const NO_FILTER: SessionFilter = { query: "", status: "", tags: [], harness: "", lastUsed: "" };
+
+type Filterable = { title: string; projectRoot: string; branch?: string; status: string; tags?: string[] | null; harnessId?: string | null; updatedAt?: unknown };
 
 export const MAX_TAGS = 16;
 const MAX_TAG_LEN = 32;
@@ -32,10 +37,14 @@ export function parseQuery(query: string): { text: string; tags: string[] } {
   return { text, tags };
 }
 
-// matches reports whether a session passes a filter: its status, every tag
-// asked for, and the query's text in its title, folder or branch.
-export function matches(s: Filterable, f: SessionFilter): boolean {
+// matches reports whether a session passes a filter: its status, its agent, when
+// it was last used as of now, every tag asked for, and the query's text in its
+// title, folder or branch.
+export function matches(s: Filterable, f: SessionFilter, now: Date): boolean {
   if (f.status && s.status !== f.status) return false;
+  if (f.harness && harnessOf(s) !== f.harness) return false;
+  const back = LAST_USED_CHOICES.find(([value]) => value && value === f.lastUsed)?.[2];
+  if (back !== undefined && usedAt(s) < dayStart(now, back)) return false;
   const { text, tags } = parseQuery(f.query);
   const have = s.tags ?? [];
   if (![...f.tags, ...tags].every((tag) => have.includes(tag))) return false;
@@ -50,20 +59,82 @@ export function allTags(sessions: { tags?: string[] | null }[]): string[] {
   return [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)! || a.localeCompare(b));
 }
 
+// harnessOf is the agent a session runs on, by its harness's ID: a session that
+// names none ran on the built-in one, as its mark says (source.ts).
+export function harnessOf(s: { harnessId?: string | null }): string {
+  return s.harnessId || "builtin";
+}
+
+// agentName names an agent as the harness list does, the built-in one in the
+// language in force; one no longer listed shows its ID, as its sessions' marks do.
+export function agentName(id: string, harnesses: readonly { id: string; name: string }[]): string {
+  if (id === "builtin") return t("sidebar.filter.builtinAgent");
+  return harnesses.find((h) => h.id === id)?.name ?? id;
+}
+
+// agentChoices lists the agents the sessions run on, for the agent filter: in the
+// harness list's order, the built-in one first, then any no longer listed. The one
+// chosen stays in the list when no session uses it any more, so the menu can show it.
+export function agentChoices(sessions: { harnessId?: string | null }[], harnesses: readonly { id: string; name: string }[], current: string): { id: string; name: string }[] {
+  const ids = new Set(sessions.map(harnessOf));
+  if (current) ids.add(current);
+  const rank = (id: string) => {
+    const i = harnesses.findIndex((h) => h.id === id);
+    return id === "builtin" ? -1 : i < 0 ? harnesses.length : i;
+  };
+  return [...ids].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((id) => ({ id, name: agentName(id, harnesses) }));
+}
+
+// How far back the date filter looks, in calendar days before today, by when a
+// session was last used: the days the sidebar's date groups count (dateGroups), so
+// "the last 7 days" lists what Today, Yesterday and Previous 7 days hold.
+export const LAST_USED_CHOICES: [value: string, label: PlainKey, back: number][] = [
+  ["", "sidebar.filter.anyTime", Infinity],
+  ["today", "sidebar.filter.usedToday", 0],
+  ["7d", "sidebar.filter.used7Days", 7],
+  ["30d", "sidebar.filter.used30Days", 30],
+];
+
+// lastUsedText names a date filter; one the app does not know shows as given.
+export function lastUsedText(value: string): string {
+  const choice = LAST_USED_CHOICES.find(([v]) => v === value);
+  return choice ? t(choice[1]) : value;
+}
+
+// dayStart is local midnight, back days before now's day.
+const dayStart = (now: Date, back: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime();
+
+// usedAt is when a session was last used; a time that does not read counts as never.
+function usedAt(s: { updatedAt?: unknown }): number {
+  const at = new Date(s.updatedAt as string).getTime();
+  return Number.isNaN(at) ? -Infinity : at;
+}
+
 // isEmpty reports whether a filter shows everything.
 export function isEmpty(f: SessionFilter): boolean {
-  return !f.query.trim() && !f.status && f.tags.length === 0;
+  return !f.query.trim() && !f.status && f.tags.length === 0 && !f.harness && !f.lastUsed;
 }
 
 // sameFilter reports whether a saved filter is the one in use.
 export function sameFilter(a: SessionFilter, b: SessionFilter): boolean {
-  return a.query.trim() === b.query.trim() && a.status === b.status && normalizeTags(a.tags).join(" ") === normalizeTags(b.tags).join(" ");
+  return (
+    a.query.trim() === b.query.trim() &&
+    a.status === b.status &&
+    normalizeTags(a.tags).join(" ") === normalizeTags(b.tags).join(" ") &&
+    a.harness === b.harness &&
+    a.lastUsed === b.lastUsed
+  );
+}
+
+// describeFilter says what a filter holds, for a saved filter's tooltip.
+export function describeFilter(f: SessionFilter, agent: (id: string) => string): string {
+  return [f.query.trim(), f.status && statusText(f.status), f.harness && agent(f.harness), f.lastUsed && lastUsedText(f.lastUsed), ...f.tags.map((tag) => `#${tag}`)].filter(Boolean).join(" · ");
 }
 
 // saveFilter adds a named filter, replacing one of the same name.
 export function saveFilter(list: SavedFilter[], name: string, f: SessionFilter): SavedFilter[] {
   const n = name.trim();
-  const entry: SavedFilter = { name: n, query: f.query.trim(), status: f.status, tags: normalizeTags(f.tags) };
+  const entry: SavedFilter = { name: n, query: f.query.trim(), status: f.status, tags: normalizeTags(f.tags), harness: f.harness, lastUsed: f.lastUsed };
   const i = list.findIndex((x) => x.name.toLowerCase() === n.toLowerCase());
   return i < 0 ? [...list, entry] : list.map((x, j) => (j === i ? entry : x));
 }
@@ -110,25 +181,20 @@ export function statusSummary(sessions: { status: string }[]): { status: string;
 // the same time do not keep swapping places under the pointer. Each group has an
 // id that stays the same in every language, and a label in the language in force.
 export function dateGroups<T extends { id: string; updatedAt: unknown }>(sessions: T[], now: Date): { id: string; label: string; sessions: T[] }[] {
-  const dayStart = (back: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime();
   const edges: [id: string, label: PlainKey, from: number][] = [
-    ["today", "sidebar.date.today", dayStart(0)],
-    ["yesterday", "sidebar.date.yesterday", dayStart(1)],
-    ["week", "sidebar.date.week", dayStart(7)],
-    ["month", "sidebar.date.month", dayStart(30)],
+    ["today", "sidebar.date.today", dayStart(now, 0)],
+    ["yesterday", "sidebar.date.yesterday", dayStart(now, 1)],
+    ["week", "sidebar.date.week", dayStart(now, 7)],
+    ["month", "sidebar.date.month", dayStart(now, 30)],
     ["older", "sidebar.date.older", -Infinity],
   ];
-  const used = (s: T) => {
-    const at = new Date(s.updatedAt as string).getTime();
-    return Number.isNaN(at) ? -Infinity : at;
-  };
-  const minute = (s: T) => Math.floor(used(s) / 60000);
+  const minute = (s: T) => Math.floor(usedAt(s) / 60000);
   const sorted = [...sessions].sort((a, b) => minute(b) - minute(a) || a.id.localeCompare(b.id));
   return edges
     .map(([id, label, from], i) => ({
       id,
       label: t(label),
-      sessions: sorted.filter((s) => used(s) >= from && (i === 0 || used(s) < edges[i - 1][2])),
+      sessions: sorted.filter((s) => usedAt(s) >= from && (i === 0 || usedAt(s) < edges[i - 1][2])),
     }))
     .filter((g) => g.sessions.length > 0);
 }

@@ -153,6 +153,21 @@ func TestSaveAndFontSize(t *testing.T) {
 	}
 }
 
+// A saved filter comes back after a restart with every part, the agent and the
+// date as well (SES-004, SES-013).
+func TestSavedFiltersRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	c := Default()
+	c.Filters = []Filter{{Name: "Claude this week", Query: "login", Status: "idle", Tags: []string{"bug"}, Harness: "claude-code", LastUsed: "7d"}}
+	if err := Save(dir, c); err != nil {
+		t.Fatal(err)
+	}
+	got, issues, err := Load(dir)
+	if err != nil || len(issues) != 0 || !reflect.DeepEqual(got.Filters, c.Filters) {
+		t.Fatalf("Load = %+v, %v, %v", got.Filters, issues, err)
+	}
+}
+
 // Review finding: an unknown key made the whole file default, turning off
 // local-only mode and hooks.
 func TestUnknownKeyKeepsTheRest(t *testing.T) {

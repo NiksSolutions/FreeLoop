@@ -154,6 +154,11 @@ type Filter struct {
 	Query  string   `yaml:"query,omitempty" json:"query"`
 	Status string   `yaml:"status,omitempty" json:"status"`
 	Tags   []string `yaml:"tags,omitempty" json:"tags"`
+	// Harness is the agent the sessions run on, by its harness's ID (SES-004).
+	Harness string `yaml:"harness,omitempty" json:"harness"`
+	// LastUsed is how recently the sessions were used: today, 7d or 30d, in
+	// calendar days on this computer's clock (SES-004).
+	LastUsed string `yaml:"lastUsed,omitempty" json:"lastUsed"`
 }
 
 // Updates settings.

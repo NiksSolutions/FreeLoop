@@ -41,7 +41,7 @@ To bring the work back, commit it, then choose **Merge…** in the Diff tab. Onl
 ## Organize
 
 - **Rename, tag, archive, delete:** in the session's ⋯ menu, or right-click it in the sidebar.
-- **Find:** the filter button beside **Find a session** groups and filters by status, tag and archived. **Save filter…** keeps one.
+- **Find:** the filter button beside **Find a session** groups and filters by status, tag, archived, agent and when a session was last used: today, in the last 7 days or in the last 30 days. **Save filter…** keeps one.
 
 > Deleting removes the transcript from disk. It can't be undone.
 

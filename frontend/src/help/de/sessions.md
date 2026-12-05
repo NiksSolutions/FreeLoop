@@ -41,7 +41,7 @@ Um die Arbeit zurückzuholen, sie committen und dann im Tab „Diff“ **Zusamme
 ## Ordnen
 
 - **Umbenennen, taggen, archivieren, löschen:** im Menü ⋯ der Sitzung oder per Rechtsklick auf sie in der Seitenleiste.
-- **Suchen:** Die Filter-Schaltfläche neben **Sitzung suchen** gruppiert und filtert nach Status, Tag und archiviert. **Filter speichern…** behält einen Filter.
+- **Suchen:** Die Filter-Schaltfläche neben **Sitzung suchen** gruppiert und filtert nach Status, Tag, archiviert, Agent und danach, wann eine Sitzung zuletzt verwendet wurde: heute, in den letzten 7 Tagen oder in den letzten 30 Tagen. **Filter speichern…** behält einen Filter.
 
 > Löschen entfernt das Transkript von der Festplatte. Das lässt sich nicht rückgängig machen.
 

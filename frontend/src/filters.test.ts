@@ -1,7 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { allTags, isEmpty, matches, normalizeTags, parseQuery, sameFilter, saveFilter, SESSION_STATUSES, statusDot, statusSummary, dateGroups } from "./filters.ts";
+import {
+  agentChoices,
+  agentName,
+  allTags,
+  dateGroups,
+  describeFilter,
+  harnessOf,
+  isEmpty,
+  LAST_USED_CHOICES,
+  lastUsedText,
+  matches,
+  NO_FILTER,
+  normalizeTags,
+  parseQuery,
+  sameFilter,
+  saveFilter,
+  SESSION_STATUSES,
+  statusDot,
+  statusSummary,
+} from "./filters.ts";
 import { setLanguage, type Language } from "./i18n.ts";
 import { appCss } from "./appCss.ts";
 
@@ -18,13 +37,101 @@ test("the query's #words are tags", () => {
 });
 
 test("a session matches every part of a filter", () => {
-  const f = { query: "", status: "", tags: ["bug"] };
-  assert.ok(matches(s("Fix login", ["bug", "ui"]), f));
-  assert.ok(!matches(s("Fix login", ["ui"]), f));
-  assert.ok(matches(s("Fix login", ["bug"]), { query: "#bug login", status: "", tags: [] }));
-  assert.ok(!matches(s("Fix login", ["bug"]), { query: "#bug signup", status: "", tags: [] }));
-  assert.ok(!matches(s("Fix login", ["bug"], "running"), { ...f, status: "idle" }));
-  assert.ok(matches({ ...s("Old", []), tags: null }, { query: "", status: "", tags: [] }));
+  const now = new Date();
+  const f = { ...NO_FILTER, tags: ["bug"] };
+  assert.ok(matches(s("Fix login", ["bug", "ui"]), f, now));
+  assert.ok(!matches(s("Fix login", ["ui"]), f, now));
+  assert.ok(matches(s("Fix login", ["bug"]), { ...NO_FILTER, query: "#bug login" }, now));
+  assert.ok(!matches(s("Fix login", ["bug"]), { ...NO_FILTER, query: "#bug signup" }, now));
+  assert.ok(!matches(s("Fix login", ["bug"], "running"), { ...f, status: "idle" }, now));
+  assert.ok(matches({ ...s("Old", []), tags: null }, NO_FILTER, now));
+  // The agent and the date hold with the rest: each part can turn a session away.
+  const claude = { ...s("Fix login", ["bug"], "running"), harnessId: "claude-code", updatedAt: now.toISOString() };
+  const every = { query: "login", status: "running", tags: ["bug"], harness: "claude-code", lastUsed: "today" };
+  assert.ok(matches(claude, every, now));
+  assert.ok(!matches({ ...claude, harnessId: "builtin" }, every, now));
+  assert.ok(!matches({ ...claude, updatedAt: new Date(now.getFullYear() - 1, 0, 1).toISOString() }, every, now));
+  assert.ok(!matches({ ...claude, status: "idle" }, every, now));
+  assert.ok(!matches({ ...claude, title: "Fix signup" }, every, now));
+});
+
+test("the agent filter keeps one agent's sessions, the built-in one's with no harness named", () => {
+  const now = new Date();
+  const on = (harnessId: string | null) => ({ ...s("Fix login", []), harnessId });
+  assert.equal(harnessOf(on("")), "builtin");
+  assert.equal(harnessOf(on(null)), "builtin");
+  assert.ok(matches(on(""), { ...NO_FILTER, harness: "builtin" }, now));
+  assert.ok(matches(on("builtin"), { ...NO_FILTER, harness: "builtin" }, now));
+  assert.ok(!matches(on("claude-code"), { ...NO_FILTER, harness: "builtin" }, now));
+  assert.ok(matches(on("claude-code"), { ...NO_FILTER, harness: "claude-code" }, now));
+  assert.ok(matches(on("claude-code"), NO_FILTER, now));
+});
+
+test("the agent filter offers the agents in use, named and ordered as the harness list has them", () => {
+  const harnesses = [
+    { id: "builtin", name: "Built-in" },
+    { id: "codex", name: "Codex" },
+    { id: "claude-code", name: "Claude Code" },
+  ];
+  const on = (harnessId: string) => ({ harnessId });
+  assert.deepEqual(agentChoices([on("claude-code"), on(""), on("codex"), on("claude-code")], harnesses, ""), [
+    { id: "builtin", name: "Built-in agent" },
+    { id: "codex", name: "Codex" },
+    { id: "claude-code", name: "Claude Code" },
+  ]);
+  // An agent whose preset was removed shows its ID, after the listed ones; the one
+  // chosen stays offered when no session uses it any more.
+  assert.deepEqual(agentChoices([on("gone"), on("codex")], harnesses, "claude-code"), [
+    { id: "codex", name: "Codex" },
+    { id: "claude-code", name: "Claude Code" },
+    { id: "gone", name: "gone" },
+  ]);
+  assert.deepEqual(agentChoices([], harnesses, ""), []);
+  setLanguage("de");
+  assert.equal(agentName("builtin", harnesses), "Eingebauter Agent");
+  setLanguage("nl");
+  assert.equal(agentName("builtin", harnesses), "Ingebouwde agent");
+  setLanguage("en");
+});
+
+// The date filter reaches back as far as the sidebar's date groups count, on the
+// local calendar: "the last 7 days" lists what Today, Yesterday and Previous 7 days hold.
+test("the date filter counts the days the date groups count", () => {
+  const now = new Date(2026, 10, 3, 9, 30);
+  const at = (id: string, d: Date | string) => ({ ...s(id, []), id, updatedAt: typeof d === "string" ? d : d.toISOString() });
+  const list = [
+    at("older", new Date(2026, 8, 1)),
+    at("day31", new Date(2026, 9, 3, 23, 59)),
+    at("day30", new Date(2026, 9, 4, 0, 0)),
+    at("day8", new Date(2026, 9, 26, 23, 59)),
+    at("day7", new Date(2026, 9, 27, 0, 0)),
+    at("yesterday", new Date(2026, 10, 2, 23, 59)),
+    at("today-early", new Date(2026, 10, 3, 0, 0)),
+    at("future", new Date(2026, 10, 4, 12, 0)),
+    at("broken", "not a date"),
+  ];
+  const groups = Object.fromEntries(dateGroups(list, now).map((g) => [g.id, g.sessions.map((x) => x.id)]));
+  const kept = (lastUsed: string) => list.filter((x) => matches(x, { ...NO_FILTER, lastUsed }, now)).map((x) => x.id);
+  const sorted = (ids: string[]) => [...ids].sort();
+  assert.deepEqual(sorted(kept("today")), sorted(groups.today));
+  assert.deepEqual(sorted(kept("7d")), sorted([...groups.today, ...groups.yesterday, ...groups.week]));
+  assert.deepEqual(sorted(kept("30d")), sorted([...groups.today, ...groups.yesterday, ...groups.week, ...groups.month]));
+  assert.deepEqual(sorted(kept("7d")), ["day7", "future", "today-early", "yesterday"]);
+  assert.deepEqual(kept(""), list.map((x) => x.id));
+  // One the app does not know, from a hand-edited config.yaml, turns nothing away, and
+  // its chip says it as written.
+  assert.deepEqual(kept("fortnight"), list.map((x) => x.id));
+  assert.equal(lastUsedText("fortnight"), "fortnight");
+});
+
+test("the date filter's choices are named in the language in force (GUI-048)", () => {
+  const names = () => LAST_USED_CHOICES.map(([v]) => lastUsedText(v));
+  assert.deepEqual(names(), ["Any time", "Used today", "Used in the last 7 days", "Used in the last 30 days"]);
+  setLanguage("de");
+  assert.deepEqual(names(), ["Beliebige Zeit", "Heute verwendet", "In den letzten 7 Tagen verwendet", "In den letzten 30 Tagen verwendet"]);
+  setLanguage("nl");
+  assert.deepEqual(names(), ["Elk moment", "Vandaag gebruikt", "In de afgelopen 7 dagen gebruikt", "In de afgelopen 30 dagen gebruikt"]);
+  setLanguage("en");
 });
 
 test("tags in use, the most used first", () => {
@@ -32,14 +139,28 @@ test("tags in use, the most used first", () => {
 });
 
 test("saved filters replace one of the same name", () => {
-  const f = { query: " login ", status: "", tags: ["Bug"] };
+  const f = { ...NO_FILTER, query: " login ", tags: ["Bug"] };
   let list = saveFilter([], "Bugs", f);
-  assert.deepEqual(list, [{ name: "Bugs", query: "login", status: "", tags: ["bug"] }]);
-  list = saveFilter(list, "bugs", { query: "", status: "error", tags: [] });
+  assert.deepEqual(list, [{ name: "Bugs", query: "login", status: "", tags: ["bug"], harness: "", lastUsed: "" }]);
+  list = saveFilter(list, "bugs", { ...NO_FILTER, status: "error" });
   assert.equal(list.length, 1);
   assert.equal(list[0].status, "error");
-  assert.ok(sameFilter(list[0], { query: "", status: "error", tags: [] }));
-  assert.ok(isEmpty({ query: " ", status: "", tags: [] }));
+  assert.ok(sameFilter(list[0], { ...NO_FILTER, status: "error" }));
+  assert.ok(isEmpty({ ...NO_FILTER, query: " " }));
+});
+
+test("a saved filter keeps the agent and the date", () => {
+  const f = { ...NO_FILTER, harness: "claude-code", lastUsed: "7d" };
+  assert.ok(!isEmpty({ ...NO_FILTER, harness: "claude-code" }));
+  assert.ok(!isEmpty({ ...NO_FILTER, lastUsed: "today" }));
+  const [saved] = saveFilter([], "Claude this week", f);
+  assert.deepEqual(saved, { name: "Claude this week", query: "", status: "", tags: [], harness: "claude-code", lastUsed: "7d" });
+  assert.ok(sameFilter(saved, f));
+  assert.ok(!sameFilter(saved, { ...f, harness: "builtin" }));
+  assert.ok(!sameFilter(saved, { ...f, lastUsed: "30d" }));
+  assert.ok(!sameFilter(saved, NO_FILTER));
+  const named = (id: string) => (id === "claude-code" ? "Claude Code" : id);
+  assert.equal(describeFilter({ ...saved, query: "login", status: "error", tags: ["bug"] }, named), "login · Error · Claude Code · Used in the last 7 days · #bug");
 });
 
 test("statusSummary counts statuses with what needs the user first", () => {
