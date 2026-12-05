@@ -673,6 +673,14 @@ func TestLeftoversThatCannotBeCommitted(t *testing.T) {
 		t.Fatalf("left changes: %q %q %v", commit, note, err)
 	}
 
+	// The signing program cannot run, named in the user's own config, as the
+	// repository's own gpg settings are skipped: gpg itself, asked for a key it lacks,
+	// took more than git's 30 s on a Windows runner while its agent started.
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[gpg]\n\tprogram = no-such-signing-program\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
 	gitIn(t, repo, "config", "commit.gpgsign", "true")
 	gitIn(t, repo, "config", "user.signingkey", "no-such-key-for-a-test")
 	leave("two.txt")
