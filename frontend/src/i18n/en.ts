@@ -958,6 +958,8 @@ export const en = {
   "session.stuck.otherLabel": "Continue on another profile",
   "session.stuck.another": "Another profile…",
   "session.stuck.choose": "Continue on a profile…",
+  // The tooltip of the banner's ×, whose name is session.dismiss.
+  "session.stuck.dismissTip": "Hides this, and the session's entry in Needs attention, until it is stuck again.",
 
   // The conversation.
   "session.conversation": "Conversation",

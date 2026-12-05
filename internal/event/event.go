@@ -86,6 +86,8 @@ const (
 	// SessionImported records where an imported session came from (SES-020).
 	// What it replayed comes before it.
 	SessionImported Type = "session_imported"
+	// StuckDismissed records the user putting away what a stuck event said (HRN-020).
+	StuckDismissed Type = "stuck_dismissed"
 )
 
 // ACPTypes lists the variants that come from ACP, in schema order.
@@ -100,7 +102,7 @@ var FreeloopTypes = []Type{
 	TurnStarted, TurnEnded, PermissionRequested, PermissionDecided, SessionStatus,
 	GitState, ModelChanged, EnvHealth, HookRan, Error, HistoryMessage, Checkpoint, Rewind, Handoff,
 	PullRequest, TagsChanged, WorktreeSetup, OptimizerChanged, EffortChanged, SessionRuleChanged, SessionImported,
-	LimitUpdate, ModeRefused, Stuck, HandedOff, ModelContext, WorkflowChanged, WorkflowStage,
+	LimitUpdate, ModeRefused, Stuck, HandedOff, StuckDismissed, ModelContext, WorkflowChanged, WorkflowStage,
 }
 
 // AllTypes returns every known variant.
@@ -322,6 +324,13 @@ type HandedOffData struct {
 	ToTitle     string `json:"toTitle"`
 	ProfileName string `json:"profileName"`
 	Reason      string `json:"reason,omitempty"`
+}
+
+// StuckDismissedData is the payload of stuck_dismissed: the user put away what the
+// stuck event at StuckSeq said (HRN-020). The session is not stuck again until the next
+// stuck event.
+type StuckDismissedData struct {
+	StuckSeq int64 `json:"stuckSeq"`
 }
 
 // LimitData is the payload of limit_update: how much of an account's limits is used,

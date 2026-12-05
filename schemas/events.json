@@ -52,6 +52,7 @@
         "mode_refused",
         "stuck",
         "handed_off",
+        "stuck_dismissed",
         "model_context",
         "workflow_changed",
         "workflow_stage"
@@ -149,6 +150,10 @@
       "then": { "properties": { "data": { "$ref": "#/$defs/handedOff" } } }
     },
     {
+      "if": { "properties": { "type": { "const": "stuck_dismissed" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/stuckDismissed" } } }
+    },
+    {
       "if": { "properties": { "type": { "const": "model_context" } } },
       "then": { "properties": { "data": { "$ref": "#/$defs/modelContext" } } }
     },
@@ -237,6 +242,14 @@
         "toTitle": { "type": "string" },
         "profileName": { "type": "string" },
         "reason": { "type": "string" }
+      }
+    },
+    "stuckDismissed": {
+      "type": "object",
+      "description": "The user dismissed what the stuck event at stuckSeq said; the session is not stuck again until the next one (HRN-020).",
+      "required": ["stuckSeq"],
+      "properties": {
+        "stuckSeq": { "type": "integer", "minimum": 1 }
       }
     },
     "limitUpdate": {

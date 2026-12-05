@@ -894,6 +894,7 @@ export const de = translationOf<typeof en>()({
   "session.stuck.otherLabel": "Auf einem anderen Profil fortfahren",
   "session.stuck.another": "Anderes Profil…",
   "session.stuck.choose": "Auf einem Profil fortfahren…",
+  "session.stuck.dismissTip": "Blendet dies und den Eintrag der Sitzung unter „Braucht Aufmerksamkeit“ aus, bis sie wieder nicht vorankommt.",
 
   "session.conversation": "Unterhaltung",
   "session.empty": "Für den Anfang eine Aufgabe beschreiben.",

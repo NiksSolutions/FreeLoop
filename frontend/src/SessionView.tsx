@@ -241,6 +241,12 @@ export default function SessionView({ session, transcript, focus, prices, onFork
       .catch(onError)
       .finally(() => setSwitchingTo(null));
   };
+  // Or the user puts the banner away (HRN-020): stuck_dismissed in the transcript clears
+  // it, and the message box takes the focus the × had.
+  const dismissStuck = () =>
+    EngineService.DismissStuck(session.id)
+      .then(() => input.current?.focus())
+      .catch(onError);
   const archived = session.status === "archived";
   const archive = () => EngineService.ArchiveSession(session.id, !archived).catch(onError);
   const remove = async () => {
@@ -1321,6 +1327,9 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                 ))}
               </select>
             )}
+            <button className="icon-button stuck-dismiss" aria-label={t("session.dismiss")} title={t("session.stuck.dismissTip")} onClick={dismissStuck}>
+              <CloseIcon />
+            </button>
           </div>
         )}
         {mode === "bypass" && (

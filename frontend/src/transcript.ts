@@ -257,7 +257,7 @@ export interface SessionView {
   // What the user's policy stopped (SEC-014).
   held: Held[];
   // Why the session is not getting on, and where it could continue (HRN-020); null once
-  // a turn starts again or it continued elsewhere.
+  // a turn starts again, it continued elsewhere or the user dismissed it.
   stuck: Stuck | null;
   // The tool calls waiting for a decision, and the user messages a rewind can go back to
   // (the latest first); both are the same arrays until one changes.
@@ -270,6 +270,8 @@ export interface SessionView {
 }
 
 export interface Stuck {
+  // The stuck event's seq, which a dismissal names.
+  seq: number;
   reason: string;
   detail: string;
   profileId?: string;
@@ -648,8 +650,13 @@ function newFold(): Fold {
         planThisTurn = false;
         break;
       case "stuck":
-        stuck = { reason: d.reason ?? "", detail: d.detail ?? "", profileId: d.profileId, profileName: d.profileName, auto: !!d.auto };
+        stuck = { seq: ev.seq, reason: d.reason ?? "", detail: d.detail ?? "", profileId: d.profileId, profileName: d.profileName, auto: !!d.auto };
         push({ kind: "notice", key, rev, message: t("transcript.stuck", { detail: String(d.detail ?? d.reason) }), warn: true });
+        break;
+      case "stuck_dismissed":
+        // The user put the banner away; the notice stays in the conversation. A dismissal
+        // answers one stuck event, so one said after it shows.
+        if (stuck?.seq === d.stuckSeq) stuck = null;
         break;
       case "workflow_stage":
         push({ kind: "stage", key, rev, command: d.command ?? "", title: d.title || `/${d.command ?? ""}` });

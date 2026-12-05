@@ -40,7 +40,9 @@ Een sessie die niet opschiet, toont een banner die begint met „Komt niet verde
 
 Met de knop **Verdergaan op …** in de banner, of het menu **Ander profiel…**, gaat het werk verder in een nieuwe sessie in hetzelfde project, met een ander profiel, zoals een op een andere aanbieder of agent. Het laatste verzoek van de oude sessie en een samenvatting ervan gaan mee.
 
-> **Verdergaan op …** noemt het profiel dat op de pagina **Profielen** onder **Als een sessie niet verder komt** voor die agent is gekozen. Is een accountlimiet bereikt en stelt het profiel van de sessie `onLimit` in, dan zegt de banner dat het na het einde van de beurt op dat profiel verdergaat, en dat gebeurt zonder te vragen.
+Om in plaats daarvan in dezelfde sessie verder te werken, de banner sluiten met het **×**. Daarmee verdwijnt de sessie ook uit Vraagt aandacht. De melding blijft in het gesprek staan, en de banner komt terug als de sessie opnieuw niet verder komt.
+
+> **Verdergaan op …** noemt het profiel dat op de pagina **Profielen** onder **Als een sessie niet verder komt** voor die agent is gekozen. Is een accountlimiet bereikt en stelt het profiel van de sessie `onLimit` in, dan zegt de banner dat het na het einde van de beurt op dat profiel verdergaat, en dat gebeurt zonder te vragen; het sluiten van de banner houdt dat niet tegen.
 
 ## De sandbox start niet op Linux
 

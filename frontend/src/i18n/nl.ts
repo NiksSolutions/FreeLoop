@@ -893,6 +893,7 @@ export const nl = translationOf<typeof en>()({
   "session.stuck.otherLabel": "Verdergaan op een ander profiel",
   "session.stuck.another": "Ander profiel…",
   "session.stuck.choose": "Verdergaan op een profiel…",
+  "session.stuck.dismissTip": "Verbergt dit, en de vermelding van de sessie in ‘Vraagt aandacht’, tot die weer niet verder komt.",
 
   "session.conversation": "Gesprek",
   "session.empty": "Een taak beschrijven om te beginnen.",

@@ -855,6 +855,11 @@ func (s *EngineService) HandOff(ctx context.Context, sessionID, profileID, reaso
 	return s.eng.HandOff(ctx, sessionID, profileID, reason, false)
 }
 
+// DismissStuck puts away what a session is stuck on (HRN-020).
+func (s *EngineService) DismissStuck(ctx context.Context, sessionID string) error {
+	return s.eng.DismissStuck(ctx, sessionID)
+}
+
 func (s *EngineService) SetOptimizer(ctx context.Context, sessionID, optimizerID string) error {
 	return s.eng.SetOptimizer(ctx, sessionID, optimizerID)
 }

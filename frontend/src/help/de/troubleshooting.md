@@ -40,7 +40,9 @@ Eine Sitzung, die nicht vorankommt, zeigt ein Banner, das mit „Kommt nicht vor
 
 Mit der Schaltfläche **Auf … fortfahren** im Banner oder dem Menü **Anderes Profil…** geht es in einer neuen Sitzung im selben Projekt weiter, mit einem anderen Profil, etwa einem mit einem anderen Anbieter oder Agenten. Die letzte Anfrage der alten Sitzung und eine Zusammenfassung davon gehen mit.
 
-> **Auf … fortfahren** nennt das Profil, das auf der Seite **Profile** unter **Wenn eine Sitzung nicht vorankommt** für diesen Agenten gewählt ist. Ist ein Kontolimit erreicht und setzt das Profil der Sitzung `onLimit`, sagt das Banner, dass es nach dem Ende der Runde auf diesem Profil weitergeht, und das geschieht ohne Rückfrage.
+Um stattdessen in derselben Sitzung weiterzumachen, das Banner mit seinem **×** schließen. Damit verschwindet die Sitzung auch aus Braucht Aufmerksamkeit. Die Meldung bleibt in der Unterhaltung, und das Banner kommt wieder, wenn die Sitzung erneut nicht vorankommt.
+
+> **Auf … fortfahren** nennt das Profil, das auf der Seite **Profile** unter **Wenn eine Sitzung nicht vorankommt** für diesen Agenten gewählt ist. Ist ein Kontolimit erreicht und setzt das Profil der Sitzung `onLimit`, sagt das Banner, dass es nach dem Ende der Runde auf diesem Profil weitergeht, und das geschieht ohne Rückfrage; das Schließen des Banners hält es nicht auf.
 
 ## Die Sandbox startet unter Linux nicht
 
