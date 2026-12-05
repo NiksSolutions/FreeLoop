@@ -449,14 +449,22 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     sayGhost();
   }, [rest]);
   const syncCaret = (el: HTMLTextAreaElement) => setCaretAtEnd(el.selectionStart === el.selectionEnd && el.selectionEnd === el.value.length);
+  // Where the caret goes once the box shows the text a change put in it, with the focus:
+  // placed as the text is drawn, never a frame later. A busy machine gets its frames late
+  // and a window behind others none, and a late one moved the caret in what was typed
+  // since, so dictated words went to the end of the box.
+  const [caretTo, setCaretTo] = useState<{ text: string; at: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!caretTo || !el || el.value !== caretTo.text) return;
+    el.focus();
+    el.setSelectionRange(caretTo.at, caretTo.at);
+  }, [caretTo]);
   // putText replaces the text and puts the caret at its end.
   const putText = (text: string) => {
     setDraft(text);
     setCaretAtEnd(true);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(text.length, text.length);
-    });
+    setCaretTo({ text, at: text.length });
   };
   // dictated puts what voice input heard at the caret, in place of a selection
   // (GUI-050). The box has the caret even when the click on the mic took the focus.
@@ -467,10 +475,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     setDraft(text);
     recall.current = null;
     setCaretAtEnd(caret === text.length);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(caret, caret);
-    });
+    setCaretTo({ text, at: caret });
   };
   const stepRecall = (index: number) => {
     const r = recall.current;
@@ -482,11 +487,13 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   const openHistory = () => {
     setHistoryOpen(true);
     setPick(0);
-    // Now, and once more on the next frame in case drawing the list moved it; a window
-    // behind others gets no frames.
+    // Now, and again once the list is drawn, in case closing the palette moved it.
     input.current?.focus();
-    requestAnimationFrame(() => input.current?.focus());
   };
+  // Not a frame later: a late frame took the focus from a dialog opened since.
+  useLayoutEffect(() => {
+    if (historyOpen) input.current?.focus();
+  }, [historyOpen]);
   const chooseHistory = (x: PastPrompt) => {
     setHistoryOpen(false);
     recall.current = null;
@@ -518,10 +525,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     const r = insertMention(draft, mention, el.selectionStart, path);
     setDraft(r.text);
     setMention(null);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(r.caret, r.caret);
-    });
+    setCaretTo({ text: r.text, at: r.caret });
   };
 
   // Following the end, drawing earlier and later items, and a search hit's place.
@@ -558,13 +562,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     if (!workflow) return;
     if (stage.kind === "afk") return onRunAFK?.(session.projectRoot, workflow.id, session.id);
     if (stage.needsInput) {
-      setDraft(`/${stage.command} `);
-      requestAnimationFrame(() => {
-        const el = input.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      });
+      putText(`/${stage.command} `);
       return;
     }
     runStage(stage.command, "", null);
@@ -1777,8 +1775,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
           onJump={(seq) => setAim({ seq, n: ++aims.current })}
           onReview={(text) => {
             // Added to what is already typed, for the user to edit and send.
-            setDraft((d) => (d.trim() ? `${d.trimEnd()}\n\n${text}` : text));
-            requestAnimationFrame(() => input.current?.focus());
+            putText(typed.current.trim() ? `${typed.current.trimEnd()}\n\n${text}` : text);
           }}
           onClose={togglePanel}
           onError={onError}

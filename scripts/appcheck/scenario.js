@@ -672,6 +672,42 @@ await step("earlier prompts come back, and @ puts the session's files first", as
   await sleep(100);
 });
 
+// A busy machine draws late and a window behind others not at all. An earlier prompt
+// put in the box set its caret a frame later, in what was typed by then, so the words
+// dictated next went to the end of the box; and the list's second focus took the focus
+// from the dialog opened since. Here every frame waits until the end.
+await step("a frame that comes late moves neither the caret nor the focus", async () => {
+  const pane = activePane();
+  const box = pane.querySelector(".composer textarea");
+  const late = new Map();
+  const draw = window.requestAnimationFrame;
+  const undraw = window.cancelAnimationFrame;
+  let n = 1e9;
+  window.requestAnimationFrame = (fn) => (late.set(++n, fn), n);
+  window.cancelAnimationFrame = (id) => (late.has(id) ? late.delete(id) : undraw(id));
+  try {
+    await openPalette("search earlier prompts");
+    (await until("the palette entry", () => withText(".palette-item", "Search earlier prompts"), 3000)).click();
+    await until("the earlier prompts", () => pane.querySelector('.mention-picker[aria-label="Earlier prompts"]'), 3000);
+    check("without a frame, the focus is in the box", document.activeElement === box, document.activeElement?.outerHTML.slice(0, 80));
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await until("the prompt in the box", () => box.value === "go and read the notes", 3000);
+    check("and Enter puts the caret at its end", box.selectionStart === box.value.length && document.activeElement === box, box.selectionStart);
+    type(box, "Fix it");
+    box.setSelectionRange(3, 3);
+    pane.querySelector("button.composer-dictate").focus();
+  } finally {
+    window.requestAnimationFrame = draw;
+    window.cancelAnimationFrame = undraw;
+  }
+  for (const fn of late.values()) fn(performance.now());
+  check("the frames that come late leave the caret where it was put", box.selectionStart === 3 && box.selectionEnd === 3, `${box.selectionStart},${box.selectionEnd} after ${late.size} late frames`);
+  check("and the focus where it went since", document.activeElement === pane.querySelector("button.composer-dictate"), document.activeElement?.outerHTML.slice(0, 80));
+  type(box, "");
+  box.focus();
+  await sleep(100);
+});
+
 await step("voice input downloads its model once, then dictates at the caret", async () => {
   const pane = activePane();
   const box = pane.querySelector(".composer textarea");

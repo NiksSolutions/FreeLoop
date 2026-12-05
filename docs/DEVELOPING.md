@@ -371,6 +371,8 @@ Numbers, dates and times follow the language too. `locale()` in `i18n.ts` is the
 
 Pure rules are in `frontend/src/a11y.ts`, and `a11y.test.ts` computes the contrast of every text colour on every surface in each theme. To keep it true: define colours as theme tokens, never dim text with `opacity`, and size text in `rem` (`calc(12rem / 14)` is 12 at the default), so the Font size setting reaches it. A dot, colour or icon that carries meaning also needs words, in `.sr-only` if they would clutter the view. `aria-label` on a plain `div` or `span` is ignored: give it a role.
 
+Put the message box's caret, and the focus that goes with it, as React draws the text (a layout effect, as `caretTo` in `SessionView.tsx` does), not a frame later: frames come late on a busy machine and not at all in a window behind others, and a late one set the caret in what was typed since, so dictated words went to the end of the box, and took the focus from a dialog opened meanwhile.
+
 To check with VoiceOver (⌘F5), which no test can replace:
 
 1. Move through the sidebar with Tab: each session says its title and status, and opening one says its title.
