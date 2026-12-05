@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -90,6 +91,60 @@ func TestUsageReaderFromStart(t *testing.T) {
 	r.FromStart(unchanged)
 	if u, ok := r.Read(unchanged[0]); !ok || u.Model != "m" || u.ProviderID != "p" {
 		t.Errorf("with no change = %+v, %v", u, ok)
+	}
+}
+
+// PRV-008, SES-009: a reader started on a session's row starts on its provider and
+// model and skips what a fork copied from its source, which was counted there.
+func TestSessionUsageReaderSkipsWhatAForkCopied(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t, t.TempDir(), nil)
+	src, err := s.CreateSession(ctx, session.Session{Title: "source", HarnessID: "builtin", ProviderID: "p", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(event.UsageData{InputTokens: 10})
+	if _, err := s.Append(ctx, src.ID, event.UsageUpdate, b); err != nil {
+		t.Fatal(err)
+	}
+	fork, err := s.CreateSession(ctx, session.Session{Title: "source (fork)", HarnessID: "builtin", ProviderID: "p", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := s.Events(ctx, src.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range copied {
+		copied[i].SID = fork.ID
+	}
+	if err := s.CopyEvents(ctx, fork.ID, copied); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = json.Marshal(event.UsageData{InputTokens: 20})
+	if _, err := s.Append(ctx, fork.ID, event.UsageUpdate, b); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := s.SessionUsageReader(ctx, fork.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs, err := s.Events(ctx, fork.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []Used
+	for _, ev := range evs {
+		if u, ok := r.Read(ev); ok {
+			got = append(got, u)
+		}
+	}
+	if len(got) != 1 || got[0].Input != 20 || got[0].ProviderID != "p" || got[0].Model != "m" {
+		t.Errorf("the fork's usage = %+v", got)
+	}
+	if _, err := s.SessionUsageReader(ctx, "nope"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an unknown session: %v", err)
 	}
 }
 
