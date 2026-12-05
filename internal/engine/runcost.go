@@ -99,7 +99,9 @@ func (e *Engine) sessionCost(ctx context.Context, prices []config.Price, before 
 		if sid == "" {
 			continue
 		}
-		ses, err := e.store.GetSession(ctx, sid)
+		// As every total of usage reads it (store.UsageReader), so a run costs what its
+		// calls cost on the Usage page: a fork's copied calls were counted in its source.
+		usage, err := e.store.SessionUsageReader(ctx, sid)
 		if err != nil {
 			continue
 		}
@@ -107,9 +109,6 @@ func (e *Engine) sessionCost(ctx context.Context, prices []config.Price, before 
 		if err != nil {
 			continue
 		}
-		// As every total of usage reads it (store.UsageReader), so a run costs what its
-		// calls cost on the Usage page.
-		usage := store.NewUsageReader(ses.ProviderID, ses.Model, 0)
 		usage.FromStart(evs)
 		for _, ev := range evs {
 			u, ok := usage.Read(ev)

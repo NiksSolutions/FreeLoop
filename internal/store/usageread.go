@@ -2,7 +2,11 @@ package store
 
 import (
 	"cmp"
+	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -41,6 +45,22 @@ type UsageReader struct {
 // whose usage was counted there.
 func NewUsageReader(provider, model string, copied int64) *UsageReader {
 	return &UsageReader{provider: provider, model: model, copied: copied}
+}
+
+// SessionUsageReader starts a UsageReader on one session as its row has it: its
+// provider, model and copied_seq. A total that reads one session at a time outside
+// the store starts here, so it cannot count a fork's copied calls again.
+func (s *Store) SessionUsageReader(ctx context.Context, sid string) (*UsageReader, error) {
+	var provider, model string
+	var copied int64
+	err := s.db.QueryRowContext(ctx, `SELECT provider_id, model, copied_seq FROM sessions WHERE id = ?`, sid).Scan(&provider, &model, &copied)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("store: usage of %s: %w", sid, err)
+	}
+	return NewUsageReader(provider, model, copied), nil
 }
 
 // FromStart sets the model in force for reading a session from its first event. Its

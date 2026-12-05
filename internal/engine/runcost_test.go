@@ -74,3 +74,61 @@ func TestRunCostReadsUsageAsTheUsagePageDoes(t *testing.T) {
 		t.Errorf("after a change of model: %+v", part)
 	}
 }
+
+// WFL-015, SES-009, PRV-008: a fork starts with events copied from its source, whose
+// usage was counted there. A run counts it once: in the source when the source is in
+// the run, never again in the fork, and not at all when only the fork is; the fork's
+// own calls count.
+func TestRunCostCountsAForksCopiedUsageOnce(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	cfg := e.Config()
+	cfg.Prices = []config.Price{{Model: "m", Input: 2}, {Model: "n", Input: 3}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	usage := func(sid string, d event.UsageData) {
+		t.Helper()
+		b, _ := json.Marshal(d)
+		if _, err := e.store.Append(ctx, sid, event.UsageUpdate, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src, err := e.store.CreateSession(ctx, session.Session{Title: "source", HarnessID: "claude-code"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage(src.ID, event.UsageData{InputTokens: 1_000_000, Model: "m"})
+	usage(src.ID, event.UsageData{InputTokens: 1_000_000, Model: "m"})
+	// The fork as ForkSession makes it: the source's events, then its own.
+	fork, err := e.store.CreateSession(ctx, session.Session{Title: "source (fork)", HarnessID: "claude-code"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs, err := e.store.Events(ctx, src.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range evs {
+		evs[i].SID = fork.ID
+	}
+	if err := e.store.CopyEvents(ctx, fork.ID, evs); err != nil {
+		t.Fatal(err)
+	}
+	usage(fork.ID, event.UsageData{InputTokens: 1_000_000, Model: "n"})
+
+	// The source works on the issue and the fork reviews it: $4 and $3.
+	both := e.runCost(ctx, config.AFKRun{ID: "both", Steps: []config.AFKStep{{Issue: "1", SessionID: src.ID, ReviewID: fork.ID}}})
+	if both.Issues.Cost != 4 || both.Reviews.Cost != 3 || both.Total != 7 || both.PerIssue[0].Cost != 7 || both.Unpriced {
+		t.Errorf("with the source and its fork: issues %+v, reviews %+v, per issue %+v, total %v", both.Issues, both.Reviews, both.PerIssue, both.Total)
+	}
+	if len(both.Reviews.Models) != 1 || both.Reviews.Models[0].Model != "n" {
+		t.Errorf("the fork's models: %+v", both.Reviews.Models)
+	}
+	// Only the fork: its own call, none of the source's.
+	alone := e.runCost(ctx, config.AFKRun{ID: "fork", Steps: []config.AFKStep{{Issue: "2", SessionID: fork.ID}}})
+	if alone.Issues.Cost != 3 || alone.Total != 3 || len(alone.Issues.Models) != 1 || alone.Issues.Models[0].Model != "n" {
+		t.Errorf("with the fork alone: issues %+v, total %v", alone.Issues, alone.Total)
+	}
+}
