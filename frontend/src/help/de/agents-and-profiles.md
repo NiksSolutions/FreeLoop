@@ -69,3 +69,22 @@ Ein vertrauenswürdiges Projekt kann in seinem Ordner `.freeloop/profiles/` Prof
 > Ein Projekt kann das Erlaubte nur verschärfen. Seine Profile nutzen den eingebauten Agenten, starten in Fragen oder Planen, fügen nur Verbotsregeln hinzu und können keine MCP-Server, keinen Token-Optimierer und kein Ausweichmodell hinzufügen.
 
 In einem vertrauenswürdigen Projekt liest der eingebaute Agent zuerst `AGENTS.md` und, falls es keine `AGENTS.md` gibt, `CLAUDE.md`. Freeloop schreibt nie in diese Dateien, und ein Profil kann das Lesen abschalten.
+
+## Ein eigener Agent
+
+Ein eigener Agent, statt eines vorhandenen, entsteht aus einer Vorlage, die bereits das Agent Client Protocol spricht, das Protokoll, das Freeloop mit jedem externen Agenten nutzt.
+
+1. Unter **Einstellungen → Profile** bei **Ein eigener Agent** auf **Neuer Agent…** klicken.
+2. Unter **Name** einen Namen eingeben und als **Vorlage** **Python (nur Standardbibliothek)** oder **Go (mit github.com/coder/acp-go-sdk)** wählen.
+3. Mit **Ordner wählen…** festlegen, wohin er kommt, dann auf **Erstellen und öffnen** klicken. Freeloop schreibt den Agenten dort in einen neuen, nach ihm benannten Ordner und öffnet `agent.py` oder `main.go` im Editor. Außerdem legt es im Ordner `presets/harnesses/` im Datenordner der App eine Startdatei an, die sagt, wie der Agent gestartet wird.
+4. Eine Sitzung starten und den Agenten im Formular für neue Sitzungen unter **Profil** wählen; er bringt ein Profil mit seinem Namen mit. So wie geschrieben antwortet er mit „You said: …“, und `read <path>` zeigt einen Werkzeugaufruf, der Freeloop um eine Datei bittet.
+
+Zum Ausbauen `respond` in `agent.py` oder `main.go` durch den eigenen Agenten ersetzen: Er kann ein Modell aufrufen, Freeloop bitten, Dateien zu lesen und zu schreiben, Befehle auszuführen oder um Erlaubnis zu fragen, und seine Antwort Stück für Stück senden. Die `README.md` im Ordner nennt diese Aufrufe, und sein Test führt den Agenten so aus, wie Freeloop es tut: `python3 test_agent.py` oder `go test ./...`. **Bearbeiten** neben dem Agenten unter **Ein eigener Agent** öffnet die Datei wieder. Das Protokoll selbst ist unter [agentclientprotocol.com](https://agentclientprotocol.com) beschrieben.
+
+Ändert sich eine Datei im Ordner des Agenten, stoppt ihn jede Sitzung darauf, sobald seine Runde vorbei ist, und die nächste Nachricht startet ihn mit dem neuen Code wieder.
+
+Wie jeder externe Agent bringt er eigenen Modellzugang mit, und die Schlüssel der Anbieter erreichen ihn nicht. Einen Schlüssel, den er braucht, als Geheimnis einer Umgebung unter Einstellungen → Umgebungen hinzufügen und diese Umgebung für die Sitzung wählen: Der Agent bekommt das Geheimnis als Variable. Einen Schlüssel nicht unter `env` in die Startdatei schreiben; sie ist Klartext und wird nicht aus Transkripten entfernt.
+
+> Was er über Freeloop liest, schreibt und ausführt, und jede Erlaubnis, um die er fragt, geht wie bei jedem Agenten durch die Berechtigungsprüfung; was sein eigener Code selbst tut, nicht. **Neuer Agent…** gibt die Startdatei, die es anlegt, gleich frei. Eine von Hand geschriebene oder geänderte Startdatei wartet unter **Wartet auf Freigabe** in Einstellungen → Berechtigungen, bevor der Agent startet.
+
+Um einen Agenten zu entfernen, seine Startdatei löschen. Sein Ordner bleibt.
