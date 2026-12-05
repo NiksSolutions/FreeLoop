@@ -88,7 +88,7 @@ Not in M2: Docker, worktrees, terminal, search, signing if the developer account
 
 Goal: the release meant for other people. Environments beyond the local folder, the harness SDK, polish that makes it a daily tool for someone who is not the author, and the trust signals an open-source desktop app needs.
 
-Status (2026-11-12): every requirement under Delivers is built, each in a section below with its date and what was and was not checked, except the VoiceOver pass of NFR-A11Y-003, which is the user's (the audit is done: part 12). Of the definition of done, these are open: that VoiceOver pass; goose in `make verify-agents`, whose download the user has not pinned yet, so its scenarios are skipped while the other presets pass on a stand-in model; a person timing the harness template against its docs; and five people using the app for a week. 0.1.0-beta.1 was published as a pre-release on 2026-11-22. *2026-11-28: the user did the VoiceOver pass and approved it, which closes the exception above; of the definition of done, goose, the template timing and the five people remain.*
+Status (2026-11-12): every requirement under Delivers is built, each in a section below with its date and what was and was not checked, except the VoiceOver pass of NFR-A11Y-003, which is the user's (the audit is done: part 12). Of the definition of done, these are open: that VoiceOver pass; goose in `make verify-agents`, whose download the user has not pinned yet, so its scenarios are skipped while the other presets pass on a stand-in model; a person timing the harness template against its docs; and five people using the app for a week. 0.1.0-beta.1 was published as a pre-release on 2026-11-22. *2026-11-28: the user did the VoiceOver pass and approved it, which closes the exception above; of the definition of done, goose, the template timing and the five people remain.* *2026-12-05: goose had been pinned and passed on 2026-11-22 ("From here to 0.1.0", stage 2, item 7), and the five people were closed that day by the user's decision: colleagues at the user's work use the app and have reported no issues. Of the definition of done, only the template timing remains.*
 
 Delivers:
 - Environments: ENV-005, ENV-006, ENV-007.
@@ -108,7 +108,7 @@ Definition of done:
 - A new harness scaffolded from the Python template runs a session within 15 minutes following docs only.
 - Gemini CLI, Codex CLI, Goose and OpenCode each pass the HRN-005 scenario from their presets.
 - A VoiceOver pass with no blocking issues.
-- At least five people other than the author have used it for a week and their blocking issues are fixed.
+- At least five people other than the author have used it for a week and their blocking issues are fixed. *Closed 2026-12-05 by the user's decision: colleagues at the user's work use it and have reported no issues.*
 
 ### Feature order (planned 2026-10-29)
 
@@ -424,8 +424,8 @@ Goals, each measurable:
 - **B-G1, an affordable CI that stays green.** Every push runs the Go and frontend tests; the macOS build and the app check run on tags, weekly and by hand; a red run is fixed before new work. *(As built, the weekly run checks only the real agents; the build and the app check run on tags and by hand.)*
 - **B-G2, the claims hold on real accounts.** The checklist's runs for the user are done, with what each found recorded in it.
 - **B-G3, a stranger gets going in five minutes.** From download to a first reply, or to the demo, without help.
-- **B-G4, no loss.** Two weeks of daily use without a lost transcript or crossed sessions, by the user and by testers. *(The user's part done 2026-11-28, checklist 18; the testers' part waits for testers.)*
-- **B-G5, five testers for a week**, with their blocking issues fixed (the v1 definition of done).
+- **B-G4, no loss.** Two weeks of daily use without a lost transcript or crossed sessions, by the user and by testers. *(The user's part done 2026-11-28, checklist 18; the testers' part closed 2026-12-05 with B-G5, no loss reported by them.)*
+- **B-G5, five testers for a week**, with their blocking issues fixed (the v1 definition of done). *Closed 2026-12-05 by the user's decision: colleagues at the user's work use it and have reported no issues.*
 
 ### Stage 1: plumbing (Claude, about a day; needs nothing from the user)
 
