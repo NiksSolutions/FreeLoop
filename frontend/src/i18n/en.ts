@@ -92,6 +92,7 @@ export const en = {
 
   "settings.prices.title": "Prices",
   "settings.budgets.title": "Budgets",
+  "settings.subscriptions.title": "Subscriptions",
   "settings.usage.title": "Usage and estimated cost",
 
   "settings.bypass.title": "Bypass mode",
@@ -279,6 +280,15 @@ export const en = {
   "budgets.for": "For",
   "budgets.everySession": "Every session",
   "budgets.add": "Add a budget",
+
+  // Settings, Costs: the plans paid by the month for agents (PRV-016, SubscriptionTable.tsx).
+  "subscriptions.intro":
+    "A plan you pay for by the month, such as Max for Claude Code. Freeloop never reads an agent's sign-in, so it cannot tell a subscription from an API key: all of the agent's work counts as the subscription's. The usage page shows what that work would have cost at the prices above.",
+  "subscriptions.agent": "Agent",
+  "subscriptions.name": "Plan",
+  "subscriptions.namePlaceholder": "Max",
+  "subscriptions.monthly": "Price a month in US dollars",
+  "subscriptions.add": "Add a subscription",
 
   "shortcuts.change": "Change {label}, now {key}",
   "shortcuts.listening": "Press a key…",
@@ -1550,6 +1560,7 @@ export const en = {
   // The usage page (Usage.tsx).
   "usagePage.title": "Usage",
   "usagePage.limits": "Limits",
+  "usagePage.subscriptions": "Subscriptions",
   "usagePage.showInPane": "Show in a pane",
   "usagePage.tab.tokens": "Tokens and cost",
   "usagePage.tab.activity": "Activity",
@@ -1811,6 +1822,29 @@ export const en = {
   "budgetsPage.label": "Budgets",
   "budgetsPage.none": "No budget set.",
   "budgetsPage.setOne": "Set one beside the prices",
+
+  // The subscriptions on the usage page (Subscriptions.tsx, subscriptions.ts): what an
+  // agent's work in a month would have cost at API prices, against the plan's price.
+  // {times} is a number such as 3.2; {month} a month and year such as December 2026.
+  "subscriptions.none": "No subscription declared. Say what you pay for an agent by the month to see what its work would have cost at API prices.",
+  "subscriptions.declare": "Declare one beside the prices",
+  "subscriptions.title": "{name} for {agent}",
+  "subscriptions.price": "{price} a month",
+  "subscriptions.col.month": "Month",
+  "subscriptions.col.worth": "At API prices",
+  "subscriptions.col.times": "Times the price",
+  "subscriptions.col.weekly": "Highest weekly limit",
+  "subscriptions.soFar": "{month}, so far",
+  "subscriptions.pace": "{value} at this pace",
+  "subscriptions.times": "{times}×",
+  "subscriptions.under": "under {times}×",
+  "subscriptions.noLimit": "none reported",
+  "subscriptions.unpriced": "Some of its work has no price, so it was worth more than shown.",
+  "subscriptions.unreported": {
+    one: "One turn the agent reported no tokens for is not counted.",
+    other: "{count} turns the agent reported no tokens for are not counted.",
+  },
+  "subscriptions.addPrices": "Add prices",
 
   // How agents reported their usage (reporting.ts). {turns} and {sessions} are counts such
   // as 3 turns; the form follows the number of turns, which "it" or "them" stands for.

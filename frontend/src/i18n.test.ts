@@ -200,6 +200,9 @@ const SAME_WORD = {
     "skills.create.name",
     "providers.name",
     "sessionImport.agent",
+    "subscriptions.agent",
+    "subscriptions.namePlaceholder",
+    "subscriptions.times",
   ]),
   nl: new Set([
     "voice.megabytes",
@@ -290,6 +293,9 @@ const SAME_WORD = {
     "skills.project",
     "claudeImport.scripts",
     "sessionImport.agent",
+    "subscriptions.agent",
+    "subscriptions.namePlaceholder",
+    "subscriptions.times",
   ]),
 };
 

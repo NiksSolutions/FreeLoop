@@ -996,6 +996,12 @@ func (s *EngineService) Budgets(ctx context.Context) ([]engine.BudgetState, erro
 	return s.eng.Budgets(ctx)
 }
 
+// Subscriptions returns each declared subscription with what its agent's work was
+// worth at API prices, month by month (PRV-016).
+func (s *EngineService) Subscriptions(ctx context.Context) ([]engine.SubscriptionValue, error) {
+	return s.eng.Subscriptions(ctx)
+}
+
 // CheckPolicy says what the broker would do with a call, and why (SEC-018).
 func (s *EngineService) CheckPolicy(ctx context.Context, q engine.PolicyQuery) (engine.PolicyCheck, error) {
 	return s.eng.CheckPolicy(ctx, q)

@@ -39,6 +39,15 @@ Der Abschnitt Nutzungslimits zeigt, wie viel eines Kontolimits ein Agent als ver
 
 Freeloop fragt keinen Hersteller nach diesen Zahlen. Sie kommen mit den eigenen Modellaufrufen eines Agenten, sodass ein Limit erst nach dem nächsten Aufruf des Agenten erscheint. API-Keys und lokale Modelle melden keine.
 
+## Was ein Abonnement wert ist
+
+Wer einen Agenten monatlich bezahlt, etwa Max für Claude Code, gibt das unter **Einstellungen → Kosten → Abonnements** an: auf **Abonnement hinzufügen** klicken, dann den Agenten wählen und den Tarif und seinen Preis pro Monat in US-Dollar eintragen.
+
+Der Abschnitt Abonnements der Nutzungsseite zeigt dann für jeden der letzten sechs Monate, was die Arbeit des Agenten zu API-Preisen gekostet hätte, das Wievielfache des Tarifpreises das ist und das höchste Wochenlimit, das der Agent gemeldet hat. Der laufende Monat zeigt den Betrag bisher und wo er bei diesem Tempo endet.
+
+- Freeloop liest die Anmeldung eines Agenten nie und kann ein Abonnement daher nicht von einem API-Key unterscheiden. Die ganze Arbeit des Agenten zählt, auch die mit einem Key.
+- Arbeit ohne Preis und Durchgänge, für die der Agent keine Tokens gemeldet hat, bleiben außen vor, und ein Hinweis sagt das.
+
 ## Was ein Commit kostet
 
 Der Tab **Effizienz** der Nutzungsseite zeigt Woche für Woche, was jeder Commit einer Sitzung gekostet hat: den Verbrauch der Sitzung seit ihrem vorigen Commit, ihre Subagenten eingeschlossen. Kostet dieselbe Art Arbeit mehr oder bringt ein Prozent des Limits eines Agenten weniger, hat sich ein Modell oder ein Abo geändert.

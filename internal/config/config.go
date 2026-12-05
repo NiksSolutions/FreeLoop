@@ -66,6 +66,8 @@ type Config struct {
 	Prices []Price `yaml:"prices,omitempty" json:"prices"`
 	// Budgets warn when estimated spending reaches a share of an amount (PRV-017).
 	Budgets []Budget `yaml:"budgets,omitempty" json:"budgets"`
+	// Subscriptions are the plans paid by the month for agents (PRV-016).
+	Subscriptions []Subscription `yaml:"subscriptions,omitempty" json:"subscriptions"`
 	// Fallbacks name, per agent (a harness ID, "builtin" for the built-in one), the
 	// profile a stuck session is offered to continue on (HRN-020).
 	Fallbacks map[string]string `yaml:"fallbacks,omitempty" json:"fallbacks"`
@@ -372,6 +374,9 @@ func (c *Config) Validate() []Issue {
 	var budgetIssues []Issue
 	c.Budgets, budgetIssues = validateBudgets(c.Budgets)
 	priceIssues = append(priceIssues, budgetIssues...)
+	var subscriptionIssues []Issue
+	c.Subscriptions, subscriptionIssues = validateSubscriptions(c.Subscriptions)
+	priceIssues = append(priceIssues, subscriptionIssues...)
 	c.Hooks, hookIssues = validateHooks(c.Hooks, "hooks")
 	var setIssues []Issue
 	c.ModelSets, setIssues = validateModelSets(c.ModelSets)

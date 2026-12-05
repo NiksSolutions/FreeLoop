@@ -92,6 +92,7 @@ export const nl = translationOf<typeof en>()({
 
   "settings.prices.title": "Prijzen",
   "settings.budgets.title": "Budgetten",
+  "settings.subscriptions.title": "Abonnementen",
   "settings.usage.title": "Gebruik en geschatte kosten",
 
   "settings.bypass.title": "Omzeilmodus",
@@ -281,6 +282,14 @@ export const nl = translationOf<typeof en>()({
   "budgets.for": "Voor",
   "budgets.everySession": "Elke sessie",
   "budgets.add": "Budget toevoegen",
+
+  "subscriptions.intro":
+    "Een abonnement dat per maand wordt betaald, zoals Max voor Claude Code. Freeloop leest de aanmelding van een agent nooit en kan een abonnement dus niet van een API-sleutel onderscheiden: al het werk van de agent telt als dat van het abonnement. De gebruikspagina toont wat dat werk tegen de prijzen hierboven had gekost.",
+  "subscriptions.agent": "Agent",
+  "subscriptions.name": "Abonnement",
+  "subscriptions.namePlaceholder": "Max",
+  "subscriptions.monthly": "Prijs per maand in Amerikaanse dollars",
+  "subscriptions.add": "Abonnement toevoegen",
 
   "shortcuts.change": "{label} wijzigen, nu {key}",
   "shortcuts.listening": "Een toets indrukken…",
@@ -1382,6 +1391,7 @@ export const nl = translationOf<typeof en>()({
 
   "usagePage.title": "Gebruik",
   "usagePage.limits": "Limieten",
+  "usagePage.subscriptions": "Abonnementen",
   "usagePage.showInPane": "In een paneel tonen",
   "usagePage.tab.tokens": "Tokens en kosten",
   "usagePage.tab.activity": "Activiteit",
@@ -1627,6 +1637,26 @@ export const nl = translationOf<typeof en>()({
   "budgetsPage.label": "Budgetten",
   "budgetsPage.none": "Geen budget ingesteld.",
   "budgetsPage.setOne": "Een budget instellen bij de prijzen",
+
+  "subscriptions.none": "Geen abonnement opgegeven. Met de maandprijs van een agent staat hier wat zijn werk tegen API-prijzen had gekost.",
+  "subscriptions.declare": "Een opgeven bij de prijzen",
+  "subscriptions.title": "{name} voor {agent}",
+  "subscriptions.price": "{price} per maand",
+  "subscriptions.col.month": "Maand",
+  "subscriptions.col.worth": "Tegen API-prijzen",
+  "subscriptions.col.times": "Keer de prijs",
+  "subscriptions.col.weekly": "Hoogste weeklimiet",
+  "subscriptions.soFar": "{month}, tot nu toe",
+  "subscriptions.pace": "{value} in dit tempo",
+  "subscriptions.times": "{times}×",
+  "subscriptions.under": "minder dan {times}×",
+  "subscriptions.noLimit": "geen gemeld",
+  "subscriptions.unpriced": "Een deel van het werk heeft geen prijs, dus het was meer waard dan getoond.",
+  "subscriptions.unreported": {
+    one: "Eén beurt waarvoor de agent geen tokens meldde, is niet meegeteld.",
+    other: "{count} beurten waarvoor de agent geen tokens meldde, zijn niet meegeteld.",
+  },
+  "subscriptions.addPrices": "Prijzen toevoegen",
 
   "reporting.turns": { one: "{count} beurt", other: "{count} beurten" },
   "reporting.sessions": { one: "{count} sessie", other: "{count} sessies" },

@@ -1461,6 +1461,38 @@ await step("a budget shows on the usage page", async () => {
   await until("the conversation", () => document.querySelector(".conversation"));
 });
 
+await step("a subscription shows on the usage page, and with none it says where to declare one", async () => {
+  // PRV-016: declared beside the prices, shown with its agent's month so far.
+  const setInput = (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const save = async () => {
+    (await until("Save", () => document.querySelector(".settings-save button.primary"))).click();
+    await until("saved", () => !document.querySelector(".settings-save"), 8000);
+  };
+  named(".footer-links button", "Usage").click();
+  const none = await until("no subscription", () => withText(".usage-subscriptions p", "No subscription declared"), 8000);
+  withText("button", "Declare one beside the prices", none).click();
+  (await until("Add a subscription", () => withText("button", "Add a subscription"), 5000)).click();
+  check("the link opens the subscriptions beside the prices", !!document.getElementById("subscriptions"));
+  setInput(await until("the plan", () => document.querySelector("input[aria-label='Plan']")), "Max");
+  setInput(await until("the price", () => document.querySelector("input[aria-label='Price a month in US dollars']")), "200");
+  await sleep(50);
+  await save();
+  document.querySelector(".settings-nav .settings-back").click();
+  named(".footer-links button", "Usage").click();
+  const card = await until("the subscription", () => document.querySelector(".subscription"), 8000);
+  check("it names its plan, agent and price, with the month so far", /^Max for .+\$200\.00 a month/.test(card.textContent) && /, so far/.test(card.querySelector("tbody th")?.textContent ?? ""), card.textContent.slice(0, 200));
+  document.querySelector(".settings-link").click();
+  (await until("the Costs page", () => withText(".settings-nav button", "Costs"))).click();
+  (await until("Remove", () => document.querySelector("select[aria-label='Agent']")?.closest(".row")?.querySelector("button.danger"))).click();
+  await save();
+  document.querySelector(".settings-nav .settings-back").click();
+  openSession("Check alpha");
+  await until("the conversation", () => document.querySelector(".conversation"));
+});
+
 await step("the policy page says what a call would meet", async () => {
   // SEC-018: the broker's own judgment of a call not made, with the rule that decided.
   const set = (el, value) => {

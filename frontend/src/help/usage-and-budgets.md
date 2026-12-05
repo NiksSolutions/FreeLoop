@@ -39,6 +39,15 @@ The Limits section shows how much of an account limit an agent has reported usin
 
 Freeloop asks no vendor for these numbers. They come with an agent's own model calls, so a limit appears only after the agent's next call. API keys and local models report none.
 
+## What a subscription is worth
+
+If you pay for an agent by the month, such as Max for Claude Code, declare it under **Settings → Costs → Subscriptions**: click **Add a subscription**, then choose the agent and enter the plan and its price a month in US dollars.
+
+The Subscriptions section of the usage page then shows, for each of the last six months, what the agent's work would have cost at API prices, how many times the plan's price that is, and the highest weekly limit the agent reported. The month in progress shows the amount so far and where it ends at this pace.
+
+- Freeloop never reads an agent's sign-in, so it cannot tell a subscription from an API key. All of the agent's work counts, also any done on a key.
+- Work with no price, and turns the agent reported no tokens for, are left out, and a note says so.
+
 ## What a commit costs
 
 The **Efficiency** tab of the Usage page shows, week by week, what each commit a session made cost: the session's use since its commit before, its subagents' included. If the same kind of work starts costing more, or a percent of an agent's limit buys less, a model or a plan has changed.

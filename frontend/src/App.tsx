@@ -1904,6 +1904,9 @@ export default function App() {
           <Usage onShowInPane={STANDALONE ? undefined : () => showWork(ws.openIn(workRef.current, ws.USAGE_PANE, "new"))} projects={projects} providers={providers} harnesses={harnesses} onOpenSession={(id) => openSession(id)} onOpenPrices={() => {
             setScreen({ kind: "costs" });
             requestAnimationFrame(() => document.getElementById("prices")?.scrollIntoView({ block: "start" }));
+          }} onOpenSubscriptions={() => {
+            setScreen({ kind: "costs" });
+            requestAnimationFrame(() => document.getElementById("subscriptions")?.scrollIntoView({ block: "start" }));
           }} onError={report} settingsRevision={config?.revision} />
         )}
         {screen.kind === "queue" && <Queue projects={projects} profiles={profiles} onOpen={openSession} onError={report} />}

@@ -364,6 +364,46 @@
   color: var(--muted);
 }
 
+/* Subscriptions (PRV-016): a table of months per plan, as the limits' history is, the
+   month in progress with its pace beneath its figures. */
+.usage-subscriptions {
+  margin-bottom: 24px;
+}
+.subscriptions {
+  display: grid;
+  gap: 12px;
+}
+.subscription-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+.subscription-months {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.subscription-months th,
+.subscription-months td {
+  padding: 4px 8px 4px 0;
+  text-align: right;
+  vertical-align: top;
+  font-weight: var(--weight-text);
+  border-bottom: 1px solid var(--border);
+}
+.subscription-months th:first-child {
+  text-align: left;
+}
+.subscription-months thead th {
+  color: var(--muted);
+}
+.subscription-pace {
+  display: block;
+  font-size: calc(12rem / 14);
+}
+
 /* Limits read as one line and a bar on the usage page's tiles; label and figure share
    the line, with the state beneath only when there is one. */
 .limit-head {

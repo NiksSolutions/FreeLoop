@@ -14,6 +14,7 @@ import { ActivityView, ApprovalsView, EfficiencyView } from "./UsageInsights.tsx
 import WorkCostView from "./WorkCost.tsx";
 import { basename } from "./paths.ts";
 import Limits from "./Limits.tsx";
+import Subscriptions from "./Subscriptions.tsx";
 import CostSummaryPanel from "./CostSummary.tsx";
 import { costSummary } from "./costsummary.ts";
 import { locale, numberFormat, t, type Key, type PlainKey } from "./i18n.ts";
@@ -33,6 +34,8 @@ interface Props {
   harnesses: HarnessInfo[];
   onOpenSession: (id: string) => void;
   onOpenPrices: () => void;
+  // Opens the subscriptions beside the prices (PRV-016).
+  onOpenSubscriptions?: () => void;
   onError: (err: unknown) => void;
   // The settings in force, counted by the engine: a budget just saved shows.
   settingsRevision?: number;
@@ -77,7 +80,7 @@ const SERIES = 5; // colours; a sixth group and beyond fold into Other
 
 const month = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
 
-export default function Usage({ onShowInPane, projects, providers, harnesses, onOpenSession, onOpenPrices, onError, settingsRevision }: Props) {
+export default function Usage({ onShowInPane, projects, providers, harnesses, onOpenSession, onOpenPrices, onOpenSubscriptions, onError, settingsRevision }: Props) {
   const [range, setRange] = useState(30);
   const [group, setGroup] = useState<GroupID>("type");
   const [metric, setMetric] = useState<Metric>("tokens");
@@ -231,6 +234,10 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
       <div className="usage-limits">
         <h3>{t("usagePage.limits")}</h3>
         <Limits onError={onError} />
+      </div>
+      <div className="usage-subscriptions">
+        <h3>{t("usagePage.subscriptions")}</h3>
+        <Subscriptions onDeclare={onOpenSubscriptions ?? onOpenPrices} onOpenPrices={onOpenPrices} settingsRevision={settingsRevision} />
       </div>
       <div className="usage-recent">
         <div className="pane-usage-head">

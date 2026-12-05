@@ -17,6 +17,7 @@ import { inFileManager, secretStore } from "./platform.ts";
 import { Browser, Clipboard } from "@wailsio/runtime";
 import { PriceTable, UsageTable } from "./Costs.tsx";
 import BudgetTable from "./BudgetTable.tsx";
+import SubscriptionTable from "./SubscriptionTable.tsx";
 import { HookTable, PendingCommands } from "./Hooks.tsx";
 import { groupPending, pendingLabel } from "./pending.ts";
 import { applyPatch, patchOf, type Patch } from "./configSave.ts";
@@ -155,9 +156,9 @@ function idleStopLabel(v: string): string {
 
 const SEARCH_EXAMPLE ="http://localhost:8888/search?format=json&q={query}";
 
-// waitingDraft holds the edits that wait for Save (hooks, prices, budgets, web search)
+// waitingDraft holds the edits that wait for Save (hooks, prices, budgets, subscriptions, web search)
 // while the user is on another page, so leaving the settings does not drop them.
-let waitingDraft: Pick<Config, "hooks" | "prices" | "budgets" | "web"> | null = null;
+let waitingDraft: Pick<Config, "hooks" | "prices" | "budgets" | "subscriptions" | "web"> | null = null;
 
 export default function Settings({ page, config, providers, harnesses, environments, profiles, projects, onProjectsChanged, onImport, onProviders, colors, onColors, onFonts, styles, onApplyStyle, onChooseStyle, onStylesChanged, onSaved, onError, reportSession }: Props) {
   // A problem report: copied, and shown when asked, before it is pasted anywhere.
@@ -316,8 +317,8 @@ export default function Settings({ page, config, providers, harnesses, environme
       const b = base.current;
       send(patchOf(b, autoSaved(f, b)))?.catch(failedNow);
       // Leaving for another page keeps what waits for Save, for the app's run.
-      const waiting = { hooks: f.hooks, prices: f.prices, budgets: f.budgets, web: f.web };
-      waitingDraft = JSON.stringify(waiting) === JSON.stringify({ hooks: b.hooks, prices: b.prices, budgets: b.budgets, web: b.web }) ? null : waiting;
+      const waiting = { hooks: f.hooks, prices: f.prices, budgets: f.budgets, subscriptions: f.subscriptions, web: f.web };
+      waitingDraft = JSON.stringify(waiting) === JSON.stringify({ hooks: b.hooks, prices: b.prices, budgets: b.budgets, subscriptions: b.subscriptions, web: b.web }) ? null : waiting;
     },
     [],
   );
@@ -329,6 +330,7 @@ export default function Settings({ page, config, providers, harnesses, environme
     !same(form.hooks, saving.hooks) && t("settings.hooks.title"),
     !same(form.prices, saving.prices) && t("settings.prices.title"),
     !same(form.budgets, saving.budgets) && t("settings.budgets.title"),
+    !same(form.subscriptions, saving.subscriptions) && t("settings.subscriptions.title"),
     !same(form.web, saving.web) && t("settings.web.title"),
   ].filter((x): x is string => !!x);
   const waiting = t("settings.save.waiting", { count: waitingNames.length || 1, names: list(waitingNames) || t("settings.save.nothing") });
@@ -559,6 +561,9 @@ export default function Settings({ page, config, providers, harnesses, environme
 
         <h3 id="budgets">{t("settings.budgets.title")}</h3>
         <BudgetTable budgets={form.budgets ?? []} profiles={profiles} onChange={(budgets) => setForm({ ...form, budgets })} />
+
+        <h3 id="subscriptions">{t("settings.subscriptions.title")}</h3>
+        <SubscriptionTable subscriptions={form.subscriptions ?? []} harnesses={harnesses} onChange={(subscriptions) => setForm({ ...form, subscriptions })} />
 
             </>,
           )}

@@ -93,6 +93,7 @@ export const de = translationOf<typeof en>()({
 
   "settings.prices.title": "Preise",
   "settings.budgets.title": "Kostenrahmen",
+  "settings.subscriptions.title": "Abonnements",
   "settings.usage.title": "Nutzung und geschätzte Kosten",
 
   "settings.bypass.title": "Umgehungsmodus",
@@ -282,6 +283,14 @@ export const de = translationOf<typeof en>()({
   "budgets.for": "Für",
   "budgets.everySession": "Jede Sitzung",
   "budgets.add": "Kostenrahmen hinzufügen",
+
+  "subscriptions.intro":
+    "Ein monatlich bezahlter Tarif, etwa Max für Claude Code. Freeloop liest die Anmeldung eines Agenten nie und kann ein Abonnement daher nicht von einem API-Schlüssel unterscheiden: Die ganze Arbeit des Agenten zählt zum Abonnement. Die Nutzungsseite zeigt, was diese Arbeit zu den Preisen oben gekostet hätte.",
+  "subscriptions.agent": "Agent",
+  "subscriptions.name": "Tarif",
+  "subscriptions.namePlaceholder": "Max",
+  "subscriptions.monthly": "Preis pro Monat in US-Dollar",
+  "subscriptions.add": "Abonnement hinzufügen",
 
   "shortcuts.change": "{label} ändern, jetzt {key}",
   "shortcuts.listening": "Taste drücken…",
@@ -1384,6 +1393,7 @@ export const de = translationOf<typeof en>()({
 
   "usagePage.title": "Nutzung",
   "usagePage.limits": "Nutzungslimits",
+  "usagePage.subscriptions": "Abonnements",
   "usagePage.showInPane": "In einem Seitenbereich zeigen",
   "usagePage.tab.tokens": "Token und Kosten",
   "usagePage.tab.activity": "Aktivität",
@@ -1631,6 +1641,26 @@ export const de = translationOf<typeof en>()({
   "budgetsPage.label": "Kostenrahmen",
   "budgetsPage.none": "Kein Kostenrahmen festgelegt.",
   "budgetsPage.setOne": "Einen bei den Preisen festlegen",
+
+  "subscriptions.none": "Kein Abonnement angegeben. Mit dem Monatspreis eines Agenten zeigt sich hier, was seine Arbeit zu API-Preisen gekostet hätte.",
+  "subscriptions.declare": "Eines bei den Preisen angeben",
+  "subscriptions.title": "{name} für {agent}",
+  "subscriptions.price": "{price} pro Monat",
+  "subscriptions.col.month": "Monat",
+  "subscriptions.col.worth": "Zu API-Preisen",
+  "subscriptions.col.times": "Vielfaches des Preises",
+  "subscriptions.col.weekly": "Höchstes Wochenlimit",
+  "subscriptions.soFar": "{month}, bisher",
+  "subscriptions.pace": "{value} bei diesem Tempo",
+  "subscriptions.times": "{times}×",
+  "subscriptions.under": "unter {times}×",
+  "subscriptions.noLimit": "keines gemeldet",
+  "subscriptions.unpriced": "Für einen Teil der Arbeit gibt es keinen Preis, sie war also mehr wert als angezeigt.",
+  "subscriptions.unreported": {
+    one: "Ein Durchgang, für den der Agent keine Tokens gemeldet hat, ist nicht mitgezählt.",
+    other: "{count} Durchgänge, für die der Agent keine Tokens gemeldet hat, sind nicht mitgezählt.",
+  },
+  "subscriptions.addPrices": "Preise hinzufügen",
 
   "reporting.turns": { one: "{count} Runde", other: "{count} Runden" },
   "reporting.sessions": { one: "{count} Sitzung", other: "{count} Sitzungen" },

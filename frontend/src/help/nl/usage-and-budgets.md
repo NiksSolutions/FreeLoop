@@ -39,6 +39,15 @@ Het onderdeel Limieten toont hoeveel van een accountlimiet een agent als verbrui
 
 Freeloop vraagt geen enkele leverancier om deze cijfers. Ze komen mee met de eigen modelaanroepen van een agent, dus een limiet verschijnt pas na de volgende aanroep van de agent. API-keys en lokale modellen melden er geen.
 
+## Wat een abonnement waard is
+
+Wie een agent per maand betaalt, zoals Max voor Claude Code, geeft dat op onder **Instellingen → Kosten → Abonnementen**: op **Abonnement toevoegen** klikken, dan de agent kiezen en het abonnement en de prijs per maand in Amerikaanse dollars invullen.
+
+Het onderdeel Abonnementen van de gebruikspagina toont dan voor elk van de afgelopen zes maanden wat het werk van de agent tegen API-prijzen had gekost, hoeveel keer de prijs van het abonnement dat is en de hoogste weeklimiet die de agent meldde. De lopende maand toont het bedrag tot nu toe en waar die in dit tempo uitkomt.
+
+- Freeloop leest de aanmelding van een agent nooit en kan een abonnement dus niet van een API-key onderscheiden. Al het werk van de agent telt, ook dat met een key.
+- Werk zonder prijs en beurten waarvoor de agent geen tokens meldde, blijven buiten beschouwing, en een opmerking zegt dat.
+
 ## Wat een commit kost
 
 Het tabblad **Efficiëntie** van de gebruikspagina toont week na week wat elke commit van een sessie kostte: het verbruik van de sessie sinds haar vorige commit, haar subagents inbegrepen. Gaat hetzelfde soort werk meer kosten, of levert een procent van de limiet van een agent minder op, dan is een model of een abonnement veranderd.
