@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/provider"
@@ -56,47 +57,158 @@ func (s *session) projected() int64 {
 	return s.context + estimate(since)
 }
 
-// summaryBudget is the share of the window a summary request may fill;
-// larger tool results are cut to fit, the longest first.
+// summaryBudget is the share of the window a summary request may fill; a
+// larger one is shortened by fitForSummary.
 const summaryBudget = 0.7
 
-// fitForSummary shortens tool results until msgs fit budget tokens (by
+// cutKeep is how much of a text the fit step keeps when it cuts one.
+const cutKeep = 1000
+
+// fitForSummary shortens a summary request until it fits budget tokens (by
 // estimate), so a history too big for the window can still be summarised.
-func fitForSummary(msgs []provider.Message, budget int64) []provider.Message {
+// It always ends, in three steps that each touch a thing once: tool results
+// longer than cutKeep are cut, the longest first; then the oldest messages
+// are left out, a tool call together with its results so the request stays
+// one every provider takes, with a note at the top saying how many; then,
+// when the last message alone is still too big, its text is cut as a
+// result's is. The last message's final part, the instruction compact put
+// there, is never touched. msgs itself is not changed. A cancelled ctx ends
+// it with the context's error; a budget nothing can meet returns the
+// smallest request it could make.
+func fitForSummary(ctx context.Context, msgs []provider.Message, budget int64) ([]provider.Message, error) {
 	if budget <= 0 || estimate(msgs) <= budget {
-		return msgs
+		return msgs, nil
 	}
 	out := make([]provider.Message, len(msgs))
+	total := 0 // characters, as estimate counts them
 	for i, m := range msgs {
 		out[i] = m
 		out[i].Parts = slices.Clone(m.Parts)
+		total += size(out[i])
 	}
-	const keep = 1000
-	for estimate(out) > budget {
-		mi, pi, longest := -1, -1, keep
-		for i, m := range out {
-			for j, p := range m.Parts {
-				if p.Type == provider.PartToolResult && len(p.Text) > longest {
-					mi, pi, longest = i, j, len(p.Text)
+	fits := func(extra int) bool { return int64((total+extra)/4) <= budget }
+
+	// cut shortens the parts of out[from:] that want picks, the longest
+	// first and each once, until the request fits.
+	cut := func(from int, want func(mi, pi int) bool) error {
+		type ref struct{ mi, pi int }
+		var long []ref
+		for i := from; i < len(out); i++ {
+			for j, p := range out[i].Parts {
+				if len(p.Text) > cutKeep && want(i, j) {
+					long = append(long, ref{i, j})
 				}
 			}
 		}
-		if mi < 0 {
-			break
+		slices.SortStableFunc(long, func(a, b ref) int {
+			return len(out[b.mi].Parts[b.pi].Text) - len(out[a.mi].Parts[a.pi].Text)
+		})
+		for _, r := range long {
+			if fits(0) {
+				break
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			p := &out[r.mi].Parts[r.pi]
+			// Leave a cut that would not shorten the text.
+			if short := cutText(p.Text); len(short) < len(p.Text) {
+				total -= len(p.Text) - len(short)
+				p.Text = short
+			}
 		}
-		p := &out[mi].Parts[pi]
-		p.Text = p.Text[:keep] + fmt.Sprintf("\n[%d more characters left out to fit the summary]", len(p.Text)-keep)
+		return ctx.Err()
 	}
-	return out
+
+	if err := cut(0, func(mi, pi int) bool { return out[mi].Parts[pi].Type == provider.PartToolResult }); err != nil {
+		return nil, err
+	}
+
+	// Leave out the oldest messages. The last one, which carries the
+	// instruction, stays.
+	last := len(out) - 1
+	start := 0
+	note := func() provider.Part {
+		text := fmt.Sprintf("[%d earlier messages were left out to fit the summary]", start)
+		if start == 1 {
+			text = "[1 earlier message was left out to fit the summary]"
+		}
+		return provider.Part{Type: provider.PartText, Text: text}
+	}
+	for start < last && !fits(partSize(note())) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		total -= size(out[start])
+		start++
+		// The results of a call that went go with it.
+		for start < last && hasToolResults(out[start]) {
+			total -= size(out[start])
+			start++
+		}
+		if start == last && hasToolResults(out[last]) {
+			total -= size(out[last])
+			out[last].Parts = slices.DeleteFunc(out[last].Parts, func(p provider.Part) bool { return p.Type == provider.PartToolResult })
+			total += size(out[last])
+		}
+	}
+
+	// One message too big on its own: cut its text, the instruction aside.
+	if start == last && !fits(partSize(note())) {
+		err := cut(last, func(mi, pi int) bool {
+			return pi < len(out[mi].Parts)-1 && out[mi].Parts[pi].Type != provider.PartToolResult
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if start == 0 {
+		return out, nil
+	}
+	// The note joins a first message of the user's, or stands before the
+	// assistant's as one, so the roles still alternate. A first message
+	// with tool results cannot be: those went with their call.
+	rest := out[start:]
+	if rest[0].Role == provider.RoleUser {
+		rest[0].Parts = append([]provider.Part{note()}, rest[0].Parts...)
+		return rest, nil
+	}
+	return append([]provider.Message{{Role: provider.RoleUser, Parts: []provider.Part{note()}}}, rest...), nil
+}
+
+// cutText keeps the first cutKeep bytes of text, up to a whole character,
+// and says how much went.
+func cutText(text string) string {
+	keep := cutKeep
+	for keep > 0 && !utf8.RuneStart(text[keep]) {
+		keep--
+	}
+	return text[:keep] + fmt.Sprintf("\n[%d more characters left out to fit the summary]", len(text)-keep)
+}
+
+func hasToolResults(m provider.Message) bool {
+	return slices.ContainsFunc(m.Parts, func(p provider.Part) bool { return p.Type == provider.PartToolResult })
+}
+
+// partSize and size count a part's and a message's characters as estimate
+// does.
+func partSize(p provider.Part) int {
+	return len(p.Text) + len(p.Input) + len(p.ToolName) + 16
+}
+
+func size(m provider.Message) int {
+	n := 0
+	for _, p := range m.Parts {
+		n += partSize(p)
+	}
+	return n
 }
 
 // estimate is a rough token count of messages: four characters a token.
 func estimate(msgs []provider.Message) int64 {
 	n := 0
 	for _, m := range msgs {
-		for _, p := range m.Parts {
-			n += len(p.Text) + len(p.Input) + len(p.ToolName) + 16
-		}
+		n += size(m)
 	}
 	return int64(n / 4)
 }
@@ -125,7 +237,10 @@ func (s *session) compact(ctx context.Context, reason string) error {
 		msgs = append(msgs, provider.Message{Role: provider.RoleUser, Parts: []provider.Part{ask}})
 	}
 	if window > 0 {
-		msgs = fitForSummary(msgs, int64(summaryBudget*float64(window)))
+		var err error
+		if msgs, err = fitForSummary(ctx, msgs, int64(summaryBudget*float64(window))); err != nil {
+			return err
+		}
 	}
 	prov, model := s.current()
 	// The record of what was sent says what this call is (NFR-PRIV-003).

@@ -1,6 +1,6 @@
 ---
 title: Compaction always ends (1.0.1)
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: fixes-after-the-1-0-review
