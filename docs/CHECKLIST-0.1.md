@@ -1,4 +1,4 @@
-# MVP checklist for 0.1.0-beta.1
+# The record for 1.0.0: the MVP checklist, begun for 0.1.0-beta.1
 
 This is the checklist the M2 definition of done asks for (`docs/ROADMAP.md`): every requirement marked MVP in `docs/REQUIREMENTS.md`, its acceptance criterion in one line, the evidence that checks it and how far that evidence goes. Status is one of four values. **Automated**: a named test or check covers the criterion as written. **Partly**: a test covers some of it, and the cell says what is missing. **Your run**: only you can check it. **Gap**: nothing checks it yet. Rows marked "Your run", and the missing half of "Partly" rows, need your own run on real accounts, real keys, the packaged app or real hardware; they are collected under "For your runs" at the end. Every "Automated" row assumes `make test`, `make lint` and `make check-app` pass on the release commit.
 

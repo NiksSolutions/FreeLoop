@@ -2,7 +2,7 @@
 
 Thank you for your interest in Freeloop. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-**External code contributions open after v1 scoping.** Until then the design is still moving quickly and pull requests from outside are not reviewed or merged. What helps now:
+**Code contributions are not open yet, and no date is set.** Pull requests from outside are not reviewed or merged. Issues and security reports are welcome. What helps now:
 
 - **Issues.** Bugs, crashes, and agents, providers or MCP servers that do not work as expected. Include the system and its version (macOS, Windows or Linux), how you built or installed the app, and the steps. Leave API keys and other secrets out of logs and transcripts you attach.
 - **Security reports.** Do not open a public issue; follow [docs/SECURITY.md](docs/SECURITY.md).
