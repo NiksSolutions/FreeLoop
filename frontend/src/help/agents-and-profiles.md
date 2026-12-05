@@ -69,3 +69,22 @@ A trusted project can add profiles in its `.freeloop/profiles/` folder. They app
 > A project can only tighten what you allow. Its profiles use the built-in agent, start in Ask or Plan, add only deny rules, and can't add MCP servers, a token optimizer or a fallback model.
 
 For a trusted project, the built-in agent reads `AGENTS.md` first, and `CLAUDE.md` if there's no `AGENTS.md`. Freeloop never writes to them, and a profile can turn this off.
+
+## Your own agent
+
+To build an agent of your own rather than run an existing one, start from a template that already speaks the Agent Client Protocol, the protocol Freeloop uses with every external agent.
+
+1. In **Settings → Profiles**, under **Your own agent**, click **New harness…**.
+2. Enter a **Name** and pick a **Template**: **Python (standard library only)** or **Go (github.com/coder/acp-go-sdk)**.
+3. Click **Choose a folder…** to say where it goes, then **Create and open**. Freeloop writes the agent into a new folder there, named after it, and opens `agent.py` or `main.go` in your editor. It also saves a preset, the file that says how to start the agent, in the `presets/harnesses/` folder of the app's data folder.
+4. Start a session and choose the agent under **Profile** in the new-session form; it comes with a profile of the same name. As written it answers "You said: …", and `read <path>` shows a tool call that asks Freeloop for a file.
+
+To build it out, replace `respond` in `agent.py` or `main.go` with your own agent: it can call a model, ask Freeloop to read and write files, run commands or ask for permission, and stream its answer. The folder's `README.md` lists those calls, and its test runs the agent the way Freeloop does: `python3 test_agent.py` or `go test ./...`. **Edit** beside the agent under **Your own agent** opens the file again. The protocol itself is described at [agentclientprotocol.com](https://agentclientprotocol.com).
+
+When a file in the agent's folder changes, each session on it stops the agent once its turn is over, and your next message starts it again with your new code.
+
+Like any external agent, it brings its own model access, and your providers' keys don't reach it. For a key it needs, add a secret to an environment in Settings → Environments and choose that environment for the session: the agent gets the secret as a variable. Don't write a key into the preset's `env`, which is plain text and isn't removed from transcripts.
+
+> What it reads, writes and runs through Freeloop, and each permission it asks for, goes through the permission check like any agent's; what its own code does by itself doesn't. **New harness…** approves the preset it makes. A preset written or changed by hand waits under **Waiting for your approval** in Settings → Permissions before the agent runs.
+
+To remove an agent, delete its preset. Its folder stays.

@@ -69,3 +69,22 @@ Een vertrouwd project kan profielen toevoegen in zijn map `.freeloop/profiles/`.
 > Een project kan wat is toegestaan alleen verscherpen. De profielen ervan gebruiken de ingebouwde agent, starten in Vragen of Plannen, voegen alleen weigerregels toe en kunnen geen MCP-servers, geen token-optimalisator en geen reservemodel toevoegen.
 
 Voor een vertrouwd project leest de ingebouwde agent eerst `AGENTS.md`, en `CLAUDE.md` als er geen `AGENTS.md` is. Freeloop schrijft er nooit in, en een profiel kan dit uitzetten.
+
+## Een eigen agent
+
+Een eigen agent, in plaats van een bestaande, begint bij een sjabloon die het Agent Client Protocol al spreekt, het protocol dat Freeloop met elke externe agent gebruikt.
+
+1. In **Instellingen → Profielen**, bij **Een eigen agent**, op **Nieuwe agent…** klikken.
+2. Bij **Naam** een naam invullen en als **Sjabloon** **Python (alleen de standaardbibliotheek)** of **Go (met github.com/coder/acp-go-sdk)** kiezen.
+3. Met **Map kiezen…** bepalen waar hij komt, daarna op **Maken en openen** klikken. Freeloop schrijft de agent daar in een nieuwe map die naar hem is genoemd, en opent `agent.py` of `main.go` in de editor. Ook bewaart het een agent-voorinstelling, het bestand dat zegt hoe de agent start, in de map `presets/harnesses/` van de gegevensmap van de app.
+4. Een sessie starten en de agent kiezen onder **Profiel** in het formulier voor een nieuwe sessie; hij krijgt een profiel met dezelfde naam. Zoals hij geschreven is, antwoordt hij met "You said: …", en `read <path>` toont een aanroep van een hulpprogramma die Freeloop om een bestand vraagt.
+
+Om hem uit te bouwen `respond` in `agent.py` of `main.go` vervangen door de eigen agent: die kan een model aanroepen, Freeloop vragen bestanden te lezen en te schrijven, opdrachten uit te voeren of om toestemming te vragen, en zijn antwoord stukje voor stukje sturen. De `README.md` in de map noemt die aanroepen, en de test ervan voert de agent uit zoals Freeloop dat doet: `python3 test_agent.py` of `go test ./...`. **Bewerken** naast de agent bij **Een eigen agent** opent het bestand weer. Het protocol zelf staat beschreven op [agentclientprotocol.com](https://agentclientprotocol.com).
+
+Verandert er een bestand in de map van de agent, dan stopt elke sessie erop hem zodra zijn beurt voorbij is, en het volgende bericht start hem weer met de nieuwe code.
+
+Zoals elke externe agent brengt hij eigen modeltoegang mee, en de sleutels van de aanbieders bereiken hem niet. Een sleutel die hij nodig heeft als geheim toevoegen aan een omgeving in Instellingen → Omgevingen en die omgeving voor de sessie kiezen: de agent krijgt het geheim als variabele. Een sleutel niet in de `env` van de voorinstelling schrijven: die is platte tekst en wordt niet uit transcripten verwijderd.
+
+> Wat hij via Freeloop leest, schrijft en uitvoert, en elke toestemming waar hij om vraagt, gaat net als bij elke agent door de toestemmingscontrole; wat zijn eigen code zelf doet niet. **Nieuwe agent…** keurt de voorinstelling die het maakt meteen goed. Een voorinstelling die met de hand is geschreven of gewijzigd, wacht onder **Wacht op goedkeuring** in Instellingen → Toestemmingen voordat de agent start.
+
+Om een agent weg te halen, zijn voorinstelling verwijderen. Zijn map blijft staan.
