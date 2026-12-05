@@ -9,7 +9,7 @@ Freeloop is an open-source desktop app for macOS, Windows and Linux that puts yo
 
 The limits: this decides what an agent asks to do. An approved shell command runs as you unless the environment is sandboxed, and only a sandbox or a container holds against an agent that does not ask. [docs/VISION.md](docs/VISION.md) says what has been tested with which agent, and [docs/SECURITY.md](docs/SECURITY.md) the rest.
 
-Status: 1.0.0, the first release after four betas, is being prepared; until it is out, the latest release is the fourth beta, 0.1.0-beta.4 (2026-12-04), which followed the first, 0.1.0-beta.1 (2026-11-22). What v1 lists is built and its definition of done is met; [docs/ROADMAP.md](docs/ROADMAP.md) says what each milestone covers and what comes after it. The Mac app is in daily use; the Windows and Linux builds are new: they have run on Windows 11 and Ubuntu 24.04, so expect rough edges there. The release files are not signed for Apple or Microsoft. The specification is in `docs/`.
+Status: the latest release is 1.0.0 (2026-12-05), the first after four betas, 0.1.0-beta.1 (2026-11-22) to 0.1.0-beta.4 (2026-12-04). What v1 lists is built and its definition of done is met; [docs/ROADMAP.md](docs/ROADMAP.md) says what each milestone covers and what comes after it. The Mac app is in daily use; the Windows and Linux builds are new: they have run on Windows 11 and Ubuntu 24.04, so expect rough edges there. The release files are not signed for Apple or Microsoft. The specification is in `docs/`.
 
 ## At a glance
 
@@ -53,7 +53,7 @@ Tokens and estimated cost for every agent on one page. The numbers in this pictu
 
 ### Download a release
 
-Releases are on the repository's Releases page; so far they are betas, the latest 0.1.0-beta.4, and 1.0.0, the first that is not one, is being prepared. The update check offers no beta, so install a new one from there over the one you have; it will offer 1.0.0, to a beta too. Download the file for your system, `SHA256SUMS` and `SHA256SUMS.sig` into one folder, keeping their names, and check the download before opening it. In that folder, the checksum:
+Releases are on the repository's Releases page; the latest is 1.0.0, after four betas. The update check offers each release that is not a beta, to a beta too, and installs it in place when you ask; or install it from there over the one you have. Download the file for your system, `SHA256SUMS` and `SHA256SUMS.sig` into one folder, keeping their names, and check the download before opening it. In that folder, the checksum:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS

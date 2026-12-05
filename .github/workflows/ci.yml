@@ -614,12 +614,13 @@ jobs:
   # without it: a release no copy can update to is not one to publish. A dry run, from
   # whatever branch, gets no key and is not signed.
   #
-  # FOR THE OWNER (issue 065): a protected environment is a repository setting this file
-  # cannot make. In Settings → Environments, make an environment `release` with yourself
-  # as a required reviewer and deployments limited to tags matching `v*`; move
-  # RELEASE_SIGNING_KEY into it as an environment secret and delete the repository
-  # secret; then add `environment: release` to this job. Naming an environment that does
-  # not exist would create it with no protection, so it is not named here yet.
+  # The key is a secret of the environment `release` (issue 065, done 2026-12-05): the
+  # owner is its required reviewer and only tags matching `v*` may deploy to it, so a
+  # workflow on a branch, whoever wrote it, cannot read the key, and a tag's run waits
+  # for the owner before it signs. A tag's run names the environment; a dry run names
+  # none, so it neither waits for a review nor meets the `v*` rule, and gets no key.
+  # The first key's repository secret of the same name is kept by the owner's decision;
+  # the environment's wins here (DEVELOPING.md, "The key is being replaced").
   sign:
     needs: release
     # Said in full: a job runs only when every job before it, however far back, passed,
@@ -629,6 +630,7 @@ jobs:
     if: >-
       !cancelled() && needs.release.result == 'success'
       && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.dry_run))
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && !inputs.dry_run && 'release' || '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
