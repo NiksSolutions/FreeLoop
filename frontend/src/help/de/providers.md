@@ -33,6 +33,7 @@ Die Wahl einer Art füllt die Basis-URL aus, bei Anthropic, OpenAI (Responses AP
 | llama.cpp server (lokal) | `llama-server` mit `--jinja` starten, sonst funktionieren Werkzeugaufrufe nicht. |
 | vLLM (lokal) | Mit `--enable-auto-tool-choice` und einem `--tool-call-parser` starten. |
 | Ollama (OpenAI-compatible) (lokal) | Die native Art Ollama ist meist die bessere Wahl. |
+| Snowflake Cortex | Die Modelle von Snowflake im eigenen Konto. Die Adresse des Kontos (`https://<account>.snowflakecomputing.com/api/v2/cortex/v1`) und als API-Key ein Programmatic Access Token für eine Rolle mit `SNOWFLAKE.CORTEX_USER` eintragen. Nur die Claude- und OpenAI-Modelle dort können Werkzeuge nutzen. Snowflake rechnet AI Credits zu eigenen Preisen ab; die Kosten, die Freeloop dafür zeigt, sind bei Claude die Listenpreise des Herstellers und bei den übrigen keine. |
 | Custom OpenAI-compatible (lokal) | Jeder Server, der die OpenAI-API spricht. Die Basis-URL wird von Hand eingetragen. |
 
 ## Schlüssel und Adressen

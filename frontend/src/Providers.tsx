@@ -183,7 +183,12 @@ export default function Providers({ providers, onChanged, onError, agents, defau
           </label>
           <label>
             {t("providers.baseUrl")}
-            <input value={form.baseUrl} onChange={set("baseUrl")} placeholder={preset?.baseUrl || "http://localhost:8080/v1"} required={preset?.id === "custom"} />
+            <input
+              value={form.baseUrl}
+              onChange={set("baseUrl")}
+              placeholder={preset?.addressHint || preset?.baseUrl || "http://localhost:8080/v1"}
+              required={preset?.type === "openai_compat" && !preset.baseUrl}
+            />
           </label>
           <label>
             {t("providers.apiKey")} {preset && !preset.needsKey && <span className="muted">{t("providers.optionalLocal")}</span>}

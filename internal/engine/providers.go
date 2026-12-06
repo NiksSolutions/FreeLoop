@@ -96,6 +96,9 @@ type PresetInfo struct {
 	Local        bool   `json:"local"`
 	DefaultModel string `json:"defaultModel"`
 	Note         string `json:"note"`
+	// AddressHint is what to enter for a preset with no address of its own, as one on
+	// the user's own account; such a preset needs one entered.
+	AddressHint string `json:"addressHint,omitempty"`
 }
 
 // ProviderPresets lists the endpoints the provider form offers.
@@ -110,7 +113,7 @@ func (e *Engine) ProviderPresets() []PresetInfo {
 			Note: "Pull a model with tool support first, for example `ollama pull qwen3`."},
 	}
 	for _, p := range openaicompat.Presets {
-		out = append(out, PresetInfo{ID: p.ID, Name: p.Name, Type: string(openaicompat.Type), BaseURL: p.BaseURL, NeedsKey: p.NeedsKey, Local: p.Local, Note: p.Note})
+		out = append(out, PresetInfo{ID: p.ID, Name: p.Name, Type: string(openaicompat.Type), BaseURL: p.BaseURL, NeedsKey: p.NeedsKey, Local: p.Local, DefaultModel: p.DefaultModel, Note: p.Note, AddressHint: p.AddressHint})
 	}
 	return out
 }
@@ -287,7 +290,10 @@ func (e *Engine) SaveProvider(req SaveProviderRequest) (ProviderInfo, error) {
 	default:
 		return ProviderInfo{}, fmt.Errorf("provider type %q is not supported", req.Type)
 	}
-	if req.Type == string(openaicompat.Type) && req.Preset == "custom" && strings.TrimSpace(req.BaseURL) == "" {
+	if pr := openaicompat.PresetByID(req.Preset); req.Type == string(openaicompat.Type) && pr.BaseURL == "" && strings.TrimSpace(req.BaseURL) == "" {
+		if pr.AddressHint != "" {
+			return ProviderInfo{}, fmt.Errorf("%s needs your account's address, such as %s", pr.Name, pr.AddressHint)
+		}
 		return ProviderInfo{}, errors.New("a custom endpoint needs a base URL")
 	}
 	if err := checkAddress("the base URL", req.BaseURL); err != nil {

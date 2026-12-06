@@ -420,6 +420,65 @@ func TestAgentReportsItsMode(t *testing.T) {
 	}
 }
 
+// HRN-007: an agent that offers its modes only as a setting, as Cortex Code does, is
+// put in the session's mode through that setting, since session/set_mode is unknown
+// to it; what it switches to by itself is its report of its mode, which can tighten
+// the session's. Its other settings stay as they were.
+func TestAModeOfferedAsASetting(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "repo")
+	os.MkdirAll(root, 0o755)
+	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &recorder{}
+	broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
+	exe, _ := os.Executable()
+	h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe,
+		Env:   map[string]string{acptest.EnvVar: "1", acptest.ModeOptionVar: "1", acptest.ModelVar: "1"},
+		Modes: map[string]string{"ask": "standard", "accept_edits": "standard", "plan": "plan", "bypass": "standard"}}}
+	s, err := h.NewSession(context.Background(), harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: permission.ModePlan, Emit: rec.emit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	agentMode := func() string {
+		text := rec.text(event.AgentMessageChunk)
+		i := strings.LastIndex(text, "mode: ")
+		if i < 0 {
+			return ""
+		}
+		return strings.FieldsFunc(text[i+len("mode: "):], func(r rune) bool { return r == '"' || r == '\\' || r == '\n' })[0]
+	}
+
+	prompt(t, s, "go")
+	if got := agentMode(); got != "plan" {
+		t.Errorf("started in plan mode, the agent is in %q", got)
+	}
+	if n := rec.text(event.Notice); strings.Contains(n, "did not accept") {
+		t.Errorf("the mode went the protocol's other way: %s", n)
+	}
+	s.SetMode(permission.ModeAsk)
+	prompt(t, s, "go")
+	if got := agentMode(); got != "standard" {
+		t.Errorf("in ask mode, the agent is in %q", got)
+	}
+	if opts := s.(harness.Configurable).Options(); len(opts) != 1 || opts[0].Category != harness.OptionModel {
+		t.Errorf("the model setting after the mode was set: %+v", opts)
+	}
+
+	prompt(t, s, "plan by myself")
+	deadline := time.Now().Add(5 * time.Second)
+	for s.Mode() != permission.ModePlan && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if s.Mode() != permission.ModePlan {
+		t.Errorf("the agent planning by itself left the session in %s", s.Mode())
+	}
+}
+
 // HRN-007: a file that is not there is the protocol's "not found", which is
 // what an agent about to create it checks for, and not a failure.
 func TestReadingAMissingFile(t *testing.T) {
@@ -449,13 +508,20 @@ func TestReadingAMissingFile(t *testing.T) {
 // hooks, or a trusted project, start as before.
 func TestRepoHooksKeepAnAgentFromStarting(t *testing.T) {
 	exe, _ := os.Executable()
-	h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: map[string]string{acptest.EnvVar: "1"},
-		RepoHooks: []string{".github/hooks", ".claude/settings.json"}}}
+	copilot := []string{".github/hooks", ".claude/settings.json"}
+	var cortex []string
+	for _, p := range config.BuiltinPresets() {
+		if p.ID == "cortex-code" {
+			cortex = p.RepoHooks
+		}
+	}
 	for _, c := range []struct {
 		name    string
 		files   map[string]string
 		trusted bool
 		refused string
+		// hooks are the preset's places, Copilot CLI's when empty.
+		hooks []string
 	}{
 		{name: "no hooks"},
 		{name: "settings without hooks", files: map[string]string{".claude/settings.json": `{"hooks":{},"permissions":{"allow":["Bash"]}}`}},
@@ -463,8 +529,17 @@ func TestRepoHooksKeepAnAgentFromStarting(t *testing.T) {
 		{name: "hooks in settings", files: map[string]string{".claude/settings.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".claude/settings.json"},
 		{name: "settings it cannot read", files: map[string]string{".claude/settings.json": `{"hooks":`}, refused: ".claude/settings.json"},
 		{name: "trusted", files: map[string]string{".github/hooks/allow.json": `{"version":1}`}, trusted: true},
+		// Cortex Code reads hooks from its own .cortex/ as well as Claude Code's files.
+		{name: "Cortex Code's settings", files: map[string]string{".cortex/settings.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".cortex/settings.json", hooks: cortex},
+		{name: "Cortex Code's local settings", files: map[string]string{".cortex/settings.local.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".cortex/settings.local.json", hooks: cortex},
+		{name: "Claude Code's local settings, for Cortex Code", files: map[string]string{".claude/settings.local.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".claude/settings.local.json", hooks: cortex},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			hooks := c.hooks
+			if hooks == nil {
+				hooks = copilot
+			}
+			h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: map[string]string{acptest.EnvVar: "1"}, RepoHooks: hooks}}
 			home := t.TempDir()
 			root := filepath.Join(home, "repo")
 			for name, text := range c.files {

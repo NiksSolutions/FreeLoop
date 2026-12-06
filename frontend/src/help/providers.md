@@ -33,6 +33,7 @@ Choosing a kind fills in the Base URL, and for Anthropic, OpenAI (Responses API)
 | llama.cpp server (local) | Start `llama-server` with `--jinja`, or tool calls don't work. |
 | vLLM (local) | Start it with `--enable-auto-tool-choice` and a `--tool-call-parser`. |
 | Ollama (OpenAI-compatible) (local) | The native Ollama kind is usually the better choice. |
+| Snowflake Cortex | Snowflake's models on your own account. Enter your account's address (`https://<account>.snowflakecomputing.com/api/v2/cortex/v1`) and a programmatic access token as the key, for a role with `SNOWFLAKE.CORTEX_USER`. Only its Claude and OpenAI models can use tools. Snowflake bills AI credits at its own rates, so the costs Freeloop shows for it are the vendors' list prices for Claude and none for the others. |
 | Custom OpenAI-compatible (local) | Any server that speaks the OpenAI API. You enter the Base URL. |
 
 ## Keys and addresses

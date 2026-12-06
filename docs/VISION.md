@@ -1,6 +1,6 @@
 # Vision
 
-**Freeloop** is a free, open-source desktop app for macOS, Windows and Linux that puts your policy and your bill over every agent you run: Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Goose, or its own built-in agent, which needs no vendor and runs on your own models. It is built for people who run many sessions at once.
+**Freeloop** is a free, open-source desktop app for macOS, Windows and Linux that puts your policy and your bill over every agent you run: Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Goose, Cortex Code, or its own built-in agent, which needs no vendor and runs on your own models. It is built for people who run many sessions at once.
 
 ## The problem
 
@@ -14,7 +14,7 @@ A host for coding agents: a desktop app for macOS, Windows and Linux that keeps 
 
 - put every agent under one permission policy: what an agent asks to do is decided by your modes and rules, and no file an agent or a repository writes can loosen them ("How far the claim goes" below says what has been tested and where it ends);
 - see one bill: tokens and estimated cost by agent, model and project;
-- choose the agent: any external agent that speaks ACP, with presets for Claude Code, Gemini CLI, Codex CLI, Goose, OpenCode and Copilot CLI, or the built-in agent, which needs no vendor: it is configured by declarative profiles and runs on models you bring through API keys or local runtimes (Anthropic, OpenAI, Google, OpenRouter, Ollama, LM Studio, llama.cpp, vLLM, any OpenAI-compatible endpoint);
+- choose the agent: any external agent that speaks ACP, with presets for Claude Code, Gemini CLI, Codex CLI, Goose, OpenCode, Copilot CLI and Cortex Code, or the built-in agent, which needs no vendor: it is configured by declarative profiles and runs on models you bring through API keys or local runtimes (Anthropic, OpenAI, Google, OpenRouter, Ollama, LM Studio, llama.cpp, vLLM, any OpenAI-compatible endpoint);
 - define the environment an agent runs in: a local folder, a native sandbox on a Mac and on Linux, a Docker container, or another machine over SSH, each with its own tools, permissions, env vars and secrets;
 - install and author skills in the Agent Skills format and manage MCP servers once; MCP servers are handed to every harness, skills to the built-in agent and, of the external ones, to Claude Code so far;
 - run all your sessions across all your repos from one window with one approval inbox, and follow them from a phone you paired.

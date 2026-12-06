@@ -7,7 +7,7 @@ Festlegen, welcher Agent eine Sitzung ausführt, sich bei ihm anmelden und die E
 | Agent | Was er ist |
 | --- | --- |
 | Eingebaut | Der Agent von Freeloop selbst. Er läuft auf einem hinzugefügten Anbieter und nutzt die Werkzeuge von Freeloop: Dateien lesen und bearbeiten, Befehle ausführen und suchen. |
-| Extern | Ein eigenständiges Programm, das Freeloop startet, etwa Claude Code, Codex CLI, Copilot CLI, Gemini CLI, OpenCode oder goose. Es bringt eigenen Modellzugang mit und nutzt daher die eingerichteten Anbieter nicht. |
+| Extern | Ein eigenständiges Programm, das Freeloop startet, etwa Claude Code, Codex CLI, Copilot CLI, Gemini CLI, OpenCode, goose oder Cortex Code. Es bringt eigenen Modellzugang mit und nutzt daher die eingerichteten Anbieter nicht. |
 
 Freeloop gibt einem externen Agenten nie die Schlüssel der Anbieter oder eine Anmeldung beim Hersteller weiter. Kann ein Agent nicht starten, nennt das Formular für neue Sitzungen den Grund.
 
@@ -29,6 +29,7 @@ Die meisten dieser Agenten laufen mit Node.js. Fehlt es im Login-PATH oder ist e
 | OpenCode | `opencode auth login` ausführen oder seinen API-Key als Geheimnis der Umgebung hinzufügen. Ohne beides nutzt es die gehosteten kostenlosen Modelle von OpenCode, sodass Prompts und Code dorthin gehen. |
 | goose | Installieren, dann `goose configure` ausführen. |
 | Gemini CLI | Einen API-Key als `GEMINI_API_KEY` in den Geheimnissen der Umgebung hinzufügen. Keine Google-Anmeldung damit verwenden. |
+| Cortex Code | Der Agent von Snowflake. Mit dem Installer von Snowflake installieren, dann einmal `cortex` ausführen und eine Snowflake-Verbindung wählen, angemeldet im Browser oder mit einem Programmatic Access Token. Er rechnet AI Credits über dieses Snowflake-Konto ab und führt dort SQL mit der Rolle der Verbindung aus. In einem nicht vertrauenswürdigen Projekt startet er nicht, solange das Projekt Hooks für ihn hat (in den Einstellungen unter `.cortex/` oder `.claude/`), da er sie ohne Rückfrage ausführen würde. |
 
 Danach den Agenten in der Einrichtungshilfe mit seiner Schaltfläche wählen, etwa **Claude Code nutzen**; das macht ihn auch zum Standard für neue Sitzungen. Oder beim Start einer Sitzung sein Profil wählen.
 

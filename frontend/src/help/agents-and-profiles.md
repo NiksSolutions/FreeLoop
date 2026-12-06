@@ -7,7 +7,7 @@ Choose which agent a session runs, sign in to it and save the setup as a profile
 | Agent | What it is |
 | --- | --- |
 | Built-in | Freeloop's own. It runs on a provider you add and uses Freeloop's tools: reading and editing files, running commands and searching. |
-| External | A separate program Freeloop starts, such as Claude Code, Codex CLI, Copilot CLI, Gemini CLI, OpenCode or goose. It brings its own model access, so it doesn't use your providers. |
+| External | A separate program Freeloop starts, such as Claude Code, Codex CLI, Copilot CLI, Gemini CLI, OpenCode, goose or Cortex Code. It brings its own model access, so it doesn't use your providers. |
 
 Freeloop never passes an external agent your providers' keys or a vendor login. If an agent can't start, the new-session form says why.
 
@@ -29,6 +29,7 @@ Most of these agents run on Node.js. When your login PATH has none, or one too o
 | OpenCode | Run `opencode auth login`, or add its API key as a secret of the environment. Without either it uses OpenCode's hosted free models, so your prompts and code go there. |
 | goose | Install it, then run `goose configure`. |
 | Gemini CLI | Add an API key as `GEMINI_API_KEY` in the environment's secrets. Don't use a Google login with it. |
+| Cortex Code | Snowflake's agent. Install it with Snowflake's installer, then run `cortex` once to choose a Snowflake connection, signed in through your browser or with a programmatic access token. It bills AI credits to that Snowflake account and runs SQL there with the connection's role. In a project you haven't trusted, it doesn't start while the project has hooks for it (in `.cortex/` or `.claude/` settings), since it would run them without asking. |
 
 Then pick the agent with **Use** and its name in the first-run guide, which also makes it the default for new sessions. Or choose its profile when you start a session.
 

@@ -126,13 +126,25 @@ func TestPresets(t *testing.T) {
 	for _, p := range e.ProviderPresets() {
 		ids = append(ids, p.ID)
 	}
-	for _, want := range []string{"anthropic", "openai_responses", "gemini", "ollama", "openai", "openrouter", "lmstudio", "llamacpp", "vllm", "ollama-v1", "custom"} {
+	for _, want := range []string{"anthropic", "openai_responses", "gemini", "ollama", "openai", "openrouter", "lmstudio", "llamacpp", "vllm", "ollama-v1", "snowflake", "custom"} {
 		if !strings.Contains(strings.Join(ids, ","), want) {
 			t.Errorf("preset %s missing from %v", want, ids)
 		}
 	}
 	if _, err := e.SaveProvider(SaveProviderRequest{Name: "X", Type: "openai_compat", Preset: "custom"}); err == nil {
 		t.Error("custom endpoint without a base URL accepted")
+	}
+	// Snowflake Cortex is on the user's own account, whose address the form shows the
+	// shape of and a save needs.
+	i := slices.IndexFunc(e.ProviderPresets(), func(p PresetInfo) bool { return p.ID == "snowflake" })
+	if sf := e.ProviderPresets()[i]; sf.BaseURL != "" || !strings.Contains(sf.AddressHint, "snowflakecomputing.com") || sf.DefaultModel == "" || !sf.NeedsKey {
+		t.Errorf("snowflake preset = %+v", sf)
+	}
+	if _, err := e.SaveProvider(SaveProviderRequest{Name: "S", Type: "openai_compat", Preset: "snowflake", APIKey: "pat"}); err == nil || !strings.Contains(err.Error(), "account's address") {
+		t.Errorf("Snowflake Cortex without an address: %v", err)
+	}
+	if _, err := e.SaveProvider(SaveProviderRequest{Name: "S", Type: "openai_compat", Preset: "snowflake", APIKey: "pat", BaseURL: "https://myorg-acct.snowflakecomputing.com/api/v2/cortex/v1"}); err != nil {
+		t.Error(err)
 	}
 
 	// PRV-001: each built-in type's preset has an address for the form to fill in, and

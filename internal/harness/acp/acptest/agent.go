@@ -49,6 +49,19 @@ const ImportVar = "FREELOOP_ACP_TEST_IMPORT"
 // "silent" end with no usage, as agents that report none do (PRV-008).
 const ModelVar = "FREELOOP_ACP_TEST_MODEL"
 
+// ModeOptionVar set to 1 makes the agent offer its modes only as a setting, as
+// Cortex Code does: session/set_mode is unknown to it, a "mode" setting of standard,
+// plan and bypass takes their place, each prompt only says "mode: <value>", and a
+// prompt containing "plan by myself" first switches it to plan by itself.
+const ModeOptionVar = "FREELOOP_ACP_TEST_MODE_OPTION"
+
+// modeOption is the mode setting the agent reports with ModeOptionVar.
+func modeOption(current string) []sdk.SessionConfigOption {
+	var out []sdk.SessionConfigOption
+	json.Unmarshal([]byte(fmt.Sprintf(`[{"type":"select","id":"mode","name":"Mode","category":"mode","currentValue":%q,"options":[{"value":"standard","name":"Standard"},{"value":"plan","name":"Plan"},{"value":"bypass","name":"Bypass"}]}]`, current)), &out)
+	return out
+}
+
 // agentModel is the model setting the agent reports with ModelVar.
 const agentModel = `[{"type":"select","id":"model","name":"Model","category":"model","currentValue":"agent-model","options":[{"value":"agent-model","name":"Agent model"}]}]`
 
@@ -94,6 +107,8 @@ type agent struct {
 	plugin string
 	// callTokens is set when session/new asked for the SDK's own messages.
 	callTokens bool
+	// mode is the mode setting's value, with ModeOptionVar.
+	mode string
 }
 
 // asksForCalls reports a request's _meta.claudeCode.emitRawSDKMessages.
@@ -172,6 +187,10 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 	if os.Getenv(ModelVar) == "1" {
 		json.Unmarshal([]byte(agentModel), &res.ConfigOptions)
 	}
+	if os.Getenv(ModeOptionVar) == "1" {
+		a.mode = "standard"
+		res.ConfigOptions = append(res.ConfigOptions, modeOption(a.mode)...)
+	}
 	return res, nil
 }
 
@@ -183,6 +202,14 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	text := r.Prompt[0].Text.Text
 	say := func(s string) {
 		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.UpdateAgentMessageText(s)})
+	}
+	if os.Getenv(ModeOptionVar) == "1" {
+		if strings.Contains(text, "plan by myself") {
+			a.mode = "plan"
+			a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{ConfigOptionUpdate: &sdk.SessionConfigOptionUpdate{ConfigOptions: modeOption(a.mode)}}})
+		}
+		say("mode: " + a.mode)
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	if a.loaded != "" {
 		say("loaded: " + a.loaded)
@@ -286,6 +313,9 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 
 func (a *agent) Cancel(context.Context, sdk.CancelNotification) error { return nil }
 func (a *agent) SetSessionMode(ctx context.Context, r sdk.SetSessionModeRequest) (sdk.SetSessionModeResponse, error) {
+	if os.Getenv(ModeOptionVar) == "1" {
+		return sdk.SetSessionModeResponse{}, sdk.NewMethodNotFound("session/set_mode")
+	}
 	return sdk.SetSessionModeResponse{}, nil
 }
 func (a *agent) Authenticate(context.Context, sdk.AuthenticateRequest) (sdk.AuthenticateResponse, error) {
@@ -326,7 +356,16 @@ func (a *agent) UnstableForkSession(_ context.Context, r sdk.UnstableForkSession
 func (a *agent) ResumeSession(context.Context, sdk.ResumeSessionRequest) (sdk.ResumeSessionResponse, error) {
 	return sdk.ResumeSessionResponse{}, nil
 }
-func (a *agent) SetSessionConfigOption(context.Context, sdk.SetSessionConfigOptionRequest) (sdk.SetSessionConfigOptionResponse, error) {
+func (a *agent) SetSessionConfigOption(_ context.Context, r sdk.SetSessionConfigOptionRequest) (sdk.SetSessionConfigOptionResponse, error) {
+	if os.Getenv(ModeOptionVar) == "1" && r.ValueId != nil && r.ValueId.ConfigId == "mode" {
+		a.mode = string(r.ValueId.Value)
+		// The response holds every setting, as the protocol has it.
+		var all []sdk.SessionConfigOption
+		if os.Getenv(ModelVar) == "1" {
+			json.Unmarshal([]byte(agentModel), &all)
+		}
+		return sdk.SetSessionConfigOptionResponse{ConfigOptions: append(all, modeOption(a.mode)...)}, nil
+	}
 	return sdk.SetSessionConfigOptionResponse{}, nil
 }
 

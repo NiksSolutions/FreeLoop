@@ -33,6 +33,7 @@ Het kiezen van een soort vult de basis-URL in, en voor Anthropic, OpenAI (Respon
 | llama.cpp server (lokaal) | `llama-server` starten met `--jinja`, anders werken tool-aanroepen niet. |
 | vLLM (lokaal) | Starten met `--enable-auto-tool-choice` en een `--tool-call-parser`. |
 | Ollama (OpenAI-compatible) (lokaal) | De eigen soort Ollama is meestal de betere keuze. |
+| Snowflake Cortex | De modellen van Snowflake in je eigen account. Het adres van het account (`https://<account>.snowflakecomputing.com/api/v2/cortex/v1`) invullen en als API-key een programmatic access token voor een rol met `SNOWFLAKE.CORTEX_USER`. Alleen de Claude- en OpenAI-modellen daar kunnen hulpprogramma's gebruiken. Snowflake rekent AI-credits af tegen eigen tarieven; de kosten die Freeloop ervoor toont, zijn voor Claude de lijstprijzen van de leverancier en voor de andere geen. |
 | Custom OpenAI-compatible (lokaal) | Elke server die de OpenAI-API spreekt. De basis-URL wordt met de hand ingevuld. |
 
 ## Sleutels en adressen

@@ -7,7 +7,7 @@ Kiezen welke agent een sessie uitvoert, erbij aanmelden en de instelling als pro
 | Agent | Wat het is |
 | --- | --- |
 | Ingebouwd | De eigen agent van Freeloop. Hij draait op een toegevoegde aanbieder en gebruikt de hulpprogramma's van Freeloop: bestanden lezen en bewerken, opdrachten uitvoeren en zoeken. |
-| Extern | Een apart programma dat Freeloop start, zoals Claude Code, Codex CLI, Copilot CLI, Gemini CLI, OpenCode of goose. Het brengt eigen modeltoegang mee en gebruikt de ingestelde aanbieders dus niet. |
+| Extern | Een apart programma dat Freeloop start, zoals Claude Code, Codex CLI, Copilot CLI, Gemini CLI, OpenCode, goose of Cortex Code. Het brengt eigen modeltoegang mee en gebruikt de ingestelde aanbieders dus niet. |
 
 Freeloop geeft een externe agent nooit de sleutels van de aanbieders of een aanmelding bij de leverancier. Als een agent niet kan starten, zegt het formulier voor een nieuwe sessie waarom.
 
@@ -29,6 +29,7 @@ De meeste van deze agents draaien op Node.js. Ontbreekt het in het login-PATH, o
 | OpenCode | `opencode auth login` uitvoeren, of de API-key ervan toevoegen als geheim van de omgeving. Zonder een van beide gebruikt het de gehoste gratis modellen van OpenCode, zodat prompts en code daarheen gaan. |
 | goose | Installeren en daarna `goose configure` uitvoeren. |
 | Gemini CLI | Een API-key als `GEMINI_API_KEY` toevoegen aan de geheimen van de omgeving. Er geen Google-aanmelding mee gebruiken. |
+| Cortex Code | De agent van Snowflake. Installeren met het installatieprogramma van Snowflake, daarna eenmaal `cortex` uitvoeren en een Snowflake-verbinding kiezen, aangemeld via de browser of met een programmatic access token. Hij rekent AI-credits af bij dat Snowflake-account en voert daar SQL uit met de rol van de verbinding. In een project dat niet wordt vertrouwd start hij niet zolang het project hooks voor hem heeft (in de instellingen in `.cortex/` of `.claude/`), omdat hij die zonder te vragen zou uitvoeren. |
 
 Daarna de agent in de startgids kiezen met zijn knop, bijvoorbeeld **Claude Code gebruiken**; dat maakt hem ook de standaard voor nieuwe sessies. Of bij het starten van een sessie zijn profiel kiezen.
 

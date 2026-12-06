@@ -67,6 +67,10 @@ type session struct {
 
 	mu   sync.Mutex
 	mode permission.Mode
+	// modeSetting is the agent's setting for its mode, for an agent that offers its
+	// modes as one and not as the protocol's session modes, as Cortex Code does; the
+	// preset's mode names are then its values. modeValue is its value as last known.
+	modeSetting, modeValue string
 	// loading drops the history an agent replays on session/load: the
 	// transcript has it already.
 	loading bool
@@ -164,6 +168,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 		return nil, s.startFailed("new session", err)
 	}
 	s.id = ns.SessionId
+	s.findModeSetting(ns.Modes, ns.ConfigOptions)
 	s.applyMode(ctx)
 	s.reportOptions(ns.ConfigOptions)
 	s.restoreOptions(ctx)
@@ -329,6 +334,7 @@ func (s *session) load(ctx context.Context, id string) bool {
 		s.mu.Unlock()
 		if err == nil {
 			s.id = sdk.SessionId(id)
+			s.findModeSetting(loaded.Modes, loaded.ConfigOptions)
 			s.reportOptions(loaded.ConfigOptions)
 			return true
 		}
@@ -383,10 +389,65 @@ func (s *session) mcpServers() []sdk.McpServer {
 	return out
 }
 
+// findModeSetting notes the agent's mode setting when it offers no session modes:
+// a choice of category mode, or one named mode with no category.
+func (s *session) findModeSetting(modes *sdk.SessionModeState, options []sdk.SessionConfigOption) {
+	id, current := "", ""
+	if modes == nil {
+		id, current = modeSettingOf(options)
+	}
+	s.mu.Lock()
+	s.modeSetting, s.modeValue = id, current
+	s.mu.Unlock()
+}
+
+// modeSettingOf finds a mode setting in what an agent says it can change, and its value.
+func modeSettingOf(options any) (id, current string) {
+	raw, err := json.Marshal(options)
+	if err != nil {
+		return "", ""
+	}
+	var in []struct {
+		ID           string `json:"id"`
+		Category     string `json:"category"`
+		Type         string `json:"type"`
+		CurrentValue any    `json:"currentValue"`
+	}
+	json.Unmarshal(raw, &in)
+	for _, o := range in {
+		if v, ok := o.CurrentValue.(string); ok && o.Type == "select" && (o.Category == "mode" || o.Category == "" && o.ID == "mode") {
+			return o.ID, v
+		}
+	}
+	return "", ""
+}
+
+// modeSettingChanged takes the mode setting's value from the agent's update of its
+// settings, as the agent's own report of its mode.
+func (s *session) modeSettingChanged(options any) {
+	s.mu.Lock()
+	setting := s.modeSetting
+	s.mu.Unlock()
+	if setting == "" {
+		return
+	}
+	id, v := modeSettingOf(options)
+	s.mu.Lock()
+	changed := id == setting && v != s.modeValue
+	if changed {
+		s.modeValue = v
+	}
+	s.mu.Unlock()
+	if changed {
+		s.agentReported(v)
+	}
+}
+
 // applyMode tells the agent the session's mode when the preset maps it.
 func (s *session) applyMode(ctx context.Context) {
 	s.mu.Lock()
 	m := s.mode
+	setting := s.modeSetting
 	s.mu.Unlock()
 	id, ok := s.preset.Modes[string(m)]
 	if s.conn == nil {
@@ -398,7 +459,22 @@ func (s *session) applyMode(ctx context.Context) {
 		}
 		return
 	}
-	if _, err := s.conn.SetSessionMode(ctx, sdk.SetSessionModeRequest{SessionId: s.id, ModeId: sdk.SessionModeId(id)}); err != nil {
+	var err error
+	if setting != "" {
+		var res sdk.SetSessionConfigOptionResponse
+		res, err = s.conn.SetSessionConfigOption(ctx, sdk.SetSessionConfigOptionRequest{ValueId: &sdk.SetSessionConfigOptionValueId{
+			SessionId: s.id, ConfigId: sdk.SessionConfigId(setting), Value: sdk.SessionConfigValueId(id),
+		}})
+		if err == nil {
+			s.mu.Lock()
+			s.modeValue = id
+			s.mu.Unlock()
+			s.reportOptions(res.ConfigOptions)
+		}
+	} else {
+		_, err = s.conn.SetSessionMode(ctx, sdk.SetSessionModeRequest{SessionId: s.id, ModeId: sdk.SessionModeId(id)})
+	}
+	if err != nil {
 		log.Printf("acp: set mode %s: %v", id, err)
 		// What holds the agent back is its own mode, so this is the user's to know.
 		s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%s did not accept its %s mode (%v). What it asks the app still follows the session's mode; tools of its own may not.", s.preset.Name, id, err)})
@@ -726,6 +802,7 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 			s.options = harness.ParseOptions(raw)
 			s.mu.Unlock()
 		}
+		s.modeSettingChanged(m["configOptions"])
 	case t == event.UsageUpdate:
 		s.noteContext(m)
 		return nil

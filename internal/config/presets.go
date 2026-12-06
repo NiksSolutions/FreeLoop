@@ -240,6 +240,31 @@ func BuiltinPresets() []HarnessPreset {
 		// keeps the uncached input as a figure of its own.
 		InputCountsCache: true,
 		Builtin:          true,
+	}, {
+		// Snowflake's agent, which Snowflake documents for editors to start over ACP;
+		// it signs in by itself, through the user's Snowflake connection (HRN-008). It
+		// needs Snowflake's service, so make verify-agents cannot run it.
+		ID:          "cortex-code",
+		Name:        "Cortex Code",
+		Letters:     "CO",
+		Description: "Snowflake's agent, on your Snowflake account.",
+		Command:     "cortex",
+		Args:        []string{"acp", "serve"},
+		// It offers its modes as a setting and not as ACP's session modes. Standard asks
+		// about what it rates risky; bypass approves everything, so no app mode maps to
+		// it, nor to its auto mode, which only a flag at its start turns on.
+		Modes: askingModes("standard", "plan"),
+		Notes: cortexNotes(),
+		DecidesItself: []AgentNote{
+			{Text: "In its standard mode Cortex Code reads and searches files without asking, and may create files and run commands it rates safe without asking too: what it does not ask about never reaches Freeloop, and your deny rules do not apply to it."},
+			{Text: "It runs SQL in Snowflake through its own connection, with that connection's role. It asks before SQL that writes; queries that only read may run without asking."},
+			{Text: "Rules in ~/.snowflake/cortex/permissions.json, your own Claude Code hooks in ~/.claude/settings.json and an administrator's managed settings can approve its tool calls too."},
+			{Text: "A trusted project's hooks for Cortex Code run without asking and can approve its tool calls. In a project you have not trusted, Cortex Code does not start while it has any."},
+		},
+		// Its documents name these as a project's settings and hooks, Claude Code's
+		// among them.
+		RepoHooks: []string{".cortex/settings.json", ".cortex/settings.local.json", ".claude/settings.json", ".claude/settings.local.json", ".snowflake/cortex/settings.json"},
+		Builtin:   true,
 	}}
 }
 
@@ -368,6 +393,16 @@ func DirFingerprint(dir string) string {
 
 // gooseNotes says how to install goose: with Homebrew on a Mac, from its own
 // instructions elsewhere.
+func cortexNotes() string {
+	install := "curl -LsS https://ai.snowflake.com/static/cc-scripts/install.sh | sh in a terminal"
+	if runtime.GOOS == "windows" {
+		install = "irm https://ai.snowflake.com/static/cc-scripts/install.ps1 | iex in PowerShell"
+	}
+	return "Install it with Snowflake's installer (" + install + ") and run cortex once to choose its Snowflake connection. " +
+		"It signs in by itself, in your browser or with a programmatic access token; Freeloop never sees or stores the login. " +
+		"It uses the connection its settings choose, and bills AI credits to that Snowflake account. Its role needs SNOWFLAKE.CORTEX_USER; trial accounts cannot use it."
+}
+
 func gooseNotes() string {
 	install := "Install it (see goose's own instructions; tested with 1.57.0)"
 	if runtime.GOOS == "darwin" {

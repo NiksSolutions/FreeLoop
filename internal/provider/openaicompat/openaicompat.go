@@ -1,6 +1,6 @@
 // Package openaicompat adapts any OpenAI-compatible Chat Completions
 // endpoint to provider.Provider: OpenAI, OpenRouter, LM Studio, llama.cpp
-// server, vLLM and Ollama's /v1. It is hand-written so it can absorb the
+// server, vLLM, Ollama's /v1 and Snowflake Cortex. It is hand-written so it can absorb the
 // known deviations: missing tool-call IDs, tool calls that reuse index 0,
 // reasoning under different field names, and servers without usage in the
 // stream.
@@ -9,6 +9,7 @@ package openaicompat
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,6 +47,22 @@ type Preset struct {
 	// "openrouter" as reasoning.effort, which models without reasoning
 	// ignore; empty for not at all.
 	Effort string `json:"-"`
+	// AddressHint shows what the address looks like when the preset has none of
+	// its own, as one on the user's own account.
+	AddressHint string `json:"addressHint,omitempty"`
+	// DefaultModel prefills the form.
+	DefaultModel string `json:"defaultModel,omitempty"`
+	// ToolsFor names the beginnings of the models that call tools reliably, when
+	// only some on the endpoint do; the others are offered none.
+	ToolsFor []string `json:"-"`
+	// OutputLimit, when set, goes as max_completion_tokens, which the endpoint takes
+	// instead of max_tokens, on every request: its own default is too short for a file.
+	OutputLimit int `json:"-"`
+	// CacheMarks names the beginning of the models that cache only what a request
+	// marks, as Claude does behind an endpoint that converts Chat Completions.
+	CacheMarks string `json:"-"`
+	// Models are offered when the endpoint lists none.
+	Models []string `json:"-"`
 }
 
 // Presets are the endpoints offered in the provider form (PRV-001).
@@ -61,6 +78,16 @@ var Presets = []Preset{
 		Note: "Start vLLM with --enable-auto-tool-choice and a --tool-call-parser."},
 	{ID: "ollama-v1", Name: "Ollama (OpenAI-compatible)", BaseURL: "http://localhost:11434/v1", Local: true,
 		Note: "The native Ollama provider is usually the better choice."},
+	// Snowflake's Cortex REST API on the user's own account, with a programmatic
+	// access token as the key. It follows Chat Completions with known differences:
+	// no model list, max_tokens refused and 4096 output tokens unless asked, tools
+	// on its Claude and OpenAI models only, and Claude's cache only where marked.
+	{ID: "snowflake", Name: "Snowflake Cortex", NeedsKey: true, StreamUsage: true,
+		AddressHint: "https://<account>.snowflakecomputing.com/api/v2/cortex/v1", DefaultModel: "claude-opus-5-5",
+		ToolsFor: []string{"claude-", "openai-"}, OutputLimit: 32_000, CacheMarks: "claude-",
+		Models: []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5", "claude-sonnet-5", "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-haiku-4-5",
+			"openai-gpt-6-sol", "openai-gpt-6-astra", "openai-gpt-6-luna", "openai-gpt-5.6-sol", "openai-gpt-5.4", "openai-gpt-5.4-mini"},
+		Note: "Your account's address and a programmatic access token, for a role with SNOWFLAKE.CORTEX_USER. Only its Claude and OpenAI models can use tools."},
 	// Asked for usage too: without it every call counts as no tokens. A server that
 	// refuses the option is asked again without it (Stream).
 	{ID: "custom", Name: "Custom OpenAI-compatible", Local: true, StreamUsage: true},
@@ -94,8 +121,10 @@ type Provider struct {
 	headers map[string]string
 	client  *http.Client
 	calls   provider.CallIDs // for synthesized tool-call IDs
-	// noStreamUsage is set once the server has refused stream_options.
+	// noStreamUsage is set once the server has refused stream_options, and
+	// noCacheMarks once it has refused cache_control.
 	noStreamUsage atomic.Bool
+	noCacheMarks  atomic.Bool
 }
 
 // New returns a provider for opts. The preset's base URL and headers apply
@@ -124,6 +153,12 @@ func (p *Provider) ID() string          { return p.id }
 func (p *Provider) Type() provider.Type { return Type }
 
 func (p *Provider) Capabilities(model string) provider.ModelCaps {
+	if len(p.preset.ToolsFor) > 0 {
+		if !slices.ContainsFunc(p.preset.ToolsFor, func(start string) bool { return strings.HasPrefix(model, start) }) {
+			return provider.ModelCaps{Source: provider.CapsStatic}
+		}
+		return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, ParallelTools: true, StreamedToolArgs: true, StableToolCallIDs: true}
+	}
 	if p.preset.ToolsKnown {
 		c := provider.ModelCaps{Source: provider.CapsStatic, Tools: true, ParallelTools: true, StreamedToolArgs: true, StableToolCallIDs: true}
 		c.Effort = p.takesEffort(model)
@@ -230,6 +265,10 @@ func statusError(resp *http.Response) error {
 
 func (p *Provider) ListModels(ctx context.Context) ([]provider.ModelInfo, error) {
 	resp, err := p.do(ctx, http.MethodGet, "/models", nil)
+	var missing *provider.HTTPError
+	if len(p.preset.Models) > 0 && errors.As(err, &missing) && (missing.Status == http.StatusNotFound || missing.Status == http.StatusMethodNotAllowed) {
+		return p.knownModels(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -246,6 +285,28 @@ func (p *Provider) ListModels(ctx context.Context) ([]provider.ModelInfo, error)
 	out := make([]provider.ModelInfo, 0, len(body.Data))
 	for _, m := range body.Data {
 		out = append(out, provider.ModelInfo{ID: m.ID, DisplayName: m.Name})
+	}
+	slices.SortFunc(out, func(a, b provider.ModelInfo) int { return strings.Compare(a.ID, b.ID) })
+	return out, nil
+}
+
+// knownModels lists the preset's models for an endpoint that lists none, once a
+// request for one token has shown that the address, the key and the first model work.
+func (p *Provider) knownModels(ctx context.Context) ([]provider.ModelInfo, error) {
+	body := map[string]any{"model": p.preset.Models[0], "messages": []wireMessage{{Role: "user", Content: strPtr("Say OK.")}}}
+	if p.preset.OutputLimit > 0 {
+		body["max_completion_tokens"] = 1
+	} else {
+		body["max_tokens"] = 1
+	}
+	resp, err := p.do(ctx, http.MethodPost, "/chat/completions", body)
+	if err != nil {
+		return nil, err
+	}
+	resp.Body.Close()
+	out := make([]provider.ModelInfo, 0, len(p.preset.Models))
+	for _, m := range p.preset.Models {
+		out = append(out, provider.ModelInfo{ID: m})
 	}
 	slices.SortFunc(out, func(a, b provider.ModelInfo) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
@@ -281,6 +342,41 @@ type wireTool struct {
 }
 
 func strPtr(s string) *string { return &s }
+
+// ephemeral is the one cache_control Claude takes here, which lasts five minutes.
+var ephemeral = map[string]string{"type": "ephemeral"}
+
+// markCache marks the system prompt, which follows the tools, and the newest message
+// with content, so the next call reads all of this one from the cache.
+func markCache(msgs []wireMessage) {
+	if len(msgs) > 0 && msgs[0].Role == "system" {
+		markMessage(&msgs[0])
+	}
+	for i := len(msgs) - 1; i > 0; i-- {
+		if markMessage(&msgs[i]) {
+			return
+		}
+	}
+}
+
+// markMessage marks a message's last part, its text made a part if need be.
+func markMessage(m *wireMessage) bool {
+	switch c := m.Content.(type) {
+	case *string:
+		if c == nil || *c == "" {
+			return false
+		}
+		m.Content = []map[string]any{{"type": "text", "text": *c, "cache_control": ephemeral}}
+		return true
+	case []map[string]any:
+		if len(c) == 0 {
+			return false
+		}
+		c[len(c)-1]["cache_control"] = ephemeral
+		return true
+	}
+	return false
+}
 
 // toWire converts neutral history. Tool results become role "tool"
 // messages; reasoning is not sent back.
@@ -376,6 +472,21 @@ type chunk struct {
 	} `json:"error"`
 }
 
+// retryWithout asks again without an option, when the server refused the request
+// that carried it; a request it refuses for another reason keeps its first error.
+func (p *Provider) retryWithout(ctx context.Context, body map[string]any, resp *http.Response, err error, drop func(), refused *atomic.Bool) (*http.Response, error) {
+	var status *provider.HTTPError
+	if !errors.As(err, &status) || (status.Status != http.StatusBadRequest && status.Status != http.StatusUnprocessableEntity) {
+		return resp, err
+	}
+	drop()
+	if again, retryErr := p.do(ctx, http.MethodPost, "/chat/completions", body); retryErr == nil {
+		refused.Store(true)
+		return again, nil
+	}
+	return resp, err
+}
+
 type callAcc struct {
 	id   string
 	name string
@@ -392,7 +503,16 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	if asksUsage {
 		body["stream_options"] = map[string]any{"include_usage": true}
 	}
-	if req.MaxTokens > 0 {
+	marks := p.preset.CacheMarks != "" && strings.HasPrefix(req.Model, p.preset.CacheMarks) && !p.noCacheMarks.Load()
+	if marks {
+		msgs := toWire(req.System, req.Messages)
+		markCache(msgs)
+		body["messages"] = msgs
+	}
+	switch {
+	case p.preset.OutputLimit > 0:
+		body["max_completion_tokens"] = cmp.Or(req.MaxTokens, p.preset.OutputLimit)
+	case req.MaxTokens > 0:
 		body["max_tokens"] = req.MaxTokens
 	}
 	if e := wireEffort(req.Effort); e != "" && p.takesEffort(req.Model) {
@@ -412,15 +532,14 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 		body["tools"] = tools
 	}
 	resp, err := p.do(ctx, http.MethodPost, "/chat/completions", body)
-	// Usage is worth one more question, not a session: a server may refuse an option it
-	// does not know, and need not name it. If it then takes the request, it was the option.
-	var refused *provider.HTTPError
-	if asksUsage && errors.As(err, &refused) && (refused.Status == http.StatusBadRequest || refused.Status == http.StatusUnprocessableEntity) {
-		delete(body, "stream_options")
-		if again, retryErr := p.do(ctx, http.MethodPost, "/chat/completions", body); retryErr == nil {
-			p.noStreamUsage.Store(true)
-			resp, err = again, nil
-		}
+	// Cache marks and usage are each worth one more question, not a session: a server
+	// may refuse an option it does not know, and need not name it. If it then takes the
+	// request, it was the option, which is not sent again.
+	if marks {
+		resp, err = p.retryWithout(ctx, body, resp, err, func() { body["messages"] = toWire(req.System, req.Messages) }, &p.noCacheMarks)
+	}
+	if asksUsage {
+		resp, err = p.retryWithout(ctx, body, resp, err, func() { delete(body, "stream_options") }, &p.noStreamUsage)
 	}
 	if err != nil {
 		return nil, err
