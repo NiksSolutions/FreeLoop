@@ -428,6 +428,10 @@ func TestRunCost(t *testing.T) {
 	if rc.Planning.Cost <= 0 || rc.Planning.Cost != before.Planning.Cost || rc.Planning.Unpriced {
 		t.Errorf("planning %+v, before %+v", rc.Planning, before.Planning)
 	}
+	// The run keeps what its planning session had spent as it began.
+	if len(run.PlanningUsage) == 0 || run.PlanningUsage[0].Input == 0 {
+		t.Errorf("the run's planning rows: %+v", run.PlanningUsage)
+	}
 	if rc.Issues.Cost <= 0 || len(rc.Issues.Models) != 1 || rc.Issues.Models[0].Model != "scripted" || rc.Issues.Unpriced {
 		t.Errorf("issues %+v", rc.Issues)
 	}

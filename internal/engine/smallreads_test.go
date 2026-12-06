@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/store"
@@ -259,4 +260,70 @@ func TestSmallQuestionsDoNotReadWholeTranscripts(t *testing.T) {
 	}
 	w.check(t, "the pull request")
 	_ = permission.Allowed
+
+	// The Board, a backlog and an issue's panel say what the project's last run cost
+	// (WFL-015), which they are asked every few seconds: from the usage by day of its
+	// sessions, its planning from the planning session's rows kept as it began.
+	cfg := e.Config()
+	cfg.Prices = []config.Price{{Model: "m", Input: 2}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	root := backlogRepo(t)
+	if _, err := e.AddProject(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.SetProjectTrust(ctx, root, true); err != nil {
+		t.Fatal(err)
+	}
+	inProject := func(title string) string {
+		t.Helper()
+		ses, err := e.CreateSession(ctx, CreateSessionRequest{Title: title, ProjectRoot: root, ProviderID: DemoProviderID, Mode: "ask"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.write(ses.ID, event.UsageUpdate, event.UsageData{InputTokens: 1_000_000, Model: "m"})
+		padChunks(e, ses.ID, 3000)
+		return ses.ID
+	}
+	planning, issue, review := inProject("planning"), inProject("issue"), inProject("review")
+	// As StartAFK records a run.
+	planned, started := e.planningSoFar(ctx, planning)
+	afterTick(started)
+	e.write(planning, event.UsageUpdate, event.UsageData{InputTokens: 1_000_000, Model: "m"})
+	e.afkMu.Lock()
+	err = e.saveRuns(config.AFKRuns{Runs: []config.AFKRun{{ID: "afk_1", ProjectID: mustProject(t, e, root).ID, ProjectRoot: root, State: config.RunFinished,
+		PlanningSession: planning, PlanningUsage: planned, StartedAt: started,
+		Steps: []config.AFKStep{{Issue: "001-store", SessionID: issue, ReviewID: review, State: config.StepQADone, Commit: "abc1234"}}}}})
+	e.afkMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := func() *RunCost {
+		t.Helper()
+		list, err := e.Backlogs(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range list {
+			if b.RunCost != nil {
+				return b.RunCost
+			}
+		}
+		t.Fatalf("no run on the Board: %+v", list)
+		return nil
+	}
+	w = watchReads(e)
+	if rc := board(); rc.Planning.Cost != 2 || rc.Issues.Cost != 2 || rc.Reviews.Cost != 2 || rc.Total != 6 || rc.Unpriced {
+		t.Errorf("the run's cost: %+v", rc)
+	}
+	w.check(t, "the Board")
+	if b, err := e.Backlog(ctx, root, ""); err != nil || b.RunCost == nil || b.RunCost.Total != 6 {
+		t.Errorf("the backlog: %+v, %v", b.RunCost, err)
+	}
+	w.check(t, "a backlog")
+	if d, err := e.IssueDetail(ctx, root, "", "001-store"); err != nil || d.Cost == nil || d.Cost.Cost != 4 || len(d.Sessions) != 2 {
+		t.Errorf("the issue's panel: %+v, %v", d.Cost, err)
+	}
+	w.check(t, "an issue's panel")
 }

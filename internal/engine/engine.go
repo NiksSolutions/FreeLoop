@@ -153,6 +153,9 @@ type Engine struct {
 	// afkSave saves the runs when set (a test's way to make a save fail); under afkMu.
 	afkSave func(dir string, r config.AFKRuns) error
 	afkKick chan struct{}
+	// planned keeps, for a run recorded without its planning's usage, what the planning
+	// session's calls before it began used (WFL-015), read once from the transcript.
+	planned sync.Map
 	dataDir string
 	home    string
 	// localAppData is %LOCALAPPDATA%, where the app's caches go on Windows: the

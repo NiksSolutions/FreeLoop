@@ -513,14 +513,18 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 	if err != nil {
 		return config.AFKRun{}, err
 	}
+	// What the planning session spent before the run began, kept for its cost (WFL-015):
+	// the run begins at the moment those rows hold for.
+	planning := e.planningSession(ctx, req.FromSession, project.ID)
+	planned, started := e.planningSoFar(ctx, planning)
 	run := config.AFKRun{
 		ModelOption: modelOption, Model: req.Model, ReviewModelOption: reviewOption, ReviewModel: req.ReviewModel,
 		EffortOption: effortOption, Effort: effort, ReviewEffortOption: reviewEffortOption, ReviewEffort: reviewEffort,
 		ModelLabel: modelLabel, ReviewModelLabel: reviewLabel,
-		PlanningSession: e.planningSession(ctx, req.FromSession, project.ID),
+		PlanningSession: planning,
 		ID:              fmt.Sprintf("afk_%d", time.Now().UnixNano()), WorkflowID: plan.WorkflowID, ProjectID: project.ID, ProjectRoot: project.Root,
 		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Mode: plan.Mode, Allow: allow,
-		MaxIssues: plan.MaxIssues, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, StartedAt: time.Now().UTC(),
+		MaxIssues: plan.MaxIssues, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, PlanningUsage: planned, StartedAt: started,
 	}
 	w, _ := e.findWorkflow(plan.WorkflowID)
 	run.Backlog = w.BacklogDir()

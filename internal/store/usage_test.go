@@ -4,9 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -110,6 +112,98 @@ func TestUsageSaysHowItWasCounted(t *testing.T) {
 		default:
 			t.Errorf("row %+v", r)
 		}
+	}
+}
+
+// WFL-015: the usage of some sessions, each's rows in the order of their first calls,
+// a deleted session's too; an empty or unknown session has none.
+func TestSessionsUsage(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local)
+	s, err := Open(Options{Dir: t.TempDir(), Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a, _ := s.CreateSession(ctx, session.Session{Title: "a", HarnessID: "builtin", ProviderID: "p", Model: "z"})
+	b, _ := s.CreateSession(ctx, session.Session{Title: "b", HarnessID: "codex"})
+	other, _ := s.CreateSession(ctx, session.Session{Title: "other", HarnessID: "builtin", ProviderID: "p", Model: "z"})
+	use := func(sid string, d event.UsageData) { s.Append(ctx, sid, event.UsageUpdate, raw(d)) }
+	use(a.ID, event.UsageData{InputTokens: 10, Model: "z"})
+	use(a.ID, event.UsageData{InputTokens: 1, CacheWriteTokens: 4, CacheWrite1hTokens: 2, Model: "a"})
+	use(a.ID, event.UsageData{InputTokens: 5, Model: "z"})
+	use(b.ID, event.UsageData{InputTokens: 3, Model: "gpt-x", Measured: event.MeasuredTurn})
+	use(b.ID, event.UsageData{Measured: event.MeasuredNone})
+	use(other.ID, event.UsageData{InputTokens: 100, Model: "z"})
+	now = now.Add(24 * time.Hour)
+	use(a.ID, event.UsageData{InputTokens: 7, Model: "a"})
+	if err := s.DeleteSession(ctx, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.SessionsUsage(ctx, []string{a.ID, "", b.ID, a.ID, "ses_none"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]config.DayUsage{
+		a.ID: {
+			{Day: "2026-12-01", ProviderID: "p", Model: "z", Input: 15, Calls: 2},
+			{Day: "2026-12-01", ProviderID: "p", Model: "a", Input: 1, CacheWrite: 4, CacheWrite1h: 2, Calls: 1},
+			{Day: "2026-12-02", ProviderID: "p", Model: "a", Input: 7, Calls: 1},
+		},
+		b.ID: {
+			{Day: "2026-12-01", Model: "gpt-x", Input: 3, Calls: 1},
+			{Day: "2026-12-01", Unreported: 1},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("usage = %+v\nwant %+v", got, want)
+	}
+	if none, err := s.SessionsUsage(ctx, []string{""}); err != nil || len(none) != 0 {
+		t.Errorf("no session: %+v, %v", none, err)
+	}
+}
+
+// WFL-015: a session's usage as of now holds every call so far, also those its index
+// missed, and none after the moment it gives.
+func TestSessionUsageNowCatchesUp(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a, _ := s.CreateSession(ctx, session.Session{Title: "a", HarnessID: "builtin", ProviderID: "p", Model: "m"})
+	use := func() event.Event {
+		t.Helper()
+		ev, err := s.Append(ctx, a.ID, event.UsageUpdate, raw(event.UsageData{InputTokens: 10, Model: "m"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ev
+	}
+	use()
+	// An indexer out of step with the transcript, which does not take the next call.
+	tr := s.files[a.ID]
+	tr.mu.Lock()
+	tr.search.seen = 0
+	tr.mu.Unlock()
+	last := use()
+	if rows, _ := s.SessionsUsage(ctx, []string{a.ID}); len(rows[a.ID]) != 1 || rows[a.ID][0].Input != 10 {
+		t.Fatalf("the index took the call: %+v", rows)
+	}
+	rows, at, err := s.SessionUsageNow(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Input != 20 || rows[0].Calls != 2 || at.Before(last.TS) {
+		t.Errorf("usage now = %+v at %v, the last call at %v", rows, at, last.TS)
+	}
+	use()
+	if rows, _, _ := s.SessionUsageNow(ctx, a.ID); len(rows) != 1 || rows[0].Input != 30 {
+		t.Errorf("usage later = %+v", rows)
+	}
+	if _, _, err := s.SessionUsageNow(ctx, "ses_none"); err == nil {
+		t.Error("a session that is not there has usage")
 	}
 }
 

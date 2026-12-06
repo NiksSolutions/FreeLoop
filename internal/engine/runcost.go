@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +20,12 @@ import (
 // the run was started from, up to the moment it began; Issues and Reviews are the
 // run's sessions. An unpriced model, or an agent that gave no tokens, is said, never
 // counted as nothing.
+//
+// The Board asks every few seconds, so every part comes from the usage per day and
+// session the store keeps, as the Usage page's do, a deleted session's included, and no
+// transcript is read (NFR-PERF-002). Usage per day cannot tell a call before the run
+// began from a later one that day, so the planning session's rows are kept in the run
+// as it begins.
 
 // CostByModel is what one model cost in a part of a run.
 type CostByModel struct {
@@ -71,15 +78,18 @@ func (e *Engine) runCost(ctx context.Context, r config.AFKRun) RunCost {
 	prices := config.EffectivePrices(e.Config())
 	out := RunCost{RunID: r.ID, PerIssue: []IssueCost{}}
 	if r.PlanningSession != "" {
-		out.Planning = e.sessionCost(ctx, prices, r.StartedAt, r.PlanningSession)
+		out.Planning = e.planningCost(ctx, prices, r)
 	}
 	var issues, reviews []string
 	for _, s := range r.Steps {
 		issues, reviews = append(issues, s.SessionID), append(reviews, s.ReviewID)
-		out.PerIssue = append(out.PerIssue, IssueCost{CostPart: e.sessionCost(ctx, prices, time.Time{}, s.SessionID, s.ReviewID), Issue: s.Issue, Commit: s.Commit})
 	}
-	out.Issues = e.sessionCost(ctx, prices, time.Time{}, issues...)
-	out.Reviews = e.sessionCost(ctx, prices, time.Time{}, reviews...)
+	used := e.usedBy(ctx, append(slices.Clone(issues), reviews...))
+	for _, s := range r.Steps {
+		out.PerIssue = append(out.PerIssue, IssueCost{CostPart: used.cost(prices, s.SessionID, s.ReviewID), Issue: s.Issue, Commit: s.Commit})
+	}
+	out.Issues = used.cost(prices, issues...)
+	out.Reviews = used.cost(prices, reviews...)
 	out.Total = out.Planning.Cost + out.Issues.Cost + out.Reviews.Cost
 	out.Unpriced = out.Planning.Unpriced || out.Issues.Unpriced || out.Reviews.Unpriced
 	return out
@@ -87,26 +97,134 @@ func (e *Engine) runCost(ctx context.Context, r config.AFKRun) RunCost {
 
 // issueCost is the cost of a run's step for an issue.
 func (e *Engine) issueCost(ctx context.Context, s config.AFKStep) IssueCost {
-	return IssueCost{CostPart: e.sessionCost(ctx, config.EffectivePrices(e.Config()), time.Time{}, s.SessionID, s.ReviewID), Issue: s.Issue, Commit: s.Commit}
+	return IssueCost{CostPart: e.sessionCost(ctx, config.EffectivePrices(e.Config()), s.SessionID, s.ReviewID), Issue: s.Issue, Commit: s.Commit}
 }
 
-// sessionCost prices what the sessions' model calls used, before a moment when one
-// is given, by model.
-func (e *Engine) sessionCost(ctx context.Context, prices []config.Price, before time.Time, sids ...string) CostPart {
+// sessionCost prices what the sessions' model calls used, by model.
+func (e *Engine) sessionCost(ctx context.Context, prices []config.Price, sids ...string) CostPart {
+	return e.usedBy(ctx, sids).cost(prices, sids...)
+}
+
+// sessionsUsed is what sessions used per day and model, as the store counted it from
+// their usage events (store.UsageReader), so a run costs what its calls cost on the
+// Usage page: a fork's copied calls were counted in its source.
+type sessionsUsed struct {
+	rows map[string][]config.DayUsage
+	err  error
+}
+
+// usedBy reads what the sessions used from the store's usage per day.
+func (e *Engine) usedBy(ctx context.Context, sids []string) sessionsUsed {
+	rows, err := e.store.SessionsUsage(ctx, sids)
+	return sessionsUsed{rows: rows, err: err}
+}
+
+// cost prices what some of the sessions used, by model. Usage that could not be read
+// is said as unpriced, not counted as nothing.
+func (s sessionsUsed) cost(prices []config.Price, sids ...string) CostPart {
+	var rows []config.DayUsage
+	unread := false
+	for _, sid := range sids {
+		if sid != "" {
+			rows, unread = append(rows, s.rows[sid]...), unread || s.err != nil
+		}
+	}
+	part := priceRows(prices, rows)
+	part.Unpriced = part.Unpriced || unread
+	return part
+}
+
+// priceRows prices usage per day by model (priceCalls). A turn an agent reported no
+// tokens for is said as unpriced.
+func priceRows(prices []config.Price, rows []config.DayUsage) CostPart {
 	var calls []usedOn
 	unreported := false
+	for _, r := range rows {
+		unreported = unreported || r.Unreported > 0
+		// Only calls with tokens are counted (store.UsageReader.Read); a row has none
+		// when it holds only turns the agent reported nothing for.
+		if r.Input+r.Output+r.CacheRead+r.CacheWrite <= 0 {
+			continue
+		}
+		calls = append(calls, usedOn{day: r.Day, u: store.Used{ProviderID: r.ProviderID, Model: r.Model,
+			Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite, CacheWrite1h: r.CacheWrite1h, Calls: r.Calls}})
+	}
+	part := priceCalls(prices, calls)
+	part.Unpriced = part.Unpriced || unreported
+	return part
+}
+
+// planningSoFar is what a planning session has spent as a run begins, from its usage
+// per day brought up to its transcript, and the moment the run begins, which those
+// rows hold for. Nil when there is no planning session or its usage cannot be read,
+// which leaves the planning to be read from the transcript when first asked.
+func (e *Engine) planningSoFar(ctx context.Context, sid string) ([]config.DayUsage, time.Time) {
+	if sid == "" {
+		return nil, time.Now().UTC()
+	}
+	rows, at, err := e.store.SessionUsageNow(ctx, sid)
+	if err != nil {
+		log.Printf("engine: the planning of a run from %s: %v", sid, err)
+		return nil, time.Now().UTC()
+	}
+	if rows == nil {
+		// Nothing spent, which is kept, apart from nothing kept (nil).
+		rows = []config.DayUsage{}
+	}
+	return rows, at.UTC()
+}
+
+// plannedUse is what a run's planning session's calls used before the run began.
+type plannedUse struct {
+	calls      []usedOn
+	unreported bool
+}
+
+// planningCost prices what a run's planning session's calls used before the run began:
+// the rows kept as it began. A run recorded before they were kept (1.0.2), or whose
+// planning could not be read then, has none; its planning session's transcript is read
+// up to the start the first time, and what it used kept: once the start has passed no
+// call can come before it.
+func (e *Engine) planningCost(ctx context.Context, prices []config.Price, r config.AFKRun) CostPart {
+	if r.PlanningUsage != nil {
+		return priceRows(prices, r.PlanningUsage)
+	}
+	key := r.ID + "\x00" + r.PlanningSession + "\x00" + r.StartedAt.Format(time.RFC3339Nano)
+	var p plannedUse
+	if v, ok := e.planned.Load(key); ok {
+		p = v.(plannedUse)
+	} else {
+		var err error
+		p.calls, p.unreported, err = e.foldUse(ctx, r.StartedAt, r.PlanningSession)
+		if err == nil && !r.StartedAt.IsZero() && time.Now().After(r.StartedAt) {
+			e.planned.Store(key, p)
+		}
+	}
+	part := priceCalls(prices, p.calls)
+	part.Unpriced = part.Unpriced || p.unreported
+	return part
+}
+
+// foldUse reads what the sessions' model calls used, before a moment when one is
+// given, from their transcripts, as the store's usage per day reads them. A session
+// that cannot be read adds nothing, and the error says so.
+func (e *Engine) foldUse(ctx context.Context, before time.Time, sids ...string) ([]usedOn, bool, error) {
+	var calls []usedOn
+	unreported := false
+	var errs []error
 	for _, sid := range sids {
 		if sid == "" {
 			continue
 		}
-		// As every total of usage reads it (store.UsageReader), so a run costs what its
-		// calls cost on the Usage page: a fork's copied calls were counted in its source.
+		// As every total of usage reads it (store.UsageReader).
 		usage, err := e.store.SessionUsageReader(ctx, sid)
 		if err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		evs, err := e.store.Events(ctx, sid, 0)
 		if err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		usage.FromStart(evs)
@@ -123,9 +241,7 @@ func (e *Engine) sessionCost(ctx context.Context, prices []config.Price, before 
 			calls = append(calls, usedOn{day: ev.TS.In(time.Local).Format(time.DateOnly), u: u})
 		}
 	}
-	part := priceCalls(prices, calls)
-	part.Unpriced = part.Unpriced || unreported
-	return part
+	return calls, unreported, errors.Join(errs...)
 }
 
 // usedOn is what a model call used, and on which day (YYYY-MM-DD).

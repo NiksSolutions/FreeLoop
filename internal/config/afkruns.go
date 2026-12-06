@@ -74,9 +74,30 @@ type AFKRun struct {
 	StartedBy string `json:"startedBy,omitempty"`
 	// PlanningSession is the session the run was started from, whose cost up to the
 	// start is the run's planning (WFL-015).
-	PlanningSession string    `json:"planningSession,omitempty"`
-	StartedAt       time.Time `json:"startedAt"`
-	EndedAt         time.Time `json:"endedAt,omitzero"`
+	PlanningSession string `json:"planningSession,omitempty"`
+	// PlanningUsage is what the planning session had spent when the run began, from the
+	// usage per day; empty when nothing. Nil for a run recorded before it was kept
+	// (1.0.2), or whose planning could not be read then: an older build ignores it.
+	PlanningUsage []DayUsage `json:"planningUsage,omitzero"`
+	StartedAt     time.Time  `json:"startedAt"`
+	EndedAt       time.Time  `json:"endedAt,omitzero"`
+}
+
+// DayUsage is what one model used in a session on one day (YYYY-MM-DD, local time), as
+// the usage per day counts it (PRV-008).
+type DayUsage struct {
+	Day        string `json:"day"`
+	ProviderID string `json:"providerId,omitempty"`
+	Model      string `json:"model"`
+	Input      int64  `json:"input,omitempty"`
+	Output     int64  `json:"output,omitempty"`
+	CacheRead  int64  `json:"cacheRead,omitempty"`
+	CacheWrite int64  `json:"cacheWrite,omitempty"`
+	// CacheWrite1h is the part of CacheWrite that lasts an hour.
+	CacheWrite1h int64 `json:"cacheWrite1h,omitempty"`
+	Calls        int64 `json:"calls,omitempty"`
+	// Unreported counts turns an external agent reported no tokens for.
+	Unreported int64 `json:"unreported,omitempty"`
 }
 
 // AFKStep is one issue of a run.

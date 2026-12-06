@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 )
 
@@ -645,4 +647,71 @@ func (s *Store) UsageRowsSince(ctx context.Context, since string) ([]UsageRow, e
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// SessionsUsage returns the usage per day and model of each of the sessions sids, a
+// deleted session's too, for what a workflow run cost (WFL-015) without reading their
+// transcripts. A session's rows come in the order they were first written, which is
+// that of their first calls.
+func (s *Store) SessionsUsage(ctx context.Context, sids []string) (map[string][]config.DayUsage, error) {
+	out := map[string][]config.DayUsage{}
+	var ids []any
+	for _, sid := range sids {
+		if sid != "" && !slices.Contains(ids, any(sid)) {
+			ids = append(ids, sid)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT session_id, day, provider_id, model, input, output, cache_read, cache_write, cache_write_1h, calls, unreported
+		 FROM usage WHERE session_id IN (?`+strings.Repeat(", ?", len(ids)-1)+`) ORDER BY rowid`, ids...)
+	if err != nil {
+		return nil, fmt.Errorf("store: usage of sessions: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sid string
+		var u config.DayUsage
+		if err := rows.Scan(&sid, &u.Day, &u.ProviderID, &u.Model, &u.Input, &u.Output, &u.CacheRead, &u.CacheWrite, &u.CacheWrite1h, &u.Calls, &u.Unreported); err != nil {
+			return nil, err
+		}
+		out[sid] = append(out[sid], u)
+	}
+	return out, rows.Err()
+}
+
+// SessionUsageNow brings a session's usage per day up to its transcript and returns it,
+// with the moment it holds for: no event is appended to the session meanwhile, so the
+// rows hold every call stamped up to that moment and none after it. A run's planning is
+// this as the run begins (WFL-015).
+func (s *Store) SessionUsageNow(ctx context.Context, sid string) ([]config.DayUsage, time.Time, error) {
+	t, err := s.transcript(ctx, sid)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	t.mu.Lock()
+	for t.closed {
+		// Released between the lookup and the lock.
+		t.mu.Unlock()
+		if t, err = s.transcript(ctx, sid); err != nil {
+			return nil, time.Time{}, err
+		}
+		t.mu.Lock()
+	}
+	defer t.mu.Unlock()
+	// The index is behind when it was not read since the file opened, or an append
+	// missed it; it catches up from indexed_seq.
+	if !t.search.loaded || t.search.seen < t.lastSeq {
+		if err := s.catchUp(ctx, t, sid); err != nil {
+			return nil, time.Time{}, fmt.Errorf("store: usage of %s: %w", sid, err)
+		}
+	}
+	at := s.now()
+	rows, err := s.SessionsUsage(ctx, []string{sid})
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return rows[sid], at, nil
 }

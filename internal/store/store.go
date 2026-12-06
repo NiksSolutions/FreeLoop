@@ -871,6 +871,11 @@ func migrate(db *sql.DB) error {
 	if err := attributeUsage(db); err != nil {
 		return err
 	}
+	// Usage by session, which the Board asks for every few seconds (WFL-015). An index
+	// an older build can live with, made outside the migrations as addedColumns are.
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS usage_session ON usage (session_id)`); err != nil {
+		return fmt.Errorf("store: index usage by session: %w", err)
+	}
 	if err := addLimitsTable(db); err != nil {
 		return err
 	}
