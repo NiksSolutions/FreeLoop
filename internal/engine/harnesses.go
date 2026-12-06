@@ -28,6 +28,9 @@ type HarnessInfo struct {
 	Kind        string `json:"kind"` // builtin | acp
 	Description string `json:"description"`
 	Notes       string `json:"notes"`
+	// Letters are the preset's own mark letters (GUI-034); empty takes the name's
+	// initials.
+	Letters string `json:"letters,omitempty"`
 	// UsesProvider is set for harnesses that run on one of the app's
 	// providers; an external agent brings its own model access.
 	UsesProvider bool `json:"usesProvider"`
@@ -79,7 +82,7 @@ func (e *Engine) ListHarnesses() []HarnessInfo {
 		if missing == "" {
 			_, missing, need = e.agentNode(p)
 		}
-		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook()})
+		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Letters: p.Letters, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook()})
 	}
 	return out
 }

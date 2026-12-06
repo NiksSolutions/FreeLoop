@@ -9,35 +9,6 @@
   margin: 0 0 4px;
 }
 
-.agent-choices {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.agent-choice {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 18px;
-  background: var(--surface);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-lg);
-  box-shadow: 0 0 0 4px var(--accent-soft);
-}
-
-.agent-choice p {
-  margin: 4px 0 0;
-}
-
-.agent-choice button {
-  flex: none;
-}
-
 /* The agents on the Providers page: one panel of rows, each an agent's mark, its name
    and whether it can start here; a row opens on what it needs and the button that
    starts a session with it. The default agent's row stands out. */
@@ -162,15 +133,9 @@
   margin: 0;
 }
 
-/* The Node.js an agent needs, and its download (HRN-022): beside the card's text in
-   the first-run guide, under it on the Providers page. */
+/* The Node.js an agent needs, and its download (HRN-022), in an agent's open row. */
 .node-offer {
   min-width: 0;
-}
-
-.agent-choice > .node-offer {
-  flex: none;
-  width: 18rem;
 }
 
 .node-progress {

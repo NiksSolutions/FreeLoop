@@ -24,6 +24,11 @@ type HarnessPreset struct {
 	ID          string `yaml:"-" json:"id"`
 	Name        string `yaml:"name" json:"name"`
 	Description string `yaml:"description,omitempty" json:"description"`
+	// Letters are the agent's mark (GUI-034): one or two letters or digits its
+	// sessions show in the sidebar and its row on the Providers page, unless the user
+	// chose others. Empty takes the name's initials. Left out of JSON when empty, so a
+	// preset approved before the field keeps its fingerprint.
+	Letters string `yaml:"letters,omitempty" json:"letters,omitempty"`
 	// Command and Args start the agent; it is run through the login shell
 	// so npx and similar resolve.
 	Command string   `yaml:"command" json:"command"`
@@ -126,6 +131,7 @@ func BuiltinPresets() []HarnessPreset {
 	return []HarnessPreset{{
 		ID:          ClaudeCodePresetID,
 		Name:        "Claude Code",
+		Letters:     "CC",
 		Description: "Use your Claude subscription or Anthropic account. Freeloop starts Claude Code, which signs in by itself.",
 		Command:     "npx",
 		Args:        []string{"-y", "@agentclientprotocol/claude-agent-acp@0.99.1"},
@@ -147,6 +153,7 @@ func BuiltinPresets() []HarnessPreset {
 	}, {
 		ID:          "gemini-cli",
 		Name:        "Gemini CLI",
+		Letters:     "GE",
 		Description: "Google's agent, with a Gemini API key.",
 		Command:     "npx",
 		Args:        []string{"-y", "@google/gemini-cli@0.66.0", "--acp"},
@@ -170,6 +177,7 @@ func BuiltinPresets() []HarnessPreset {
 	}, {
 		ID:          "codex",
 		Name:        "Codex CLI",
+		Letters:     "CX",
 		Description: "OpenAI's agent, with an API key or your ChatGPT plan.",
 		Command:     "npx",
 		Args:        []string{"-y", "@agentclientprotocol/codex-acp@2.5.0"},
@@ -184,6 +192,7 @@ func BuiltinPresets() []HarnessPreset {
 	}, {
 		ID:          "goose",
 		Name:        "goose",
+		Letters:     "GO",
 		Description: "Block's open-source agent, on the provider you set up for it.",
 		Command:     "goose",
 		Args:        []string{"acp"},
@@ -195,6 +204,7 @@ func BuiltinPresets() []HarnessPreset {
 	}, {
 		ID:          "opencode",
 		Name:        "OpenCode",
+		Letters:     "OC",
 		Description: "The open-source agent, on the providers you set up for it.",
 		Command:     "npx",
 		Args:        []string{"-y", "opencode-ai@1.19.5", "acp"},
@@ -209,6 +219,7 @@ func BuiltinPresets() []HarnessPreset {
 		// it signs in by itself (HRN-008).
 		ID:          "copilot",
 		Name:        "Copilot CLI",
+		Letters:     "CP",
 		Description: "GitHub's agent, with your Copilot plan.",
 		Command:     "npx",
 		Args:        []string{"-y", "@github/copilot@1.0.109", "--acp"},
@@ -256,6 +267,8 @@ func (p HarnessPreset) Validate() error {
 		return fieldErr("name", "a name is required")
 	case strings.TrimSpace(p.Command) == "":
 		return fieldErr("command", "a command is required")
+	case p.Letters != "" && !sourceLetters.MatchString(p.Letters):
+		return fieldErr("letters", "%q is not one or two letters or digits", p.Letters)
 	case p.Skills != "" && p.Skills != SkillsClaudePlugin:
 		return fieldErr("skills", "%q is not a way to give the agent skills; use %s or leave it out", p.Skills, SkillsClaudePlugin)
 	}

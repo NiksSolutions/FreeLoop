@@ -69,6 +69,18 @@ test("a session's mark comes from all of that", () => {
   assert.equal(sourceIndex(providers, harnesses, [], { anthropic: { letters: "<script>" } })({ harnessId: "builtin", providerId: "anthropic" }).letters, "AN");
 });
 
+test("an agent's preset names its own letters, which the user's choice still wins over", () => {
+  const agents = [{ id: "codex", name: "Codex CLI", letters: "CX" }, { id: "copilot", name: "Copilot CLI", letters: "CP" }, { id: "mine", name: "My Agent", letters: "<b>" }];
+  const of = sourceIndex(providers, agents, [], {});
+  assert.equal(of({ harnessId: "codex" }).letters, "CX");
+  assert.equal(of({ harnessId: "copilot" }).letters, "CP");
+  // Letters a preset file got wrong fall back to the initials.
+  assert.equal(of({ harnessId: "mine" }).letters, "MA");
+  assert.equal(sourceIndex(providers, agents, [], { codex: { letters: "Me" } })({ harnessId: "codex" }).letters, "Me");
+  // A provider of the same name is not an agent: its letters stay its own.
+  assert.equal(sourceIndex([{ id: "codex", name: "Codex CLI" }], agents, [], {})({ harnessId: "builtin", providerId: "codex" }).letters, "CC");
+});
+
 test("the built-in harness itself is no source, and what is gone is neutral", () => {
   const of = sourceIndex(providers, harnesses, [{ harnessId: "builtin", providerId: "deleted" }], null);
   const gone = of({ harnessId: "builtin", providerId: "deleted" });

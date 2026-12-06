@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { folderPlaceholder, secretStore } from "./platform.ts";
 import { EngineService, type Config, type HarnessInfo, type ProviderInfo } from "./api.ts";
 import { settingsSaver } from "./settingsSaver.ts";
@@ -8,6 +8,8 @@ import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { NodeOffer, useNode } from "./NodeInstall.tsx";
 import { GitOffer } from "./GitInstall.tsx";
+import AgentPicker from "./AgentPicker.tsx";
+import { sourceIndex, type SourceChoices } from "./source.ts";
 
 // The files and the command a trusted project's sessions use, named as they are.
 const AGENTS_MD = "AGENTS.md";
@@ -46,6 +48,8 @@ export default function Onboarding({ config, providers, harnesses, onProvidersCh
   const [trust, setTrust] = useState(false);
   const [busy, setBusy] = useState(false);
   const agents = harnesses.filter((h) => h.kind === "acp");
+  // Each agent's mark, as its sessions will show it (GUI-034).
+  const markOf = useMemo(() => sourceIndex(providers, harnesses, [], config.ui.sourceMarks as SourceChoices), [providers, harnesses, config.ui.sourceMarks]);
   const hasProvider = providers.some((p) => !p.builtin);
   const ready = hasProvider || agents.some((h) => !h.missing);
   // Choosing an agent makes it the default for new sessions.
@@ -108,26 +112,12 @@ export default function Onboarding({ config, providers, harnesses, onProvidersCh
             <section className="choice" aria-labelledby="choice-agent">
               <h3 id="choice-agent">{t("onboarding.agent.title")}</h3>
               <p className="muted">{t("onboarding.agent.intro")}</p>
-              <ul className="agent-choices">
-                {agents.map((h) => (
-                  <li key={h.id} className="agent-choice">
-                    <div>
-                      <strong>{h.name}</strong>
-                      {h.description && <p>{h.description}</p>}
-                      {h.notes && <p className="muted">{h.notes}</p>}
-                    </div>
-                    {h.node ? (
-                      <NodeOffer need={h.node} node={node} />
-                    ) : h.missing ? (
-                      <span className="error-text">{h.missing}</span>
-                    ) : (
-                      <button className="primary" onClick={() => chooseAgent(h)}>
-                        {t("onboarding.agent.use", { name: h.name })}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <AgentPicker
+                agents={agents}
+                markOf={(harnessId) => markOf({ harnessId })}
+                action={{ label: (h) => t("onboarding.agent.use", { name: h.name }), run: chooseAgent }}
+                offer={(need) => <NodeOffer need={need} node={node} />}
+              />
             </section>
           )}
           <details className="choice" open={hasProvider || agents.length === 0}>

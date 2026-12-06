@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { secretStore } from "./platform.ts";
 import { ask } from "./ask.ts";
 import { keyMoves, plainRemote } from "./addresses.ts";
@@ -6,7 +6,7 @@ import { EMPTY_FORM, presetOf, saveRequest, withPreset, type ProviderForm } from
 import { EngineService, errorText, type HarnessInfo, type ModelInfo, type PresetInfo, type ProviderInfo } from "./api.ts";
 import { t } from "./i18n.ts";
 import { NodeInstalled, NodeOffer, useNode } from "./NodeInstall.tsx";
-import SourceMark from "./SourceMark.tsx";
+import AgentPicker from "./AgentPicker.tsx";
 import type { Source } from "./source.ts";
 
 interface Props {
@@ -24,48 +24,6 @@ interface Props {
   onAgentsChanged?: () => void;
   // markOf is an agent's mark, the one its sessions show in the sidebar (GUI-034).
   markOf?: (harnessId: string) => Source;
-}
-
-// AgentRow is one agent on the Providers page: its mark, its name and whether it can
-// start here on one line, and what it needs and the button that starts a session with it
-// when the row is opened. The default agent stands out, as the one new sessions take.
-function AgentRow({ agent: h, mark, isDefault, onStart, offer }: { agent: HarnessInfo; mark?: Source; isDefault: boolean; onStart?: () => void; offer: ReactNode }) {
-  const status = h.node ? (
-    <span className="agent-row-status warn-text">{t("providers.agents.needsNode")}</span>
-  ) : h.missing ? (
-    <span className="agent-row-status error-text">{t("providers.agents.unavailable")}</span>
-  ) : (
-    <span className="agent-row-status ok">{t("providers.agents.ready")}</span>
-  );
-  return (
-    <li>
-      <details className={isDefault ? "agent-row agent-row-default" : "agent-row"}>
-        <summary>
-          {mark ? <SourceMark source={mark} /> : <span className="source-mark" aria-hidden="true" />}
-          <span className="agent-row-name">{h.name}</span>
-          {isDefault && (
-            <span className="badge" title={t("providers.agents.default")}>
-              {t("providers.agents.defaultShort")}
-            </span>
-          )}
-          {status}
-        </summary>
-        <div className="agent-row-body">
-          {h.description && <p>{h.description}</p>}
-          {h.notes && <p className="muted">{h.notes}</p>}
-          {h.missing && !h.node && <p className="error-text">{h.missing}</p>}
-          {offer}
-          {!h.missing && onStart && (
-            <div className="row">
-              <button className="primary" onClick={onStart}>
-                {t("providers.agents.start", { name: h.name })}
-              </button>
-            </div>
-          )}
-        </div>
-      </details>
-    </li>
-  );
 }
 
 // A connection test, kept as what happened and written at render, so a change of
@@ -147,21 +105,13 @@ export default function Providers({ providers, onChanged, onError, agents, defau
         <section className="choice" aria-labelledby="signed-in-agents">
           <h3 id="signed-in-agents">{t("providers.agents.title")}</h3>
           <p className="muted">{t("providers.agents.intro")}</p>
-          <div className="agent-picker">
-            <div className="agent-picker-head">{t("providers.agents.summary", { count: agents.length, ready: agents.filter((h) => !h.missing).length })}</div>
-            <ul>
-              {agents.map((h) => (
-                <AgentRow
-                  key={h.id}
-                  agent={h}
-                  mark={markOf?.(h.id)}
-                  isDefault={defaultProfileId === h.id}
-                  onStart={onStartWith && (() => onStartWith(h.id))}
-                  offer={h.node ? <NodeOffer need={h.node} node={node} /> : null}
-                />
-              ))}
-            </ul>
-          </div>
+          <AgentPicker
+            agents={agents}
+            markOf={markOf}
+            defaultId={defaultProfileId}
+            action={onStartWith && { label: (h) => t("providers.agents.start", { name: h.name }), run: (h) => onStartWith(h.id) }}
+            offer={(need) => <NodeOffer need={need} node={node} />}
+          />
           <NodeInstalled node={node} />
         </section>
       )}

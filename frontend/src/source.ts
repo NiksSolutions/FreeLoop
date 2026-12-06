@@ -7,7 +7,9 @@ import { locale, t } from "./i18n.ts";
 
 export const SLOTS = 8;
 
-export type Named = { id: string; name: string };
+// An agent's preset may name its own letters (config.HarnessPreset.Letters), so agents
+// whose names start alike, such as Codex CLI and Copilot CLI, do not share CC.
+export type Named = { id: string; name: string; letters?: string };
 // A provider as the engine lists it: its type and preset say whose it is.
 export type ProviderNamed = Named & { type?: string; preset?: string };
 type Runs = { harnessId?: string | null; providerId?: string | null };
@@ -105,7 +107,8 @@ export function sourceIndex(providers: readonly ProviderNamed[], harnesses: read
     const id = sourceId(r);
     const name = sourceName(r, providers, harnesses);
     const chosen = choices?.[id]?.letters;
-    const letters = chosen && validLetters(chosen) ? chosen : "";
+    const own = external(r) ? harnesses.find((h) => h.id === r.harnessId)?.letters : undefined;
+    const letters = chosen && validLetters(chosen) ? chosen : own && validLetters(own) ? own : "";
     const icon = validIcon(choices?.[id]?.icon) ? choices![id]!.icon! : null;
     return { id, name, letters: letters || defaultLetters(name), slot: slots.get(id) ?? 0, icon };
   };
