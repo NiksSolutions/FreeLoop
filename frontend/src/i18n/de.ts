@@ -908,6 +908,8 @@ export const de = translationOf<typeof en>()({
   "session.earlier.gap": "Der frühere Teil dieser Sitzung ließ sich nicht der Reihe nach lesen. Die Sitzung erneut öffnen.",
   "session.later.show": "Spätere Nachrichten zeigen",
   "session.later.end": "Zum Ende",
+  "session.approvalJump": "Erlaubnis nötig",
+  "session.approvalJump.tip": "Die wartende Anfrage zeigen. Das entscheidet nichts.",
   "session.earlier.counting": "Wird gezählt…",
   "session.working": "Arbeitet…",
   "session.prompt.label": "Argumente von /{name}",

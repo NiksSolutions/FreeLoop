@@ -73,7 +73,9 @@ The letters Y, A and N work only when no text field has focus. These work from a
 
 In Needs attention, J and K or the arrow keys choose which request the keys answer.
 
-> A card ignores these keys for a moment after it becomes the one they answer, when it appears or the one before it is answered, so a key you pressed for something else can't approve a call you haven't read. A held key answers once, no key answers while a dialog such as the command palette is open, and a plan is answered only with its own buttons, in its session.
+In a session, the keys answer a request only while its card is on screen. If you have scrolled away from it or collapsed its tool card, they do nothing, and **Permission needed ↓** appears at the edge of the conversation. Choose it to scroll to the request. It decides nothing.
+
+> A card ignores these keys for a moment after it becomes the one they answer, when it appears, comes into view or the one before it is answered, so a key you pressed for something else can't approve a call you haven't read. A held key answers once, no key answers while a dialog such as the command palette is open, and a plan is answered only with its own buttons, in its session.
 
 ## Earlier prompts and completion in the message box
 

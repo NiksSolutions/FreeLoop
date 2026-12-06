@@ -29,7 +29,8 @@ import {
 import { heardChange, pickLabel } from "./a11y.ts";
 import { useDismiss, useDismissOpen } from "./useDismiss.ts";
 import { placeholder, tabAction } from "./composer.ts";
-import { noteApprovalTarget, openSessionEvent } from "./ToolView.tsx";
+import { openSessionEvent } from "./ToolView.tsx";
+import { firstApproval, noteApprovalTarget, revealApproval, useApprovalPlace } from "./approvalSight.ts";
 import { ItemView, TodoList } from "./TranscriptItem.tsx";
 import { AttachmentChips, useAttachments, type ComposerExtras } from "./ComposerAttachments.tsx";
 import { useSessionCommands } from "./useSessionCommands.ts";
@@ -122,6 +123,18 @@ function panelOpenInitially(): boolean {
     // no stored choice
   }
   return stored === null ? window.innerWidth > 1000 : stored === "1";
+}
+
+// ApprovalJump announces a request waiting out of view, at the conversation's upper or
+// lower edge (issue 107). It scrolls to the request's card and decides nothing.
+function ApprovalJump({ side, onShow }: { side: "above" | "below"; onShow: () => void }) {
+  return (
+    <div className={`approval-jump approval-jump-${side}`}>
+      <button type="button" title={t("session.approvalJump.tip")} onClick={onShow}>
+        {t("session.approvalJump")} <span aria-hidden="true">{side === "above" ? "↑" : "↓"}</span>
+      </button>
+    </div>
+  );
 }
 
 export default function SessionView({ session, transcript, focus, prices, onForked, profiles, provider, providers, environment, harness, project, onProjectsChanged, allowBypass, configVersion, onError, onDeleted, onOpenWindow, knownTags = [], onOpenCompare, active = true, onClosePane, onPaneDrag, source, onRunAFK, onOpenModelSets, onOpenSettings, onShowRun }: Props) {
@@ -540,6 +553,32 @@ export default function SessionView({ session, transcript, focus, prices, onFork
 
   // Following the end, drawing earlier and later items, and a search hit's place.
   const { holdBottom, conversation, lastTop, lastInput, pointerDown, readerInput, readerMovedUp, toTheEnd, start, until, drawnRuns, drawEarlier, drawLater, drawTheEnd, focused, setAim, aims } = useConversationScroll({ view, focus, layoutBox });
+
+  // A request waiting out of view is announced at the conversation's edge, since the
+  // approval keys answer only a card on screen (issue 107). The control scrolls to the
+  // card and decides nothing; the keys' grace period then runs from when it shows.
+  const firstWaiting = view.waiting[0];
+  const firstDrawnKey = drawnRuns[0]?.items[0]?.key;
+  const approvalAt = useApprovalPlace(conversation, view.waiting.length, firstWaiting && firstDrawnKey !== undefined && Number(firstWaiting.key) < Number(firstDrawnKey) ? "above" : "below");
+  const showApproval = () => {
+    const box = conversation.current;
+    const card = firstApproval(box);
+    if (!box || !card) {
+      // Not drawn: the jump a search hit makes draws it and what is around it.
+      if (firstWaiting) setAim({ seq: Number(firstWaiting.key), n: ++aims.current });
+      return;
+    }
+    const go = () => {
+      if (!card.isConnected) return;
+      holdBottom.current = true;
+      revealApproval(card);
+      // At the end the view goes on following it.
+      holdBottom.current = settledPlace(true, toTheEnd(box));
+    };
+    go();
+    // Items above have estimated heights until drawn; once more when they settle.
+    setTimeout(go, 80);
+  };
 
   useEffect(() => {
     if (!view.running) setQueued(0);
@@ -1341,6 +1380,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
         <div className="sr-only" role="status" aria-live="polite">
           {active && announcement}
         </div>
+        {approvalAt === "above" && <ApprovalJump side="above" onShow={showApproval} />}
         <div
           ref={conversation}
           className="conversation"
@@ -1425,6 +1465,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
           )}
           {view.running && <p className="muted working">{t(view.status === "queued" ? "session.working.queued" : "session.working")}</p>}
         </div>
+        {approvalAt === "below" && <ApprovalJump side="below" onShow={showApproval} />}
 
         {promptForm && promptForm.command.prompt && (
           <form

@@ -169,8 +169,9 @@ export function approvalChord(kind: ApprovalKind): string {
   return kind === "allow_once" ? chord("Enter") : kind === "allow_always" ? chord("Enter", true) : chord("Backspace", true);
 }
 
-// A card ignores shortcuts this long after it becomes the one they answer, so a
-// key pressed for something else cannot approve a call nobody has read.
+// A card ignores shortcuts this long after it becomes the one they answer and, in the
+// conversation, after it comes into view (ApprovalSight), so a key pressed for
+// something else cannot approve a call nobody has read.
 export const APPROVAL_GRACE_MS = 400;
 
 // KeyPress is a key event as the approval keys read it.
@@ -204,25 +205,60 @@ export function keyTime(e: { timeStamp: number }): number {
   return e.timeStamp > 0 ? e.timeStamp : approvalClock();
 }
 
-// ApprovalTarget remembers what the approval keys answer and since when: the grace
-// period runs from when a card or request becomes the one they answer, so a redraw,
-// such as a note being typed, does not start it again, and answering one starts it
-// for the next.
-export class ApprovalTarget<T> {
-  #of: T | null = null;
-  #at = 0;
+// Box is where something stands on the page, top to bottom, as a bounding rectangle
+// gives it.
+export interface Box {
+  top: number;
+  bottom: number;
+}
 
-  // set says what the keys answer now; the time stands while that stays the same.
-  set(of: T | null, now: number) {
-    if (of === this.#of) return;
-    this.#of = of;
-    this.#at = now;
-  }
+// A rectangle's edge may sit a fraction of a pixel outside what holds it.
+const EDGE = 1;
 
-  // since is when `of` became what the keys answer: now, if it was not that.
-  since(of: T, now: number): number {
-    this.set(of, now);
-    return this.#at;
+// approvalShows is the rule for a request's card being on screen, which the approval
+// keys need before they answer it (issue 107): a key must never decide what the user
+// has not seen. The card is the approval block (what is asked, the note and the
+// buttons), area the conversation's visible part, and open is false when a collapsed
+// tool card holds it. It shows when it is not in a collapsed card and the whole block
+// lies inside the area; a block taller than the area shows once its buttons lie wholly
+// inside it. Something with no height is not drawn, so it does not show.
+export function approvalShows(at: { card: Box | null; buttons: Box | null; area: Box | null; open: boolean }): boolean {
+  const { card, buttons, area } = at;
+  if (!at.open || !card || !buttons || !area) return false;
+  if (card.bottom <= card.top || buttons.bottom <= buttons.top || area.bottom <= area.top) return false;
+  const inside = (b: Box) => b.top >= area.top - EDGE && b.bottom <= area.bottom + EDGE;
+  if (inside(card)) return true;
+  return card.bottom - card.top > area.bottom - area.top && inside(buttons);
+}
+
+// approvalSide says where a request out of view is, for the control that scrolls to
+// it: above when it begins above the visible area, else below.
+export function approvalSide(of: Box, area: Box): "above" | "below" {
+  return of.top < area.top ? "above" : "below";
+}
+
+// ApprovalSight remembers which request the approval keys answer and since when its
+// card has been showing: the grace period runs from when the card came into view, by
+// the request's ID. So a redraw, such as a note being typed, does not start it again;
+// a second request on the same tool call starts its own, though the card's element is
+// the same; and a card that left the view and came back starts it anew.
+export class ApprovalSight {
+  #id: string | null = null;
+  #since = 0;
+
+  // note says which request the keys would answer now and whether its card shows. It
+  // returns since when that request has been showing, or null when none is: then the
+  // keys answer nothing.
+  note(id: string | null, shows: boolean, now: number): number | null {
+    if (id === null || !shows) {
+      this.#id = null;
+      return null;
+    }
+    if (id !== this.#id) {
+      this.#id = id;
+      this.#since = now;
+    }
+    return this.#since;
   }
 }
 

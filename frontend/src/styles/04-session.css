@@ -537,6 +537,38 @@ button.ghost[aria-pressed="true"] {
   flex-wrap: wrap;
 }
 
+/* A request waiting out of view (issue 107): a pill over the conversation's upper or
+   lower edge that scrolls to its card. Its holder has no height, so nothing moves when
+   it comes and goes. */
+.approval-jump {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.approval-jump button {
+  position: absolute;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+
+.approval-jump-above button {
+  top: 8px;
+}
+
+.approval-jump-below button {
+  bottom: 8px;
+}
+
 .approval-buttons kbd {
   margin-left: 6px;
   padding: 0 5px;

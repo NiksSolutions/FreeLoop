@@ -974,6 +974,9 @@ export const en = {
   "session.earlier.gap": "The earlier part of this session could not be read in order. Open it again.",
   "session.later.show": "Show later messages",
   "session.later.end": "Go to the end",
+  // A request waiting out of view; an arrow follows the words.
+  "session.approvalJump": "Permission needed",
+  "session.approvalJump.tip": "Show the request that is waiting. This decides nothing.",
   "session.earlier.counting": "Counting…",
   "session.working": "Working…",
   // The form for an MCP prompt's arguments.

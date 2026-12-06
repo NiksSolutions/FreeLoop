@@ -73,7 +73,9 @@ Die Buchstaben Y, A und N funktionieren nur, wenn kein Textfeld den Fokus hat. D
 
 In Braucht Aufmerksamkeit wählen J und K oder die Pfeiltasten, welche Anfrage die Tasten beantworten.
 
-> Eine Karte ignoriert diese Tasten kurz, nachdem sie zu der geworden ist, die die Tasten beantworten, wenn sie erscheint oder die vorige beantwortet wurde, sodass eine für etwas anderes gedrückte Taste keinen Aufruf freigeben kann, der noch nicht gelesen wurde. Eine gehaltene Taste antwortet einmal, keine Taste antwortet, solange ein Dialog wie die Befehlspalette offen ist, und ein Plan wird nur mit seinen eigenen Schaltflächen beantwortet, in seiner Sitzung.
+In einer Sitzung beantworten die Tasten eine Anfrage nur, solange ihre Karte zu sehen ist. Ist sie weggescrollt oder ihre Werkzeugkarte eingeklappt, tun sie nichts, und am Rand der Unterhaltung erscheint **Erlaubnis nötig ↓**. Ein Klick darauf scrollt zur Anfrage. Entschieden wird damit nichts.
+
+> Eine Karte ignoriert diese Tasten kurz, nachdem sie zu der geworden ist, die die Tasten beantworten, wenn sie erscheint, in Sicht kommt oder die vorige beantwortet wurde, sodass eine für etwas anderes gedrückte Taste keinen Aufruf freigeben kann, der noch nicht gelesen wurde. Eine gehaltene Taste antwortet einmal, keine Taste antwortet, solange ein Dialog wie die Befehlspalette offen ist, und ein Plan wird nur mit seinen eigenen Schaltflächen beantwortet, in seiner Sitzung.
 
 ## Frühere Prompts und Vervollständigung im Nachrichtenfeld
 

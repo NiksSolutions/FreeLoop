@@ -3,7 +3,8 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { editMark, kindMark, quietCommand, toolStatusLabel, visibleCommand } from "./a11y.ts";
 import { EngineService } from "./api.ts";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
-import { ApprovalTarget, approvalClock, approvalHint, approvalKey, coveredByDialog, formLabel, isTextField, keyTime, optionKind, optionLabel } from "./shortcuts.ts";
+import { approvalHint, approvalKey, coveredByDialog, formLabel, isTextField, keyTime, optionKind, optionLabel } from "./shortcuts.ts";
+import { approvalSince, noteApprovalTarget } from "./approvalSight.ts";
 import { awaitingDecision, hookFailedText, lineDiff, phoneName, type Item, type PermissionOption, type ToolContent } from "./transcript.ts";
 import { planText } from "./planView.ts";
 import { agentQuestions } from "./forms.ts";
@@ -37,16 +38,6 @@ function decisionText(outcome: string, actor: string): string {
   if (outcome === "denied") return t("tool.decision.denied", { actor: name });
   if (outcome === "cancelled") return t("tool.decision.cancelled", { actor: name });
   return t("tool.decision.other", { outcome, actor: name });
-}
-
-// The approval keys answer the first waiting card of the active pane (GUI-017), and
-// its grace period runs from when it became that card.
-const keysTarget = new ApprovalTarget<Element>();
-
-// noteApprovalTarget looks again for the card the keys answer, after what can change
-// it: a card appearing or answered, another pane becoming the active one.
-export function noteApprovalTarget() {
-  keysTarget.set((document.querySelector(".pane-active") ?? document).querySelector(".approval"), approvalClock());
 }
 
 export default function ToolView({ item, roots = [], onError }: { item: Extract<Item, { kind: "tool" }>; roots?: string[]; onError: (err: unknown) => void }) {
@@ -88,15 +79,18 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
   // A plan reads as a document, from either agent (GUI-043).
   const plan = planText(item);
 
-  // Shortcuts (GUI-006) go to the first waiting card on screen only.
+  // Shortcuts (GUI-006) go to the first waiting card of the active pane, and only
+  // while it is on screen (issue 107).
   const box = useRef<HTMLDivElement>(null);
   const decideNow = useEffectEvent((optionId: string) => decide(optionId));
-  // A waiting card that comes or goes can change the one the keys answer.
+  // A waiting card that comes or goes can change the one the keys answer, and so does
+  // another request on the same call: its grace period is its own.
+  const requestId = item.permission?.requestId;
   useEffect(() => {
     if (!waiting) return;
     noteApprovalTarget();
     return noteApprovalTarget;
-  }, [waiting]);
+  }, [waiting, requestId]);
   useEffect(() => {
     // A keypress never sends a form, nor decides a plan: each is answered through its
     // own controls, which say what follows.
@@ -107,7 +101,12 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
       if (pane && !pane.classList.contains("pane-active")) return;
       if (!box.current || (pane ?? document).querySelector(".approval") !== box.current) return;
       const now = keyTime(e);
-      const key = approvalKey(e, { inField: isTextField(e.target), covered: coveredByDialog(box.current), since: keysTarget.since(box.current, now), now });
+      // A card out of view, or inside a collapsed tool card, takes no key and leaves
+      // the key to whatever else it was meant for: a key never decides what the user
+      // has not seen. The grace period runs from when the card came into view.
+      const since = approvalSince(box.current, now);
+      if (since === null) return;
+      const key = approvalKey(e, { inField: isTextField(e.target), covered: coveredByDialog(box.current), since, now });
       const opt = key && item.permission?.options.find((o) => optionKind(o.kind) === key.kind);
       if (!opt) return;
       e.preventDefault();
@@ -222,12 +221,12 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
             </p>
           )}
           {waiting && plan !== null && (
-            <div className="approval plan-approval" role="group" aria-label={t("tool.approvePlan")} ref={box}>
+            <div className="approval plan-approval" role="group" aria-label={t("tool.approvePlan")} data-request={requestId} ref={box}>
               <PlanDecision item={item} onError={onError} />
             </div>
           )}
           {waiting && plan === null && (
-            <div className="approval" role="group" aria-label={form ? t("tool.formAsks", { server: form.server }) : t("tool.approveCall")} ref={box}>
+            <div className="approval" role="group" aria-label={form ? t("tool.formAsks", { server: form.server }) : t("tool.approveCall")} data-request={requestId} ref={box}>
               {form && <McpFormView form={form} state={mcpForm} />}
               {item.permission?.command && (
                 <p>{tNodes("tool.runCommand", { command: <code>{item.permission.command}</code> })}</p>

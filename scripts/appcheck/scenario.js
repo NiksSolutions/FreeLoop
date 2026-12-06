@@ -401,6 +401,89 @@ await step("a running turn stays at the end, frame by frame", async () => {
   check("a running turn stays at the end, frame by frame", toTheEnd(c) <= 60 && far <= seen.length * 0.05, `${far} of ${seen.length} frames over 60 px, worst ${Math.round(Math.max(...seen))}, at the end ${Math.round(toTheEnd(c))}`);
 });
 
+// Issue 107 (GUI-006, GUI-017): Y, A and N answer only a request whose card is on
+// screen. With the reader scrolled up, or the card collapsed, a key decides nothing and
+// is left alone; a "Permission needed" control at the conversation's edge scrolls to the
+// card and decides nothing; and the keys' grace period runs from when the card shows.
+await step("an approval key answers only a card on screen", async () => {
+  const pane = activePane();
+  const c = conversation();
+  await atEnd(c);
+  const ended = () => all(".turn-stop", pane).length;
+  const before = ended();
+  const box = await until("the message box", () => pane.querySelector(".composer textarea"));
+  box.focus();
+  type(box, "go");
+  await sleep(50);
+  (await until("Send to be enabled", () => { const b = named(".composer-actions button.primary", "Send", pane); return b && !b.disabled && b; })).click();
+  try {
+    // The reader scrolls well up while the agent works: the request arrives below the fold.
+    await sleep(100);
+    c.dispatchEvent(new WheelEvent("wheel", { deltaY: -900, bubbles: true }));
+    await heard(c, "scroll", () => { c.scrollTop = Math.max(0, c.scrollTop - 900); });
+    const card = await until("the request", () => pane.querySelector(".approval"), 20000);
+    const request = card.dataset.request;
+    const waits = () => { const a = pane.querySelector(".approval"); return !!a && a.dataset.request === request && !a.querySelector(".approval-buttons button:disabled"); };
+    const inView = () => {
+      const a = pane.querySelector(".approval")?.getBoundingClientRect();
+      const v = c.getBoundingClientRect();
+      return !!a && a.height > 0 && a.top >= v.top - 1 && a.bottom <= v.bottom + 1;
+    };
+    const jump = () => pane.querySelector(".approval-jump button");
+    const where = () => `${Math.round(toTheEnd(c))} px from the end, the card ${inView() ? "in view" : "out of view"}, ${jump() ? `"${jump().textContent}" shown` : "no control"}`;
+    // A key as pressed with the focus outside any text field; true when something took it.
+    const y = () => !document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "y", bubbles: true, cancelable: true }));
+    document.activeElement?.blur();
+    await sleep(700);
+    check("the request waits out of view", waits() && !inView(), where());
+    const control = await until("the Permission needed control", jump, 4000).catch(() => null);
+    check("a request out of view is announced below the conversation", !!control && /^Permission needed\s*↓$/.test(control.textContent.trim()) && !!control.closest(".approval-jump-below"), where());
+    check("the announcement is a button the keyboard reaches", control?.tagName === "BUTTON" && !control.disabled && control.tabIndex >= 0);
+    let taken = y();
+    await sleep(700);
+    check("Y decides nothing while the card is out of view", waits() && !taken, `${taken ? "the key was taken; " : ""}${where()}`);
+    check("the control stays while the request is out of view", !!jump(), where());
+
+    // The control scrolls to the card and decides nothing; a Y in the same moment is
+    // within the grace period, which runs from when the card shows.
+    jump().click();
+    taken = y();
+    check("the control brings the card into view", inView(), where());
+    await sleep(200);
+    check("the control decides nothing, and a Y at once is taken and answers nothing", waits() && taken, `${taken ? "" : "the key was not taken; "}${where()}`);
+    check("the control goes once the card shows", !jump() && inView(), where());
+
+    // Collapsed: the card is on the page and not on screen.
+    await sleep(600);
+    const tool = pane.querySelector(".approval").closest("details.tool");
+    await heard(tool, "toggle", () => tool.querySelector("summary").click());
+    await sleep(600);
+    taken = y();
+    await sleep(600);
+    check("Y decides nothing while the tool card is collapsed", waits() && !taken && !tool.open, `${taken ? "the key was taken; " : ""}${tool.open ? "the card is open; " : ""}${where()}`);
+    const again = await until("the control for the collapsed card", jump, 4000).catch(() => null);
+    check("a request in a collapsed card is announced", !!again, where());
+    again?.click();
+    taken = y();
+    await sleep(200);
+    check("the control opens the card, and the grace period starts again", tool.open && inView() && waits() && taken, `${tool.open ? "" : "the card is closed; "}${taken ? "" : "the key was not taken; "}${where()}`);
+
+    // Past the grace period, with the card on screen and the focus elsewhere, Y answers (GUI-017).
+    await sleep(600);
+    y();
+    const answered = await until("Y to answer it", () => !waits(), 8000).catch(() => false);
+    check("Y answers the request once its card has shown a moment", answered, where());
+  } finally {
+    // Whatever the turn still asks is allowed, so it ends, and the view follows the end again.
+    await until("the turn to end", () => {
+      pane.querySelector(".approval-buttons button.primary:not(:disabled)")?.click();
+      return ended() > before;
+    }, 30000).catch(() => {});
+    c.dispatchEvent(new WheelEvent("wheel", { deltaY: 5000, bubbles: true }));
+    await atEnd(c);
+  }
+});
+
 // Events reach the window in batches, one per frame (NFR-PERF-001): a turn's chunks
 // redraw the app far less often than there are events.
 await step("a turn's events redraw the app once per batch", async () => {

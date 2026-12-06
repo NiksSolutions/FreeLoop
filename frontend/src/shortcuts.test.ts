@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { APPROVAL_GRACE_MS, ApprovalTarget, approvalClock, approvalHint, approvalKey, keyTime, approvalShortcut, formLabel, optionLabel, bindingOf, bindingProblem, comboOf, isTextField, keyLabel, optionKind, pressed, setBindings } from "./shortcuts.ts";
+import { APPROVAL_GRACE_MS, ApprovalSight, approvalShows, approvalSide, approvalClock, approvalHint, approvalKey, keyTime, approvalShortcut, formLabel, optionLabel, bindingOf, bindingProblem, comboOf, isTextField, keyLabel, optionKind, pressed, setBindings } from "./shortcuts.ts";
 import { setPlatform } from "./platform.ts";
 import { setLanguage } from "./i18n.ts";
 
@@ -62,19 +62,88 @@ test("a held key, a key taken or composing, and any key under a dialog answer no
   assert.equal(approvalKey(event("Enter", { metaKey: true }), at({ covered: true, inField: true })), null);
 });
 
-test("the grace period runs from when one becomes what the keys answer, not from each redraw", () => {
-  const target = new ApprovalTarget<string>();
-  target.set("a", 1000);
-  // A note typed on the card redraws it: its time stands.
-  target.set("a", 1300);
-  assert.equal(target.since("a", 1350), 1000);
-  // Answering it makes the next one the target, from then.
-  target.set("b", 2000);
-  assert.equal(target.since("b", 2100), 2000);
-  // One the keys did not know they answer starts now.
-  assert.equal(target.since("c", 2500), 2500);
-  target.set(null, 3000);
-  assert.equal(target.since("c", 3100), 3100);
+// Issue 107: the keys answer only a card on screen. The conversation's visible area
+// here runs from 100 to 700.
+const area = { top: 100, bottom: 700 };
+const shows = (card: { top: number; bottom: number } | null, buttons: { top: number; bottom: number } | null, open = true) => approvalShows({ card, buttons, area, open });
+
+test("a card shows when its whole block lies inside the conversation's visible area", () => {
+  assert.equal(shows({ top: 400, bottom: 520 }, { top: 480, bottom: 510 }), true);
+  // At the very edges, and a fraction of a pixel over them.
+  assert.equal(shows({ top: 100, bottom: 700 }, { top: 660, bottom: 690 }), true);
+  assert.equal(shows({ top: 99.5, bottom: 700.5 }, { top: 660, bottom: 690 }), true);
+  // Below the fold, wholly or with its buttons cut.
+  assert.equal(shows({ top: 900, bottom: 1020 }, { top: 980, bottom: 1010 }), false);
+  assert.equal(shows({ top: 600, bottom: 720 }, { top: 680, bottom: 710 }), false);
+  // Its buttons whole but its last pixels out: still not the whole block.
+  assert.equal(shows({ top: 590, bottom: 710 }, { top: 660, bottom: 690 }), false);
+  // Above the view, wholly, or with what is asked cut off and the buttons showing.
+  assert.equal(shows({ top: -300, bottom: -180 }, { top: -220, bottom: -190 }), false);
+  assert.equal(shows({ top: 40, bottom: 160 }, { top: 120, bottom: 150 }), false);
+});
+
+test("a card taller than the view shows once its buttons are wholly inside it", () => {
+  assert.equal(shows({ top: -200, bottom: 705 }, { top: 660, bottom: 695 }), true);
+  assert.equal(shows({ top: -200, bottom: 760 }, { top: 710, bottom: 750 }), false);
+  assert.equal(shows({ top: 90, bottom: 1200 }, { top: 1150, bottom: 1190 }), false);
+});
+
+test("a card in a collapsed tool card, or not drawn, does not show", () => {
+  assert.equal(shows({ top: 400, bottom: 520 }, { top: 480, bottom: 510 }, false), false);
+  // What a collapsed card's content measures: nothing.
+  assert.equal(shows({ top: 0, bottom: 0 }, { top: 0, bottom: 0 }), false);
+  assert.equal(shows({ top: 400, bottom: 520 }, { top: 480, bottom: 480 }), false);
+  assert.equal(shows(null, null), false);
+  assert.equal(approvalShows({ card: { top: 400, bottom: 520 }, buttons: { top: 480, bottom: 510 }, area: null, open: true }), false);
+  // A conversation that is itself not drawn, such as a hidden pane's.
+  assert.equal(approvalShows({ card: { top: 0, bottom: 0 }, buttons: { top: 0, bottom: 0 }, area: { top: 0, bottom: 0 }, open: true }), false);
+});
+
+test("a request out of view is above or below", () => {
+  assert.equal(approvalSide({ top: -220, bottom: -190 }, area), "above");
+  assert.equal(approvalSide({ top: 99, bottom: 130 }, area), "above");
+  assert.equal(approvalSide({ top: 980, bottom: 1010 }, area), "below");
+  assert.equal(approvalSide({ top: 680, bottom: 710 }, area), "below");
+});
+
+test("the grace period runs from when the card came into view, not from each redraw", () => {
+  const sight = new ApprovalSight();
+  // A request that arrives out of view answers nothing, however long it waits.
+  assert.equal(sight.note("r1", false, 1000), null);
+  assert.equal(sight.note("r1", false, 9000), null);
+  // Scrolled into view: the grace period starts then, not when it arrived.
+  assert.equal(sight.note("r1", true, 9500), 9500);
+  const y = event("y");
+  assert.deepEqual(approvalKey(y, at({ since: sight.note("r1", true, 9500)!, now: 9500 })), { kind: "allow_once", early: true });
+  assert.deepEqual(approvalKey(y, at({ since: sight.note("r1", true, 9600)!, now: 9600 })), { kind: "allow_once", early: true });
+  // A note typed on the card redraws it: its time stands, and the key answers after the grace.
+  assert.equal(sight.note("r1", true, 9700), 9500);
+  assert.deepEqual(approvalKey(y, at({ since: sight.note("r1", true, 9500 + APPROVAL_GRACE_MS)!, now: 9500 + APPROVAL_GRACE_MS })), { kind: "allow_once", early: false });
+});
+
+test("each request has its own grace period, also a second one on the same card", () => {
+  const sight = new ApprovalSight();
+  assert.equal(sight.note("r1", true, 1000), 1000);
+  assert.equal(sight.note("r1", true, 5000), 1000);
+  // The first was answered and a second landed on the same tool call in the same
+  // moment: the card's element is the same, the request is not.
+  assert.equal(sight.note("r2", true, 5000), 5000);
+  assert.equal(approvalKey(event("y"), at({ since: 5000, now: 5100 }))?.early, true);
+  assert.equal(sight.note("r2", true, 5600), 5000);
+  // No request waiting, then one: it starts when it shows.
+  assert.equal(sight.note(null, false, 6000), null);
+  assert.equal(sight.note("r3", true, 6100), 6100);
+});
+
+test("a card that left the view and came back starts its grace period again", () => {
+  const sight = new ApprovalSight();
+  assert.equal(sight.note("r1", true, 1000), 1000);
+  // Scrolled away, or its tool card collapsed.
+  assert.equal(sight.note("r1", false, 3000), null);
+  // Back, with a key in the same instant: early.
+  assert.equal(sight.note("r1", true, 8000), 8000);
+  assert.equal(approvalKey(event("y"), at({ since: 8000, now: 8000 }))?.early, true);
+  assert.equal(approvalKey(event("y"), at({ since: sight.note("r1", true, 8400)!, now: 8400 }))?.early, false);
 });
 
 test("option kinds", () => {

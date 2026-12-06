@@ -590,8 +590,11 @@ function newFold(): Fold {
         // A call reported after its permission was asked joins the request's card, where
         // it stands and with what was asked and answered: no second item, and no card
         // left waiting behind it.
+        // So does a call reported again under an ID whose request still waits: a second
+        // item would leave the first waiting for good, a dead card that no answer
+        // reaches and that takes the approval keys (issue 107).
         const asked = tools.get(d.toolCallId)?.item;
-        if (asked?.asked) {
+        if (asked && (asked.asked || awaitingDecision(asked))) {
           replaceTool({ ...item, key: asked.key, permission: asked.permission });
           touchTool(d);
           break;

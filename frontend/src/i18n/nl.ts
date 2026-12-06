@@ -907,6 +907,8 @@ export const nl = translationOf<typeof en>()({
   "session.earlier.gap": "Het eerdere deel van deze sessie kon niet op volgorde worden gelezen. De sessie opnieuw openen.",
   "session.later.show": "Latere berichten tonen",
   "session.later.end": "Naar het einde",
+  "session.approvalJump": "Toestemming nodig",
+  "session.approvalJump.tip": "Het wachtende verzoek tonen. Dit beslist niets.",
   "session.earlier.counting": "Wordt geteld…",
   "session.working": "Bezig…",
   "session.prompt.label": "Argumenten van /{name}",

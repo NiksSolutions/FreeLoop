@@ -935,3 +935,30 @@ test("a tool call reported after its request joins the request's card", () => {
   const twice = buildView([at(1, "tool_call", { toolCallId: "c", title: "one" }), at(2, "tool_call", { toolCallId: "c", title: "two" })]);
   assert.equal(twice.items.length, 2);
 });
+
+// Issue 107: the first item stayed waiting for good, since the answer went to the
+// second: a dead card, first in its pane, that took the approval keys.
+test("a tool call reported again while its request waits leaves no dead waiting card", () => {
+  const events = [
+    at(1, "tool_call", { toolCallId: "c", tool: "shell", title: "one", status: "pending" }),
+    at(2, "permission_requested", { requestId: "r1", toolCallId: "c", command: "make test", options: askOptions }),
+    at(3, "tool_call", { toolCallId: "c", tool: "shell", title: "two", status: "in_progress" }),
+  ];
+  const again = buildView(events);
+  assert.equal(again.items.length, 1);
+  const card = again.items[0] as any;
+  assert.deepEqual([card.key, card.title, card.status, card.permission.requestId, awaitingDecision(card)], ["1", "two", "in_progress", "r1", true]);
+  assert.deepEqual(again.waiting.map((w) => w.permission?.requestId), ["r1"]);
+
+  // The answer reaches the one card, and nothing waits after it.
+  const answered = buildView([...events, at(4, "permission_decided", { requestId: "r1", toolCallId: "c", outcome: "allowed", actor: "user" })]);
+  assert.equal(answered.items.length, 1);
+  assert.equal(answered.waiting.length, 0);
+  assert.deepEqual(panelData(answered).pending, []);
+  assert.equal(answered.items.filter(awaitingDecision).length, 0);
+
+  // Once answered, a call under the same ID is its own item again, and none waits.
+  const later = buildView([...events, at(4, "permission_decided", { requestId: "r1", toolCallId: "c", outcome: "allowed", actor: "user" }), at(5, "tool_call", { toolCallId: "c", title: "three" })]);
+  assert.equal(later.items.length, 2);
+  assert.equal(later.waiting.length, 0);
+});
