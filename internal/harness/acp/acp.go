@@ -177,7 +177,9 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 
 // repoHooks lists the project's files from which an agent would run hooks by itself
 // (HarnessPreset.RepoHooks): each JSON file in a folder named there, and each
-// settings file named there whose "hooks" key holds any.
+// settings file named there whose "hooks" key holds any. One that is there but cannot
+// be read here, too large or not readable, may still be one the agent reads, so it
+// counts as one with hooks; only one that is not there counts as none.
 func repoHooks(fsys environment.FileSystem, places []string) []string {
 	var out []string
 	for _, place := range places {
@@ -190,7 +192,11 @@ func repoHooks(fsys environment.FileSystem, places []string) []string {
 			continue
 		}
 		b, err := fsys.ReadFile(place)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
+			out = append(out, place)
 			continue
 		}
 		var settings struct {

@@ -73,8 +73,9 @@ type HarnessPreset struct {
 	DecidesItself []AgentNote `yaml:"decidesItself,omitempty" json:"decidesItself"`
 	// RepoHooks are where in a project the agent finds hooks it runs by itself, with
 	// no permission request reaching the broker: folders whose JSON files are hooks,
-	// and JSON settings files with a "hooks" key. In a project the user has not
-	// trusted, the agent does not start while one holds any (SEC-006).
+	// and JSON settings files with a "hooks" key, or that cannot be read here. In a
+	// project the user has not trusted, the agent does not start while one holds any
+	// (SEC-006).
 	RepoHooks []string `yaml:"repoHooks,omitempty" json:"repoHooks"`
 	// InputCountsCache says the input tokens the agent reports for a turn include
 	// the cached ones, as OpenAI's and Gemini's APIs count them, where the app counts

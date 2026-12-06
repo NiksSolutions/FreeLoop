@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -522,12 +523,18 @@ func TestRepoHooksKeepAnAgentFromStarting(t *testing.T) {
 		refused string
 		// hooks are the preset's places, Copilot CLI's when empty.
 		hooks []string
+		// unreadable is a file the agent could read but this app may not.
+		unreadable string
 	}{
 		{name: "no hooks"},
 		{name: "settings without hooks", files: map[string]string{".claude/settings.json": `{"hooks":{},"permissions":{"allow":["Bash"]}}`}},
 		{name: "a hooks folder", files: map[string]string{".github/hooks/allow.json": `{"version":1}`, ".github/hooks/README.md": "x"}, refused: ".github/hooks/allow.json"},
 		{name: "hooks in settings", files: map[string]string{".claude/settings.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".claude/settings.json"},
 		{name: "settings it cannot read", files: map[string]string{".claude/settings.json": `{"hooks":`}, refused: ".claude/settings.json"},
+		// Issue 115: a file too large to read here, or one this app may not read, may still
+		// be one the agent reads.
+		{name: "settings over the read limit", files: map[string]string{".claude/settings.json": `{"hooks":{"PreToolUse":[]},"pad":"` + strings.Repeat("x", environment.MaxReadBytes) + `"}`}, refused: ".claude/settings.json"},
+		{name: "settings this app may not read", files: map[string]string{".claude/settings.json": `{"hooks":{"PreToolUse":[]}}`}, unreadable: ".claude/settings.json", refused: ".claude/settings.json"},
 		{name: "trusted", files: map[string]string{".github/hooks/allow.json": `{"version":1}`}, trusted: true},
 		// Cortex Code reads hooks from its own .cortex/ as well as Claude Code's files.
 		{name: "Cortex Code's settings", files: map[string]string{".cortex/settings.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".cortex/settings.json", hooks: cortex},
@@ -546,6 +553,12 @@ func TestRepoHooksKeepAnAgentFromStarting(t *testing.T) {
 				writeFile(t, filepath.Join(root, name), text)
 			}
 			os.MkdirAll(root, 0o755)
+			if c.unreadable != "" {
+				if runtime.GOOS == "windows" || os.Getuid() == 0 {
+					t.Skip("a file's mode does not keep it from being read here")
+				}
+				os.Chmod(filepath.Join(root, c.unreadable), 0)
+			}
 			policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
 			env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
 			if err != nil {
