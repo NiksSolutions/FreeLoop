@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from "react";
 import { secretStore } from "./platform.ts";
 import { ask } from "./ask.ts";
 import { keyMoves, plainRemote } from "./addresses.ts";
@@ -6,6 +6,8 @@ import { EMPTY_FORM, presetOf, saveRequest, withPreset, type ProviderForm } from
 import { EngineService, errorText, type HarnessInfo, type ModelInfo, type PresetInfo, type ProviderInfo } from "./api.ts";
 import { t } from "./i18n.ts";
 import { NodeInstalled, NodeOffer, useNode } from "./NodeInstall.tsx";
+import SourceMark from "./SourceMark.tsx";
+import type { Source } from "./source.ts";
 
 interface Props {
   providers: ProviderInfo[];
@@ -20,13 +22,57 @@ interface Props {
   // onAgentsChanged looks at the agents again, once the Node.js Freeloop
   // downloads for them is there or gone (HRN-022).
   onAgentsChanged?: () => void;
+  // markOf is an agent's mark, the one its sessions show in the sidebar (GUI-034).
+  markOf?: (harnessId: string) => Source;
+}
+
+// AgentRow is one agent on the Providers page: its mark, its name and whether it can
+// start here on one line, and what it needs and the button that starts a session with it
+// when the row is opened. The default agent stands out, as the one new sessions take.
+function AgentRow({ agent: h, mark, isDefault, onStart, offer }: { agent: HarnessInfo; mark?: Source; isDefault: boolean; onStart?: () => void; offer: ReactNode }) {
+  const status = h.node ? (
+    <span className="agent-row-status warn-text">{t("providers.agents.needsNode")}</span>
+  ) : h.missing ? (
+    <span className="agent-row-status error-text">{t("providers.agents.unavailable")}</span>
+  ) : (
+    <span className="agent-row-status ok">{t("providers.agents.ready")}</span>
+  );
+  return (
+    <li>
+      <details className={isDefault ? "agent-row agent-row-default" : "agent-row"}>
+        <summary>
+          {mark ? <SourceMark source={mark} /> : <span className="source-mark" aria-hidden="true" />}
+          <span className="agent-row-name">{h.name}</span>
+          {isDefault && (
+            <span className="badge" title={t("providers.agents.default")}>
+              {t("providers.agents.defaultShort")}
+            </span>
+          )}
+          {status}
+        </summary>
+        <div className="agent-row-body">
+          {h.description && <p>{h.description}</p>}
+          {h.notes && <p className="muted">{h.notes}</p>}
+          {h.missing && !h.node && <p className="error-text">{h.missing}</p>}
+          {offer}
+          {!h.missing && onStart && (
+            <div className="row">
+              <button className="primary" onClick={onStart}>
+                {t("providers.agents.start", { name: h.name })}
+              </button>
+            </div>
+          )}
+        </div>
+      </details>
+    </li>
+  );
 }
 
 // A connection test, kept as what happened and written at render, so a change of
 // language shows at once; an error is the engine's, shown as given.
 type TestState = { state: "testing" } | { state: "ok"; models: ModelInfo[] } | { state: "failed"; error: string };
 
-export default function Providers({ providers, onChanged, onError, agents, defaultProfileId, onStartWith, onAgentsChanged }: Props) {
+export default function Providers({ providers, onChanged, onError, agents, defaultProfileId, onStartWith, onAgentsChanged, markOf }: Props) {
   const node = useNode(() => onAgentsChanged?.(), onError);
   const [presets, setPresets] = useState<PresetInfo[]>([]);
   const [form, setForm] = useState<ProviderForm | null>(null);
@@ -101,25 +147,21 @@ export default function Providers({ providers, onChanged, onError, agents, defau
         <section className="choice" aria-labelledby="signed-in-agents">
           <h3 id="signed-in-agents">{t("providers.agents.title")}</h3>
           <p className="muted">{t("providers.agents.intro")}</p>
-          <ul className="agent-choices">
-            {agents.map((h) => (
-              <li key={h.id} className="agent-choice">
-                <div>
-                  <strong>{h.name}</strong>
-                  {h.node ? null : h.missing ? <span className="error-text"> · {h.missing}</span> : <span className="ok"> · {t("providers.agents.ready")}</span>}
-                  {defaultProfileId === h.id && <span className="muted"> · {t("providers.agents.default")}</span>}
-                  {h.description && <p>{h.description}</p>}
-                  {h.notes && <p className="muted">{h.notes}</p>}
-                  {h.node && <NodeOffer need={h.node} node={node} />}
-                </div>
-                {!h.missing && onStartWith && (
-                  <button className="primary" onClick={() => onStartWith(h.id)}>
-                    {t("providers.agents.start", { name: h.name })}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <div className="agent-picker">
+            <div className="agent-picker-head">{t("providers.agents.summary", { count: agents.length, ready: agents.filter((h) => !h.missing).length })}</div>
+            <ul>
+              {agents.map((h) => (
+                <AgentRow
+                  key={h.id}
+                  agent={h}
+                  mark={markOf?.(h.id)}
+                  isDefault={defaultProfileId === h.id}
+                  onStart={onStartWith && (() => onStartWith(h.id))}
+                  offer={h.node ? <NodeOffer need={h.node} node={node} /> : null}
+                />
+              ))}
+            </ul>
+          </div>
           <NodeInstalled node={node} />
         </section>
       )}

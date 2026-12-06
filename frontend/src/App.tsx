@@ -1856,6 +1856,7 @@ export default function App() {
                   onChanged={() => (refreshProviders(), refreshConfig())}
                   onError={report}
                   agents={harnesses.filter((h) => h.kind === "acp")}
+                  markOf={(harnessId) => sourceOf({ harnessId })}
                   onAgentsChanged={refreshProfiles}
                   defaultProfileId={config?.defaults?.profileId}
                   onStartWith={(profileId) => {
