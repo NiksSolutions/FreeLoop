@@ -97,6 +97,19 @@ func (l *Local) FS() FileSystem { return l.fs }
 // its existing part resolved, so the permission broker judges the file a
 // call lands on and not the link that points there.
 func (l *Local) Resolve(p string) string {
+	p = l.named(p)
+	// A share on another computer is not looked at to judge a call: on Windows that
+	// connects, sending the user's NTLM hash, before anyone approved anything. It is
+	// outside the project, so the broker asks, and the file system refuses it.
+	if untouchable(l.root, p) {
+		return Unaliased(p)
+	}
+	return realTarget(p)
+}
+
+// named is p as the caller names it, absolute and clean, with no link resolved:
+// Resolve's start.
+func (l *Local) named(p string) string {
 	if strings.HasPrefix(p, "~/") || p == "~" {
 		if home, err := os.UserHomeDir(); err == nil {
 			p = filepath.Join(home, strings.TrimPrefix(p, "~"))
@@ -105,14 +118,7 @@ func (l *Local) Resolve(p string) string {
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(l.root, p)
 	}
-	p = filepath.Clean(p)
-	// A share on another computer is not looked at to judge a call: on Windows that
-	// connects, sending the user's NTLM hash, before anyone approved anything. It is
-	// outside the project, so the broker asks, and the file system refuses it.
-	if untouchable(l.root, p) {
-		return Unaliased(p)
-	}
-	return realTarget(p)
+	return filepath.Clean(p)
 }
 
 // Contains reports whether p resolves to a location inside Root. Like the
@@ -391,13 +397,32 @@ func (f *localFS) read(p string) (string, error) {
 	if err := f.guard.CheckRead(abs); err != nil {
 		return "", err
 	}
-	// A symlink must not lead around the guard.
-	if real, err := filepath.EvalSymlinks(abs); err == nil && real != abs {
-		if err := f.guard.CheckRead(real); err != nil {
+	// A symlink must not lead around the guard, nor out of the project.
+	real := abs
+	if r, err := filepath.EvalSymlinks(abs); err == nil && r != abs {
+		if err := f.guard.CheckRead(r); err != nil {
 			return "", err
 		}
+		real = r
+	}
+	if err := f.leaves(p, real); err != nil {
+		return "", err
 	}
 	return abs, nil
+}
+
+// leaves refuses a read of p, named in the project, that leads out of it, to real. A
+// link put there since the broker judged p, by a process racing the call, would
+// otherwise get a read allowed inside the project a file outside it. A write there is
+// refused by the guard as outside the project; a read outside may be allowed, so this
+// one is refused, and naming real asks as for any read outside the project. Harnesses
+// name what Resolve returned, so a link that was already there is judged where it
+// leads, and only one put there since is refused (issue 113).
+func (f *localFS) leaves(p, real string) error {
+	if root := f.env.root; LexicallyWithin(root, f.env.named(p)) && !LexicallyWithin(root, real) {
+		return fmt.Errorf("%s leads outside the project, to %s, through a symbolic link, so it was not read; name that path to read it as one outside the project", p, real)
+	}
+	return nil
 }
 
 // realTarget resolves symlinks in the longest existing prefix of abs, so a
@@ -421,13 +446,26 @@ func realTarget(abs string) string {
 // MaxReadBytes caps what ReadFile returns.
 const MaxReadBytes = 10 << 20
 
+// open opens the file or folder at p for reading, through the guard (openRead).
+func (f *localFS) open(p string) (*os.File, error) {
+	abs := f.env.Resolve(p)
+	if err := f.far(abs); err != nil {
+		return nil, err
+	}
+	if err := f.guard.CheckRead(abs); err != nil {
+		return nil, err
+	}
+	return f.openRead(p, abs)
+}
+
 // openRead opens a file for reading exactly where the guard saw it. The path is
 // resolved once, the result is checked, and that path is opened with no symbolic
 // link followed anywhere in it, so a folder swapped for a link between the check
 // and the open, by a process racing the tool call, fails instead of leading
-// around the guard. Not blocking keeps a FIFO from hanging the open, and a Windows
-// device such as CON is not opened at all.
-func (f *localFS) openRead(abs string) (*os.File, error) {
+// around the guard. p is the path as the caller named it, abs where it led then: one
+// in the project that now leads out of it is refused (leaves). Not blocking keeps a
+// FIFO from hanging the open, and a Windows device such as CON is not opened at all.
+func (f *localFS) openRead(p, abs string) (*os.File, error) {
 	if err := device(abs); err != nil {
 		return nil, err
 	}
@@ -443,19 +481,24 @@ func (f *localFS) openRead(abs string) (*os.File, error) {
 			return nil, err
 		}
 	}
+	if err := f.leaves(p, real); err != nil {
+		return nil, err
+	}
 	afterCheck()
-	return openNoFollow(real, os.O_RDONLY|syscall.O_NONBLOCK)
+	return openExact(real)
+}
+
+// openExact opens abs for reading with no symbolic link followed anywhere in it, not
+// waiting on a FIFO and not opening a Windows device.
+func openExact(abs string) (*os.File, error) {
+	if err := device(abs); err != nil {
+		return nil, err
+	}
+	return openNoFollow(abs, os.O_RDONLY|syscall.O_NONBLOCK)
 }
 
 func (f *localFS) ReadFile(p string) ([]byte, error) {
-	abs := f.env.Resolve(p)
-	if err := f.far(abs); err != nil {
-		return nil, err
-	}
-	if err := f.guard.CheckRead(abs); err != nil {
-		return nil, err
-	}
-	file, err := f.openRead(abs)
+	file, err := f.open(p)
 	if err != nil {
 		return nil, err
 	}
@@ -502,14 +545,7 @@ func (l *Local) CopyFile(dst *Local, rel string) error {
 // written, and one that grows past it while copied is removed. It returns the bytes
 // copied; dstPath must be new, since a failed copy is removed.
 func (l *Local) CopyFrom(src *Local, srcPath, dstPath string, limit int64) (int64, error) {
-	abs := src.Resolve(srcPath)
-	if err := src.fs.far(abs); err != nil {
-		return 0, err
-	}
-	if err := src.fs.guard.CheckRead(abs); err != nil {
-		return 0, err
-	}
-	in, err := src.fs.openRead(abs)
+	in, err := src.fs.open(srcPath)
 	if err != nil {
 		return 0, err
 	}
@@ -535,14 +571,7 @@ func (l *Local) CopyFrom(src *Local, srcPath, dstPath string, limit int64) (int6
 // Hash returns the SHA-256 of the file at p, read streamed through the guard, so
 // two copies of a large file can be told apart without holding either.
 func (l *Local) Hash(p string) (string, error) {
-	abs := l.Resolve(p)
-	if err := l.fs.far(abs); err != nil {
-		return "", err
-	}
-	if err := l.fs.guard.CheckRead(abs); err != nil {
-		return "", err
-	}
-	f, err := l.fs.openRead(abs)
+	f, err := l.fs.open(p)
 	if err != nil {
 		return "", err
 	}
@@ -637,15 +666,20 @@ func (f *localFS) Stat(p string) (FileInfo, error) {
 	return FileInfo{Name: fi.Name(), Path: f.env.rel(abs), IsDir: fi.IsDir(), Size: fi.Size()}, nil
 }
 
+// ReadDir lists the folder at p, opened as ReadFile opens a file (openRead), so a folder
+// swapped for a link since its check is not listed.
 func (f *localFS) ReadDir(p string) ([]FileInfo, error) {
-	abs, err := f.read(p)
+	dir, err := f.open(p)
 	if err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(abs)
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
 	if err != nil {
 		return nil, err
 	}
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	abs := dir.Name()
 	out := make([]FileInfo, 0, len(entries))
 	for _, e := range entries {
 		fi := FileInfo{Name: e.Name(), Path: f.env.rel(filepath.Join(abs, e.Name())), IsDir: e.IsDir()}
@@ -661,34 +695,38 @@ func (f *localFS) ReadDir(p string) ([]FileInfo, error) {
 var skipDirs = map[string]bool{".git": true, "node_modules": true}
 
 // walk visits regular files under dir, skipping skipDirs and paths the guard
-// refuses, and calls fn with the absolute path and the path relative to dir.
+// refuses, and calls fn with the absolute path and the path relative to dir. It
+// follows no link below dir: each folder is opened as it was listed, with no link
+// anywhere in its path (exactFS), so one swapped for a link since, by a process racing
+// the search, is passed over rather than walked through, out of the project or round
+// a loop.
 func (f *localFS) walk(ctx context.Context, dir string, fn func(abs, rel string) (stop bool)) error {
 	root, err := f.read(dir)
 	if err != nil {
 		return err
 	}
 	errStop := errors.New("stop")
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(exactFS(root), ".", func(rel string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // unreadable entries are skipped
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		p := filepath.Join(root, filepath.FromSlash(rel))
 		if d.IsDir() {
-			if p != root && skipDirs[d.Name()] {
-				return filepath.SkipDir
+			if rel != "." && skipDirs[d.Name()] {
+				return fs.SkipDir
 			}
 			if f.guard.CheckRead(p) != nil {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
 			return nil
 		}
 		if !d.Type().IsRegular() || f.guard.CheckRead(p) != nil {
 			return nil
 		}
-		rel, _ := filepath.Rel(root, p)
-		if fn(p, filepath.ToSlash(rel)) {
+		if fn(p, rel) {
 			return errStop
 		}
 		return nil
@@ -697,6 +735,21 @@ func (f *localFS) walk(ctx context.Context, dir string, fn func(abs, rel string)
 		return nil
 	}
 	return err
+}
+
+// exactFS opens the paths below a folder as they are named, following no link
+// anywhere in them (openExact), for walk.
+type exactFS string
+
+func (root exactFS) Open(name string) (fs.File, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	file, err := openExact(filepath.Join(string(root), filepath.FromSlash(name)))
+	if err != nil {
+		return nil, err
+	}
+	return file, nil
 }
 
 func (f *localFS) Glob(ctx context.Context, dir, pattern string, limit int) ([]string, error) {
@@ -737,7 +790,7 @@ func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCas
 				return false
 			}
 		}
-		file, err := f.openRead(abs)
+		file, err := openExact(abs)
 		if err != nil {
 			return false
 		}

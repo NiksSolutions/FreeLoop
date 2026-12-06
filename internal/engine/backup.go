@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
+	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 )
 
@@ -76,6 +77,8 @@ func bundleFingerprint(b []byte) string {
 }
 
 func (e *Engine) readBundle(path string) ([]byte, error) {
+	// As attachOne reads a file the user chose: where a link to it leads.
+	path = environment.Canonical(path)
 	env, err := e.localEnv(filepath.Dir(path), nil)
 	if err != nil {
 		return nil, err

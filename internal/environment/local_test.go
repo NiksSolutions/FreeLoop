@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -286,8 +288,10 @@ func TestReadRefusesDevicesAndHugeFiles(t *testing.T) {
 			t.Error("read of NUL by its full path")
 		}
 	} else {
+		// Named where the link leads, as a harness names it: by its name in the project,
+		// a link out of it is refused before (TestAReadInTheProjectDoesNotLeadOutOfIt).
 		os.Symlink("/dev/zero", filepath.Join(l.Root(), "zero"))
-		if _, err := l.FS().ReadFile("zero"); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		if _, err := l.FS().ReadFile(l.Resolve("zero")); err == nil || !strings.Contains(err.Error(), "not a regular file") {
 			t.Errorf("read of /dev/zero: %v", err)
 		}
 	}
@@ -430,6 +434,123 @@ func TestFileToolsDoNotFollowALinkAfterTheCheck(t *testing.T) {
 	}
 	if err := l.FS().WriteFile("new/deep/file", []byte("x")); err != nil {
 		t.Errorf("a new file in new folders: %v", err)
+	}
+}
+
+// A read the broker judged inside the project, which a link put there since leads out
+// of it, is refused, as a write there is: the file, a folder's list, a search over
+// either, its size and its hash. Named by where it leads, as a harness names it once
+// the link is there, it is read, as any read allowed outside the project (issue 113).
+func TestAReadInTheProjectDoesNotLeadOutOfIt(t *testing.T) {
+	base, _ := filepath.EvalSymlinks(t.TempDir())
+	root, outside := filepath.Join(base, "project"), filepath.Join(base, "outside")
+	for _, d := range []string{filepath.Join(root, "d"), filepath.Join(outside, "d")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.WriteFile(filepath.Join(outside, "notes.txt"), []byte("PRIVATE notes"), 0o600)
+	os.WriteFile(filepath.Join(outside, "d", "private-name.txt"), []byte("PRIVATE"), 0o600)
+	os.WriteFile(filepath.Join(root, "notes.txt"), []byte("public"), 0o644)
+	os.WriteFile(filepath.Join(root, "c.txt"), []byte("public"), 0o644)
+	os.WriteFile(filepath.Join(root, "d", "a.txt"), []byte("public"), 0o644)
+	// The session's guard refuses only the protected places; outside them the broker decides.
+	l, err := NewLocal(LocalOptions{Root: root, Guard: denyGuard{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	swap := func(name string) {
+		t.Helper()
+		if err := os.Rename(filepath.Join(root, name), filepath.Join(root, name+"-aside")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(outside, name), filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restore := func(name string) {
+		os.Remove(filepath.Join(root, name))
+		os.Rename(filepath.Join(root, name+"-aside"), filepath.Join(root, name))
+	}
+	leaked := func(what string, got any, err error) {
+		t.Helper()
+		if s := fmt.Sprint(got); err == nil || strings.Contains(s, "PRIVATE") || strings.Contains(s, "private-name") {
+			t.Errorf("%s through a link out of the project: %s, %v", what, s, err)
+		}
+	}
+
+	// What the broker judged, before the swap, as a harness passes it; and as the engine
+	// names a file of the project.
+	notes, d := l.Resolve("notes.txt"), l.Resolve("d")
+	swap("notes.txt")
+	swap("d")
+	ctx := context.Background()
+	for _, name := range []string{notes, "notes.txt"} {
+		b, err := l.FS().ReadFile(name)
+		leaked("ReadFile "+name, string(b), err)
+		m, err := l.FS().Grep(ctx, name, "PRIVATE", "", false, 0)
+		leaked("Grep "+name, m, err)
+		fi, err := l.FS().Stat(name)
+		leaked("Stat "+name, fi, err)
+		h, err := l.Hash(name)
+		leaked("Hash "+name, h, err)
+	}
+	for _, name := range []string{d, "d"} {
+		fi, err := l.FS().ReadDir(name)
+		leaked("ReadDir "+name, fi, err)
+		g, err := l.FS().Glob(ctx, name, "**", 0)
+		leaked("Glob "+name, g, err)
+		m, err := l.FS().Grep(ctx, name, "PRIVATE", "", false, 0)
+		leaked("Grep "+name, m, err)
+	}
+
+	// Named where the link leads, it is a read outside the project, which the user allowed.
+	if b, err := l.FS().ReadFile(l.Resolve("notes.txt")); err != nil || string(b) != "PRIVATE notes" {
+		t.Errorf("a read allowed outside the project: %q, %v", b, err)
+	}
+	if fi, err := l.FS().ReadDir(l.Resolve("d")); err != nil || len(fi) != 1 || fi[0].Name != "private-name.txt" {
+		t.Errorf("a folder allowed outside the project: %+v, %v", fi, err)
+	}
+	if g, err := l.FS().Glob(ctx, l.Resolve("d"), "**", 0); err != nil || len(g) != 1 {
+		t.Errorf("a search allowed outside the project: %v, %v", g, err)
+	}
+	if m, err := l.FS().Grep(ctx, l.Resolve("notes.txt"), "PRIVATE", "", false, 0); err != nil || len(m) != 1 {
+		t.Errorf("a search of a file allowed outside the project: %+v, %v", m, err)
+	}
+	restore("notes.txt")
+	restore("d")
+
+	// A folder swapped once the walk has listed the one above it is passed over, not
+	// walked through.
+	var seen []string
+	err = l.fs.walk(ctx, root, func(abs, rel string) bool {
+		seen = append(seen, rel)
+		if rel == "c.txt" {
+			swap("d")
+		}
+		return false
+	})
+	if err != nil || strings.Contains(strings.Join(seen, ","), "private-name") || !slices.Contains(seen, "c.txt") {
+		t.Errorf("a folder swapped during a walk: %v, %v", seen, err)
+	}
+	restore("d")
+
+	// And a folder swapped between its check and its open is not listed.
+	ran := false
+	afterCheck = func() { afterCheck = func() {}; ran = true; swap("d") }
+	t.Cleanup(func() { afterCheck = func() {} })
+	fi, err := l.FS().ReadDir("d")
+	afterCheck = func() {}
+	leaked("ReadDir after the check", fi, err)
+	if !ran {
+		t.Error("ReadDir opened the folder without the check before")
+	}
+	restore("d")
+
+	// A link that stays in the project is read as before.
+	os.Symlink(filepath.Join(root, "d", "a.txt"), filepath.Join(root, "in.txt"))
+	if b, err := l.FS().ReadFile("in.txt"); err != nil || string(b) != "public" {
+		t.Errorf("a link in the project: %q, %v", b, err)
 	}
 }
 

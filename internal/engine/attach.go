@@ -98,6 +98,9 @@ func (e *Engine) attachOne(host *environment.Local, p, remote string) AttachedFi
 	if !filepath.IsAbs(p) || a.Name == "" {
 		return fail("%q is not a file on this computer", p)
 	}
+	// Read through an environment on the folder the file is in: a link the user chose is
+	// followed first, as one named in a folder that leads out of it is not (issue 113).
+	p = environment.Canonical(p)
 	src, err := e.localEnv(filepath.Dir(p), nil)
 	if err != nil {
 		return fail("%s cannot be read: %v", a.Name, err)
