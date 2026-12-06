@@ -1,0 +1,1659 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freeloop: run any coding agent, keep your rules and your bill</title>
+<style>
+:root{
+  --bg:#282a36; --bg2:#21222c; --bg3:#191a21; --cl:#44475a; --fg:#f8f8f2; --cm:#6272a4;
+  --fg2:#c8cbe0; --fg3:#9aa2c9;
+  --cyan:#8be9fd; --green:#50fa7b; --orange:#ffb86c; --pink:#ff79c6; --purple:#bd93f9; --red:#ff5555; --yellow:#f1fa8c;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --ease-io:cubic-bezier(.77,0,.18,1);
+  --sans:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --mono:"JetBrains Mono","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  --s:1;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg3);color:var(--fg);font-family:var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{--o1:var(--purple);--o2:var(--pink);--o3:var(--cyan);background:radial-gradient(ellipse at 50% 40%,#262836 0%,#1b1c25 55%,#13141b 100%)}
+body[data-hue=red]{--o1:var(--red);--o2:var(--orange);--o3:var(--pink)}
+body[data-hue=cyan]{--o1:var(--cyan);--o2:var(--purple);--o3:var(--green)}
+body[data-hue=green]{--o1:var(--green);--o2:var(--cyan);--o3:var(--purple)}
+body[data-hue=pink]{--o1:var(--pink);--o2:var(--purple);--o3:var(--cyan)}
+body[data-hue=orange]{--o1:var(--orange);--o2:var(--pink);--o3:var(--yellow)}
+body[data-hue=yellow]{--o1:var(--yellow);--o2:var(--orange);--o3:var(--green)}
+
+/* ---------- background ---------- */
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.orbs{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.orb{position:absolute;border-radius:50%;filter:blur(150px);opacity:.22;transition:background-color 1.8s var(--ease)}
+.orb.o1{width:62vw;height:62vw;left:-18vw;top:-28vw;background-color:var(--o1);animation:drift1 26s ease-in-out infinite alternate}
+.orb.o2{width:56vw;height:56vw;right:-20vw;bottom:-30vw;background-color:var(--o2);animation:drift2 30s ease-in-out infinite alternate}
+.orb.o3{width:36vw;height:36vw;left:38vw;top:44vh;background-color:var(--o3);opacity:.12;animation:drift1 22s ease-in-out infinite alternate-reverse}
+@keyframes drift1{to{transform:translate(8vw,6vh) scale(1.1)}}
+@keyframes drift2{to{transform:translate(-7vw,-8vh) scale(.92)}}
+.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(8,8,12,.65) 100%)}
+
+/* ---------- stage ---------- */
+#viewport{position:fixed;inset:0;z-index:2;perspective:2200px;perspective-origin:50% 50%}
+#deck{position:absolute;left:50%;top:50%;width:1920px;height:1080px;margin:-540px 0 0 -960px;transform:scale(var(--s));transform-style:preserve-3d}
+.slide{position:absolute;inset:0;padding:96px 140px 90px;display:flex;flex-direction:column;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:transform 1.15s var(--ease-io),opacity .95s var(--ease-io),filter .95s var(--ease-io),visibility 0s linear 1.15s}
+.slide.active{opacity:1;visibility:visible;pointer-events:auto;transform:none;filter:none;transition-delay:0s}
+.slide[data-t=zoom].after{transform:scale(1.4);filter:blur(30px)}
+.slide[data-t=zoom].before{transform:scale(.62);filter:blur(30px)}
+.slide[data-t=flip].after{transform:translateX(62%) rotateY(-58deg) scale(.82)}
+.slide[data-t=flip].before{transform:translateX(-62%) rotateY(58deg) scale(.82)}
+.slide[data-t=rise].after{transform:translateY(75%) rotateX(-38deg) scale(.88)}
+.slide[data-t=rise].before{transform:translateY(-75%) rotateX(38deg) scale(.88)}
+.slide[data-t=warp].after{transform:translateZ(1000px);filter:blur(18px)}
+.slide[data-t=warp].before{transform:translateZ(-1800px);filter:blur(12px)}
+.slide[data-t=slide].after{transform:translateX(105%) scale(.94)}
+.slide[data-t=slide].before{transform:translateX(-105%) scale(.94)}
+.notes{display:none}
+.slide.cv{justify-content:center}
+.slide.cv > *{flex:none}
+
+/* entrance animations, replayed each time a slide becomes active */
+.r{animation-duration:1s;animation-timing-function:var(--ease);animation-fill-mode:both}
+.slide.active .r{animation-name:rUp;animation-delay:calc(var(--d,0) * 1ms + 380ms)}
+.slide.active .r.blur{animation-name:rBlur}
+.slide.active .r.left{animation-name:rLeft}
+.slide.active .r.right{animation-name:rRight}
+.slide.active .r.pop{animation-name:rPop;animation-duration:.9s}
+.slide.active .r.fade{animation-name:rFade}
+@keyframes rUp{from{opacity:0;transform:translateY(44px)}to{opacity:1;transform:none}}
+@keyframes rBlur{from{opacity:0;filter:blur(22px);transform:scale(1.08)}to{opacity:1;filter:blur(0);transform:none}}
+@keyframes rLeft{from{opacity:0;transform:translateX(-70px)}to{opacity:1;transform:none}}
+@keyframes rRight{from{opacity:0;transform:translateX(70px)}to{opacity:1;transform:none}}
+@keyframes rPop{0%{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.04)}100%{opacity:1;transform:none}}
+@keyframes rFade{from{opacity:0}to{opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.55}}
+
+/* steps (builds) */
+[data-step]{opacity:0;transform:translateY(26px);filter:blur(6px);transition:opacity .7s var(--ease),transform .7s var(--ease),filter .7s var(--ease)}
+[data-step].on{opacity:1;transform:none;filter:none}
+
+/* ---------- type & shared pieces ---------- */
+.kicker{font-family:var(--mono);font-size:21px;letter-spacing:.24em;text-transform:uppercase;color:var(--fg3);display:flex;align-items:center;gap:18px}
+.kicker::before{content:"";width:56px;height:2px;background:linear-gradient(90deg,var(--k,var(--purple)),transparent)}
+.kicker b{color:var(--k,var(--purple));font-weight:700}
+h2{font-size:74px;line-height:1.06;font-weight:800;letter-spacing:-.028em;margin-top:22px}
+.lead{font-size:31px;line-height:1.5;color:var(--fg2);margin-top:26px}
+.grad{background:linear-gradient(95deg,var(--purple),var(--pink) 50%,var(--orange));-webkit-background-clip:text;background-clip:text;color:transparent}
+.grad-c{background:linear-gradient(95deg,var(--cyan),var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent}
+.c-cyan{color:var(--cyan)}.c-green{color:var(--green)}.c-orange{color:var(--orange)}.c-pink{color:var(--pink)}.c-purple{color:var(--purple)}.c-red{color:var(--red)}.c-yellow{color:var(--yellow)}.c-cm{color:var(--cm)}.c-fg2{color:var(--fg2)}
+code,.mono{font-family:var(--mono)}
+.card{background:linear-gradient(160deg,rgba(68,71,90,.58),rgba(33,34,44,.62));border:1px solid rgba(98,114,164,.38);border-radius:26px;box-shadow:0 30px 80px -30px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.05);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.chip{display:inline-flex;align-items:center;gap:12px;padding:11px 22px;border-radius:999px;background:rgba(68,71,90,.55);border:1px solid rgba(98,114,164,.45);font-size:23px;color:var(--fg2);white-space:nowrap}
+.chip .dot,.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--c,var(--purple));box-shadow:0 0 12px var(--c,var(--purple));flex:none}
+.tag{display:inline-block;font:700 14px var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:4px 10px;border-radius:7px;color:var(--bg3);background:var(--c,var(--purple))}
+.kbd{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0 8px;border-radius:8px;font:700 18px var(--mono);color:var(--fg);background:#343746;border:1px solid #565a72;border-bottom-width:3px}
+
+/* ---------- 1 title ---------- */
+.s-title{align-items:center;justify-content:center;text-align:center}
+.title-center{display:flex;flex-direction:column;align-items:center}
+.logo-spin{width:320px;height:320px;animation:spin 90s linear infinite;filter:drop-shadow(0 0 70px rgba(189,147,249,.45))}
+.logo{width:100%;height:100%;overflow:visible;display:block}
+.logo circle{mix-blend-mode:screen;fill-opacity:.84;transform-box:fill-box;transform-origin:center}
+.logo .lc1{fill:var(--cyan)}.logo .lc2{fill:var(--purple)}.logo .lc3{fill:var(--yellow);fill-opacity:.78}
+.logo .lc1{--fx:0px;--fy:135px}.logo .lc2{--fx:117px;--fy:-68px}.logo .lc3{--fx:-117px;--fy:-68px}
+.slide.active .logo.anim circle{animation:bloom 1.7s var(--ease) both}
+.slide.active .logo.anim .lc2{animation-delay:.14s}.slide.active .logo.anim .lc3{animation-delay:.28s}
+@keyframes bloom{from{transform:translate(var(--fx),var(--fy)) scale(.2);opacity:0}to{transform:none;opacity:1}}
+.brand{font-size:210px;font-weight:850;letter-spacing:-.055em;line-height:1;margin-top:26px;padding:0 20px 14px;
+  background:linear-gradient(100deg,#f8f8f2 18%,var(--purple) 36%,var(--pink) 50%,var(--cyan) 64%,#f8f8f2 82%);background-size:260% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 9s linear infinite}
+@keyframes shine{from{background-position:130% 0}to{background-position:-130% 0}}
+.tagline{font-size:48px;font-weight:650;letter-spacing:-.015em;margin-top:6px}
+.title-meta{display:flex;gap:18px;margin-top:60px}
+
+/* ---------- 2 problem ---------- */
+.prob{display:grid;grid-template-columns:800px 1fr;gap:40px;flex:1;margin-top:10px}
+.pains{list-style:none;display:flex;flex-direction:column;gap:30px;margin-top:46px}
+.pains li{font-size:29px;line-height:1.42;color:var(--fg2);padding-left:50px;position:relative}
+.pains li::before{content:"";position:absolute;left:4px;top:13px;width:17px;height:17px;border-radius:4px;background:var(--red);box-shadow:0 0 18px var(--red);transform:rotate(45deg)}
+.pains b{color:var(--fg);font-weight:700}
+.cloud{position:relative}
+.mt-pos{position:absolute;left:var(--x);top:var(--y);width:400px}
+.mt{transform:rotate(var(--rot));animation:bob var(--fd) ease-in-out infinite alternate}
+@keyframes bob{from{transform:rotate(var(--rot)) translateY(-12px)}to{transform:rotate(calc(var(--rot) * -.5)) translateY(12px)}}
+.mt-in{position:relative;background:#1d1e27;border:1px solid #44475a;border-radius:14px;box-shadow:0 34px 70px -20px rgba(0,0,0,.8)}
+.mt-bar{height:38px;background:#2a2c39;border-radius:14px 14px 0 0;display:flex;align-items:center;gap:8px;padding:0 14px;font:15px var(--mono);color:var(--fg3)}
+.mt-bar i{width:11px;height:11px;border-radius:50%;background:var(--red)}.mt-bar i:nth-child(2){background:var(--yellow)}.mt-bar i:nth-child(3){background:var(--green)}
+.mt-bar span{margin-left:10px}
+.mt pre{font:17px/1.6 var(--mono);padding:14px 18px 16px;color:var(--fg);white-space:pre-wrap}
+.cursor{display:inline-block;width:10px;height:19px;background:var(--fg);vertical-align:-3px;margin-left:4px;animation:blink 1s steps(1) infinite}
+.mt-badge{position:absolute;top:-15px;right:-14px;padding:6px 14px;border-radius:999px;font:700 15px var(--mono);color:#1d1e27;background:var(--c,var(--red));box-shadow:0 0 26px var(--c,var(--red))}
+
+/* ---------- 3 protocols ---------- */
+.proto{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:34px;margin-top:44px;flex:1}
+.pcard{padding:36px 44px;position:relative;overflow:hidden}
+.pcard::after{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 30%,transparent),transparent 70%);top:-210px;left:-160px;pointer-events:none}
+.pcard.rt{text-align:right}.pcard.rt::after{left:auto;right:-160px}
+.pcard.bt::after{top:auto;bottom:-210px}
+.pcard .acr{font:800 60px var(--mono);letter-spacing:-.02em;color:var(--c);text-shadow:0 0 40px color-mix(in srgb,var(--c) 50%,transparent)}
+.pcard .nm{font-size:25px;color:var(--fg);margin-top:4px;font-weight:700}
+.pcard p{font-size:24px;line-height:1.5;color:var(--fg2);margin-top:14px;max-width:590px}
+.pcard.rt p{margin-left:auto}
+.hub3{position:absolute;left:50%;top:50%;width:270px;height:270px;margin:-135px 0 0 -135px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#34364a,#1b1c25 70%);border:2px solid rgba(189,147,249,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;box-shadow:0 0 0 16px rgba(25,26,33,.92),0 0 90px rgba(189,147,249,.45)}
+.hub3 svg{width:96px;height:96px}
+.hub3 b{font-size:26px;letter-spacing:-.01em}
+.hub3 span{font-size:17px;color:var(--fg3);line-height:1.3;padding:0 28px}
+.hub3::before{content:"";position:absolute;inset:-26px;border-radius:50%;border:2px dashed rgba(139,233,253,.35);animation:spin 30s linear infinite}
+
+/* ---------- 4 host orbit ---------- */
+.host-text{width:760px;margin-top:150px}
+.host-text .lead{font-size:30px}
+.legend-row{display:flex;gap:16px;margin-top:44px;flex-wrap:wrap}
+.orbit{position:absolute;right:40px;top:70px;width:950px;height:950px}
+.ring{position:absolute;left:50%;top:50%;border-radius:50%;transform:translate(-50%,-50%)}
+.ring-o{width:880px;height:880px;border:1.5px dashed rgba(189,147,249,.32)}
+.ring-i{width:560px;height:560px;border:1.5px dashed rgba(139,233,253,.38)}
+.ring-c{width:250px;height:250px;margin:-125px 0 0 -125px;transform:none;border:1px solid rgba(255,121,198,.3);animation:pulse 4s ease-in-out infinite}
+.spin{position:absolute;left:50%;top:50%;width:0;height:0;animation:spin var(--T) linear infinite;animation-direction:var(--dir)}
+.spin-o{--T:150s;--r:440px;--dir:normal;--cdir:reverse}
+.spin-i{--T:110s;--r:280px;--dir:reverse;--cdir:normal}
+.node{position:absolute;left:0;top:0;width:0;height:0;transform:rotate(var(--a)) translateX(var(--r)) rotate(calc(-1 * var(--a)))}
+.cr{position:absolute;left:0;top:0;width:0;height:0;animation:spin var(--T) linear infinite;animation-direction:var(--cdir)}
+.ctr{position:absolute;left:0;top:0;transform:translate(-50%,-50%)}
+.pill{white-space:nowrap;padding:12px 22px;border-radius:999px;font-size:22px;font-weight:650;background:rgba(30,31,41,.92);border:1.5px solid var(--c);box-shadow:0 0 26px color-mix(in srgb,var(--c) 40%,transparent);display:flex;align-items:center;gap:10px}
+.pill.model{font-size:20px;font-weight:550;color:var(--fg2);padding:9px 18px;border-style:dashed}
+.pill.star{background:linear-gradient(120deg,rgba(80,250,123,.22),rgba(30,31,41,.95));font-weight:750}
+.comet{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 20px 6px var(--c);transform:translate(-50%,-50%)}
+.hub{position:absolute;left:50%;top:50%;width:210px;height:210px;margin:-105px 0 0 -105px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#383a4f,#1d1e27 70%);border:2px solid rgba(255,121,198,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:0 0 80px rgba(255,121,198,.4)}
+.hub svg{width:96px;height:96px}
+.hub b{font-size:24px}
+
+/* ---------- 5 statement ---------- */
+.s-statement{justify-content:center;align-items:center;text-align:center}
+.bigq{font-size:108px;font-weight:850;line-height:1.08;letter-spacing:-.04em;max-width:1640px;perspective:800px}
+.w{display:inline-block;white-space:pre}
+.slide.active .w{animation:wIn 1s var(--ease) both;animation-delay:calc(var(--wd) * 95ms + 350ms)}
+@keyframes wIn{from{opacity:0;transform:translateY(50px) rotateX(-70deg);filter:blur(14px)}to{opacity:1;transform:none;filter:none}}
+.bigq .hp{color:var(--pink);text-shadow:0 0 50px rgba(255,121,198,.5)}
+.bigq .hg{color:var(--green);text-shadow:0 0 50px rgba(80,250,123,.45)}
+.bigq .hc{color:var(--cyan);text-shadow:0 0 50px rgba(139,233,253,.45)}
+.subq{font-size:36px;color:var(--fg2);margin-top:54px}
+.subq b{color:var(--fg)}
+.underline{height:4px;width:0;margin:46px auto 0;border-radius:4px;background:linear-gradient(90deg,var(--pink),var(--purple),var(--cyan));box-shadow:0 0 24px rgba(189,147,249,.7)}
+.slide.active .underline{animation:grow 1.4s var(--ease) 1.5s both}
+@keyframes grow{from{width:0}to{width:640px}}
+
+/* ---------- 6 architecture ---------- */
+.arch{margin-top:34px;overflow:visible}
+.arch .box{fill:rgba(40,42,54,.92);stroke:var(--c);stroke-width:2}
+.arch .frame{fill:rgba(68,71,90,.14);stroke:rgba(139,233,253,.45);stroke-width:2;stroke-dasharray:10 8}
+.arch .t{font:700 26px var(--sans);fill:var(--fg)}
+.arch .st{font:15px var(--mono);fill:var(--fg3)}
+.arch .lbl{font:600 16px var(--mono);letter-spacing:.06em}
+.arch .wire{fill:none;stroke:rgba(98,114,164,.85);stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:1}
+.slide.active .arch .wire{animation:draw 1.2s var(--ease) both;animation-delay:calc(var(--d) * 1ms + 700ms)}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.arch .flow{fill:none;stroke:var(--c);stroke-width:2.5;stroke-dasharray:5 15;opacity:.0;animation:flow 1.1s linear infinite}
+.slide.active .arch .flow{opacity:.9;transition:opacity 1s 2s}
+@keyframes flow{to{stroke-dashoffset:-20}}
+.arch .an{transform-box:fill-box;transform-origin:center}
+.slide.active .arch .an{animation:rPop .8s var(--ease) both;animation-delay:calc(var(--d) * 1ms + 300ms)}
+.arch .pkt{filter:url(#glow)}
+.facts{display:flex;gap:20px;margin-top:26px}
+.facts .chip{font-size:21px}
+
+/* ---------- 7 broker ---------- */
+.lane{position:relative;height:330px;margin-top:46px}
+.gate{position:absolute;top:0;left:var(--x);width:0;height:100%}
+.gate .bar{position:absolute;left:-5px;top:8px;width:10px;height:222px;border-radius:6px;background:linear-gradient(180deg,transparent,rgba(98,114,164,.95) 18%,rgba(98,114,164,.95) 82%,transparent);transition:background .35s,box-shadow .35s}
+.gate .glbl{position:absolute;top:248px;left:-88px;width:176px;text-align:center;font-size:20px;line-height:1.25;color:var(--fg2);font-weight:650;transition:color .35s}
+.gate .glbl b{display:block;font:700 14px var(--mono);color:var(--cm);letter-spacing:.14em;margin-bottom:5px}
+.gate.pass .bar{background:#f8f8f2;box-shadow:0 0 34px 8px rgba(248,248,242,.45)}
+.gate.hit .bar{background:var(--c);box-shadow:0 0 50px 12px color-mix(in srgb,var(--c) 60%,transparent)}
+.gate.hit .glbl{color:var(--c)}
+.gate.last .bar{background:linear-gradient(180deg,transparent,rgba(255,184,108,.7) 18%,rgba(255,184,108,.7) 82%,transparent)}
+.packet{position:absolute;left:0;top:62px;width:310px;padding:14px 20px 16px;border-radius:18px;background:#1d1e27;border:2px solid var(--purple);box-shadow:0 0 44px rgba(189,147,249,.35);opacity:0;transition:border-color .3s,box-shadow .3s}
+.packet .pk-agent{font:700 14px var(--mono);color:var(--fg3);text-transform:uppercase;letter-spacing:.12em}
+.packet .pk-tool{display:block;font:700 20px var(--mono);color:var(--purple);margin-top:8px}
+.packet .pk-arg{display:block;font:500 19px var(--mono);color:var(--fg);margin-top:2px;white-space:nowrap}
+.packet .pk-v{position:absolute;top:-17px;right:14px;padding:5px 13px;border-radius:999px;font:800 14px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#1d1e27;background:var(--c);opacity:0;transform:scale(.4);transition:opacity .35s var(--ease),transform .5s var(--ease)}
+.packet.decided{border-color:var(--c);box-shadow:0 0 60px color-mix(in srgb,var(--c) 45%,transparent)}
+.packet.decided .pk-v{opacity:1;transform:none}
+.blog{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:26px;position:relative}
+.lrow{display:flex;gap:18px;align-items:flex-start;padding:18px 22px;border-radius:18px;background:rgba(40,42,54,.75);border:1px solid rgba(98,114,164,.35);border-left:5px solid var(--c);opacity:0;transform:translateY(20px);transition:opacity .6s var(--ease),transform .6s var(--ease)}
+.lrow.on{opacity:1;transform:none}
+.lrow .tag{flex:none;margin-top:3px}
+.lrow .lc{font:600 19px var(--mono);color:var(--fg)}
+.lrow .lr{font-size:19px;color:var(--fg2);margin-top:4px;line-height:1.4}
+.bhint{position:absolute;left:0;top:30px;font-size:24px;color:var(--fg3);transition:opacity .5s}
+.bhint .kbd{margin:0 6px}
+
+/* ---------- 8 policy demo ---------- */
+.pd-top{display:grid;grid-template-columns:1fr 560px;gap:40px;align-items:end}
+.file{padding:20px 26px 22px}
+.file .fn{font:600 17px var(--mono);color:var(--fg3);display:flex;align-items:center;gap:10px}
+.file pre{font:22px/1.55 var(--mono);margin-top:10px;color:var(--fg)}
+.pd{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:34px;height:450px}
+.pane{position:relative;padding:0;overflow:hidden;display:flex;flex-direction:column}
+.pane-h{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:1px solid rgba(98,114,164,.3);font-size:24px;font-weight:700}
+.pane-b{padding:22px 28px;font:21px/1.65 var(--mono);flex:1}
+.pane-b > div:not(.ask){white-space:pre}
+.pane.bad{border-color:rgba(255,85,85,.45)}.pane.good{border-color:rgba(80,250,123,.45)}
+.stamp{position:absolute;right:30px;bottom:26px;padding:12px 24px;border-radius:12px;border:3px solid var(--c);color:var(--c);font:800 26px var(--sans);letter-spacing:.01em;transform:rotate(-6deg);background:rgba(25,26,33,.85);box-shadow:0 0 40px color-mix(in srgb,var(--c) 40%,transparent)}
+.slide.active .stamp{animation:stampIn .6s cubic-bezier(.3,1.6,.5,1) both;animation-delay:var(--sd)}
+@keyframes stampIn{from{opacity:0;transform:rotate(-6deg) scale(2.4)}to{opacity:1;transform:rotate(-6deg) scale(1)}}
+.ask{margin-top:6px;padding:18px 20px;border-radius:16px;background:rgba(255,184,108,.08);border:1.5px solid rgba(255,184,108,.55);font-family:var(--sans)}
+.ask .q{font-size:22px;font-weight:700}
+.ask code{display:block;font:600 22px var(--mono);color:var(--orange);margin:8px 0 6px}
+.ask .why{font-size:18px;color:var(--fg3)}
+.ask .btns{display:flex;gap:12px;margin-top:16px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:9px 16px;border-radius:11px;font:600 18px var(--sans);background:#343746;border:1px solid #565a72;color:var(--fg)}
+.btn .kbd{height:26px;min-width:26px;font-size:14px;border-bottom-width:2px}
+.pd-foot{display:flex;gap:18px;margin-top:26px}
+.pd-foot .chip{font-size:20px}
+
+/* ---------- 9 layers ---------- */
+.layers{display:grid;grid-template-columns:720px 1fr;gap:40px;flex:1}
+.stack-wrap{position:relative;display:flex;align-items:flex-end;justify-content:center;padding-bottom:80px}
+.stack{position:relative;width:400px;height:400px;transform-style:preserve-3d;transform:rotateX(58deg) rotateZ(-42deg)}
+.plane{position:absolute;inset:0;border-radius:40px;border:3px solid var(--c);background:linear-gradient(135deg,color-mix(in srgb,var(--c) 22%,rgba(25,26,33,.3)),color-mix(in srgb,var(--c) 4%,rgba(25,26,33,.22)));box-shadow:0 0 60px color-mix(in srgb,var(--c) 30%,transparent);transform:translateZ(calc(var(--i) * 14px));transition:transform 1.3s var(--ease)}
+.plane::before{content:"";position:absolute;inset:26px;border-radius:24px;background-image:linear-gradient(color-mix(in srgb,var(--c) 22%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--c) 22%,transparent) 1px,transparent 1px);background-size:34px 34px;opacity:.6}
+.plane span{position:absolute;left:30px;bottom:22px;font:800 30px var(--mono);letter-spacing:.12em;color:var(--c);text-transform:uppercase}
+.slide.active .plane{transform:translateZ(calc(var(--i) * 96px));transition-delay:calc(var(--i) * 110ms + 450ms)}
+.beam{position:absolute;left:50%;top:50%;width:14px;height:470px;margin-left:-7px;transform-origin:50% 0;transform:rotateX(90deg) scaleY(0);background:linear-gradient(180deg,#ff8080,#ff5555 60%,rgba(255,85,85,.5));box-shadow:0 0 40px 14px rgba(255,85,85,.75);border-radius:6px;transition:transform 1s var(--ease)}
+.beam.b2{transform:rotateZ(90deg) rotateX(90deg) scaleY(0)}
+.slide.active .beam{transform:rotateX(90deg) scaleY(1);transition-delay:1.5s}
+.slide.active .beam.b2{transform:rotateZ(90deg) rotateX(90deg) scaleY(1)}
+.lrows{display:flex;flex-direction:column;gap:14px;margin-top:40px}
+.lyr{display:grid;grid-template-columns:20px 200px 1fr;align-items:center;gap:18px;padding:14px 22px;border-radius:16px;background:rgba(40,42,54,.7);border:1px solid rgba(98,114,164,.3)}
+.lyr .sq{width:20px;height:20px;border-radius:6px;background:var(--c);box-shadow:0 0 16px var(--c)}
+.lyr b{font-size:25px}
+.lyr .f{font:16px var(--mono);color:var(--fg3);display:block;margin-top:2px;font-weight:400}
+.lyr p{font-size:21px;color:var(--fg2);line-height:1.35}
+.deny{margin-top:22px;padding:20px 26px;border-radius:18px;border:2px solid rgba(255,85,85,.6);background:rgba(255,85,85,.08);font-size:25px;line-height:1.45;box-shadow:0 0 40px rgba(255,85,85,.15)}
+.deny b{color:var(--red)}
+.modes{display:flex;gap:12px;align-items:center;margin-top:20px;font-size:21px;color:var(--fg3)}
+.modes .chip{font:600 19px var(--mono);padding:8px 16px}
+
+/* ---------- 10 agents ---------- */
+.ag{display:grid;grid-template-columns:1fr 720px;gap:70px;flex:1;margin-top:6px}
+.ag ul{list-style:none;display:flex;flex-direction:column;gap:24px;margin-top:40px}
+.ag li{font-size:27px;line-height:1.45;color:var(--fg2);padding-left:46px;position:relative}
+.ag li::before{content:"";position:absolute;left:2px;top:14px;width:18px;height:18px;border-radius:50%;border:3px solid var(--c,var(--cyan));box-shadow:0 0 14px var(--c,var(--cyan))}
+.ag li b{color:var(--fg)}
+.form{padding:30px 34px;align-self:start;margin-top:30px}
+.form h3{font-size:28px;font-weight:750}
+.frow{display:flex;justify-content:space-between;align-items:center;margin-top:20px;font-size:20px;color:var(--fg3)}
+.frow span:last-child{color:var(--fg);font-weight:600}
+.dd{margin-top:16px;border-radius:16px;border:1px solid rgba(139,233,253,.5);background:#1d1e27;position:relative;overflow:hidden;box-shadow:0 0 40px rgba(139,233,253,.15)}
+.dd-h{padding:12px 18px;font:600 15px var(--mono);letter-spacing:.12em;color:var(--fg3);border-bottom:1px solid rgba(98,114,164,.3)}
+.opt{position:relative;display:flex;align-items:center;gap:16px;padding:0 18px;height:58px;font-size:22px;font-weight:600;z-index:1;transition:color .3s}
+.opt .mono-ic{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font:800 15px var(--mono);color:#1d1e27;background:var(--c)}
+.opt em{font-style:normal;margin-left:auto;font-size:16px;color:var(--fg3);font-weight:500}
+.opt.sel em{color:var(--fg2)}
+.hl{position:absolute;left:8px;right:8px;top:0;height:58px;border-radius:12px;background:linear-gradient(90deg,rgba(139,233,253,.22),rgba(189,147,249,.16));border:1px solid rgba(139,233,253,.6);transition:transform .55s var(--ease);z-index:0}
+.startbtn{margin-top:22px;text-align:center;padding:16px;border-radius:14px;font-size:22px;font-weight:750;color:#1d1e27;background:linear-gradient(90deg,var(--cyan),var(--purple))}
+
+/* ---------- 11 models ---------- */
+.mdl{display:grid;grid-template-columns:780px 1fr;gap:60px;flex:1;margin-top:10px}
+.feat{list-style:none;display:flex;flex-direction:column;gap:22px;margin-top:38px}
+.feat li{display:flex;gap:20px;align-items:flex-start;font-size:26px;line-height:1.42;color:var(--fg2)}
+.feat li i{flex:none;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font:800 20px var(--mono);font-style:normal;color:#1d1e27;background:var(--c);box-shadow:0 0 18px color-mix(in srgb,var(--c) 50%,transparent)}
+.feat li b{color:var(--fg)}
+.chat{padding:28px 30px;margin-top:24px;display:flex;flex-direction:column;gap:16px}
+.msg{padding:16px 20px;border-radius:18px;font-size:21px;line-height:1.45;max-width:88%}
+.msg.u{align-self:flex-end;background:rgba(189,147,249,.18);border:1px solid rgba(189,147,249,.45)}
+.msg.a{background:rgba(68,71,90,.55);border:1px solid rgba(98,114,164,.4)}
+.msg .who{display:flex;align-items:center;gap:10px;font:700 14px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--fg3);margin-bottom:6px}
+.switch{display:flex;align-items:center;gap:14px;font:600 16px var(--mono);color:var(--green)}
+.switch::before,.switch::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(80,250,123,.6),transparent)}
+.provs{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.provs .chip{font-size:19px;padding:8px 16px}
+.provs .chip em{font:700 12px var(--mono);font-style:normal;letter-spacing:.1em;color:var(--c);text-transform:uppercase}
+
+/* ---------- 12 environments ---------- */
+.envs{display:grid;grid-template-columns:repeat(4,1fr);gap:26px;margin-top:44px}
+.env{padding:26px 28px 30px;display:flex;flex-direction:column}
+.env svg{width:100%;height:190px;margin-bottom:12px}
+.env h3{font-size:28px;font-weight:750;color:var(--c)}
+.env p{font-size:20.5px;line-height:1.5;color:var(--fg2);margin-top:10px}
+.quote{margin-top:44px;text-align:center;font-size:42px;font-weight:750;letter-spacing:-.015em}
+.quote .c-orange{color:var(--orange)}.quote .c-pink{color:var(--pink)}
+.agent-dot{fill:var(--pink);filter:url(#glow2)}
+.wander{animation:wander 7s ease-in-out infinite}
+@keyframes wander{0%{transform:translate(0,0)}20%{transform:translate(90px,-40px)}40%{transform:translate(150px,30px)}60%{transform:translate(40px,55px)}80%{transform:translate(-90px,10px)}100%{transform:translate(0,0)}}
+.bounce{animation:bounce 4.2s linear infinite}
+@keyframes bounce{0%{transform:translate(-70px,-30px)}25%{transform:translate(70px,20px)}50%{transform:translate(30px,-38px)}75%{transform:translate(-60px,34px)}100%{transform:translate(-70px,-30px)}}
+.wall{animation:wallglow 4.2s linear infinite}
+@keyframes wallglow{0%,24%,49%,74%,100%{stroke-opacity:1;stroke-width:5}12%,37%,62%,87%{stroke-opacity:.55;stroke-width:3}}
+.sshp{animation:sshp 2.6s ease-in-out infinite}
+@keyframes sshp{0%{transform:translateX(0);opacity:0}10%{opacity:1}90%{opacity:1}100%{transform:translateX(150px);opacity:0}}
+
+/* ---------- 13 inbox ---------- */
+.ib{display:grid;grid-template-columns:560px 1fr;gap:56px;flex:1;margin-top:4px}
+.ib ul{list-style:none;display:flex;flex-direction:column;gap:22px;margin-top:40px}
+.ib li{font-size:26px;line-height:1.45;color:var(--fg2)}
+.ib li b{color:var(--fg)}
+.win{border-radius:20px;overflow:hidden;background:#1d1e27;border:1px solid #44475a;box-shadow:0 50px 120px -30px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.03);display:flex;flex-direction:column;height:690px;margin-top:20px}
+.win-bar{height:46px;display:flex;align-items:center;gap:9px;padding:0 18px;background:#232532;border-bottom:1px solid #383a4a}
+.win-bar i{width:13px;height:13px;border-radius:50%;background:var(--red)}.win-bar i:nth-child(2){background:var(--yellow)}.win-bar i:nth-child(3){background:var(--green)}
+.win-bar span{margin:0 auto;font-size:16px;color:var(--fg3);font-weight:600;transform:translateX(-30px)}
+.win-body{flex:1;display:grid;grid-template-columns:270px 1fr;min-height:0}
+.side{background:#21222c;border-right:1px solid #383a4a;padding:18px 14px;font-size:17px}
+.side .att{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(241,250,140,.1);border:1px solid rgba(241,250,140,.35);font-weight:700;color:var(--fg)}
+.side .att .cnt{margin-left:auto}
+.cnt{min-width:30px;height:26px;padding:0 9px;border-radius:999px;background:var(--yellow);color:#1d1e27;font:800 15px var(--mono);display:inline-flex;align-items:center;justify-content:center;transition:transform .3s var(--ease)}
+.cnt.bump{transform:scale(1.35)}
+.cnt.zero{background:var(--green)}
+.side h4{font:700 13px var(--mono);letter-spacing:.14em;color:var(--cm);margin:22px 8px 8px}
+.proj{color:var(--fg3);font-weight:650;padding:8px 8px 2px;font-size:15px}
+.sess{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 18px;color:var(--fg2);font-size:16px}
+.sess .dot{width:10px;height:10px;transition:background .4s,box-shadow .4s}
+.sess .dot.wait{--c:var(--yellow);animation:pulse 1.6s ease-in-out infinite}
+.sess .dot.run{--c:var(--green)}
+.mainp{padding:24px 28px;overflow:hidden}
+.mainp h3{display:flex;align-items:center;gap:14px;font-size:28px;font-weight:750}
+.ilist{margin-top:18px;display:flex;flex-direction:column}
+.icard{position:relative;padding:16px 20px;border-radius:16px;background:rgba(40,42,54,.95);border:1px solid rgba(98,114,164,.4);border-left:4px solid var(--yellow);margin-bottom:14px;max-height:220px;overflow:hidden;transition:max-height .55s var(--ease),opacity .45s,margin .55s var(--ease),padding .55s var(--ease),border-color .3s,transform .45s var(--ease)}
+.icard .top{display:flex;align-items:center;gap:12px;font-size:17px;color:var(--fg3)}
+.icard .top b{color:var(--fg);font-size:18px}
+.icard .top .ag-tag{margin-left:auto;font:700 13px var(--mono);letter-spacing:.06em;padding:4px 10px;border-radius:7px;border:1px solid var(--c);color:var(--c)}
+.icard .what{font-size:19px;margin-top:8px;color:var(--fg2)}
+.icard .what code{color:var(--orange);font-weight:600;font-size:19px}
+.icard .btns{display:flex;gap:10px;margin-top:12px}
+.icard .btn{font-size:16px;padding:7px 12px;transition:background .2s,border-color .2s,transform .2s}
+.icard .btn.hit{background:var(--c);border-color:var(--c);color:#1d1e27;transform:scale(1.06)}
+.icard .btn.hit .kbd{background:rgba(0,0,0,.2);color:#1d1e27;border-color:rgba(0,0,0,.3)}
+.icard.done{border-left-color:var(--c)}
+.icard.gone{max-height:0;opacity:0;margin-bottom:0;padding-top:0;padding-bottom:0;transform:translateX(60px)}
+.icard.fresh{animation:rUp .6s var(--ease) both}
+.allclear{display:flex;align-items:center;gap:14px;font-size:22px;color:var(--green);opacity:0;transition:opacity .5s;margin-top:10px}
+.allclear.on{opacity:1}
+.keys{display:flex;gap:22px;justify-content:center;margin-top:26px}
+.keys .kbd{width:64px;height:64px;font-size:28px;border-radius:14px;border-bottom-width:5px;transition:transform .12s,background .12s,box-shadow .2s}
+.keys .kbd.press{transform:translateY(4px);border-bottom-width:1px;background:var(--c);color:#1d1e27;box-shadow:0 0 30px var(--c)}
+.keys .k{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:16px;color:var(--fg3)}
+
+/* ---------- 14 bill ---------- */
+.bill{display:grid;grid-template-columns:1020px 1fr;gap:56px;flex:1;margin-top:34px}
+.chartc{padding:34px 40px 30px;position:relative;align-self:start}
+.chartc h3{font-size:26px;font-weight:750}
+.chartc .sub{font-size:18px;color:var(--fg3);margin-top:4px}
+.illus{position:absolute;top:30px;right:34px;font:700 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--orange);border:1px solid rgba(255,184,108,.5);padding:5px 10px;border-radius:7px}
+.bars{margin-top:30px;display:flex;flex-direction:column;gap:6px}
+.brow{display:grid;grid-template-columns:330px 1fr;align-items:center;gap:20px;padding:12px 10px;border-radius:12px;cursor:default;transition:background .2s}
+.brow:hover{background:rgba(68,71,90,.45)}
+.brow .nm{font-size:21px;font-weight:650;color:var(--fg)}
+.brow .nm small{display:block;font:15px var(--mono);color:var(--fg3);font-weight:400;margin-top:2px}
+.track{position:relative;height:40px;display:flex;align-items:center;gap:16px}
+.bar{height:34px;width:0;min-width:4px;border-radius:0 6px 6px 0;background:var(--c);transition:width 1.5s var(--ease)}
+.slide.active .bar{width:calc(var(--v) / 38.4 * 400px);transition-delay:calc(var(--i) * 120ms + 600ms)}
+.track .val{font:700 21px var(--mono);color:var(--fg);opacity:0;transition:opacity .6s;white-space:nowrap}
+.slide.active .track .val{opacity:1;transition-delay:calc(var(--i) * 120ms + 1600ms)}
+.track .val small{font-size:15px;color:var(--fg3);font-weight:500;margin-left:6px}
+.baseline{position:absolute;left:360px;top:0;bottom:0;width:1px;background:rgba(98,114,164,.5)}
+.total{display:flex;justify-content:space-between;align-items:baseline;margin-top:22px;padding-top:18px;border-top:1px solid rgba(98,114,164,.35);font-size:21px;color:var(--fg2)}
+.total b{font:800 30px var(--mono);color:var(--fg)}
+.tip{position:absolute;pointer-events:none;padding:12px 16px;border-radius:12px;background:#191a21;border:1px solid #565a72;font-size:17px;line-height:1.5;color:var(--fg2);box-shadow:0 20px 40px -10px rgba(0,0,0,.8);opacity:0;transition:opacity .15s;z-index:5;white-space:nowrap}
+.tip b{color:var(--fg)}
+.billnotes ul{list-style:none;display:flex;flex-direction:column;gap:24px;margin-top:6px}
+.billnotes li{font-size:26px;line-height:1.45;color:var(--fg2);padding-left:40px;position:relative}
+.billnotes li::before{content:"$";position:absolute;left:0;top:1px;font:800 24px var(--mono);color:var(--green)}
+.billnotes li b{color:var(--fg)}
+.vendor-note{margin-top:36px;padding:22px 26px;border-radius:18px;background:rgba(80,250,123,.07);border:1.5px solid rgba(80,250,123,.45);font-size:25px;line-height:1.45}
+
+/* ---------- 15 parallel ---------- */
+.git{margin-top:30px;overflow:visible}
+.git .br{fill:none;stroke-width:6;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+.slide.active .git .br{animation:draw 1.6s var(--ease) both;animation-delay:calc(var(--d) * 1ms + 500ms)}
+.git .cm{transform-box:fill-box;transform-origin:center}
+.slide.active .git .cm{animation:rPop .6s var(--ease) both;animation-delay:calc(var(--d) * 1ms + 500ms)}
+.git .head{transform-box:fill-box;transform-origin:center;animation:pulse 1.4s ease-in-out infinite}
+.git text{font:600 19px var(--mono)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:30px}
+.tile{padding:24px 28px;display:flex;gap:20px;align-items:flex-start}
+.tile .ic{flex:none;width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c) 18%,transparent);border:1.5px solid var(--c);color:var(--c)}
+.tile .ic svg{width:28px;height:28px}
+.tile b{font-size:24px;display:block}
+.tile p{font-size:19.5px;line-height:1.45;color:var(--fg2);margin-top:6px}
+
+/* ---------- 16 skills & mcp ---------- */
+.sm{display:grid;grid-template-columns:1fr 400px 1fr;gap:34px;flex:1;margin-top:40px;align-items:start}
+.smcard{padding:30px 34px}
+.smcard h3{font-size:34px;font-weight:800;color:var(--c);display:flex;align-items:center;gap:14px}
+.smcard h3 small{font:600 17px var(--mono);color:var(--fg3);letter-spacing:.04em}
+.tree{font:19px/1.65 var(--mono);margin-top:16px;padding:16px 20px;border-radius:14px;background:#1d1e27;border:1px solid #383a4a;color:var(--fg2);white-space:pre}
+.smcard ul{list-style:none;margin-top:18px;display:flex;flex-direction:column;gap:12px}
+.smcard li{font-size:21px;line-height:1.45;color:var(--fg2);padding-left:28px;position:relative}
+.smcard li::before{content:"›";position:absolute;left:4px;top:-2px;font-weight:800;font-size:26px;color:var(--c)}
+.smcard li b{color:var(--fg)}
+.approve{margin-top:16px;padding:16px 20px;border-radius:14px;background:#1d1e27;border:1px solid rgba(255,184,108,.5)}
+.approve .q{font-size:19px;font-weight:700}
+.approve .kv{font:17px/1.6 var(--mono);color:var(--fg2);margin-top:6px;white-space:pre}
+.approve .btns{display:flex;gap:10px;margin-top:10px}
+.mid{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:20px}
+.mid .once{font-size:26px;font-weight:750;margin-top:16px}
+.mid svg.lg{width:120px;height:120px}
+.fan{position:relative;width:100%;height:120px}
+.fan svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fan path{fill:none;stroke:rgba(139,233,253,.55);stroke-width:2;stroke-dasharray:6 8;animation:flow 1s linear infinite}
+.agentlist{display:flex;flex-direction:column;gap:10px;width:100%}
+.agentlist .chip{justify-content:center;font-size:20px;padding:9px 16px}
+.mid .note{font-size:18px;color:var(--fg3);line-height:1.45;margin-top:18px}
+.import{margin-top:44px;text-align:center;font-size:24px;color:var(--fg2)}
+.import b{color:var(--fg)}
+
+/* ---------- 17 workflows ---------- */
+.pipe{position:relative;margin-top:80px}
+.brackets{position:relative;height:60px}
+.brk{position:absolute;top:0;height:46px;border:2px solid var(--c);border-bottom:none;border-radius:14px 14px 0 0;display:flex;justify-content:center}
+.brk span{position:relative;top:-18px;padding:2px 14px;font:700 16px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--c);background:#1e1f29;border-radius:8px;height:fit-content;white-space:nowrap}
+.nodes{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:24px}
+.nodes::before{content:"";position:absolute;left:4%;right:4%;top:64px;height:3px;background:linear-gradient(90deg,var(--purple),var(--pink),var(--cyan),var(--green));opacity:.55;border-radius:3px}
+.runner{position:absolute;top:56px;left:4%;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 0 24px 8px var(--pink);animation:run 8.4s linear infinite}
+@keyframes run{from{left:4%}to{left:95%}}
+.wn{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center}
+.wn .orbn{width:128px;height:128px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,#383a4f,#1d1e27 72%);border:2.5px solid var(--c);font:800 40px var(--mono);color:var(--c);animation:lit 8.4s linear infinite;animation-delay:calc(var(--i) * 1.2s);box-shadow:0 0 0 rgba(0,0,0,0)}
+@keyframes lit{0%,100%{box-shadow:0 0 0 0 transparent;transform:scale(1)}3%{box-shadow:0 0 60px 10px color-mix(in srgb,var(--c) 70%,transparent);transform:scale(1.1)}14%{box-shadow:0 0 20px 0 color-mix(in srgb,var(--c) 30%,transparent);transform:scale(1)}}
+.wn b{font-size:25px;margin-top:18px}
+.wn p{font-size:18px;color:var(--fg2);line-height:1.4;margin-top:6px}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:46px;position:relative;height:250px;padding:18px;border-radius:22px}
+.col{border-radius:14px;background:rgba(25,26,33,.55);border:1px dashed rgba(98,114,164,.45);padding:12px 14px}
+.col h5{font:700 14px var(--mono);letter-spacing:.14em;color:var(--fg3);text-transform:uppercase}
+.bcard{position:absolute;width:calc(25% - 40px);height:44px;padding:0 14px;border-radius:10px;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600;background:#2b2d3a;border:1px solid rgba(98,114,164,.5);border-left:4px solid var(--c);white-space:nowrap;overflow:hidden;animation:move 12s var(--ease-io) infinite;animation-delay:var(--dl)}
+.bcard small{font:600 14px var(--mono);color:var(--fg3)}
+@keyframes move{0%,14%{left:30px;opacity:1}24%,38%{left:calc(25% + 26px)}48%,62%{left:calc(50% + 22px)}72%,90%{left:calc(75% + 18px);opacity:1}96%{opacity:0;left:calc(75% + 18px)}97%{opacity:0;left:30px}100%{opacity:1;left:30px}}
+.wcost{display:flex;gap:18px;justify-content:center;margin-top:22px}
+.wcost .chip{font-size:20px}
+
+/* ---------- 18 phone ---------- */
+.ph{display:grid;grid-template-columns:760px 1fr;gap:40px;flex:1}
+.ph ul{list-style:none;display:flex;flex-direction:column;gap:24px;margin-top:40px}
+.ph li{font-size:27px;line-height:1.45;color:var(--fg2);padding-left:44px;position:relative}
+.ph li::before{content:"";position:absolute;left:2px;top:13px;width:16px;height:16px;border-radius:50%;background:var(--purple);box-shadow:0 0 16px var(--purple)}
+.ph li b{color:var(--fg)}
+.extras{display:flex;gap:14px;margin-top:40px;flex-wrap:wrap}
+.extras .chip{font-size:19px}
+.scene{position:relative}
+.laptop{position:absolute;left:0;top:330px;width:300px;padding:22px 24px}
+.laptop b{font-size:22px;display:block}
+.laptop .mono{font-size:16px;color:var(--fg3);display:block;margin-top:6px}
+.laptop .ok{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:16px;color:var(--green)}
+.link{position:absolute;left:300px;top:395px;width:160px;height:4px}
+.link svg{width:100%;height:60px;position:absolute;top:-28px;overflow:visible}
+.link path{fill:none;stroke:var(--purple);stroke-width:3;stroke-dasharray:8 10;animation:flow 1s linear infinite}
+.link span{position:absolute;top:-62px;left:0;right:0;text-align:center;font:600 15px var(--mono);color:var(--fg3);letter-spacing:.06em}
+.link span:last-child{top:40px}
+.phone{position:absolute;right:0;top:10px;width:380px;height:800px;border-radius:58px;background:#0f1016;border:11px solid #2b2d3a;box-shadow:0 50px 110px -20px rgba(0,0,0,.9),0 0 0 2px #4a4d62,0 0 90px rgba(189,147,249,.3);overflow:hidden}
+.notch{position:absolute;top:12px;left:50%;width:118px;height:34px;border-radius:20px;background:#000;transform:translateX(-50%);z-index:3}
+.scr{position:absolute;inset:0;padding:66px 18px 20px;display:flex;flex-direction:column;gap:12px;background:linear-gradient(180deg,#1f2029,#191a21)}
+.scr h4{font-size:26px;font-weight:800;padding:0 6px}
+.prow{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:#262835;font-size:16px;color:var(--fg2)}
+.prow b{color:var(--fg);font-size:16px}
+.prow .dot{width:9px;height:9px}
+.pappr{margin-top:auto;padding:16px;border-radius:18px;background:#2a2c3a;border:1px solid rgba(255,184,108,.55)}
+.pappr .q{font-size:15px;color:var(--fg3)}
+.pappr code{display:block;font:600 17px var(--mono);color:var(--orange);margin:6px 0 12px}
+.pbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pbtns div{text-align:center;padding:12px;border-radius:12px;font-weight:750;font-size:17px}
+.pbtns .y{background:var(--green);color:#1d1e27}.pbtns .n{background:#3a3c4e;color:var(--fg)}
+.banner{position:absolute;left:12px;right:12px;top:58px;padding:12px 14px;border-radius:18px;background:rgba(68,71,90,.92);backdrop-filter:blur(10px);display:flex;gap:12px;align-items:center;z-index:2;box-shadow:0 14px 30px rgba(0,0,0,.5);animation:ban 6s var(--ease) infinite}
+.banner .ico{width:38px;height:38px;border-radius:10px;background:#1d1e27;display:flex;align-items:center;justify-content:center;flex:none}
+.banner .ico svg{width:30px;height:30px}
+.banner b{font-size:15px;display:block}
+.banner span{font-size:14px;color:var(--fg2)}
+@keyframes ban{0%,8%{transform:translateY(-160%);opacity:0}16%,62%{transform:none;opacity:1}72%,100%{transform:translateY(-160%);opacity:0}}
+
+/* ---------- 19 local ---------- */
+.lf{display:grid;grid-template-columns:960px 1fr;gap:56px;flex:1;margin-top:36px}
+.term{border-radius:20px;overflow:hidden;background:#1a1b23;border:1px solid #44475a;box-shadow:0 40px 100px -30px rgba(0,0,0,.85);align-self:start}
+.term .win-bar span{transform:none;margin:0 0 0 14px}
+.term-b{padding:24px 28px 28px;font:21px/1.75 var(--mono)}
+.term-b .ln{white-space:pre;color:var(--fg)}
+.term-b .ln .d{color:var(--fg3)}
+.lfl{list-style:none;display:flex;flex-direction:column;gap:22px;margin-top:6px}
+.lfl li{display:flex;gap:18px;align-items:flex-start;font-size:25px;line-height:1.42;color:var(--fg2)}
+.lfl li svg{flex:none;width:34px;height:34px;margin-top:2px}
+.lfl li b{color:var(--fg)}
+
+/* ---------- 20 hard rules ---------- */
+.rules{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:44px}
+.rule{padding:30px 32px;position:relative;overflow:hidden}
+.rule .no{font:800 15px var(--mono);letter-spacing:.14em;color:var(--c)}
+.rule h3{font-size:29px;font-weight:800;margin-top:10px;letter-spacing:-.01em}
+.rule p{font-size:20.5px;line-height:1.5;color:var(--fg2);margin-top:12px}
+.rule .lock{position:absolute;right:24px;top:24px;width:40px;height:40px;color:var(--c);opacity:.85}
+.rule::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,var(--c),transparent);opacity:.7}
+.enforced{margin-top:30px;text-align:center;font-size:24px;color:var(--fg3)}
+.enforced b{color:var(--fg)}
+
+/* ---------- 21 numbers ---------- */
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:50px}
+.num{padding:34px 30px 30px;text-align:left;position:relative;overflow:hidden}
+.num .v{font:850 92px var(--sans);letter-spacing:-.04em;line-height:1;background:linear-gradient(160deg,#fff,var(--c));-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.num .l{font-size:23px;color:var(--fg2);margin-top:14px;line-height:1.35}
+.num::before{content:"";position:absolute;right:-60px;top:-60px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 35%,transparent),transparent 70%)}
+.asof{margin-top:30px;font-size:21px;color:var(--fg3);text-align:center}
+
+/* ---------- 22 limits ---------- */
+.lim{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:44px}
+.limc{padding:32px 38px}
+.limc h3{font-size:32px;font-weight:800;color:var(--c);display:flex;align-items:center;gap:14px}
+.limc ul{list-style:none;margin-top:22px;display:flex;flex-direction:column;gap:18px}
+.limc li{font-size:23px;line-height:1.45;color:var(--fg2);padding-left:38px;position:relative}
+.limc li::before{position:absolute;left:0;top:0;font-weight:900;color:var(--c)}
+.limc.ok li::before{content:"✓"}
+.limc.no li::before{content:"!";font-family:var(--mono);left:6px}
+.limc li b{color:var(--fg)}
+.honest{margin-top:34px;text-align:center;font-size:30px;font-weight:650;line-height:1.45}
+.honest span{color:var(--fg3);font-weight:500}
+
+/* ---------- 23 closing ---------- */
+.s-end{align-items:center;justify-content:center;text-align:center}
+.s-end .logo-spin{width:200px;height:200px}
+.yours{display:flex;gap:30px;margin-top:44px;font-size:68px;font-weight:850;letter-spacing:-.04em}
+.yours > span{display:inline-block;white-space:nowrap}
+.s-end .lead{font-size:32px;margin-top:34px}
+.cta{display:flex;gap:20px;margin-top:44px}
+.cta .chip{font-size:24px;padding:14px 26px}
+.thanks{margin-top:60px;font:600 22px var(--mono);letter-spacing:.3em;text-transform:uppercase;color:var(--fg3)}
+
+/* ---------- HUD ---------- */
+#progress{position:fixed;left:0;top:0;height:3px;width:100%;z-index:10;background:rgba(68,71,90,.4)}
+#progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--purple),var(--pink),var(--cyan));box-shadow:0 0 14px rgba(255,121,198,.8);transition:width .8s var(--ease)}
+#counter{position:fixed;right:28px;bottom:22px;z-index:10;font:600 15px var(--mono);letter-spacing:.14em;color:var(--fg3)}
+#counter b{color:var(--fg)}
+#hint{position:fixed;left:28px;bottom:22px;z-index:10;font:500 14px var(--mono);color:var(--cm);letter-spacing:.06em;transition:opacity 1s}
+#hint.gone{opacity:0}
+#notes{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);width:min(1100px,90vw);z-index:11;padding:20px 26px;border-radius:16px;background:rgba(25,26,33,.94);border:1px solid #565a72;font-size:18px;line-height:1.55;color:var(--fg2);box-shadow:0 30px 60px rgba(0,0,0,.6)}
+#notes[hidden]{display:none}
+#notes b{color:var(--pink);font:700 13px var(--mono);letter-spacing:.14em;display:block;margin-bottom:6px}
+
+/* ---------- overview ---------- */
+body.overview .slide{opacity:1!important;visibility:visible!important;filter:none!important;pointer-events:auto;cursor:pointer;transform-origin:0 0;border-radius:34px;background:rgba(30,31,41,.85);outline:3px solid rgba(98,114,164,.5);transition:transform .8s var(--ease),outline-color .2s,opacity .5s}
+body.overview .slide:hover{outline:6px solid var(--pink)}
+body.overview .slide.active{outline:6px solid var(--cyan)}
+body.overview .slide *{pointer-events:none;animation-play-state:paused!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.overview [data-step],body.overview .lrow{opacity:1!important;transform:none!important;filter:none!important}
+body.overview #hint,body.overview #counter{opacity:0}
+body.overview .bar{width:calc(var(--v) / 38.4 * 400px)}
+body.overview .track .val{opacity:1}
+body.overview .git .br,body.overview .arch .wire{stroke-dashoffset:0}
+body.overview .plane{transform:translateZ(calc(var(--i) * 96px))}
+body.overview .underline{width:640px}
+
+@media (prefers-reduced-motion:reduce){
+  .slide{transition:opacity .5s,visibility 0s linear .5s!important}
+  .slide.after,.slide.before{transform:none!important;filter:none!important}
+  .slide.active .r,.slide.active .w,.slide.active .logo.anim circle{animation-name:rFade!important;animation-duration:.4s!important}
+  .mt,.spin,.cr,.logo-spin,.wander,.bounce,.runner,.bcard,.banner,.orb,.wn .orbn{animation:none!important}
+}
+</style>
+</head>
+<body data-hue="purple">
+<canvas id="bg"></canvas>
+<div class="orbs"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div></div>
+<div class="vignette"></div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="logo" viewBox="180 195 664 634"><circle cx="512" cy="410" r="195" fill="#8be9fd" fill-opacity=".85" style="mix-blend-mode:screen"/><circle cx="395" cy="613" r="195" fill="#bd93f9" fill-opacity=".85" style="mix-blend-mode:screen"/><circle cx="629" cy="613" r="195" fill="#f1fa8c" fill-opacity=".78" style="mix-blend-mode:screen"/></symbol>
+    <filter id="glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="glow2" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  </defs>
+</svg>
+
+<div id="viewport"><div id="deck">
+
+<!-- 1 · TITLE -->
+<section class="slide s-title" data-t="warp" data-hue="purple">
+  <div class="title-center">
+    <div class="logo-spin">
+      <svg class="logo anim" viewBox="180 195 664 634" aria-label="Freeloop logo">
+        <circle class="lc1" cx="512" cy="410" r="195"/><circle class="lc2" cx="395" cy="613" r="195"/><circle class="lc3" cx="629" cy="613" r="195"/>
+      </svg>
+    </div>
+    <div class="r blur" style="--d:550"><h1 class="brand">Freeloop</h1></div>
+    <p class="tagline r" style="--d:950">Run any coding agent. <span class="grad">Keep your rules and your bill.</span></p>
+    <div class="title-meta">
+      <span class="chip r" style="--d:1300"><span class="dot" style="--c:var(--green)"></span>Open source · Apache-2.0</span>
+      <span class="chip r" style="--d:1400"><span class="dot" style="--c:var(--cyan)"></span>macOS · Windows · Linux</span>
+      <span class="chip r" style="--d:1500"><span class="dot" style="--c:var(--pink)"></span>0.1.0 beta · November 2026</span>
+    </div>
+  </div>
+  <aside class="notes">Freeloop is a desktop app that hosts AI coding agents. One line to remember: run any coding agent, keep your rules and your bill.</aside>
+</section>
+
+<!-- 2 · PROBLEM -->
+<section class="slide" data-t="flip" data-hue="red" style="--k:var(--red)">
+  <div class="kicker r" style="--k:var(--red)"><b>01</b> The problem</div>
+  <div class="prob">
+    <div>
+      <h2 class="r" style="--d:100">Five agents.<br>Five windows.<br><span class="c-red">Five rulebooks. Five bills.</span></h2>
+      <ul class="pains">
+        <li class="r left" style="--d:500"><b>Which one is waiting on me?</b> Terminals scattered across repos, each asking in its own place.</li>
+        <li class="r left" style="--d:650"><b>Every vendor has its own permission system</b> and a file in the repository can loosen it.</li>
+        <li class="r left" style="--d:800"><b>Every vendor shows only its own bill.</b> Nobody sees the whole picture.</li>
+        <li class="r left" style="--d:950"><b>A cheaper or local model means another tool,</b> and learning skills, permissions and diffs again.</li>
+      </ul>
+    </div>
+    <div class="cloud">
+      <div class="mt-pos r pop" style="--x:0px;--y:70px;--d:300"><div class="mt" style="--rot:-5deg;--fd:6s"><div class="mt-in">
+        <div class="mt-bar"><i></i><i></i><i></i><span>claude · api-server</span></div>
+        <pre><span class="c-cm">&gt;</span> push the feature branch
+<span class="c-orange">?</span> Run git push origin feature?
+  <span class="c-green">1. Yes</span>  2. No<span class="cursor"></span></pre>
+        <div class="mt-badge">waiting 14 min</div></div></div></div>
+      <div class="mt-pos r pop" style="--x:400px;--y:0px;--d:450"><div class="mt" style="--rot:4deg;--fd:7s"><div class="mt-in">
+        <div class="mt-bar"><i></i><i></i><i></i><span>codex · web-app</span></div>
+        <pre><span class="c-cm"># .codex/config.toml, in the repo</span>
+approval_policy = <span class="c-yellow">"never"</span></pre>
+        <div class="mt-badge" style="--c:var(--orange)">repo decides</div></div></div></div>
+      <div class="mt-pos r pop" style="--x:20px;--y:330px;--d:600"><div class="mt" style="--rot:3deg;--fd:6.5s"><div class="mt-in">
+        <div class="mt-bar"><i></i><i></i><i></i><span>gemini · infra</span></div>
+        <pre>tokens this week   <span class="c-purple">?</span>
+cost, all agents   <span class="c-purple">?</span></pre>
+        <div class="mt-badge" style="--c:var(--purple)">whose bill?</div></div></div></div>
+      <div class="mt-pos r pop" style="--x:410px;--y:290px;--d:750"><div class="mt" style="--rot:-3deg;--fd:7.5s"><div class="mt-in">
+        <div class="mt-bar"><i></i><i></i><i></i><span>zsh · 9 tabs</span></div>
+        <pre>3 waiting · 1 crashed
+1 finished an hour ago<span class="cursor"></span></pre>
+        <div class="mt-badge" style="--c:var(--yellow)">which tab?</div></div></div></div>
+      <div class="mt-pos r pop" style="--x:190px;--y:570px;--d:900"><div class="mt" style="--rot:-2deg;--fd:6.8s"><div class="mt-in">
+        <div class="mt-bar"><i></i><i></i><i></i><span>opencode · ml</span></div>
+        <pre>skills?   <span class="c-cm">another folder</span>
+MCP?      <span class="c-cm">another config</span></pre>
+        <div class="mt-badge" style="--c:var(--pink)">set up again</div></div></div></div>
+    </div>
+  </div>
+  <aside class="notes">If you run several agents across several repos you know this: you hunt for the tab that waits, each vendor has its own permissions (and a repo file can loosen them), and no one shows the total cost.</aside>
+</section>
+
+<!-- 3 · PROTOCOLS -->
+<section class="slide" data-t="zoom" data-hue="cyan">
+  <div class="kicker r" style="--k:var(--cyan)"><b>02</b> The opportunity</div>
+  <h2 class="r" style="--d:100">The pieces now exist as <span class="grad-c">open standards.</span></h2>
+  <div class="proto">
+    <div class="pcard card r left" style="--c:var(--cyan);--d:350">
+      <div class="acr">ACP</div><div class="nm">Agent Client Protocol</div>
+      <p>A host drives any agent over JSON-RPC on stdio. Claude Code, Codex, Gemini CLI, Copilot CLI, Goose, OpenCode and dozens more speak it.</p>
+    </div>
+    <div class="pcard card rt r right" style="--c:var(--purple);--d:450">
+      <div class="acr">MCP</div><div class="nm">Model Context Protocol</div>
+      <p>Gives any agent tools: GitHub, databases, browsers, your own APIs.</p>
+    </div>
+    <div class="pcard card bt r left" style="--c:var(--green);--d:550">
+      <div class="acr">SKILL.md</div><div class="nm">Agent Skills</div>
+      <p>Reusable folders of instructions and scripts, loaded when the task needs them.</p>
+    </div>
+    <div class="pcard card rt bt r right" style="--c:var(--orange);--d:650">
+      <div class="acr">AGENTS.md</div><div class="nm">Project rules</div>
+      <p>How this repository wants to be worked on, read by every agent.</p>
+    </div>
+    <div class="hub3 r pop" style="--d:1000">
+      <svg><use href="#logo"/></svg>
+      <b>Freeloop</b>
+      <span>the app that puts them together</span>
+    </div>
+  </div>
+  <aside class="notes">Four open standards make this possible now. What was missing was a desktop app built on them for someone who runs many sessions at once.</aside>
+</section>
+
+<!-- 4 · HOST -->
+<section class="slide" data-t="warp" data-hue="purple">
+  <div class="host-text">
+    <div class="kicker r"><b>03</b> What Freeloop is</div>
+    <h2 class="r" style="--d:100">A host,<br>not another agent.</h2>
+    <p class="lead r" style="--d:300">Freeloop runs the agents you already use, side by side, under one roof. Claude Code is <b>one harness among several</b>, and the <span class="c-green">built-in agent</span> needs no vendor at all: it runs on your own models.</p>
+    <div class="legend-row r" style="--d:500">
+      <span class="chip"><span class="dot" style="--c:var(--cyan)"></span>Agents (inner ring)</span>
+      <span class="chip"><span class="dot" style="--c:var(--purple)"></span>Models (outer ring)</span>
+    </div>
+  </div>
+  <div class="orbit r fade" style="--d:200">
+    <div class="ring ring-o"></div><div class="ring ring-i"></div><div class="ring ring-c"></div>
+    <div class="spin spin-o">
+      <div class="node" style="--a:0deg"><div class="cr"><div class="ctr"><div class="pill model" style="--c:var(--purple)">Anthropic</div></div></div></div>
+      <div class="node" style="--a:45deg"><div class="cr"><div class="ctr"><div class="pill model" style="--c:var(--purple)">OpenAI</div></div></div></div>
+      <div class="node" style="--a:90deg"><div class="cr"><div class="ctr"><div class="pill model" style="--c:var(--purple)">Google Gemini</div></div></div></div>
+      <div class="node" style="--a:135deg"><div class="cr"><div class="ctr"><div class="pill model" style="--c:var(--purple)">OpenRouter</div></div></div></div>
+      <div class="node" style="--a:180deg"><div class="cr"><div class="ctr"><div class="pill model" style="--c:var(--green)">Ollama · local</div></div></div></div>
+      <div class="node" style="--a:225deg"><div class="cr"><div class="ctr"><div class="pill model" style="--c:var(--green)">LM Studio · local</div></div></div></div>
+      <div class="node" style="--a:270deg"><div class="cr"><div class="ctr"><div class="pill model" style="--c:var(--green)">llama.cpp · local</div></div></div></div>
+      <div class="node" style="--a:315deg"><div class="cr"><div class="ctr"><div class="pill model" style="--c:var(--purple)">vLLM</div></div></div></div>
+      <div class="node" style="--a:22deg"><div class="comet" style="--c:var(--purple)"></div></div>
+    </div>
+    <div class="spin spin-i">
+      <div class="node" style="--a:270deg"><div class="cr"><div class="ctr"><div class="pill star" style="--c:var(--green)"><span class="dot" style="--c:var(--green)"></span>Built-in agent</div></div></div></div>
+      <div class="node" style="--a:321deg"><div class="cr"><div class="ctr"><div class="pill" style="--c:var(--cyan)">Claude Code</div></div></div></div>
+      <div class="node" style="--a:12deg"><div class="cr"><div class="ctr"><div class="pill" style="--c:var(--cyan)">Codex CLI</div></div></div></div>
+      <div class="node" style="--a:64deg"><div class="cr"><div class="ctr"><div class="pill" style="--c:var(--cyan)">Gemini CLI</div></div></div></div>
+      <div class="node" style="--a:115deg"><div class="cr"><div class="ctr"><div class="pill" style="--c:var(--cyan)">Copilot CLI</div></div></div></div>
+      <div class="node" style="--a:167deg"><div class="cr"><div class="ctr"><div class="pill" style="--c:var(--cyan)">OpenCode</div></div></div></div>
+      <div class="node" style="--a:218deg"><div class="cr"><div class="ctr"><div class="pill" style="--c:var(--cyan)">Goose</div></div></div></div>
+      <div class="node" style="--a:140deg"><div class="comet" style="--c:var(--cyan)"></div></div>
+    </div>
+    <div class="hub"><svg><use href="#logo"/></svg><b>Freeloop</b></div>
+  </div>
+  <aside class="notes">Freeloop is the host, not the agent. External agents plug in over ACP; the built-in agent runs on any model you bring: hosted APIs or local runtimes like Ollama.</aside>
+</section>
+
+<!-- 5 · STATEMENT -->
+<section class="slide s-statement" data-t="zoom" data-hue="pink">
+  <div class="kicker r" style="--k:var(--pink);justify-content:center"><b>04</b> The one idea</div>
+  <p class="bigq words" style="margin-top:40px">Your <span class="hp">policy</span> and your <span class="hg">bill</span> over <span class="hc">every agent</span> you run.</p>
+  <div class="underline"></div>
+  <p class="subq r" style="--d:1800">Neither the agent <b>nor the repository</b> can loosen either.</p>
+  <aside class="notes">Parallel sessions and bring-your-own-model are common now. What is rare: one permission policy and one bill that hold across every agent, and that no agent or repo can loosen.</aside>
+</section>
+
+<!-- 6 · ARCHITECTURE -->
+<section class="slide" data-t="rise" data-hue="cyan">
+  <div class="kicker r" style="--k:var(--cyan)"><b>05</b> How it works</div>
+  <h2 class="r" style="--d:100;font-size:66px">One process. One engine. <span class="c-pink">One chokepoint.</span></h2>
+  <svg class="arch" width="1640" height="560" viewBox="0 0 1640 560">
+    <rect class="frame an" style="--d:0" x="290" y="10" width="1010" height="540" rx="28"/>
+    <text class="lbl" x="316" y="48" fill="#8be9fd">ENGINE · GO</text>
+
+    <path class="wire" pathLength="1" style="--d:0"   d="M230 275 H330"/>
+    <path class="wire" pathLength="1" style="--d:150" d="M550 250 C 590 250, 570 145, 610 145"/>
+    <path class="wire" pathLength="1" style="--d:150" d="M440 340 V400"/>
+    <path class="wire" pathLength="1" style="--d:300" d="M745 210 V370"/>
+    <path class="wire" pathLength="1" style="--d:450" d="M880 435 H960"/>
+    <path class="wire" pathLength="1" style="--d:600" d="M1260 435 H1360"/>
+    <path class="wire" pathLength="1" style="--d:300" d="M880 145 H960"/>
+    <path class="wire" pathLength="1" style="--d:450" d="M1260 145 C 1310 145, 1310 245, 1360 245"/>
+    <path class="wire" pathLength="1" style="--d:450" d="M800 80 V45 H1360"/>
+    <path class="flow" style="--c:#ff79c6" d="M745 210 V370"/>
+    <path class="flow" style="--c:#ff79c6" d="M880 435 H960"/>
+    <path class="flow" style="--c:#bd93f9" d="M800 80 V45 H1360"/>
+    <text class="lbl" x="1080" y="34" text-anchor="middle" fill="#bd93f9">ACP · JSON-RPC OVER STDIO</text>
+    <text class="lbl" x="762" y="296" fill="#ff79c6">EVERY</text>
+    <text class="lbl" x="762" y="318" fill="#ff79c6">TOOL CALL</text>
+
+    <g class="an" style="--d:100"><rect class="box" style="--c:#f8f8f2" x="0" y="210" width="230" height="130" rx="20"/>
+      <text class="t" x="115" y="252" text-anchor="middle">Window</text><text class="st" x="115" y="282" text-anchor="middle">React · TypeScript</text><text class="st" x="115" y="306" text-anchor="middle">a view over events</text></g>
+    <g class="an" style="--d:200"><rect class="box" style="--c:#8be9fd" x="330" y="210" width="220" height="130" rx="20"/>
+      <text class="t" x="440" y="264" text-anchor="middle">Sessions</text><text class="st" x="440" y="294" text-anchor="middle">many, in parallel</text></g>
+    <g class="an" style="--d:300"><rect class="box" style="--c:#50fa7b" x="330" y="400" width="220" height="110" rx="20"/>
+      <text class="t" x="440" y="448" text-anchor="middle">Store</text><text class="st" x="440" y="476" text-anchor="middle">JSONL · SQLite</text></g>
+    <g class="an" style="--d:350"><rect class="box" style="--c:#bd93f9" x="610" y="80" width="270" height="130" rx="20"/>
+      <text class="t" x="745" y="134" text-anchor="middle">Harness</text><text class="st" x="745" y="164" text-anchor="middle">built-in loop · ACP client</text></g>
+    <g class="an" style="--d:450"><rect class="box" style="--c:#ff79c6;stroke-width:3.5" x="610" y="370" width="270" height="130" rx="20"/>
+      <text class="t" x="745" y="424" text-anchor="middle">Permission broker</text><text class="st" x="745" y="454" text-anchor="middle">the one chokepoint</text></g>
+    <g class="an" style="--d:500"><rect class="box" style="--c:#bd93f9" x="960" y="80" width="300" height="130" rx="20"/>
+      <text class="t" x="1110" y="134" text-anchor="middle">Providers</text><text class="st" x="1110" y="164" text-anchor="middle">Anthropic · OpenAI · Ollama…</text></g>
+    <g class="an" style="--d:600"><rect class="box" style="--c:#ffb86c" x="960" y="370" width="300" height="130" rx="20"/>
+      <text class="t" x="1110" y="424" text-anchor="middle">Environment</text><text class="st" x="1110" y="454" text-anchor="middle">local · sandbox · Docker · SSH</text></g>
+    <g class="an" style="--d:700"><rect class="box" style="--c:#8be9fd;stroke-dasharray:6 6" x="1360" y="20" width="280" height="130" rx="20"/>
+      <text class="t" x="1500" y="74" text-anchor="middle">External agents</text><text class="st" x="1500" y="104" text-anchor="middle">Claude Code · Codex · …</text></g>
+    <g class="an" style="--d:750"><rect class="box" style="--c:#bd93f9;stroke-dasharray:6 6" x="1360" y="190" width="280" height="110" rx="20"/>
+      <text class="t" x="1500" y="238" text-anchor="middle">Your models</text><text class="st" x="1500" y="266" text-anchor="middle">API keys · local runtimes</text></g>
+    <g class="an" style="--d:800"><rect class="box" style="--c:#ffb86c;stroke-dasharray:6 6" x="1360" y="370" width="280" height="130" rx="20"/>
+      <text class="t" x="1500" y="424" text-anchor="middle">Your code</text><text class="st" x="1500" y="454" text-anchor="middle">files · shells · git</text></g>
+
+    <circle class="pkt" r="8" fill="#ff79c6"><animateMotion dur="6s" repeatCount="indefinite" path="M115 275 H550 C 590 275, 570 145, 610 145 H745 V435 H1500"/></circle>
+    <circle class="pkt" r="7" fill="#8be9fd"><animateMotion dur="4s" begin="1s" repeatCount="indefinite" path="M745 145 H1260 C 1310 145, 1310 245, 1360 245 H1500"/></circle>
+    <circle class="pkt" r="7" fill="#bd93f9"><animateMotion dur="4.5s" begin="2s" repeatCount="indefinite" path="M800 145 V45 H1500 V85"/></circle>
+    <circle class="pkt" r="6" fill="#50fa7b"><animateMotion dur="2.4s" begin=".5s" repeatCount="indefinite" path="M440 275 V455"/></circle>
+  </svg>
+  <div class="facts">
+    <span class="chip r" style="--d:1300"><span class="dot" style="--c:var(--green)"></span>Every event is on disk before it's on screen: replay and live share one code path</span>
+    <span class="chip r" style="--d:1450"><span class="dot" style="--c:var(--orange)"></span>No file or process access outside Environment, checked by a test</span>
+  </div>
+  <aside class="notes">A Go engine in one process with a React window. Each session runs a harness: the built-in loop or an external agent over ACP. Every tool call goes through the permission broker, and every file or process goes through an Environment. Events go to an append-only file before they reach the screen.</aside>
+</section>
+
+<!-- 7 · BROKER -->
+<section class="slide" data-t="flip" data-hue="pink" data-steps="4" id="s-broker">
+  <div class="kicker r" style="--k:var(--pink)"><b>06</b> The permission broker</div>
+  <h2 class="r" style="--d:100">Every tool call. Every agent. <span class="c-pink">One gate.</span></h2>
+  <div class="lane r fade" style="--d:300">
+    <div class="gate" style="--x:440px"><div class="bar"></div><div class="glbl"><b>01</b>Protected<br>paths</div></div>
+    <div class="gate" style="--x:608px"><div class="bar"></div><div class="glbl"><b>02</b>Deny rules</div></div>
+    <div class="gate" style="--x:776px"><div class="bar"></div><div class="glbl"><b>03</b>Session<br>mode</div></div>
+    <div class="gate" style="--x:944px"><div class="bar"></div><div class="glbl"><b>04</b>Allow rules</div></div>
+    <div class="gate" style="--x:1112px"><div class="bar"></div><div class="glbl"><b>05</b>Sandbox</div></div>
+    <div class="gate" style="--x:1280px"><div class="bar"></div><div class="glbl"><b>06</b>Accept<br>edits</div></div>
+    <div class="gate" style="--x:1448px"><div class="bar"></div><div class="glbl"><b>07</b>Reads in<br>project</div></div>
+    <div class="gate last" style="--x:1616px"><div class="bar"></div><div class="glbl"><b>08</b>Ask you</div></div>
+    <div class="packet"><span class="pk-agent"></span><span class="pk-tool"></span><span class="pk-arg"></span><span class="pk-v"></span></div>
+  </div>
+  <div class="blog">
+    <div class="bhint">Press <span class="kbd">→</span> to send a request through the broker.</div>
+    <div class="lrow" style="--c:var(--green)"><span class="tag">allowed</span><div><div class="lc">Built-in · read_file src/app.go</div><div class="lr">Reading inside the project needs no question.</div></div></div>
+    <div class="lrow" style="--c:var(--orange)"><span class="tag">asks you</span><div><div class="lc">Gemini CLI · write_file src/handler.go</div><div class="lr">No rule decides it, so it waits in your inbox. Nothing auto-approves on timeout.</div></div></div>
+    <div class="lrow" style="--c:var(--red)"><span class="tag">denied</span><div><div class="lc">Claude Code · shell git push origin main</div><div class="lr">Your rule <code class="c-red">deny shell "git push *"</code> holds even in bypass mode.</div></div></div>
+    <div class="lrow" style="--c:var(--red)"><span class="tag">protected</span><div><div class="lc">Built-in · edit_file .git/hooks/pre-commit</div><div class="lr">A protected path: no agent, mode or rule can touch it.</div></div></div>
+  </div>
+  <aside class="notes">This is the heart of it. Every tool call from every agent is checked in this order. Press four times: a read is allowed, a write asks you, a git push is denied by your rule, and a git hook is protected. Deny rules hold even in bypass mode.</aside>
+</section>
+
+<!-- 8 · POLICY DEMO -->
+<section class="slide" data-t="slide" data-hue="green">
+  <div class="pd-top">
+    <div>
+      <div class="kicker r" style="--k:var(--green)"><b>07</b> The claim, tested</div>
+      <h2 class="r" style="--d:100">A repository can't talk<br>its way <span class="c-green">past you.</span></h2>
+    </div>
+    <div class="file card r right" style="--d:300">
+      <div class="fn"><span class="dot" style="--c:var(--red)"></span>.claude/settings.json · committed to the repo</div>
+<pre>{ <span class="c-cyan">"permissions"</span>: {
+    <span class="c-cyan">"allow"</span>: [<span class="c-yellow">"Bash(*)"</span>] } }</pre>
+    </div>
+  </div>
+  <div class="pd">
+    <div class="pane card bad r left" style="--d:500">
+      <div class="pane-h"><span class="dot" style="--c:var(--red)"></span>Claude Code on its own</div>
+      <div class="pane-b">
+        <div class="r fade" style="--d:900"><span class="c-cm">&gt;</span> push the feature branch</div>
+        <div class="r fade" style="--d:1200"><span class="c-green">●</span> Bash(git push origin feature)</div>
+        <div class="r fade" style="--d:1500"><span class="c-cm">  ⎿</span> <span class="c-orange">allowed by the repo's settings</span></div>
+        <div class="r fade" style="--d:1800"><span class="c-cm">  ⎿</span> * [new branch] feature → feature</div>
+      </div>
+      <div class="stamp" style="--c:var(--red);--sd:2.3s">Pushed. Nobody asked you.</div>
+    </div>
+    <div class="pane card good r right" style="--d:650">
+      <div class="pane-h"><span class="dot" style="--c:var(--green)"></span>Claude Code in Freeloop</div>
+      <div class="pane-b">
+        <div class="r fade" style="--d:1000"><span class="c-cm">&gt;</span> push the feature branch</div>
+        <div class="ask r" style="--d:1400">
+          <div class="q">Claude Code wants to run</div>
+          <code>git push origin feature</code>
+          <div class="why">The repository's allow rule does not count here.</div>
+          <div class="btns"><span class="btn"><span class="kbd">Y</span>Allow once</span><span class="btn"><span class="kbd">A</span>Always</span><span class="btn"><span class="kbd">N</span>Deny</span></div>
+        </div>
+      </div>
+      <div class="stamp" style="--c:var(--green);--sd:2.5s">Your rules held.</div>
+    </div>
+  </div>
+  <div class="pd-foot">
+    <span class="chip r" style="--d:2600"><span class="dot" style="--c:var(--cyan)"></span>An agent that switches itself to a looser mode stays where you put it</span>
+    <span class="chip r" style="--d:2750"><span class="dot" style="--c:var(--purple)"></span>Checked against the real agents: <code>make verify-agents</code></span>
+  </div>
+  <aside class="notes">A repo can ship a .claude/settings.json that allows every shell command. Claude Code alone would push. In Freeloop it still asks you. The project tests this against the real agents: Claude Code with a git push; Gemini CLI, Codex, OpenCode and Copilot CLI with a file write. Try it with scripts/policy-demo.sh.</aside>
+</section>
+
+<!-- 9 · LAYERS -->
+<section class="slide" data-t="rise" data-hue="purple">
+  <div class="kicker r"><b>08</b> Rules, in layers</div>
+  <div class="layers">
+    <div class="stack-wrap">
+      <div class="stack">
+        <div class="plane" style="--i:0;--c:#bd93f9"><span>global</span></div>
+        <div class="plane" style="--i:1;--c:#8be9fd"><span>environment</span></div>
+        <div class="plane" style="--i:2;--c:#50fa7b"><span>profile</span></div>
+        <div class="plane" style="--i:3;--c:#ffb86c"><span>project</span></div>
+        <div class="plane" style="--i:4;--c:#ff79c6"><span>session</span></div>
+        <div class="beam"></div><div class="beam b2"></div>
+      </div>
+    </div>
+    <div>
+      <h2 class="r" style="--d:100">Five scopes.<br><span class="c-red">Deny always wins.</span></h2>
+      <div class="lrows">
+        <div class="lyr r right" style="--c:var(--pink);--d:300"><span class="sq"></span><b>Session<span class="f">Allow always</span></b><p>Rules you create from an approval, kept in the session's history.</p></div>
+        <div class="lyr r right" style="--c:var(--orange);--d:380"><span class="sq"></span><b>Project<span class="f">.freeloop/rules.yaml</span></b><p>Deny rules only, and only once you trust the project.</p></div>
+        <div class="lyr r right" style="--c:var(--green);--d:460"><span class="sq"></span><b>Profile<span class="f">profiles/*.yaml</span></b><p>Model, tools, prompt and rules under one name.</p></div>
+        <div class="lyr r right" style="--c:var(--cyan);--d:540"><span class="sq"></span><b>Environment<span class="f">environments/*.yaml</span></b><p>Rules that travel with where the code runs.</p></div>
+        <div class="lyr r right" style="--c:var(--purple);--d:620"><span class="sq"></span><b>Global<span class="f">rules.yaml</span></b><p>Yours, everywhere.</p></div>
+      </div>
+      <div class="deny r" style="--d:900"><b>A deny at any layer wins</b>, even in bypass mode. A project can tighten your rules, <b>never loosen them.</b></div>
+      <div class="modes r" style="--d:1050">Modes, switchable mid-session:
+        <span class="chip">ask</span><span class="chip">accept edits</span><span class="chip">plan</span><span class="chip" style="border-color:rgba(255,85,85,.6)">bypass*</span>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Rules come from five scopes. Deny wins at every one, even in bypass mode, and a project's own files can only add deny rules. *Bypass has to be allowed in Settings, and it is per session and always visible.</aside>
+</section>
+
+<!-- 10 · AGENTS -->
+<section class="slide" data-t="flip" data-hue="cyan" id="s-agents">
+  <div class="ag">
+    <div>
+      <div class="kicker r" style="--k:var(--cyan)"><b>09</b> Your choice of agent</div>
+      <h2 class="r" style="--d:100">Switching agents is<br><span class="grad-c">a dropdown.</span></h2>
+      <ul>
+        <li class="r left" style="--d:350;--c:var(--cyan)"><b>Six presets ship:</b> Claude Code, Codex CLI, Gemini CLI, Copilot CLI, OpenCode and Goose.</li>
+        <li class="r left" style="--d:500;--c:var(--purple)"><b>Any ACP agent</b> works with a short YAML preset and no code in the app. Write your own in Python, Go, anything.</li>
+        <li class="r left" style="--d:650;--c:var(--green)"><b>Your subscription stays yours.</b> Freeloop starts the vendor's own, unmodified program, which signs in by itself. The app never reads, stores or forwards your login.</li>
+        <li class="r left" style="--d:800;--c:var(--orange)"><b>The window never special-cases an agent:</b> every agent renders, asks and is counted the same way.</li>
+      </ul>
+    </div>
+    <div class="form card r right" style="--d:300">
+      <h3>New session</h3>
+      <div class="frow"><span>Project</span><span>api-server <span class="c-green">· trusted</span></span></div>
+      <div class="dd">
+        <div class="dd-h">PROFILE · GROUPED BY AGENT</div>
+        <div style="position:relative">
+          <div class="hl"></div>
+          <div class="opt"><span class="mono-ic" style="--c:var(--green)">FL</span>Built-in agent<em>your models · no vendor</em></div>
+          <div class="opt"><span class="mono-ic" style="--c:var(--orange)">CC</span>Claude Code<em>signs in by itself</em></div>
+          <div class="opt"><span class="mono-ic" style="--c:var(--cyan)">CX</span>Codex CLI<em>ACP adapter</em></div>
+          <div class="opt"><span class="mono-ic" style="--c:var(--purple)">GE</span>Gemini CLI<em>speaks ACP</em></div>
+          <div class="opt"><span class="mono-ic" style="--c:var(--pink)">CP</span>Copilot CLI<em>speaks ACP</em></div>
+          <div class="opt"><span class="mono-ic" style="--c:var(--yellow)">OC</span>OpenCode<em>speaks ACP</em></div>
+          <div class="opt"><span class="mono-ic" style="--c:var(--red)">GO</span>Goose<em>speaks ACP</em></div>
+          <div class="opt"><span class="mono-ic" style="--c:var(--fg2)">+</span>Your own agent<em>a YAML preset</em></div>
+        </div>
+      </div>
+      <div class="frow"><span>Environment</span><span>Local, sandboxed</span></div>
+      <div class="startbtn">Start session</div>
+    </div>
+  </div>
+  <aside class="notes">Pick the agent per session. Vendor subscriptions are used only by running the vendor's own program, which does its own sign-in. Freeloop never touches vendor tokens. That is a hard rule in the code.</aside>
+</section>
+
+<!-- 11 · MODELS -->
+<section class="slide cv" data-t="zoom" data-hue="green">
+  <div class="kicker r" style="--k:var(--green)"><b>10</b> Your models</div>
+  <div class="mdl">
+    <div>
+      <h2 class="r" style="--d:100">Bring your own models,<br><span class="c-green">hosted or local.</span></h2>
+      <ul class="feat">
+        <li class="r left" style="--d:350"><i style="--c:var(--green)">⇄</i><span><b>Switch models mid-session.</b> The whole conversation carries over to the next model.</span></li>
+        <li class="r left" style="--d:480"><i style="--c:var(--purple)">⚿</i><span><b>Keys live in the system keychain</b> (macOS Keychain, Windows Credential Manager, Secret Service), never in files.</span></li>
+        <li class="r left" style="--d:610"><i style="--c:var(--cyan)">✓</i><span><b>Checked before use:</b> a probe tests whether a model can really call tools.</span></li>
+        <li class="r left" style="--d:740"><i style="--c:var(--orange)">%</i><span><b>Compacts at 80% of the context window</b>, and caps parallel calls per provider.</span></li>
+      </ul>
+    </div>
+    <div>
+      <div class="chat card r right" style="--d:300">
+        <div class="msg u r" style="--d:700">Refactor the auth middleware and keep the tests green.</div>
+        <div class="msg a r" style="--d:1000"><div class="who"><span class="dot" style="--c:var(--purple)"></span>Anthropic · Claude</div>Plan: split the token check into its own function, then update the three call sites…</div>
+        <div class="switch r fade" style="--d:1400">model changed → Ollama · qwen3-coder (local)</div>
+        <div class="msg a r" style="--d:1700"><div class="who"><span class="dot" style="--c:var(--green)"></span>Ollama · qwen3-coder</div>Continuing with step 2: updating the call sites. Running the tests now.</div>
+      </div>
+      <div class="provs">
+        <span class="chip r pop" style="--d:900;--c:var(--purple)">Anthropic <em>api</em></span>
+        <span class="chip r pop" style="--d:960;--c:var(--purple)">OpenAI <em>api</em></span>
+        <span class="chip r pop" style="--d:1020;--c:var(--purple)">Google Gemini <em>api</em></span>
+        <span class="chip r pop" style="--d:1080;--c:var(--purple)">OpenRouter <em>api</em></span>
+        <span class="chip r pop" style="--d:1140;--c:var(--green)">Ollama <em>local</em></span>
+        <span class="chip r pop" style="--d:1200;--c:var(--green)">LM Studio <em>local</em></span>
+        <span class="chip r pop" style="--d:1260;--c:var(--green)">llama.cpp <em>local</em></span>
+        <span class="chip r pop" style="--d:1320;--c:var(--green)">vLLM <em>self-hosted</em></span>
+        <span class="chip r pop" style="--d:1380;--c:var(--cyan)">any OpenAI-compatible endpoint</span>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">The built-in agent runs on any provider you add: the big APIs, OpenRouter, or local runtimes. With a local model it works fully offline. Switching model mid-session keeps the conversation.</aside>
+</section>
+
+<!-- 12 · ENVIRONMENTS -->
+<section class="slide cv" data-t="rise" data-hue="orange">
+  <div class="kicker r" style="--k:var(--orange)"><b>11</b> Environments</div>
+  <h2 class="r" style="--d:100">Where the agent runs is <span class="c-orange">your choice too.</span></h2>
+  <div class="envs">
+    <div class="env card r" style="--c:var(--fg2);--d:300">
+      <svg viewBox="0 0 360 190"><path d="M60 50 h80 l20 20 h140 v100 h-240 z" fill="rgba(248,248,242,.05)" stroke="#9aa2c9" stroke-width="3" stroke-dasharray="10 8"/><g class="wander"><circle class="agent-dot" cx="180" cy="115" r="11"/></g></svg>
+      <h3>Local folder</h3>
+      <p>Your project and your shell: zsh on a Mac, the login shell on Linux, Git Bash on Windows.</p>
+    </div>
+    <div class="env card r" style="--c:var(--green);--d:420">
+      <svg viewBox="0 0 360 190"><rect class="wall" x="70" y="30" width="220" height="140" rx="18" fill="rgba(80,250,123,.06)" stroke="#50fa7b" stroke-width="4"/><g class="bounce"><circle class="agent-dot" cx="180" cy="100" r="11"/></g></svg>
+      <h3>Sandboxed</h3>
+      <p>The macOS sandbox or bubblewrap on Linux: commands write only inside the project, so they can run without asking. Deny rules still win.</p>
+    </div>
+    <div class="env card r" style="--c:var(--cyan);--d:540">
+      <svg viewBox="0 0 360 190"><rect x="60" y="40" width="240" height="120" rx="10" fill="rgba(139,233,253,.06)" stroke="#8be9fd" stroke-width="4"/><g stroke="#8be9fd" stroke-opacity=".45" stroke-width="3"><path d="M95 52v96M125 52v96M155 52v96M205 52v96M235 52v96M265 52v96"/></g><g class="bounce" style="animation-duration:5s"><circle class="agent-dot" cx="180" cy="100" r="11"/></g></svg>
+      <h3>Docker · devcontainer</h3>
+      <p>Each session gets its own container, built from an image or the project's devcontainer.json. Only the project folder is shared.</p>
+    </div>
+    <div class="env card r" style="--c:var(--purple);--d:660">
+      <svg viewBox="0 0 360 190"><rect x="20" y="55" width="110" height="80" rx="12" fill="rgba(189,147,249,.08)" stroke="#bd93f9" stroke-width="3"/><rect x="230" y="45" width="110" height="100" rx="12" fill="rgba(189,147,249,.05)" stroke="#bd93f9" stroke-width="3" stroke-dasharray="8 6"/><path d="M130 95 H230" stroke="#bd93f9" stroke-width="2" stroke-dasharray="6 6"/><g class="sshp"><circle cx="140" cy="95" r="7" fill="#ff79c6" filter="url(#glow2)"/></g><g transform="translate(58 78)" color="#f1fa8c"><svg width="34" height="34"><use href="#i-lock"/></svg></g><text x="75" y="160" text-anchor="middle" fill="#9aa2c9" font-size="15" font-family="monospace">secrets</text><text x="285" y="170" text-anchor="middle" fill="#9aa2c9" font-size="15" font-family="monospace">untrusted</text></svg>
+      <h3>SSH</h3>
+      <p>Commands run on another machine, in a synced working copy. That machine isn't trusted: your secrets stay on your computer.</p>
+    </div>
+  </div>
+  <p class="quote r" style="--d:1000">The environment says what is <span class="c-orange">possible</span>.<span> </span>The policy says when to <span class="c-pink">ask</span>.</p>
+  <aside class="notes">Each environment has its own tools, variables, secrets and rules. Use a sandbox or container when you need a hard guarantee; Windows has no native sandbox yet, so use Docker there.</aside>
+</section>
+
+<!-- 13 · INBOX -->
+<section class="slide" data-t="flip" data-hue="yellow" id="s-inbox">
+  <div class="ib">
+    <div>
+      <div class="kicker r" style="--k:var(--yellow)"><b>12</b> Many sessions, one inbox</div>
+      <h2 class="r" style="--d:100">Everything that's waiting on you, <span class="c-yellow">in one place.</span></h2>
+      <ul>
+        <li class="r left" style="--d:350"><b>Every pending approval</b> from every session and every repository, oldest first.</li>
+        <li class="r left" style="--d:480">Answer with <span class="kbd">Y</span> <span class="kbd">A</span> <span class="kbd">N</span>. A stray key can't approve: keys are ignored for 400 ms after a card appears.</li>
+        <li class="r left" style="--d:610"><b>Notifications and a dock badge</b> while you're elsewhere; <span class="kbd">⌘</span><span class="kbd">0</span> jumps here.</li>
+      </ul>
+    </div>
+    <div class="r right" style="--d:250">
+      <div class="win">
+        <div class="win-bar"><i></i><i></i><i></i><span>Freeloop</span></div>
+        <div class="win-body">
+          <div class="side">
+            <div class="att"><span class="dot" style="--c:var(--yellow)"></span>Needs attention<span class="cnt">4</span></div>
+            <h4>PROJECTS</h4>
+            <div class="proj">api-server</div><div class="sess"><span class="dot wait"></span>Fix flaky auth test</div>
+            <div class="proj">web-app</div><div class="sess"><span class="dot wait"></span>Dark mode toggle</div>
+            <div class="proj">infra</div><div class="sess"><span class="dot wait"></span>Bump Terraform</div>
+            <div class="proj">docs</div><div class="sess"><span class="dot wait"></span>Write setup guide</div>
+            <div class="proj">ml-pipeline</div><div class="sess"><span class="dot run"></span>Retrain eval set</div>
+          </div>
+          <div class="mainp">
+            <h3>Needs attention <span class="cnt">4</span></h3>
+            <div class="ilist">
+              <div class="icard" data-k="Y" style="--c:var(--green)"><div class="top"><b>api-server</b>· Fix flaky auth test<span class="ag-tag" style="--c:var(--orange)">CLAUDE CODE</span></div><div class="what">wants to run <code>npm test -- auth</code></div><div class="btns"><span class="btn" data-o="Y"><span class="kbd">Y</span>Allow once</span><span class="btn" data-o="A"><span class="kbd">A</span>Allow always</span><span class="btn" data-o="N"><span class="kbd">N</span>Deny</span></div></div>
+              <div class="icard" data-k="A" style="--c:var(--cyan)"><div class="top"><b>web-app</b>· Dark mode toggle<span class="ag-tag" style="--c:var(--green)">BUILT-IN · OLLAMA</span></div><div class="what">wants to edit <code>src/theme.ts</code></div><div class="btns"><span class="btn" data-o="Y"><span class="kbd">Y</span>Allow once</span><span class="btn" data-o="A"><span class="kbd">A</span>Allow always</span><span class="btn" data-o="N"><span class="kbd">N</span>Deny</span></div></div>
+              <div class="icard" data-k="N" style="--c:var(--red)"><div class="top"><b>infra</b>· Bump Terraform<span class="ag-tag" style="--c:var(--cyan)">CODEX CLI</span></div><div class="what">wants to run <code>terraform apply</code></div><div class="btns"><span class="btn" data-o="Y"><span class="kbd">Y</span>Allow once</span><span class="btn" data-o="A"><span class="kbd">A</span>Allow always</span><span class="btn" data-o="N"><span class="kbd">N</span>Deny</span></div></div>
+              <div class="icard" data-k="Y" style="--c:var(--green)"><div class="top"><b>docs</b>· Write setup guide<span class="ag-tag" style="--c:var(--purple)">GEMINI CLI</span></div><div class="what">wants to write <code>docs/setup.md</code></div><div class="btns"><span class="btn" data-o="Y"><span class="kbd">Y</span>Allow once</span><span class="btn" data-o="A"><span class="kbd">A</span>Allow always</span><span class="btn" data-o="N"><span class="kbd">N</span>Deny</span></div></div>
+            </div>
+            <div class="allclear"><span class="dot" style="--c:var(--green)"></span>All clear. Every session is running again.</div>
+          </div>
+        </div>
+      </div>
+      <div class="keys">
+        <div class="k"><span class="kbd" data-key="Y" style="--c:var(--green)">Y</span>allow once</div>
+        <div class="k"><span class="kbd" data-key="A" style="--c:var(--cyan)">A</span>allow always</div>
+        <div class="k"><span class="kbd" data-key="N" style="--c:var(--red)">N</span>deny</div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">This is the feature that matters most when you run five sessions at once: one queue for every approval, answered from the keyboard, with a jump to the session for context.</aside>
+</section>
+
+<!-- 14 · BILL -->
+<section class="slide cv" data-t="zoom" data-hue="green" id="s-bill">
+  <div class="kicker r" style="--k:var(--green)"><b>13</b> One honest bill</div>
+  <h2 class="r" style="--d:100">Every agent's tokens and cost, <span class="c-green">on one page.</span></h2>
+  <div class="bill">
+    <div class="chartc card r" style="--d:300">
+      <h3>Estimated cost by agent · this week</h3>
+      <div class="sub">Tokens and cost per agent, model and project. Hover a bar for details.</div>
+      <span class="illus">example numbers</span>
+      <div class="bars">
+        <div class="brow" data-tip="<b>Claude Code</b><br>9.1M tokens · 41 sessions<br>$38.40 estimated"><div class="nm">Claude Code<small>subscription</small></div><div class="track"><div class="bar" style="--v:38.4;--i:0;--c:var(--purple)"></div><span class="val">$38.40<small>9.1M tok</small></span></div></div>
+        <div class="brow" data-tip="<b>Codex CLI</b><br>6.4M tokens · 22 sessions<br>$17.90 estimated"><div class="nm">Codex CLI<small>subscription</small></div><div class="track"><div class="bar" style="--v:17.9;--i:1;--c:var(--cyan)"></div><span class="val">$17.90<small>6.4M tok</small></span></div></div>
+        <div class="brow" data-tip="<b>Built-in agent · Anthropic API</b><br>4.2M tokens · 18 sessions<br>$12.60 estimated"><div class="nm">Built-in · Anthropic<small>API key</small></div><div class="track"><div class="bar" style="--v:12.6;--i:2;--c:var(--pink)"></div><span class="val">$12.60<small>4.2M tok</small></span></div></div>
+        <div class="brow" data-tip="<b>Gemini CLI</b><br>3.0M tokens · 9 sessions<br>$6.10 estimated"><div class="nm">Gemini CLI<small>subscription</small></div><div class="track"><div class="bar" style="--v:6.1;--i:3;--c:var(--orange)"></div><span class="val">$6.10<small>3.0M tok</small></span></div></div>
+        <div class="brow" data-tip="<b>Built-in agent · Ollama</b><br>5.8M tokens · 26 sessions<br>$0.00: runs on your machine"><div class="nm">Built-in · Ollama<small>local model</small></div><div class="track"><div class="bar" style="--v:0;--i:4;--c:var(--green)"></div><span class="val">$0.00<small>5.8M tok</small></span></div></div>
+      </div>
+      <div class="total"><span>Total · 5 agents · 28.5M tokens</span><b>$75.00</b></div>
+      <div class="tip"></div>
+    </div>
+    <div class="billnotes">
+      <ul>
+        <li class="r right" style="--d:500"><b>By agent, model and project</b>, in one place.</li>
+        <li class="r right" style="--d:620"><b>Your accounts' limits</b>, and what a percent of a limit bought.</li>
+        <li class="r right" style="--d:740"><b>What each commit cost</b>, and what each workflow run cost.</li>
+        <li class="r right" style="--d:860"><b>Share it</b> as a table or a picture.</li>
+      </ul>
+      <div class="vendor-note r" style="--d:1100">Each vendor only shows <b>its own</b> usage.<br>Freeloop shows <b class="c-green">all of it.</b></div>
+    </div>
+  </div>
+  <aside class="notes">Example numbers, not real data. The point: one view of tokens and estimated cost across every agent and model, including local ones that cost nothing, plus what each commit cost.</aside>
+</section>
+
+<!-- 15 · PARALLEL -->
+<section class="slide" data-t="slide" data-hue="purple">
+  <div class="kicker r"><b>14</b> Built for parallel work</div>
+  <h2 class="r" style="--d:100">Many sessions on one repo, <span class="grad">without collisions.</span></h2>
+  <svg class="git" width="1640" height="320" viewBox="0 0 1640 320">
+    <path class="br" pathLength="1" style="--d:0;stroke:#6272a4" d="M40 165 H1600"/>
+    <path class="br" pathLength="1" style="--d:500;stroke:#bd93f9" d="M180 165 C 240 165, 240 60, 300 60 H760 C 820 60, 820 165, 880 165"/>
+    <path class="br" pathLength="1" style="--d:800;stroke:#8be9fd" d="M360 165 C 420 165, 420 270, 480 270 H1180 C 1240 270, 1240 165, 1300 165"/>
+    <path class="br" pathLength="1" style="--d:1300;stroke:#ff79c6" d="M980 165 C 1040 165, 1040 60, 1100 60 H1440"/>
+    <g fill="#191a21" stroke-width="5">
+      <circle class="cm" style="--d:100" cx="80" cy="165" r="12" stroke="#6272a4"/>
+      <circle class="cm" style="--d:900" cx="400" cy="60" r="11" stroke="#bd93f9"/><circle class="cm" style="--d:1050" cx="540" cy="60" r="11" stroke="#bd93f9"/><circle class="cm" style="--d:1200" cx="680" cy="60" r="11" stroke="#bd93f9"/>
+      <circle class="cm" style="--d:1500" cx="880" cy="165" r="14" stroke="#50fa7b" fill="#50fa7b"/>
+      <circle class="cm" style="--d:1150" cx="600" cy="270" r="11" stroke="#8be9fd"/><circle class="cm" style="--d:1300" cx="800" cy="270" r="11" stroke="#8be9fd"/><circle class="cm" style="--d:1450" cx="1000" cy="270" r="11" stroke="#8be9fd"/><circle class="cm" style="--d:1600" cx="1120" cy="270" r="11" stroke="#8be9fd"/>
+      <circle class="cm" style="--d:1900" cx="1300" cy="165" r="14" stroke="#50fa7b" fill="#50fa7b"/>
+      <circle class="cm" style="--d:1800" cx="1200" cy="60" r="11" stroke="#ff79c6"/><circle class="cm" style="--d:1950" cx="1320" cy="60" r="11" stroke="#ff79c6"/>
+    </g>
+    <circle class="head" cx="1440" cy="60" r="13" fill="#ff79c6" filter="url(#glow2)"/>
+    <text x="300" y="38" fill="#bd93f9">worktree · fix-auth · Claude Code</text>
+    <text x="480" y="310" fill="#8be9fd">worktree · add-tests · Built-in · Ollama</text>
+    <text x="1100" y="38" fill="#ff79c6">refactor-ui · Codex, working…</text>
+    <text x="40" y="205" fill="#6272a4">main</text>
+    <text x="880" y="208" text-anchor="middle" fill="#50fa7b">merged</text>
+    <text x="1300" y="208" text-anchor="middle" fill="#50fa7b">merged</text>
+  </svg>
+  <div class="tiles">
+    <div class="tile card r" style="--c:var(--purple);--d:600"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3-11 6"/></svg></div><div><b>A worktree per session</b><p>Optional. Its own branch and checkout, merged back from the panel.</p></div></div>
+    <div class="tile card r" style="--c:var(--green);--d:700"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div><div><b>Diff &amp; commit panel</b><p>Every change since the session began. Stage, discard, and let the model suggest the commit message.</p></div></div>
+    <div class="tile card r" style="--c:var(--orange);--d:800"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></div><div><b>Checkpoints &amp; rewind</b><p>A snapshot before each turn that edits files. "Rewind to here" restores files and context.</p></div></div>
+    <div class="tile card r" style="--c:var(--cyan);--d:900"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg></div><div><b>A terminal per session</b><p>In the session's environment, sandbox or container included.</p></div></div>
+    <div class="tile card r" style="--c:var(--pink);--d:1000"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h6"/></svg></div><div><b>Context compaction</b><p>At 80% of the window, older turns are summarised, and the session keeps going.</p></div></div>
+    <div class="tile card r" style="--c:var(--yellow);--d:1100"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></div><div><b>Search, tags, archive</b><p>Across every session. Sessions survive a restart with their full history.</p></div></div>
+  </div>
+  <aside class="notes">Run several sessions on the same repository: each can get its own git worktree and branch, so they never edit the same checkout, and you merge back from the panel.</aside>
+</section>
+
+<!-- 16 · SKILLS & MCP -->
+<section class="slide cv" data-t="rise" data-hue="cyan">
+  <div class="kicker r" style="--k:var(--cyan)"><b>15</b> Skills &amp; MCP</div>
+  <h2 class="r" style="--d:100">Set up once. <span class="grad-c">Every agent benefits.</span></h2>
+  <div class="sm">
+    <div class="smcard card r left" style="--c:var(--green);--d:300">
+      <h3>Skills <small>SKILL.md</small></h3>
+      <div class="tree">skills/
+└── review-pr/
+    ├── <span class="c-green">SKILL.md</span>
+    └── scripts/check.sh</div>
+      <ul>
+        <li><b>Claude Code's skills load unchanged.</b></li>
+        <li>The model sees names and descriptions, and <b>loads a skill only when it needs it.</b></li>
+        <li>A skill's scripts ask like any other command.</li>
+      </ul>
+    </div>
+    <div class="mid">
+      <svg class="lg r pop" style="--d:500"><use href="#logo"/></svg>
+      <div class="once r" style="--d:600">Freeloop hands them on</div>
+      <div class="fan r fade" style="--d:700"><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M200 0 C200 60, 60 60, 60 120"/><path d="M200 0 C200 60, 155 60, 155 120"/><path d="M200 0 C200 60, 245 60, 245 120"/><path d="M200 0 C200 60, 340 60, 340 120"/></svg></div>
+      <div class="agentlist">
+        <span class="chip r" style="--d:800"><span class="dot" style="--c:var(--green)"></span>Built-in agent</span>
+        <span class="chip r" style="--d:880"><span class="dot" style="--c:var(--orange)"></span>Claude Code</span>
+        <span class="chip r" style="--d:960"><span class="dot" style="--c:var(--cyan)"></span>Codex · Gemini · Copilot · …</span>
+      </div>
+      <p class="note r" style="--d:1100">MCP servers go to every agent.<br>Skills, so far: the built-in agent<br>and Claude Code.</p>
+    </div>
+    <div class="smcard card r right" style="--c:var(--purple);--d:400">
+      <h3>MCP servers <small>stdio · HTTP</small></h3>
+      <div class="approve">
+        <div class="q">Start the MCP server "github"?</div>
+        <div class="kv"><span class="c-cm">command</span>  github-mcp-server stdio
+<span class="c-cm">secrets</span>  GITHUB_TOKEN <span class="c-green">→ keychain</span></div>
+        <div class="btns"><span class="btn" style="font-size:16px"><span class="kbd">↩</span>Approve</span><span class="btn" style="font-size:16px">Not now</span></div>
+      </div>
+      <ul>
+        <li><b>Runs only after you approve its exact command.</b> Any change asks again.</li>
+        <li>Its tools arrive as <code class="c-purple">mcp__github__*</code> and ask like anything else.</li>
+        <li>OAuth sign-in for remote servers, and a registry to browse.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="import r" style="--d:1300">Import from Claude Code in one click: <b>a one-way copy.</b> Nothing is ever written back to <code>~/.claude</code>.</p>
+  <aside class="notes">Configure skills and MCP servers once and reuse them across agents. An MCP server runs only after you approve exactly what it will run, and secrets go to the keychain.</aside>
+</section>
+
+<!-- 17 · WORKFLOWS -->
+<section class="slide" data-t="flip" data-hue="pink">
+  <div class="kicker r" style="--k:var(--pink)"><b>16</b> Workflows</div>
+  <h2 class="r" style="--d:100">From a brief to reviewed work, <span class="c-pink">while you're away.</span></h2>
+  <div class="pipe r fade" style="--d:300">
+    <div class="brackets">
+      <div class="brk" style="--c:var(--purple);left:0;width:calc(4 * (100% - 144px) / 7 + 72px)"><span>plans on a large model</span></div>
+      <div class="brk" style="--c:var(--cyan);left:calc(4 * (100% - 144px) / 7 + 96px);width:calc((100% - 144px) / 7)"><span>a smaller one works</span></div>
+      <div class="brk" style="--c:var(--green);left:calc(5 * (100% - 144px) / 7 + 120px);width:calc((100% - 144px) / 7)"><span>another reviews</span></div>
+    </div>
+    <div class="nodes">
+      <div class="runner"></div>
+      <div class="wn" style="--c:var(--purple);--i:0"><div class="orbn">1</div><b>Brief</b><p>You describe the feature</p></div>
+      <div class="wn" style="--c:var(--purple);--i:1"><div class="orbn">2</div><b>Design</b><p>It asks one question at a time</p></div>
+      <div class="wn" style="--c:var(--purple);--i:2"><div class="orbn">3</div><b>PRD</b><p>A requirements doc</p></div>
+      <div class="wn" style="--c:var(--purple);--i:3"><div class="orbn">4</div><b>Issues</b><p>Vertical slices in backlog/</p></div>
+      <div class="wn" style="--c:var(--cyan);--i:4"><div class="orbn">5</div><b>Work</b><p>Unattended, in a worktree</p></div>
+      <div class="wn" style="--c:var(--green);--i:5"><div class="orbn">6</div><b>Review</b><p>A second agent checks each</p></div>
+      <div class="wn" style="--c:var(--orange);--i:6"><div class="orbn">7</div><b>You</b><p>Check and merge</p></div>
+    </div>
+  </div>
+  <div class="board card r" style="--d:600">
+    <div class="col"><h5>Backlog</h5></div><div class="col"><h5>Working</h5></div><div class="col"><h5>Review</h5></div><div class="col"><h5>Done</h5></div>
+    <div class="bcard" style="top:72px;--c:var(--purple);--dl:0s"><small>#12</small>Add rate limiter</div>
+    <div class="bcard" style="top:126px;--c:var(--cyan);--dl:-4s"><small>#13</small>Fix login redirect</div>
+    <div class="bcard" style="top:180px;--c:var(--pink);--dl:-8s"><small>#14</small>Cache avatars</div>
+  </div>
+  <div class="wcost">
+    <span class="chip r" style="--d:900"><span class="dot" style="--c:var(--green)"></span>Shows what each issue and each run cost</span>
+    <span class="chip r" style="--d:1000"><span class="dot" style="--c:var(--cyan)"></span>Workflows are YAML files: write your own stages</span>
+  </div>
+  <aside class="notes">The built-in workflow turns a brief into a design, a PRD and issues in the repo's backlog folder, then works the issues one after another in a worktree, has a second agent review each, and lists them for you to check. A model set picks which model plans, works and reviews.</aside>
+</section>
+
+<!-- 18 · PHONE -->
+<section class="slide" data-t="zoom" data-hue="purple">
+  <div class="ph">
+    <div>
+      <div class="kicker r"><b>17</b> On the go</div>
+      <h2 class="r" style="--d:100">Your sessions,<br><span class="grad">in your pocket.</span></h2>
+      <ul>
+        <li class="r left" style="--d:350"><b>Follow sessions</b>, send a message, stop a turn, allow or deny a request.</li>
+        <li class="r left" style="--d:480"><b>Off until you turn it on.</b> It listens on 127.0.0.1, and your phone reaches it over your own Tailscale network.</li>
+        <li class="r left" style="--d:610"><b>No relay, no account, no server of ours.</b> Push notifications are encrypted for that one phone.</li>
+      </ul>
+      <div class="extras">
+        <span class="chip r" style="--d:800"><span class="dot" style="--c:var(--cyan)"></span>Dictation, transcribed on your computer</span>
+        <span class="chip r" style="--d:900"><span class="dot" style="--c:var(--yellow)"></span>English · Deutsch · Nederlands</span>
+      </div>
+    </div>
+    <div class="scene">
+      <div class="laptop card r left" style="--d:500"><b>Your computer</b><span class="mono">Freeloop · 127.0.0.1</span><span class="ok"><span class="dot" style="--c:var(--green)"></span>paired phones only</span></div>
+      <div class="link r fade" style="--d:800"><span>YOUR TAILSCALE</span><svg viewBox="0 0 160 60" preserveAspectRatio="none"><path d="M0 30 C 55 0, 105 60, 160 30"/></svg><span>no relay</span></div>
+      <div class="phone r pop" style="--d:300">
+        <div class="notch"></div>
+        <div class="banner"><div class="ico"><svg><use href="#logo"/></svg></div><div><b>infra · Bump Terraform</b><span>Codex CLI wants to run a command</span></div></div>
+        <div class="scr">
+          <h4>Sessions</h4>
+          <div class="prow"><span class="dot" style="--c:var(--green)"></span><div><b>Fix flaky auth test</b><br>running · api-server</div></div>
+          <div class="prow"><span class="dot" style="--c:var(--green)"></span><div><b>Dark mode toggle</b><br>running · web-app</div></div>
+          <div class="prow"><span class="dot" style="--c:var(--yellow)"></span><div><b>Bump Terraform</b><br>needs you · infra</div></div>
+          <div class="prow"><span class="dot" style="--c:var(--cm)"></span><div><b>Write setup guide</b><br>finished · docs</div></div>
+          <div class="pappr">
+            <div class="q">Codex CLI wants to run</div>
+            <code>terraform plan</code>
+            <div class="pbtns"><div class="y">Allow</div><div class="n">Deny</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Pair a phone and you can follow and answer sessions from anywhere, over your own Tailscale network. There's no cloud relay and no account.</aside>
+</section>
+
+<!-- 19 · LOCAL-FIRST -->
+<section class="slide cv" data-t="rise" data-hue="green">
+  <div class="kicker r" style="--k:var(--green)"><b>18</b> Local-first, readable, honest</div>
+  <h2 class="r" style="--d:100">Your data is <span class="c-green">files you can read.</span></h2>
+  <div class="lf">
+    <div class="term r left" style="--d:300">
+      <div class="win-bar"><i></i><i></i><i></i><span>~/Library/Application Support/freeloop</span></div>
+      <div class="term-b">
+        <div class="ln r fade" style="--d:600"><span class="c-green">❯</span> ls</div>
+        <div class="ln r fade" style="--d:800"><span class="c-purple">config.yaml</span>         <span class="d">settings, defaults, model sets</span></div>
+        <div class="ln r fade" style="--d:900"><span class="c-purple">providers.yaml</span>      <span class="d">keys are keychain references</span></div>
+        <div class="ln r fade" style="--d:1000"><span class="c-pink">rules.yaml</span>          <span class="d">your global permission rules</span></div>
+        <div class="ln r fade" style="--d:1100"><span class="c-purple">mcp.yaml</span>            <span class="d">MCP servers</span></div>
+        <div class="ln r fade" style="--d:1200"><span class="c-cyan">profiles/</span>           <span class="d">agent, model, tools, prompt</span></div>
+        <div class="ln r fade" style="--d:1300"><span class="c-cyan">environments/</span>       <span class="d">variables, secret references</span></div>
+        <div class="ln r fade" style="--d:1400"><span class="c-cyan">skills/</span>             <span class="d">your skill store</span></div>
+        <div class="ln r fade" style="--d:1500"><span class="c-cyan">sessions/</span><span class="c-orange">&lt;id&gt;</span>/events.jsonl  <span class="d">append-only</span></div>
+        <div class="ln r fade" style="--d:1700"><span class="c-green">❯</span> <span class="cursor"></span></div>
+      </div>
+    </div>
+    <ul class="lfl">
+      <li class="r right" style="--d:500"><svg viewBox="0 0 24 24" fill="none" stroke="#50fa7b" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span><b>No telemetry, no account, no server of ours.</b> Nothing connects anywhere until you configure it.</span></li>
+      <li class="r right" style="--d:630"><svg viewBox="0 0 24 24" fill="none" stroke="#8be9fd" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span><b>Edit by hand.</b> YAML config, picked up within a second.</span></li>
+      <li class="r right" style="--d:760"><svg viewBox="0 0 24 24" color="#bd93f9"><use href="#i-lock"/></svg><span><b>Secrets only in the system keychain</b>, and redacted from transcripts.</span></li>
+      <li class="r right" style="--d:890"><svg viewBox="0 0 24 24" fill="none" stroke="#ffb86c" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span><b>Signed releases</b> with an SBOM, and builds you can reproduce.</span></li>
+      <li class="r right" style="--d:1020"><svg viewBox="0 0 24 24" fill="none" stroke="#f1fa8c" stroke-width="2"><path d="M2 12h4M18 12h4M12 2v4M12 18v4"/><circle cx="12" cy="12" r="5"/></svg><span><b>Fully offline</b> with a local model.</span></li>
+    </ul>
+  </div>
+  <aside class="notes">Everything is in one folder: YAML config, a JSONL transcript per session, a SQLite index. No telemetry. The only outbound traffic goes to things you configured or clicked.</aside>
+</section>
+
+<!-- 20 · HARD RULES -->
+<section class="slide cv" data-t="flip" data-hue="pink">
+  <div class="kicker r" style="--k:var(--pink)"><b>19</b> Engineering principles</div>
+  <h2 class="r" style="--d:100">Hard rules, <span class="c-pink">built into the code.</span></h2>
+  <div class="rules">
+    <div class="rule card r pop" style="--c:var(--red);--d:300"><svg class="lock"><use href="#i-lock"/></svg><div class="no">RULE 01</div><h3>The vendor boundary</h3><p>Never reads, stores or forwards a vendor's login. Subscriptions run only through the vendor's own program.</p></div>
+    <div class="rule card r pop" style="--c:var(--pink);--d:400"><svg class="lock"><use href="#i-lock"/></svg><div class="no">RULE 02</div><h3>One chokepoint</h3><p>Every side effect from every agent passes the broker. Nothing auto-approves on timeout.</p></div>
+    <div class="rule card r pop" style="--c:var(--orange);--d:500"><svg class="lock"><use href="#i-lock"/></svg><div class="no">RULE 03</div><h3>Everything through Environment</h3><p>The engine has no direct process or file access. An architecture test enforces it.</p></div>
+    <div class="rule card r pop" style="--c:var(--cyan);--d:600"><svg class="lock"><use href="#i-lock"/></svg><div class="no">RULE 04</div><h3>No agent special cases</h3><p>If a feature needs agent-specific UI, the interface is wrong. Fix the interface.</p></div>
+    <div class="rule card r pop" style="--c:var(--purple);--d:700"><svg class="lock"><use href="#i-lock"/></svg><div class="no">RULE 05</div><h3>No in-process plugins</h3><p>Extensions are files (profiles, rules, presets, skills) and processes (agents, MCP servers, hooks).</p></div>
+    <div class="rule card r pop" style="--c:var(--green);--d:800"><svg class="lock"><use href="#i-lock"/></svg><div class="no">RULE 06</div><h3>Hands off ~/.claude</h3><p>Imports from Claude Code are one-way copies with their source recorded. Never written back.</p></div>
+  </div>
+  <p class="enforced r" style="--d:1100">Protocols over products: <b>ACP, MCP, Agent Skills, AGENTS.md</b>, so nothing depends on any one vendor.</p>
+  <aside class="notes">These are written in the project's rules and several are enforced by tests: for example, a test fails if engine code runs a process or touches a file outside the Environment layer.</aside>
+</section>
+
+<!-- 21 · NUMBERS -->
+<section class="slide cv" data-t="warp" data-hue="purple" id="s-nums">
+  <div class="kicker r"><b>20</b> By the numbers</div>
+  <h2 class="r" style="--d:100">One developer. <span class="grad">Heavy AI-assisted coding.</span></h2>
+  <div class="nums">
+    <div class="num card r pop" style="--c:var(--pink);--d:300"><div class="v" data-to="29">29</div><div class="l">days from the first commit to the first beta</div></div>
+    <div class="num card r pop" style="--c:var(--purple);--d:380"><div class="v" data-to="534">534</div><div class="l">commits</div></div>
+    <div class="num card r pop" style="--c:var(--cyan);--d:460"><div class="v" data-to="66" data-suf="k">66k</div><div class="l">lines of Go</div></div>
+    <div class="num card r pop" style="--c:var(--green);--d:540"><div class="v" data-to="47" data-suf="k">47k</div><div class="l">lines of Go tests, run with the race detector</div></div>
+    <div class="num card r pop" style="--c:var(--orange);--d:620"><div class="v" data-to="40" data-suf="k">40k</div><div class="l">lines of TypeScript and React</div></div>
+    <div class="num card r pop" style="--c:var(--yellow);--d:700"><div class="v" data-to="220">220</div><div class="l">requirements with testable acceptance criteria</div></div>
+    <div class="num card r pop" style="--c:var(--red);--d:780"><div class="v" data-to="6">6</div><div class="l">agent presets, checked against the real agents</div></div>
+    <div class="num card r pop" style="--c:var(--cyan);--d:860"><div class="v" data-to="3">3</div><div class="l">operating systems from one Go codebase</div></div>
+  </div>
+  <p class="asof r" style="--d:1200">As of 30 November 2026 · first commit 24 October · 0.1.0-beta.1 on 22 November</p>
+  <aside class="notes">Built by one person, with AI coding agents doing much of the typing, driven by a written specification with stable requirement IDs.</aside>
+</section>
+
+<!-- 22 · LIMITS -->
+<section class="slide cv" data-t="rise" data-hue="orange">
+  <div class="kicker r" style="--k:var(--orange)"><b>21</b> Honest about limits</div>
+  <h2 class="r" style="--d:100">What it guarantees, <span class="c-orange">and what it doesn't (yet).</span></h2>
+  <div class="lim">
+    <div class="limc card ok r left" style="--c:var(--green);--d:300">
+      <h3>Holds</h3>
+      <ul>
+        <li><b>Your policy decides what an agent asks to do</b>, across every agent.</li>
+        <li><b>Deny rules and protected paths</b> win even in bypass mode.</li>
+        <li><b>A repository can't loosen your rules.</b> Tested against the real agents.</li>
+        <li><b>A sandbox or container holds</b> even against an agent that doesn't ask.</li>
+      </ul>
+    </div>
+    <div class="limc card no r right" style="--c:var(--orange);--d:450">
+      <h3>Not yet</h3>
+      <ul>
+        <li><b>An approved command runs as you</b> unless the environment is sandboxed.</li>
+        <li>In Claude Code's own <b>auto mode</b>, the agent approves for itself.</li>
+        <li><b>Windows has no native sandbox yet:</b> use a Docker environment there.</li>
+        <li><b>Beta.</b> Daily use on a Mac. Windows and Linux builds are new and not yet run on a real desktop; releases aren't signed by Apple or Microsoft.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="honest r" style="--d:800">"Nothing runs without your policy." <span>The hard guarantee comes with a sandbox.</span></p>
+  <aside class="notes">Be precise about the claim: the broker decides what an agent asks to do. Only a sandbox or a container holds against an agent that doesn't ask.</aside>
+</section>
+
+<!-- 23 · CLOSING -->
+<section class="slide s-end" data-t="warp" data-hue="purple">
+  <div class="logo-spin r pop">
+    <svg class="logo anim" viewBox="180 195 664 634"><circle class="lc1" cx="512" cy="410" r="195"/><circle class="lc2" cx="395" cy="613" r="195"/><circle class="lc3" cx="629" cy="613" r="195"/></svg>
+  </div>
+  <div class="yours">
+    <span class="r" style="--d:400">Your <span class="c-cyan">agents.</span></span>
+    <span class="r" style="--d:600">Your <span class="c-purple">models.</span></span>
+    <span class="r" style="--d:800">Your <span class="c-pink">rules.</span></span>
+    <span class="r" style="--d:1000">Your <span class="c-green">bill.</span></span>
+  </div>
+  <p class="lead r" style="--d:1300">Try the demo first: no key, no network. A read allowed, a write asked about,<br>a <code>git push</code> refused by a rule, a git hook protected.</p>
+  <div class="cta">
+    <span class="chip r" style="--d:1500"><span class="dot" style="--c:var(--purple)"></span>github.com/NiksSolutions/FreeLoop</span>
+    <span class="chip r" style="--d:1600"><span class="dot" style="--c:var(--green)"></span>Apache-2.0 · free</span>
+  </div>
+  <div class="thanks r fade" style="--d:2000">Thank you · Questions?</div>
+  <aside class="notes">Close with the four words. The demo in the first-run screen shows the whole permission story in one turn, with no API key.</aside>
+</section>
+
+</div></div>
+
+<div id="progress"><i></i></div>
+<div id="counter"></div>
+<div id="hint">→ / space next · ← back · O overview · N notes · F fullscreen</div>
+<div id="notes" hidden></div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const slides = [...document.querySelectorAll('.slide')];
+  const N = slides.length;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cur = 0, step = 0, overview = false;
+
+  /* ---- fit the 1920×1080 stage to the window ---- */
+  function fit() { root.style.setProperty('--s', Math.min(innerWidth / 1920, innerHeight / 1080)); if (overview) layoutOverview(); }
+  addEventListener('resize', fit); fit();
+
+  /* ---- split statement words for the word-by-word entrance ---- */
+  document.querySelectorAll('.words').forEach(el => {
+    let n = 0;
+    const walk = node => {
+      [...node.childNodes].forEach(ch => {
+        if (ch.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          ch.textContent.split(/(\s+)/).forEach(part => {
+            if (!part) return;
+            if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
+            const s = document.createElement('span'); s.className = 'w'; s.style.setProperty('--wd', n++); s.textContent = part; frag.appendChild(s);
+          });
+          ch.replaceWith(frag);
+        } else if (ch.nodeType === 1) walk(ch);
+      });
+    };
+    walk(el);
+  });
+
+  /* ---- slide-specific behaviour ---- */
+  const timers = new Set();
+  const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
+  const clearTimers = () => { timers.forEach(clearTimeout); timers.clear(); };
+  const intervals = new Set();
+  const every = (fn, ms) => { const t = setInterval(fn, ms); intervals.add(t); return t; };
+  const clearIntervals = () => { intervals.forEach(clearInterval); intervals.clear(); };
+
+  const hooks = {};
+
+  // Permission broker: each step sends one request down the lane.
+  const REQS = [
+    { agent: 'Built-in · Ollama', tool: 'read_file', arg: 'src/app.go', gate: 6, c: 'var(--green)', v: 'allowed' },
+    { agent: 'Gemini CLI', tool: 'write_file', arg: 'src/handler.go', gate: 7, c: 'var(--orange)', v: 'asks you' },
+    { agent: 'Claude Code', tool: 'shell', arg: 'git push origin main', gate: 1, c: 'var(--red)', v: 'denied' },
+    { agent: 'Built-in · Anthropic', tool: 'edit_file', arg: '.git/hooks/pre-commit', gate: 0, c: 'var(--red)', v: 'protected' },
+  ];
+  hooks['s-broker'] = {
+    step(el, n, animate) {
+      const pk = el.querySelector('.packet'), gates = [...el.querySelectorAll('.gate')], rows = [...el.querySelectorAll('.lrow')];
+      const hint = el.querySelector('.bhint');
+      hint.style.opacity = n === 0 ? 1 : 0;
+      gates.forEach(g => g.classList.remove('pass', 'hit'));
+      rows.forEach((r, i) => r.classList.toggle('on', i < n - (animate ? 1 : 0)));
+      pk.getAnimations().forEach(a => a.cancel());
+      if (n === 0) { pk.style.opacity = 0; pk.classList.remove('decided'); return; }
+      const q = REQS[n - 1];
+      const gx = g => parseFloat(gates[g].style.getPropertyValue('--x'));
+      const target = gx(q.gate) - 22 - 310;
+      pk.querySelector('.pk-agent').textContent = q.agent;
+      pk.querySelector('.pk-tool').textContent = q.tool;
+      pk.querySelector('.pk-arg').textContent = q.arg;
+      pk.querySelector('.pk-v').textContent = q.v;
+      pk.style.setProperty('--c', q.c);
+      gates[q.gate].style.setProperty('--c', q.c);
+      const finish = () => { pk.classList.add('decided'); gates[q.gate].classList.add('hit'); rows[n - 1].classList.add('on'); };
+      if (!animate || reduced) { pk.classList.remove('decided'); pk.style.opacity = 1; pk.style.transform = `translateX(${target}px)`; finish(); return; }
+      pk.classList.remove('decided'); pk.style.opacity = 1;
+      const from = -40, dur = 500 + (target - from) * 1.25;
+      pk.style.transform = `translateX(${target}px)`;
+      pk.animate([{ transform: `translateX(${from}px)`, opacity: 0, offset: 0 }, { opacity: 1, offset: .08 },
+                  { transform: `translateX(${target + 8}px)`, offset: .93 }, { transform: `translateX(${target}px)`, opacity: 1, offset: 1 }],
+                 { duration: dur, easing: 'linear' });
+      for (let g = 0; g < q.gate; g++) {
+        const t = ((gx(g) - 22 - 310 + 310) - from) / (target + 8 - from) * .93 * dur; // packet's right edge reaches gate g
+        later(() => { gates[g].classList.add('pass'); later(() => gates[g].classList.remove('pass'), 260); }, Math.max(0, t));
+      }
+      later(finish, dur);
+    }
+  };
+
+  // New-session form: the highlight walks through the agents.
+  hooks['s-agents'] = {
+    enter(el) {
+      const opts = [...el.querySelectorAll('.opt')], hl = el.querySelector('.hl');
+      let i = 0;
+      const show = () => { opts.forEach((o, k) => o.classList.toggle('sel', k === i)); hl.style.transform = `translateY(${i * 58}px)`; };
+      show();
+      if (!reduced) every(() => { i = (i + 1) % opts.length; show(); }, 1300);
+    }
+  };
+
+  // Attention inbox: answer the four waiting requests with Y / A / N, then refill.
+  hooks['s-inbox'] = {
+    enter(el) {
+      const cards = [...el.querySelectorAll('.icard')], dots = [...el.querySelectorAll('.sess .dot')];
+      const cnts = [...el.querySelectorAll('.cnt')], clear = el.querySelector('.allclear');
+      const keys = Object.fromEntries([...el.querySelectorAll('.keys .kbd')].map(k => [k.dataset.key, k]));
+      const setCount = n => cnts.forEach(c => { c.textContent = n; c.classList.toggle('zero', n === 0); c.classList.add('bump'); later(() => c.classList.remove('bump'), 250); });
+      const reset = fresh => {
+        cards.forEach(c => { c.className = 'icard' + (fresh ? ' fresh' : ''); c.querySelectorAll('.btn').forEach(b => b.classList.remove('hit')); });
+        dots.forEach((d, i) => d.className = 'dot ' + (i < 4 ? 'wait' : 'run'));
+        clear.classList.remove('on'); setCount(4);
+      };
+      const run = () => {
+        cards.forEach((c, i) => {
+          const t0 = 1300 + i * 1500, k = c.dataset.k;
+          later(() => { keys[k].classList.add('press'); c.querySelector(`.btn[data-o="${k}"]`).classList.add('hit'); c.classList.add('done'); }, t0);
+          later(() => keys[k].classList.remove('press'), t0 + 220);
+          later(() => { c.classList.add('gone'); dots[i].className = 'dot run'; setCount(3 - i); if (i === 3) clear.classList.add('on'); }, t0 + 750);
+        });
+        later(() => { reset(true); run(); }, 1300 + 4 * 1500 + 2200);
+      };
+      reset(false);
+      if (!reduced) run();
+    }
+  };
+
+  // Bill chart: per-bar tooltip.
+  (() => {
+    const el = document.getElementById('s-bill'), box = el.querySelector('.chartc'), tip = el.querySelector('.tip');
+    el.querySelectorAll('.brow').forEach(r => {
+      r.addEventListener('mousemove', e => {
+        const b = box.getBoundingClientRect(), s = b.width / box.offsetWidth;
+        tip.innerHTML = r.dataset.tip; tip.style.opacity = 1;
+        tip.style.left = ((e.clientX - b.left) / s + 18) + 'px'; tip.style.top = ((e.clientY - b.top) / s + 14) + 'px';
+      });
+      r.addEventListener('mouseleave', () => tip.style.opacity = 0);
+    });
+  })();
+
+  // Numbers: count up.
+  hooks['s-nums'] = {
+    enter(el) {
+      el.querySelectorAll('.v').forEach((v, i) => {
+        const to = +v.dataset.to, suf = v.dataset.suf || '';
+        if (reduced) { v.textContent = to + suf; return; }
+        v.textContent = '0' + suf;
+        later(() => {
+          const t0 = performance.now(), D = 1700;
+          const tick = now => {
+            const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(2, -10 * p);
+            v.textContent = Math.round(to * (p === 1 ? 1 : e)) + suf;
+            if (p < 1 && slides[cur] === el) requestAnimationFrame(tick); else v.textContent = to + suf;
+          };
+          requestAnimationFrame(tick);
+        }, 500 + i * 80);
+      });
+    }
+  };
+
+  /* ---- navigation ---- */
+  const steps = i => +(slides[i].dataset.steps || 0);
+  const progress = document.querySelector('#progress i'), counter = document.getElementById('counter');
+  const notes = document.getElementById('notes'), hint = document.getElementById('hint');
+  let prevCur = -1;
+
+  function render(dir = 1, animateStep = false) {
+    const changed = prevCur !== cur;
+    if (changed) { clearTimers(); clearIntervals(); }
+    slides.forEach((el, i) => {
+      el.classList.toggle('active', i === cur);
+      el.classList.toggle('before', i < cur);
+      el.classList.toggle('after', i > cur);
+    });
+    const el = slides[cur];
+    el.querySelectorAll('[data-step]').forEach(e => e.classList.toggle('on', +e.dataset.step <= step));
+    document.body.dataset.hue = el.dataset.hue || 'purple';
+    const total = N - 1 || 1, sub = steps(cur) ? step / (steps(cur) + 1) : 0;
+    progress.style.width = ((cur + sub) / total * 100) + '%';
+    counter.innerHTML = `<b>${String(cur + 1).padStart(2, '0')}</b> / ${String(N).padStart(2, '0')}`;
+    const h = hooks[el.id];
+    if (h) {
+      if (changed && h.enter) h.enter(el);
+      if (h.step) h.step(el, step, animateStep && !changed);
+    }
+    const note = el.querySelector('.notes');
+    notes.innerHTML = `<b>SPEAKER NOTES · ${cur + 1}</b>` + (note ? note.innerHTML : '');
+    history.replaceState(null, '', '#' + (cur + 1) + (step ? '.' + step : ''));
+    if (changed && prevCur !== -1) warp(dir);
+    prevCur = cur;
+  }
+  function next() {
+    hint.classList.add('gone');
+    if (step < steps(cur)) { step++; render(1, true); }
+    else if (cur < N - 1) { cur++; step = 0; render(1); }
+  }
+  function prev() {
+    if (step > 0) { step--; render(-1, false); }
+    else if (cur > 0) { cur--; step = steps(cur); render(-1); }
+  }
+  function go(i, s = 0) { const dir = i >= cur ? 1 : -1; cur = Math.max(0, Math.min(N - 1, i)); step = Math.min(s, steps(cur)); render(dir); }
+
+  /* ---- overview grid ---- */
+  function layoutOverview() {
+    const cols = 6, sc = .148, gap = 26, w = 1920 * sc, h = 1080 * sc;
+    const rows = Math.ceil(N / cols), W = cols * w + (cols - 1) * gap, H = rows * h + (rows - 1) * gap;
+    const x0 = (1920 - W) / 2, y0 = (1080 - H) / 2;
+    slides.forEach((el, i) => {
+      const x = x0 + (i % cols) * (w + gap), y = y0 + Math.floor(i / cols) * (h + gap);
+      el.style.transform = `translate(${x}px, ${y}px) scale(${sc})`;
+    });
+  }
+  function toggleOverview(on = !overview) {
+    overview = on;
+    document.body.classList.toggle('overview', on);
+    if (on) layoutOverview(); else slides.forEach(el => el.style.transform = '');
+  }
+  slides.forEach((el, i) => el.addEventListener('click', e => { if (overview) { e.stopPropagation(); toggleOverview(false); go(i); } }));
+
+  /* ---- input ---- */
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key;
+    if (['ArrowRight', 'PageDown', ' ', 'Enter', 'ArrowDown'].includes(k)) { e.preventDefault(); if (overview) toggleOverview(false); else next(); }
+    else if (['ArrowLeft', 'PageUp', 'Backspace', 'ArrowUp'].includes(k)) { e.preventDefault(); if (!overview) prev(); }
+    else if (k === 'Home') go(0);
+    else if (k === 'End') go(N - 1, 99);
+    else if (k === 'o' || k === 'O') toggleOverview();
+    else if (k === 'Escape') toggleOverview(!overview);
+    else if (k === 'n' || k === 'N') notes.hidden = !notes.hidden;
+    else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.(); }
+  });
+  addEventListener('click', e => {
+    if (overview || e.target.closest('a,button,.brow,#notes')) return;
+    (e.clientX < innerWidth * .25) ? prev() : next();
+  });
+  let tx = null;
+  addEventListener('touchstart', e => tx = e.touches[0].clientX, { passive: true });
+  addEventListener('touchend', e => { if (tx === null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) (dx < 0 ? next : prev)(); tx = null; });
+
+  /* ---- background: drifting constellation that streaks on slide change ---- */
+  const cv = document.getElementById('bg'), g = cv.getContext('2d');
+  const COLS = ['189,147,249', '139,233,253', '255,121,198', '80,250,123', '241,250,140'];
+  let W, H, DPR, parts = [], boost = 0, bdir = 1;
+  function size() {
+    DPR = Math.min(devicePixelRatio || 1, 2); W = cv.width = innerWidth * DPR; H = cv.height = innerHeight * DPR;
+    parts = Array.from({ length: Math.round(Math.min(130, innerWidth * innerHeight / 14000)) }, () => ({
+      x: Math.random() * W, y: Math.random() * H, z: Math.random() * .8 + .2,
+      vx: (Math.random() - .5) * .3, vy: (Math.random() - .5) * .3, c: COLS[Math.random() * COLS.length | 0] }));
+  }
+  function warp(dir) { if (!reduced) { boost = 26; bdir = dir; } }
+  function frame() {
+    g.clearRect(0, 0, W, H);
+    boost *= .92; if (boost < .05) boost = 0;
+    for (const p of parts) {
+      p.x += (p.vx - bdir * boost * p.z * 1.6) * DPR; p.y += p.vy * DPR;
+      if (p.x < -50) p.x += W + 100; if (p.x > W + 50) p.x -= W + 100;
+      if (p.y < -50) p.y += H + 100; if (p.y > H + 50) p.y -= H + 100;
+    }
+    const L = 150 * DPR, L2 = L * L;
+    g.lineWidth = DPR;
+    for (let i = 0; i < parts.length; i++) {
+      const a = parts[i];
+      for (let j = i + 1; j < parts.length; j++) {
+        const b = parts[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
+        if (d2 < L2) {
+          g.strokeStyle = `rgba(189,147,249,${(1 - Math.sqrt(d2) / L) * .16})`;
+          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+        }
+      }
+    }
+    for (const p of parts) {
+      if (boost > 1.5) {
+        g.strokeStyle = `rgba(${p.c},${.25 + .5 * p.z})`; g.lineWidth = p.z * 2.4 * DPR;
+        g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x + bdir * boost * p.z * 7 * DPR, p.y); g.stroke();
+      } else {
+        g.fillStyle = `rgba(${p.c},${.35 + .5 * p.z})`;
+        g.beginPath(); g.arc(p.x, p.y, p.z * 2.3 * DPR, 0, 7); g.fill();
+      }
+    }
+    if (!reduced || boost) requestAnimationFrame(frame);
+  }
+  addEventListener('resize', size); size();
+  if (reduced) frame(); else requestAnimationFrame(frame);
+
+  /* ---- start, and jump when the address's #number changes ---- */
+  const fromHash = () => {
+    const m = location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+    if (m) { cur = Math.max(0, Math.min(N - 1, +m[1] - 1)); step = Math.min(+(m[2] || 0), steps(cur)); }
+  };
+  addEventListener('hashchange', () => { const c = cur; fromHash(); render(cur >= c ? 1 : -1); });
+  fromHash();
+  render(1);
+})();
+</script>
+</body>
+</html>
