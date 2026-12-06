@@ -425,32 +425,38 @@ func freeLoopbackPort() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-// oauthClient is the HTTP client for a server's OAuth requests. It goes
-// through http.DefaultTransport, so the local-only switch covers it
-// (NFR-OFF-003), and refuses private and loopback addresses unless the
-// server itself is on one (by address or by what its name resolves to), so
-// a server's metadata cannot point the app at services on this computer or its
-// network. Every request's host is checked before it is sent, proxied ones
-// too, and a direct connection's address once more after it is made. A
-// redirect from https to http is not followed (the SDK refuses one in
-// discovery; the token exchange, registration and refresh use this client).
+// oauthClient is the HTTP client for a server's OAuth requests: serverClient
+// over http.DefaultTransport, so the local-only switch covers it
+// (NFR-OFF-003) and a server's metadata cannot point the app at services on
+// this computer or its network. It follows no redirect from https to http, as
+// the SDK does in discovery; the token exchange, registration and refresh use
+// this client.
 func oauthClient(serverURL string) *http.Client {
-	u, _ := url.Parse(serverURL)
-	if u != nil && hostIsPrivate(u.Hostname()) {
-		// Only the server itself: its metadata still cannot point at anything
-		// else on this computer or its network, whatever its name resolves to later.
-		return &http.Client{Timeout: 30 * time.Second, CheckRedirect: oauthRedirects(u.Host),
-			Transport: ownHostOnly{host: u.Host, own: http.DefaultTransport, others: publicTransport(http.DefaultTransport)}}
-	}
-	c := publicClient()
-	c.CheckRedirect = oauthRedirects("")
-	return c
+	return serverClient(serverURL, http.DefaultTransport)
 }
 
-// oauthRedirects is the redirect policy of a server's OAuth requests: no
-// https to http, and no hop to a private address other than own, the
-// server's own host when it is on one.
-func oauthRedirects(own string) func(*http.Request, []*http.Request) error {
+// serverClient is the HTTP client for a server the user set up whose answers
+// can send the app elsewhere: an OAuth server's metadata, a registry's
+// redirects. It refuses private and loopback addresses unless the server
+// itself is on one (by address or by what its name resolves to), and then
+// takes that server only. Every request's host is checked before it is sent,
+// proxied ones too, and a direct connection's address once more after it is
+// made. A redirect from https to http is not followed. rt carries the requests.
+func serverClient(serverURL string, rt http.RoundTripper) *http.Client {
+	u, _ := url.Parse(serverURL)
+	if u != nil && hostIsPrivate(u.Hostname()) {
+		// Only the server itself: its answers still cannot point at anything
+		// else on this computer or its network, whatever its name resolves to later.
+		return &http.Client{Timeout: 30 * time.Second, CheckRedirect: serverRedirects(u.Host),
+			Transport: ownHostOnly{host: u.Host, own: rt, others: publicTransport(rt)}}
+	}
+	return &http.Client{Timeout: 30 * time.Second, CheckRedirect: serverRedirects(""), Transport: publicTransport(rt)}
+}
+
+// serverRedirects is serverClient's redirect policy: no https to http, and
+// no hop to a private address other than own, the server's own host when it
+// is on one.
+func serverRedirects(own string) func(*http.Request, []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
 			return errors.New("stopped after 10 redirects")

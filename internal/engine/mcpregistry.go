@@ -126,6 +126,10 @@ var (
 // maxRegistryPage bounds what one page may be.
 const maxRegistryPage = 8 << 20
 
+// registryTransport carries the registry's requests, under serverClient's
+// checks; tests replace it.
+var registryTransport = func() http.RoundTripper { return http.DefaultTransport }
+
 // SearchMCPRegistry returns a page of servers matching query, from the registry
 // the user set.
 func (e *Engine) SearchMCPRegistry(ctx context.Context, query, cursor string) (RegistryPage, error) {
@@ -161,7 +165,10 @@ func (e *Engine) SearchMCPRegistry(ctx context.Context, query, cursor string) (R
 		return RegistryPage{}, err
 	}
 	req.Header.Set("Accept", "application/json")
-	res, err := http.DefaultClient.Do(req)
+	// A redirect may lead to public addresses, or to the registry itself when it
+	// is on this computer or its network, and never from https to http: the
+	// answer cannot send the app to a service there (issue 116).
+	res, err := serverClient(base, registryTransport()).Do(req)
 	if err != nil {
 		return RegistryPage{}, err
 	}
