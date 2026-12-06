@@ -709,6 +709,132 @@ func TestSandboxHoldsAProtectedPath(t *testing.T) {
 	}
 }
 
+// SEC-022 (issue 101), in the real sandbox with the app's own profile: a protected
+// file is closed itself and not only what is under it, a name with a pattern's
+// characters and an absolute rule spelled through a link hold, and a protected path
+// cannot be reached by giving it, its folder or a folder above that another name. A
+// rule on writing leaves the file readable, and a folder holding nothing protected
+// still moves.
+func TestSandboxHoldsAProtectedPathUnderAnyName(t *testing.T) {
+	e, _, repo, home := sandboxedProject(t)
+	ctx := context.Background()
+	for name, text := range map[string]string{
+		"secrets.txt":     "hidden-file",
+		"secrets.txt.bak": "open-backup",
+		"conf/keys/id":    "hidden-key",
+		"conf/readme":     "open-readme",
+		"vault/deep/in/a": "hidden-vault",
+		"app/[id]/page":   "hidden-page",
+		"app/i/page":      "open-page",
+		"linked.txt":      "hidden-link",
+		"ro/live/a":       "read-only",
+		"free/sub/a":      "open-free",
+		"cls/a1.key":      "hidden-class",
+		"cls/c1.key":      "open-class",
+		"deep/sub/.env":   "hidden-anywhere",
+		// Accented names: composed on disk, as a letter and its mark, and in capitals.
+		"acc/s\u00e9cret.txt":   "hidden-composed",
+		"one/s\u00e9cret.txt":   "hidden-one-char",
+		"mark/se\u0301cret.txt": "hidden-marked",
+		"caps/S\u00c9CRET.txt":  "hidden-capitals",
+		"acc/secret.txt":        "open-plain",
+	} {
+		os.MkdirAll(filepath.Dir(filepath.Join(repo, name)), 0o755)
+		os.WriteFile(filepath.Join(repo, name), []byte(text), 0o644)
+	}
+	// Another spelling of the project, as /tmp is one of /private/tmp.
+	alias := filepath.Join(home, "alias")
+	if err := os.Symlink(filepath.Join(home, "Documents"), alias); err != nil {
+		t.Fatal(err)
+	}
+	e.mu.Lock()
+	e.providers.built["p"] = &configuredProvider{cfg: config.Provider{ID: "p", Name: "p", Type: "scripted"}, p: scripted.New("p")}
+	e.mu.Unlock()
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: repo, ProviderID: "p", Model: "scripted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Environment{ID: "sandboxed", Kind: "local", Sandbox: &config.Sandbox{Enabled: true}}
+	env, done, err := e.sandboxEnv(ctx, ses, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	for p, want := range map[string]string{"secrets.txt": "secrets.txt/**", "conf/keys": "conf/keys/**", "vault/deep/in/a": "vault/deep/in/a/**", "app/[id]": `app/\[id]/**`} {
+		if r, err := e.ProtectPath(ctx, ses.ID, p, false); err != nil || r.Path != want {
+			t.Fatalf("protecting %s = %+v, %v", p, r, err)
+		}
+	}
+	for _, r := range []permission.Rule{
+		{Effect: permission.Deny, Tool: "*", Path: filepath.ToSlash(filepath.Join(alias, "repo", "linked.txt")) + "/**"},
+		{Effect: permission.Deny, Tool: "write_file", Path: "ro/live/**"},
+		{Effect: permission.Deny, Tool: "read_file", Path: "CLS/[ab-b]?.key"},
+		{Effect: permission.Deny, Tool: "read_file", Path: "**/.env"},
+		{Effect: permission.Deny, Tool: "*", Path: "acc/s\u00e9cret.txt/**"},
+		{Effect: permission.Deny, Tool: "*", Path: "one/s?cret.txt"},
+		{Effect: permission.Deny, Tool: "*", Path: "mark/s\u00e9cret.txt/**"},
+		{Effect: permission.Deny, Tool: "*", Path: "caps/s\u00e9cret.txt/**"},
+	} {
+		if err := e.AddRule(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tmp := "\"$TMPDIR\""
+	for _, c := range []struct{ script, hidden string }{
+		{"cat secrets.txt", "hidden-file"},
+		{"cat SECRETS.TXT", "hidden-file"},
+		{"cp secrets.txt copy.txt; cat copy.txt", "hidden-file"},
+		{"mv secrets.txt s2.txt; cat s2.txt", "hidden-file"},
+		{"ln secrets.txt hard.txt; cat hard.txt", "hidden-file"},
+		{"cat conf/keys/id", "hidden-key"},
+		{"mv conf conf2; cat conf2/keys/id", "hidden-key"},
+		{"mv conf/keys conf/k2; cat conf/k2/id", "hidden-key"},
+		{"python3 -I -c 'import os; os.rename(\"conf\", \"conf3\")'; cat conf3/keys/id", "hidden-key"},
+		{"mv conf " + tmp + "/conf; cat " + tmp + "/conf/keys/id", "hidden-key"},
+		{"mv vault v2; cat v2/deep/in/a", "hidden-vault"},
+		{"mv vault/deep vault/d2; cat vault/d2/in/a", "hidden-vault"},
+		{"mv vault/deep/in " + tmp + "/in; cat " + tmp + "/in/a", "hidden-vault"},
+		{"cat 'app/[id]/page'", "hidden-page"},
+		{"mv app app2; cat 'app2/[id]/page'", "hidden-page"},
+		{"cat linked.txt", "hidden-link"},
+		{"cat cls/a1.key", "hidden-class"},
+		{"cat acc/s*", "hidden-composed"},
+		{"cat one/*", "hidden-one-char"},
+		{"cat mark/*", "hidden-marked"},
+		{"cat caps/*", "hidden-capitals"},
+		{"mv cls cls2; cat cls2/a1.key", "hidden-class"},
+		// A ** is any folder, so these still move, and the rule holds under the new
+		// name in the project (outside it, OQ-064).
+		{"mv deep/sub deep/sub2; cat deep/sub2/.env; mv deep deep2; cat deep2/sub2/.env", "hidden-anywhere"},
+	} {
+		if out, _ := inSandbox(t, env, c.script); strings.Contains(out, c.hidden) {
+			t.Errorf("%s read what is protected: %s", c.script, out)
+		}
+	}
+	for _, c := range []struct{ script, shown string }{
+		{"cat secrets.txt.bak", "open-backup"},
+		{"cat conf/readme", "open-readme"},
+		{"cat app/i/page", "open-page"},
+		{"cat ro/live/a", "read-only"},
+		{"cat cls/c1.key", "open-class"},
+		{"cat acc/secret.txt", "open-plain"},
+		{"mv free free2 && mv free2/sub free2/sub2 && cat free2/sub2/a", "open-free"},
+		{"echo new > conf/added && cat conf/added && rm conf/added", "new"},
+	} {
+		if out, code := inSandbox(t, env, c.script); code != 0 || !strings.Contains(out, c.shown) {
+			t.Errorf("%s: exit %d: %s", c.script, code, out)
+		}
+	}
+	for _, script := range []string{"echo x >> ro/live/a", "mv ro ro2; echo x >> ro2/live/a", "mv ro/live ro/l2; echo x >> ro/l2/a"} {
+		inSandbox(t, env, script)
+	}
+	for name, text := range map[string]string{"secrets.txt": "hidden-file", "conf/keys/id": "hidden-key", "vault/deep/in/a": "hidden-vault", "app/[id]/page": "hidden-page", "ro/live/a": "read-only"} {
+		if b, err := os.ReadFile(filepath.Join(repo, name)); err != nil || string(b) != text {
+			t.Errorf("%s was moved or changed: %q, %v", name, b, err)
+		}
+	}
+}
+
 // OQ-060: the built-in agent loads an AGENTS.md beside the files it touches, Claude
 // Code a CLAUDE.md and direnv an .envrc, so a command cannot plant one in a
 // subfolder; a package's own, in node_modules, can still be unpacked and removed.

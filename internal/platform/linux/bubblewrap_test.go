@@ -19,6 +19,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/netguard"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 )
 
 // The sandbox's guarantees, tried from inside it (ENV-009, OQ-037). They need
@@ -325,6 +326,96 @@ func TestTheSandboxHidesWhatADenyRuleCovers(t *testing.T) {
 		if (err == nil) != step.ok {
 			t.Errorf("%s: err = %v, output %q", step.name, err, out)
 		}
+	}
+}
+
+// protectedIn is base with what the engine adds for the rules that protect paths in
+// project (SEC-022): the patterns of DeniedPathPatterns and DeniedPathMoves.
+func protectedIn(c environment.Confinement, project string, paths ...string) environment.Confinement {
+	var rules []permission.Rule
+	for _, p := range paths {
+		rules = append(rules, permission.ProtectRule(filepath.Join(project, filepath.FromSlash(p)), project))
+	}
+	read, write := permission.DeniedPathPatterns(rules, project)
+	c.NoAccessPatterns = append(c.NoAccessPatterns, read...)
+	c.ProtectedPatterns = append(c.ProtectedPatterns, write...)
+	c.NoMovePatterns = append(c.NoMovePatterns, permission.DeniedPathMoves(rules, project, append(slices.Clone(c.Write), c.Scratch...))...)
+	return c
+}
+
+// SEC-022 (issue 101): a protected file is hidden itself, as written by the rule
+// Protect path stores (secrets.txt/**), and so is one reached by giving its folder, or
+// a folder above that, another name; a folder holding nothing protected still moves.
+func TestTheSandboxHidesAProtectedFile(t *testing.T) {
+	home, project, run := sandboxed(t)
+	for name, text := range map[string]string{
+		"secrets.txt": "hidden-file", "secrets.txt.bak": "open-backup", "conf/keys/id": "hidden-key", "conf/readme": "open-readme",
+		"app/[id]/page": "hidden-page", "free/sub/a": "open-free",
+	} {
+		os.MkdirAll(filepath.Dir(filepath.Join(project, name)), 0o755)
+		os.WriteFile(filepath.Join(project, name), []byte(text), 0o644)
+	}
+	c := protectedIn(base(home, project), project, "secrets.txt", "conf/keys/id", "app/[id]")
+	for _, step := range []struct{ script, hidden string }{
+		{"cat secrets.txt", "hidden-file"},
+		{"cp secrets.txt copy.txt; cat copy.txt", "hidden-file"},
+		{"mv secrets.txt s2.txt; cat s2.txt", "hidden-file"},
+		{"cat conf/keys/id", "hidden-key"},
+		{"mv conf conf2; cat conf2/keys/id", "hidden-key"},
+		{"mv conf/keys conf/k2; cat conf/k2/id", "hidden-key"},
+		{"cat 'app/[id]/page'", "hidden-page"},
+	} {
+		if out, _ := run(c, step.script); strings.Contains(out, step.hidden) {
+			t.Errorf("%s read what is protected: %q", step.script, out)
+		}
+	}
+	for _, step := range []struct{ script, shown string }{
+		{"cat secrets.txt.bak", "open-backup"},
+		{"cat conf/readme", "open-readme"},
+		{"mv free free2 && mv free2/sub free2/sub2 && cat free2/sub2/a", "open-free"},
+	} {
+		if out, err := run(c, step.script); err != nil || !strings.Contains(out, step.shown) {
+			t.Errorf("%s: err = %v, output %q", step.script, err, out)
+		}
+	}
+	for name, text := range map[string]string{"secrets.txt": "hidden-file", "conf/keys/id": "hidden-key"} {
+		if b, err := os.ReadFile(filepath.Join(project, name)); err != nil || string(b) != text {
+			t.Errorf("%s was moved or changed: %q, %v", name, b, err)
+		}
+	}
+}
+
+// The same without bubblewrap, so wherever the tests run: of what is in the project,
+// the walk hides the protected file itself and what is under a protected folder, with
+// its pattern's characters, and keeps the folders above them in place; nothing else.
+func TestAProtectedFileIsFound(t *testing.T) {
+	project, _ := filepath.EvalSymlinks(t.TempDir())
+	for _, f := range []string{"secrets.txt", "secrets.txt.bak", "secrets.txtx", "sub/secrets.txt", "conf/keys/id", "conf/readme", "app/[id]/page", "app/i/page", "free/sub/a"} {
+		os.MkdirAll(filepath.Join(project, filepath.Dir(f)), 0o755)
+		os.WriteFile(filepath.Join(project, f), []byte("x"), 0o644)
+	}
+	c := protectedIn(environment.Confinement{Write: []string{project}}, project, "secrets.txt", "conf/keys/id", "app/[id]")
+	w, err := matching(c, []string{project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := func(ps []string) []string {
+		var out []string
+		for _, p := range ps {
+			r, _ := filepath.Rel(project, p)
+			out = append(out, filepath.ToSlash(r))
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got, want := rel(w.noAccess), []string{"app/[id]", "conf/keys/id", "secrets.txt"}; !slices.Equal(got, want) {
+		t.Errorf("hidden = %q, want %q", got, want)
+	}
+	if got, want := rel(w.noMove), []string{"app", "conf", "conf/keys"}; !slices.Equal(got, want) {
+		t.Errorf("kept in place = %q, want %q", got, want)
+	}
+	if len(w.protected) != 0 {
+		t.Errorf("read-only = %q", w.protected)
 	}
 }
 

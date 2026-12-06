@@ -1,6 +1,6 @@
 ---
 title: A protected path holds for sandboxed commands (1.0.1)
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: fixes-after-the-1-0-review
@@ -19,3 +19,8 @@ A path the user protected, or any path deny rule, holds for a sandboxed shell co
 - Fix the translation (`pathRegex`, `segmentRegex`, `DeniedPathPatterns` in `internal/permission`), not `ProtectRule`'s stored form. Fill the confinement's no-move patterns (as `.git` has, `docs/SECURITY.md` line 177) from denied paths and their parents inside the root, in `internal/engine/sandbox.go`.
 - Windows has no native sandbox (OQ-044): nothing to show there.
 - Update `docs/SECURITY.md` and SEC-022 / ENV-009 where they describe this.
+
+## Done, 2026-12-05
+- Linux, not as the third line asks: CI's Linux job does not run bubblewrap (its tests need `FREELOOP_SANDBOX_TEST=1` and user namespaces, `make linux-test-sandbox`). `TestAProtectedFileIsFound` runs in CI's job and checks what bubblewrap would hide and keep in place; `TestTheSandboxHidesAProtectedFile` runs in bubblewrap itself and was written on a Mac without being run.
+- Left open as OQ-064: on a Mac, a rule with `**` before a name (`**/.env`) does not hold once a folder holding a match is moved to the command's temp folder. Protect path writes no such rule.
+- 2026-12-06, found while trying the fix in the real sandbox: a deny rule on a name with an accented letter, or a `?` standing for one, did not hold on a Mac (Seatbelt reads a class byte by byte). Fixed in the same change, with rows in the table and cases in the real sandbox.

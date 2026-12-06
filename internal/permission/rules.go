@@ -10,6 +10,9 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
 )
@@ -1103,83 +1106,320 @@ func (r Rule) Matches(req Request, root string) bool {
 // absolute paths, for a sandbox: without an approval to stop a command, a deny
 // rule has to hold for the shell as well (ENV-009). read lists what no command
 // may touch, and write what it may read but not change.
+//
+// A pattern matches every path the rule's own matching does (matchPath; SEC-022,
+// issue 101): the path a trailing ** follows as well as what is under it, an absolute
+// path under each spelling of its folders, and a name whose *, ? or [ is escaped. It
+// also matches what is under a match, which the broker does not say of a rule for one
+// file: the sandbox is never the weaker of the two. A rule gives one pattern for each
+// spelling.
 func DeniedPathPatterns(rules []Rule, root string) (read, write []string) {
-	covers := func(r Rule, tools ...string) bool {
-		return slices.ContainsFunc(tools, func(t string) bool {
-			ok, _ := path.Match(r.Tool, t)
-			return ok
-		})
-	}
 	for _, r := range rules {
-		if r.Effect != Deny || r.Path == "" {
+		reads, ok := sandboxRule(r)
+		if !ok {
 			continue
 		}
-		re := pathRegex(TrimDotSlash(filepath.ToSlash(r.Path)), root, r.Literal)
-		switch {
-		case covers(r, "read_file", "grep", "glob", "list_dir"):
-			read = append(read, re)
-		case covers(r, "write_file", "edit_file"):
-			write = append(write, re)
+		for _, sp := range sandboxSpellings(r, root) {
+			re := "^" + regexp.QuoteMeta(sp.base) + segmentsRegex(sp.segs, r.Literal) + "(/.*)?$"
+			if reads && !slices.Contains(read, re) {
+				read = append(read, re)
+			}
+			if !reads && !slices.Contains(write, re) {
+				write = append(write, re)
+			}
 		}
 	}
 	return read, write
 }
 
-// pathRegex writes a rule's path as an anchored regular expression that ignores
-// case, as path rules do, and also covers what is under the path.
-func pathRegex(pattern, root string, literal bool) string {
-	var b strings.Builder
-	b.WriteString("^")
-	if !strings.HasPrefix(pattern, "/") {
-		b.WriteString(regexp.QuoteMeta(root) + "/")
-	}
-	segments := strings.Split(pattern, "/")
-	for i, seg := range segments {
-		if !literal && seg == "**" {
-			if i == len(segments)-1 {
-				b.WriteString(".*")
-			} else {
-				b.WriteString("(.*/)?")
-			}
+// DeniedPathMoves are regular expressions for the paths a sandboxed command must not
+// rename or remove, or a deny rule on a path would hold only until its folder had
+// another name: mv conf conf2 && cat conf2/key (SEC-022, issue 101). They are each
+// denied path and each folder above it, inside root for a rule relative to it and
+// inside one of folders, which commands can write, for an absolute one. The folders
+// themselves are left out, and so is what a ** stands for, which is any folder: a
+// rule such as **/.env still matches under a folder's new name, as long as that is in
+// the place the rule is about.
+func DeniedPathMoves(rules []Rule, root string, folders []string) []string {
+	var out []string
+	for _, r := range rules {
+		if _, ok := sandboxRule(r); !ok {
 			continue
 		}
-		b.WriteString(segmentRegex(seg, literal))
-		if i < len(segments)-1 {
-			b.WriteString("/")
+		for _, sp := range sandboxSpellings(r, root) {
+			for i := 1; i <= len(sp.segs); i++ {
+				if !r.Literal && sp.segs[i-1] == "**" {
+					continue
+				}
+				if sp.base == "" && !movableIn(sp.segs[:i], r.Literal, folders) {
+					continue
+				}
+				re := "^" + regexp.QuoteMeta(sp.base) + segmentsRegex(sp.segs[:i], r.Literal) + "$"
+				if !slices.Contains(out, re) {
+					out = append(out, re)
+				}
+			}
 		}
 	}
-	b.WriteString("(/.*)?$")
-	return b.String()
+	return out
 }
 
-func segmentRegex(seg string, literal bool) string {
+// sandboxRule reports whether r is a deny rule on a path, which a sandbox has to keep,
+// and whether it closes reading too or only writing.
+func sandboxRule(r Rule) (reads, ok bool) {
+	covers := func(tools ...string) bool {
+		return slices.ContainsFunc(tools, func(t string) bool {
+			ok, _ := path.Match(r.Tool, t)
+			return ok
+		})
+	}
+	if r.Effect != Deny || r.Path == "" {
+		return false, false
+	}
+	if covers("read_file", "grep", "glob", "list_dir") {
+		return true, true
+	}
+	return false, covers("write_file", "edit_file")
+}
+
+// sandboxSpelling is a rule's path as a sandbox sees it: the folder it is relative to,
+// or none for an absolute one, and its segments with the empty ones and a trailing **
+// dropped.
+type sandboxSpelling struct {
+	base string
+	segs []string
+}
+
+// sandboxSpellings reads r's path as matchPath does, under each spelling of the root
+// or, for an absolute path, of its folders: a sandbox judges the resolved path, so a
+// rule for /tmp/x has to be written for /private/tmp/x.
+func sandboxSpellings(r Rule, root string) []sandboxSpelling {
+	pattern := environment.Unaliased(TrimDotSlash(filepath.ToSlash(rulePath(goruntime.GOOS, r.Path, r.Literal))))
+	split := func(p string) []string {
+		segs := slices.DeleteFunc(strings.Split(p, "/"), func(s string) bool { return s == "" })
+		for !r.Literal && len(segs) > 0 && segs[len(segs)-1] == "**" {
+			segs = segs[:len(segs)-1]
+		}
+		return segs
+	}
+	var out []sandboxSpelling
+	if strings.HasPrefix(pattern, "/") || filepath.IsAbs(pattern) {
+		spelled := []string{pattern}
+		if r.Literal {
+			for _, sp := range canonical(filepath.FromSlash(pattern)) {
+				spelled = append(spelled, filepath.ToSlash(sp))
+			}
+		} else {
+			spelled = append(spelled, absSpellings(pattern)...)
+		}
+		for _, sp := range spelled {
+			out = append(out, sandboxSpelling{segs: split(sp)})
+		}
+		return out
+	}
+	if r.Literal {
+		pattern = path.Clean(pattern)
+	}
+	for _, rt := range append([]string{root}, canonical(root)...) {
+		out = append(out, sandboxSpelling{base: strings.TrimSuffix(filepath.ToSlash(rt), "/"), segs: split(pattern)})
+	}
+	return out
+}
+
+// movableIn reports whether the absolute path segs spell is strictly inside one of
+// folders, judged by its folders without patterns.
+func movableIn(segs []string, literal bool, folders []string) bool {
+	plain := "/"
+	whole := true
+	for _, seg := range segs {
+		name, ok := plainSegment(seg, literal)
+		if !ok {
+			whole = false
+			break
+		}
+		plain = path.Join(plain, name)
+	}
+	p := filepath.FromSlash(plain)
+	return slices.ContainsFunc(folders, func(f string) bool {
+		return within(p, f) && !(whole && within(f, p))
+	})
+}
+
+// plainSegment is the name a segment without a pattern spells, its escapes read.
+func plainSegment(seg string, literal bool) (string, bool) {
+	if literal || goruntime.GOOS == "windows" {
+		return seg, literal || !strings.ContainsAny(seg, "*?[")
+	}
 	var b strings.Builder
 	runes := []rune(seg)
 	for i := 0; i < len(runes); i++ {
+		switch runes[i] {
+		case '*', '?', '[':
+			return "", false
+		case '\\':
+			if i++; i == len(runes) {
+				return "", false
+			}
+		}
+		b.WriteRune(runes[i])
+	}
+	return b.String(), true
+}
+
+// segmentsRegex writes segs as a regular expression that ignores case, as path rules
+// do, each after a slash; a ** between two of them is any number of folders.
+func segmentsRegex(segs []string, literal bool) string {
+	var b strings.Builder
+	for i, seg := range segs {
+		if i == 0 || literal || segs[i-1] != "**" {
+			b.WriteString("/")
+		}
+		if !literal && seg == "**" {
+			b.WriteString("(.*/)?")
+			continue
+		}
+		b.WriteString(segmentRegex(seg, literal))
+	}
+	return b.String()
+}
+
+// segmentRegex writes one segment of a path as path.Match reads it: * and ? within
+// the segment, a class, and a backslash before a character that is then itself, which
+// is how ProtectRule writes a name such as [id] (escapeGlob). On Windows a backslash
+// is a separator and never reaches here (rulePath).
+func segmentRegex(seg string, literal bool) string {
+	var b strings.Builder
+	runes := []rune(norm.NFC.String(seg))
+	for i := 0; i < len(runes); i++ {
 		c := runes[i]
 		switch {
+		case !literal && c == '\\' && i+1 < len(runes) && goruntime.GOOS != "windows":
+			i++
+			b.WriteString(runeRegex(runes[i]))
 		case !literal && c == '*':
 			b.WriteString("[^/]*")
 		case !literal && c == '?':
-			b.WriteString("[^/]")
+			b.WriteString(oneCharRegex)
 		case !literal && c == '[':
-			// path.Match's class, copied; one left open matches itself.
-			end := slices.Index(runes[i+1:], ']')
-			if end <= 0 {
+			// One left open matches itself.
+			class, n := classRegex(runes[i:])
+			if n == 0 {
 				b.WriteString(`\[`)
 				continue
 			}
-			b.WriteString(strings.ReplaceAll(string(runes[i:i+end+2]), `"`, ""))
-			i += end + 1
-		case c == '"':
-			b.WriteString(".")
-		case unicode.IsLetter(c) && unicode.ToLower(c) != unicode.ToUpper(c):
-			b.WriteString("[" + string(unicode.ToLower(c)) + string(unicode.ToUpper(c)) + "]")
+			b.WriteString(class)
+			i += n - 1
 		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
+			b.WriteString(runeRegex(c))
 		}
 	}
 	return b.String()
+}
+
+// oneCharRegex is any one character of a name. Seatbelt reads a pattern byte by
+// byte against a path whose accented letters are spelled as a letter and its marks,
+// so [^/] is not one character there: s?cret did not match s\u00e9cret (tried on
+// the real Seatbelt, 2026-12-06). This is one ASCII character with the marks after
+// it, or a run of others; it names no byte above ASCII, so both sandboxes' kinds of
+// regular expression read it alike, and for a run of characters outside ASCII it
+// says more than ?, which for a deny rule is the safe side.
+const oneCharRegex = `([ -.0-~][^ -~]*|[^ -~]+)`
+
+// runeRegex matches c in either case. A quote cannot be written in a Seatbelt
+// profile, so it is any character. A letter outside ASCII is never put in a class,
+// which Seatbelt reads as single bytes ([\u00e9\u00c9] matched neither): it is
+// written out in each case, composed and as a letter with its marks, so a name
+// holds however the disk or the rule spells it.
+func runeRegex(c rune) string {
+	switch {
+	case c == '"':
+		return "."
+	case c < utf8.RuneSelf && unicode.ToLower(c) != unicode.ToUpper(c):
+		return "[" + string(unicode.ToLower(c)) + string(unicode.ToUpper(c)) + "]"
+	case c < utf8.RuneSelf:
+		return regexp.QuoteMeta(string(c))
+	}
+	var forms []string
+	for _, v := range []rune{c, unicode.ToLower(c), unicode.ToUpper(c)} {
+		for _, f := range []string{norm.NFC.String(string(v)), norm.NFD.String(string(v))} {
+			if f = regexp.QuoteMeta(f); !slices.Contains(forms, f) {
+				forms = append(forms, f)
+			}
+		}
+	}
+	if len(forms) == 1 {
+		return forms[0]
+	}
+	return "(" + strings.Join(forms, "|") + ")"
+}
+
+// classRegex writes path.Match's class at the start of runes, in either case, and
+// says how many runes it took, or 0 for one that is not closed. A class that is
+// negated, or names a character the sandboxes' two kinds of regular expression write
+// differently or a letter outside ASCII, becomes any character of a name
+// (oneCharRegex): for a deny rule, more is the safe side.
+func classRegex(runes []rune) (string, int) {
+	type span struct{ lo, hi rune }
+	var spans []span
+	i, simple := 1, true
+	if i < len(runes) && runes[i] == '^' {
+		i, simple = i+1, false
+	}
+	member := func() (rune, bool) {
+		if i < len(runes) && runes[i] == '\\' && goruntime.GOOS != "windows" {
+			i, simple = i+1, false
+		}
+		if i >= len(runes) {
+			return 0, false
+		}
+		c := runes[i]
+		if strings.ContainsRune(`]\^-"/[`, c) || c >= utf8.RuneSelf {
+			simple = false
+		}
+		i++
+		return c, true
+	}
+	for {
+		if i >= len(runes) {
+			return "", 0
+		}
+		if runes[i] == ']' && len(spans) > 0 {
+			i++
+			break
+		}
+		lo, ok := member()
+		if !ok {
+			return "", 0
+		}
+		hi := lo
+		if i+1 < len(runes) && runes[i] == '-' && runes[i+1] != ']' {
+			i++
+			if hi, ok = member(); !ok {
+				return "", 0
+			}
+		}
+		spans = append(spans, span{lo, hi})
+	}
+	if !simple {
+		return oneCharRegex, i
+	}
+	var b strings.Builder
+	b.WriteString("[")
+	seen := map[span]bool{}
+	for _, s := range spans {
+		for _, v := range []span{s, {unicode.ToLower(s.lo), unicode.ToLower(s.hi)}, {unicode.ToUpper(s.lo), unicode.ToUpper(s.hi)}} {
+			if seen[v] || v.lo > v.hi {
+				continue
+			}
+			seen[v] = true
+			b.WriteRune(v.lo)
+			if v.hi != v.lo {
+				b.WriteString("-" + string(v.hi))
+			}
+		}
+	}
+	b.WriteString("]")
+	return b.String(), i
 }
 
 // RuleFor is the rule "Allow always" creates for req: the literal command,
@@ -1214,7 +1454,10 @@ func RuleFor(req Request, root string, scope Scope) (Rule, bool) {
 // (SEC-022): a deny rule, which holds in bypass, in search results and in the sandbox
 // (DeniedPathPatterns). Inside root its path is written relative to it, as RuleFor
 // writes one; elsewhere it is absolute. A trailing ** also matches p itself, so it
-// holds for a file, a folder or what is not there yet.
+// holds for a file, a folder or what is not there yet. The sandbox's patterns are
+// written from this stored form and read it as the broker does (issue 101), so a rule
+// already in rules.yaml holds as it is; there p and the folders above it cannot be
+// renamed either (DeniedPathMoves).
 func ProtectRule(p, root string) Rule {
 	p = filepath.Clean(p)
 	pattern := escapeGlob(filepath.ToSlash(p))

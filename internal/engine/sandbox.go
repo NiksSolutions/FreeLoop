@@ -238,6 +238,9 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 				read, write := permission.DeniedPathPatterns(rules, root)
 				c.NoAccessPatterns = append(c.NoAccessPatterns, read...)
 				c.ProtectedPatterns = append(c.ProtectedPatterns, write...)
+				// A denied path and the folders above it keep their names, or the
+				// rule would hold only until one was renamed (SEC-022, issue 101).
+				c.NoMovePatterns = append(c.NoMovePatterns, permission.DeniedPathMoves(rules, root, append(append([]string{}, c.Write...), c.Scratch...))...)
 			},
 		},
 	})
