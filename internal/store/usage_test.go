@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -108,5 +110,138 @@ func TestUsageSaysHowItWasCounted(t *testing.T) {
 		default:
 			t.Errorf("row %+v", r)
 		}
+	}
+}
+
+// usageOf returns the usage rows of a session from day since on, as the budgets and
+// subscriptions read them.
+func usageOf(t *testing.T, s *Store, since, sid string) []UsageRow {
+	t.Helper()
+	rows, err := s.UsageRowsSince(context.Background(), since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []UsageRow
+	for _, r := range rows {
+		if r.SessionID == sid {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// PRV-016, PRV-017: a usage row keeps the profile and agent it was written under, so a
+// deleted session's spend still counts for them.
+func TestUsageKeepsItsProfileAndAgent(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local)
+	s, err := Open(Options{Dir: t.TempDir(), Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a, _ := s.CreateSession(ctx, session.Session{Title: "a", HarnessID: "codex", ProfileID: "work", ProviderID: "p", Model: "m"})
+	s.Append(ctx, a.ID, event.UsageUpdate, raw(event.UsageData{InputTokens: 10, Model: "m"}))
+	s.indexed.Wait()
+	if err := s.DeleteSession(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := usageOf(t, s, "2026-12-01", a.ID)
+	if len(got) != 1 || got[0].ProfileID != "work" || got[0].HarnessID != "codex" || got[0].InputTokens != 10 || !got[0].Deleted {
+		t.Errorf("the deleted session's usage = %+v", got)
+	}
+}
+
+// PRV-016, PRV-017: usage written before rows kept their profile and agent takes those
+// of its session when this build opens the database, and so does what an earlier build
+// writes later, while the session is there; a session deleted before has neither.
+func TestEarlierUsageTakesItsSessionsProfileAndAgent(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local)
+	open := func() *Store {
+		t.Helper()
+		s, err := Open(Options{Dir: dir, Now: func() time.Time { return now }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.indexed.Wait()
+		return s
+	}
+	s := open()
+	kept, _ := s.CreateSession(ctx, session.Session{Title: "kept", HarnessID: "claude-code", ProfileID: "work", ProviderID: "p", Model: "m"})
+	gone, _ := s.CreateSession(ctx, session.Session{Title: "gone", HarnessID: "codex", ProfileID: "home", ProviderID: "p", Model: "m"})
+	for _, sid := range []string{kept.ID, gone.ID} {
+		s.Append(ctx, sid, event.UsageUpdate, raw(event.UsageData{InputTokens: 10, Model: "m"}))
+	}
+	s.indexed.Wait()
+	// As an earlier build leaves the database: no such columns, and a session deleted.
+	for _, column := range []string{"profile_id", "harness_id"} {
+		if _, err := s.db.Exec(`ALTER TABLE usage DROP COLUMN ` + column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteSession(ctx, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s = open()
+	// The earlier build again, writing the next day's row without them.
+	if _, err := s.db.Exec(`INSERT INTO usage (day, session_id, provider_id, model, input, output, cache_read, cache_write, calls)
+		VALUES ('2026-12-02', ?, 'p', 'm', 5, 0, 0, 0, 1)`, kept.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s = open()
+	defer s.Close()
+	if err := s.DeleteSession(ctx, kept.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := usageOf(t, s, "2026-12-01", kept.ID)
+	if len(got) != 2 {
+		t.Fatalf("the kept session's usage = %+v", got)
+	}
+	for _, r := range got {
+		if r.ProfileID != "work" || r.HarnessID != "claude-code" {
+			t.Errorf("the kept session's row = %+v", r)
+		}
+	}
+	if got := usageOf(t, s, "2026-12-01", gone.ID); len(got) != 1 || got[0].ProfileID != "" || got[0].HarnessID != "" || got[0].InputTokens != 10 {
+		t.Errorf("the session deleted before = %+v", got)
+	}
+}
+
+// PRV-016, PRV-017: a database rebuilt from the transcripts records each row's profile
+// and agent again.
+func TestARebuiltDatabaseKnowsWhoseUsageItIs(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local)
+	s, err := Open(Options{Dir: dir, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := s.CreateSession(ctx, session.Session{Title: "a", HarnessID: "claude-code", ProfileID: "work", ProviderID: "p", Model: "m"})
+	s.Append(ctx, a.ID, event.UsageUpdate, raw(event.UsageData{InputTokens: 10, Model: "m"}))
+	s.Close()
+	for _, name := range []string{"freeloop.db", "freeloop.db-wal", "freeloop.db-shm", dbBackupName} {
+		os.Remove(filepath.Join(dir, name))
+	}
+	s, err = Open(Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.indexed.Wait()
+	if s.Rebuilt() == "" {
+		t.Fatal("the database was not rebuilt")
+	}
+	if err := s.DeleteSession(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := usageOf(t, s, "2026-12-01", a.ID); len(got) != 1 || got[0].ProfileID != "work" || got[0].HarnessID != "claude-code" || got[0].InputTokens != 10 {
+		t.Errorf("the rebuilt usage = %+v", got)
 	}
 }

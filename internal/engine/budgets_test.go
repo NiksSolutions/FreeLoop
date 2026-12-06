@@ -132,3 +132,85 @@ func TestABudgetHoldsATaskByItsRealProfile(t *testing.T) {
 		t.Errorf("a task with no profile under main's reached budget: %+v", q.Tasks[0])
 	}
 }
+
+// PRV-017: a deleted session's spend stays in its profile's budget, which still holds
+// the queue.
+func TestADeletedSessionsSpendStaysInItsBudget(t *testing.T) {
+	ctx := context.Background()
+	e, root := queueEngine(t)
+	cfg := e.Config()
+	cfg.Prices = []config.Price{{Model: "m", Input: 1_000_000}}
+	cfg.Budgets = []config.Budget{{Period: config.BudgetDay, Amount: 10, ProfileID: "main"}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.store.CreateSession(ctx, session.Session{Title: "a", HarnessID: "builtin", ProviderID: "s", Model: "m", ProfileID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.emit(ses.ID, event.UsageUpdate, event.UsageData{InputTokens: 11, Model: "m"})
+	if err := e.DeleteSession(ctx, ses.ID); err != nil {
+		t.Fatal(err)
+	}
+	states, err := e.budgetStates(ctx, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(states) != 1 || states[0].Spent != 11 || states[0].Level != BudgetReached {
+		t.Errorf("the budget after the session was deleted = %+v", states)
+	}
+	if _, err := e.AddTask(config.Task{Prompt: "go", ProjectRoot: root, ProfileID: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	e.runQueue(ctx, time.Now())
+	q, _ := e.Queue()
+	if q.Tasks[0].State != config.TaskWaiting || !strings.Contains(q.Tasks[0].Note, "for profile main is reached") {
+		t.Errorf("the queue after the session was deleted = %+v", q.Tasks[0])
+	}
+}
+
+// PRV-017, HRN-012: a session switched to another profile goes on as a new session, and
+// each profile's budget counts its own part, also once the sessions are deleted.
+func TestASwitchedSessionChargesEachProfileItsOwnPart(t *testing.T) {
+	ctx := context.Background()
+	e, root := queueEngine(t)
+	if err := e.SaveProfileYAML("other", "name: Other\nprovider: s\nmodel: m\n"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := e.Config()
+	// The handoff's summary is written on model m, which has no price here.
+	cfg.Prices = []config.Price{{Model: "before", Input: 1_000_000}, {Model: "after", Input: 1_000_000}}
+	cfg.Budgets = []config.Budget{{Period: config.BudgetDay, Amount: 10, ProfileID: "main"}, {Period: config.BudgetDay, Amount: 10, ProfileID: "other"}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	src, err := e.CreateSession(ctx, CreateSessionRequest{Title: "a", ProjectRoot: root, ProfileID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.emit(src.ID, event.UsageUpdate, event.UsageData{InputTokens: 11, Model: "before"})
+	ses, err := e.SwitchProfile(ctx, src.ID, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.emit(ses.ID, event.UsageUpdate, event.UsageData{InputTokens: 3, Model: "after"})
+	spent := func(when string) {
+		t.Helper()
+		states, err := e.budgetStates(ctx, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(states) != 2 || states[0].Spent != 11 || states[0].Level != BudgetReached || states[1].Spent != 3 || states[1].Level != "" {
+			t.Errorf("%s: the budgets = %+v", when, states)
+		}
+	}
+	spent("both sessions there")
+	if err := e.DeleteSession(ctx, src.ID); err != nil {
+		t.Fatal(err)
+	}
+	spent("the first session deleted")
+	if err := e.DeleteSession(ctx, ses.ID); err != nil {
+		t.Fatal(err)
+	}
+	spent("both deleted")
+}

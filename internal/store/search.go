@@ -61,9 +61,11 @@ type row struct {
 	body string
 }
 
-// usage is one model call's tokens, on the day of the call.
+// usage is one model call's tokens, on the day of the call, with the profile and
+// agent of its session then.
 type usage struct {
 	day, providerID, model                                    string
+	profileID, harnessID                                      string
 	input, output, cacheRead, cacheWrite, cacheWrite1h, calls int64
 	turnTotals, unreported                                    int64
 }
@@ -99,6 +101,9 @@ type indexer struct {
 	// copied is the last seq copied from another session, whose usage
 	// and limits were counted there.
 	copied int64
+	// profileID and harnessID are the session's, which its usage rows keep
+	// (PRV-016, PRV-017).
+	profileID, harnessID string
 }
 
 func chunkKind(t event.Type) string {
@@ -132,9 +137,9 @@ func (x *indexer) feed(ev event.Event) (batch, int64) {
 		case !ok:
 		case used.Unreported:
 			// A turn the agent reported nothing for, so a total can say it is missing.
-			b.usage = append(b.usage, usage{day: day, providerID: used.ProviderID, unreported: 1})
+			b.usage = append(b.usage, usage{day: day, providerID: used.ProviderID, profileID: x.profileID, harnessID: x.harnessID, unreported: 1})
 		default:
-			u := usage{day: day, providerID: used.ProviderID, model: used.Model,
+			u := usage{day: day, providerID: used.ProviderID, model: used.Model, profileID: x.profileID, harnessID: x.harnessID,
 				input: used.Input, output: used.Output, cacheRead: used.CacheRead, cacheWrite: used.CacheWrite, cacheWrite1h: used.CacheWrite1h, calls: used.Calls}
 			if used.TurnTotal {
 				u.turnTotals = 1
@@ -266,17 +271,19 @@ func (s *Store) index(ctx context.Context, t *transcript, sid string, ev event.E
 	}
 }
 
-// addUsage adds one call's tokens to the day's row for its session and model.
+// addUsage adds one call's tokens to the day's row for its session and model. The
+// row keeps the profile and agent it was first written under: a session's do not
+// change (a switch of profile goes on in a new session, HRN-012).
 func addUsage(ctx context.Context, db interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, sid string, u usage) error {
-	_, err := db.ExecContext(ctx, `INSERT INTO usage (day, session_id, provider_id, model, input, output, cache_read, cache_write, cache_write_1h, calls, turn_totals, unreported)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := db.ExecContext(ctx, `INSERT INTO usage (day, session_id, provider_id, model, profile_id, harness_id, input, output, cache_read, cache_write, cache_write_1h, calls, turn_totals, unreported)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (day, session_id, provider_id, model) DO UPDATE SET
 		input = input + excluded.input, output = output + excluded.output, cache_read = cache_read + excluded.cache_read,
 		cache_write = cache_write + excluded.cache_write, cache_write_1h = cache_write_1h + excluded.cache_write_1h, calls = calls + excluded.calls,
 		turn_totals = turn_totals + excluded.turn_totals, unreported = unreported + excluded.unreported`,
-		u.day, sid, u.providerID, u.model, u.input, u.output, u.cacheRead, u.cacheWrite, u.cacheWrite1h, u.calls, u.turnTotals, u.unreported)
+		u.day, sid, u.providerID, u.model, u.profileID, u.harnessID, u.input, u.output, u.cacheRead, u.cacheWrite, u.cacheWrite1h, u.calls, u.turnTotals, u.unreported)
 	return err
 }
 
@@ -341,7 +348,7 @@ func (s *Store) catchUp(ctx context.Context, t *transcript, sid string) error {
 	x := &t.search
 	var from int64
 	var provider, model string
-	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq FROM sessions WHERE id = ?`, sid).Scan(&from, &provider, &model, &x.copied); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq, profile_id, harness_id FROM sessions WHERE id = ?`, sid).Scan(&from, &provider, &model, &x.copied, &x.profileID, &x.harnessID); err != nil {
 		return err
 	}
 	x.usage = NewUsageReader(provider, model, x.copied)
@@ -438,7 +445,7 @@ func (s *Store) catchUpFile(ctx context.Context, sid string) error {
 	var x indexer
 	var from int64
 	var provider, model string
-	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq FROM sessions WHERE id = ?`, sid).Scan(&from, &provider, &model, &x.copied); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq, profile_id, harness_id FROM sessions WHERE id = ?`, sid).Scan(&from, &provider, &model, &x.copied, &x.profileID, &x.harnessID); err != nil {
 		return err
 	}
 	events, err := readEvents(filepath.Join(s.sessionDir(sid), "events.jsonl"), from)
@@ -592,8 +599,10 @@ func (s *Store) UsageSince(ctx context.Context, since string) ([]Usage, error) {
 }
 
 // UsageRow is the tokens one model used in one session on one day, with
-// what the analytics view groups by (PRV-008). A deleted session's rows
-// keep their tokens and lose the rest.
+// what the analytics view groups by (PRV-008). HarnessID and ProfileID are
+// the row's own, so a deleted session's rows keep them with their tokens, for
+// budgets and subscriptions (PRV-016, PRV-017), and lose the rest; a session
+// deleted before rows kept them has neither.
 type UsageRow struct {
 	Usage
 	SessionID   string   `json:"sessionId"`
@@ -614,7 +623,7 @@ func (s *Store) UsageRowsSince(ctx context.Context, since string) ([]UsageRow, e
 		`SELECT u.day, u.provider_id, u.model, sum(u.input), sum(u.output), sum(u.cache_read), sum(u.cache_write), sum(u.cache_write_1h), sum(u.calls),
 		        sum(u.turn_totals), sum(u.unreported),
 		        u.session_id, coalesce(s.title, ''), coalesce(s.project_id, ''), coalesce(s.project_root, ''),
-		        coalesce(s.harness_id, ''), coalesce(s.profile_id, ''), coalesce(s.parent_id, ''), coalesce(s.tags, ''), (s.id IS NULL AND u.session_id <> '')
+		        u.harness_id, u.profile_id, coalesce(s.parent_id, ''), coalesce(s.tags, ''), (s.id IS NULL AND u.session_id <> '')
 		 FROM usage u LEFT JOIN sessions s ON s.id = u.session_id
 		 WHERE u.day >= ?
 		 GROUP BY u.day, u.session_id, u.provider_id, u.model

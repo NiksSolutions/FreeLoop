@@ -802,6 +802,24 @@ var addedColumns = []struct{ table, column, definition string }{
 	// The seq of a session's last error event, 0 when not known, so the attention view
 	// reads that one event (NFR-PERF-002).
 	{"sessions", "last_error_seq", "INTEGER NOT NULL DEFAULT 0"},
+	// The profile and agent a usage row was written under, so a deleted session's spend
+	// stays in its profile's budget and its agent's subscription (PRV-016, PRV-017).
+	// attributeUsage fills them for rows written without them.
+	{"usage", "profile_id", "TEXT NOT NULL DEFAULT ''"},
+	{"usage", "harness_id", "TEXT NOT NULL DEFAULT ''"},
+}
+
+// attributeUsage gives usage rows written without a profile and agent, before rows
+// kept them or by an earlier build since, those of their session. The engine's
+// sessions always name their agent, so a row without one is such a row. A session
+// deleted before is not there to ask, and its rows stay without: they count in a
+// budget for every session and in no profile's or subscription's.
+func attributeUsage(db *sql.DB) error {
+	if _, err := db.Exec(`UPDATE usage SET (profile_id, harness_id) = (SELECT profile_id, harness_id FROM sessions WHERE id = usage.session_id)
+		WHERE harness_id = '' AND session_id IN (SELECT id FROM sessions)`); err != nil {
+		return fmt.Errorf("store: attribute usage: %w", err)
+	}
+	return nil
 }
 
 // addColumns adds what addedColumns holds and the database does not.
@@ -848,6 +866,9 @@ func migrate(db *sql.DB) error {
 		}
 	}
 	if err := addColumns(db); err != nil {
+		return err
+	}
+	if err := attributeUsage(db); err != nil {
 		return err
 	}
 	if err := addLimitsTable(db); err != nil {

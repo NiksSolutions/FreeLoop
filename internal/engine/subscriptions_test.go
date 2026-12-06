@@ -91,4 +91,12 @@ func TestSubscriptionsFromTheStore(t *testing.T) {
 	if len(got) != 1 || got[0].AgentName != "Claude Code" || len(got[0].Months) != 1 || got[0].Months[0].Cost != 7 {
 		t.Errorf("got %+v", got)
 	}
+
+	// The month keeps a deleted session's work.
+	if err := e.DeleteSession(ctx, ses.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = e.Subscriptions(ctx); err != nil || len(got) != 1 || len(got[0].Months) != 1 || got[0].Months[0].Cost != 7 {
+		t.Errorf("after the session was deleted: %+v, %v", got, err)
+	}
 }
