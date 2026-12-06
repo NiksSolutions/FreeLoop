@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,8 +69,9 @@ func TestApprovalCoversOnlyItsKind(t *testing.T) {
 	}
 }
 
-// shortener stands in for a token optimizer that rewrote one command.
-type shortener struct{ made, original string }
+// shortener stands in for a token optimizer that rewrote one command, for an agent
+// whose hook said it runs it in dir.
+type shortener struct{ made, original, dir string }
 
 func (o shortener) Rewrite(context.Context, string, bool) harness.Rewrite { return harness.Rewrite{} }
 func (o shortener) Original(command string) (string, string, bool) {
@@ -77,6 +79,12 @@ func (o shortener) Original(command string) (string, string, bool) {
 		return o.original, "Short", true
 	}
 	return "", "", false
+}
+func (o shortener) Folder(command string) string {
+	if command == o.made {
+		return o.dir
+	}
+	return ""
 }
 
 // An agent asks about the command its hook gave it. The user and the rules decide
@@ -108,7 +116,7 @@ func TestRewrittenCommandIsJudgedAsWritten(t *testing.T) {
 		}
 	}
 	made := `export PATH=/x:"$PATH"; short git status`
-	s := &session{p: harness.Params{SessionID: "x", Broker: broker, Emit: emit, Optimizer: shortener{made, "git status"}}, env: env, mode: permission.ModeAsk, terms: map[string]*terminal{}}
+	s := &session{p: harness.Params{SessionID: "x", Broker: broker, Emit: emit, Optimizer: shortener{made, "git status", root}}, env: env, mode: permission.ModeAsk, terms: map[string]*terminal{}}
 	options := []sdk.PermissionOption{
 		{OptionId: "ok", Kind: sdk.PermissionOptionKindAllowOnce, Name: "ok"},
 		{OptionId: "no", Kind: sdk.PermissionOptionKindRejectOnce, Name: "no"},
@@ -133,7 +141,7 @@ func TestRewrittenCommandIsJudgedAsWritten(t *testing.T) {
 	}
 
 	// The same rewrite of a command that writes asks, and shows what the model wrote.
-	s.p.Optimizer = shortener{made, "git push"}
+	s.p.Optimizer = shortener{made, "git push", root}
 	done := make(chan sdk.RequestPermissionResponse, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -171,7 +179,7 @@ func TestRewrittenCommandIsJudgedAsWritten(t *testing.T) {
 
 	// What an optimizer did not make is judged as it stands.
 	other := "short git status"
-	s.p.Optimizer = shortener{made, "git status"}
+	s.p.Optimizer = shortener{made, "git status", root}
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	defer cancel2()
 	go func() {
@@ -195,9 +203,109 @@ func TestRewrittenCommandIsJudgedAsWritten(t *testing.T) {
 	}
 }
 
+// Issue 121: with a token optimizer on, a rewritten read of a protected or secret file
+// asks, whether it reaches the file from the folder the agent's shell is in, through a
+// path attached to an option, or through git's HEAD:.env; ordinary reads in the project
+// do not. While a deny rule names a path every rewritten command asks, and a shell deny
+// rule refuses what it names (HRN-019, SEC-003, SEC-017).
+func TestRewrittenReadsThatAsk(t *testing.T) {
+	home := environment.Canonical(t.TempDir())
+	root := filepath.Join(home, "repo")
+	sub := filepath.Join(root, "sub")
+	os.MkdirAll(sub, 0o755)
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o755)
+	key := filepath.Join(home, ".ssh", "id_ed25519")
+	os.WriteFile(key, []byte("key"), 0o600)
+	os.WriteFile(filepath.Join(root, ".env"), []byte("TOKEN=x"), 0o644)
+	os.WriteFile(filepath.Join(root, "main.go"), []byte("package main"), 0o644)
+	os.Symlink(key, filepath.Join(sub, "key"))
+	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execute := sdk.ToolKindExecute
+	options := []sdk.PermissionOption{
+		{OptionId: "ok", Kind: sdk.PermissionOptionKindAllowOnce, Name: "ok"},
+		{OptionId: "no", Kind: sdk.PermissionOptionKindRejectOnce, Name: "no"},
+	}
+	// answer runs the agent's request for the rewrite of original, which its hook said
+	// it runs in dir, and says what became of it. The turn is stopped already, so a
+	// question ends at once.
+	answer := func(rules []permission.Rule, original, dir string) string {
+		var mu sync.Mutex
+		asked := false
+		broker := permission.NewBroker(policy, func(_ string, typ event.Type, _ any) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked = asked || typ == event.PermissionRequested
+		})
+		saved := &savedRules{rules: rules}
+		broker.SetRules(saved, saved)
+		made := `export PATH=/x:"$PATH"; short ` + original
+		s := &session{p: harness.Params{SessionID: "x", Broker: broker, Emit: func(event.Type, any) {}, Optimizer: shortener{made, original, dir}}, env: env, mode: permission.ModeAsk, terms: map[string]*terminal{}}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		res, err := s.RequestPermission(ctx, sdk.RequestPermissionRequest{
+			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t", Kind: &execute, Title: &made, RawInput: map[string]any{"command": made}},
+			Options:  options,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case asked:
+			return "asks"
+		case res.Outcome.Selected != nil && res.Outcome.Selected.OptionId == "ok":
+			return "allows"
+		case res.Outcome.Selected != nil && res.Outcome.Selected.OptionId == "no":
+			return "refuses"
+		}
+		return fmt.Sprintf("%+v", res.Outcome)
+	}
+	for _, c := range []struct{ line, dir, want string }{
+		{"cat main.go", root, "allows"},
+		{"git status", sub, "allows"},
+		{"git show HEAD:main.go", root, "allows"},
+		// From the folder the agent's shell is in, or one it did not say.
+		{"cat key", sub, "asks"},
+		{"git status", "", "asks"},
+		// A path attached to an option.
+		{"grep -f.env pattern", root, "asks"},
+		{"grep -rf.env x", root, "asks"},
+		{"rg -f.env x", root, "asks"},
+		{"rg --file=.env x", root, "asks"},
+		{"cat -- .env", root, "asks"},
+		{"sed -f.env", root, "asks"},
+		{"awk -f.env", root, "asks"},
+		// A file in a commit or the index.
+		{"git show HEAD:.env", root, "asks"},
+		{"git show :.env", root, "asks"},
+		{"git cat-file -p HEAD:.env", root, "asks"},
+		{"git log -p -- .env", root, "asks"},
+		{"git diff HEAD -- .env", root, "asks"},
+	} {
+		if got := answer(nil, c.line, c.dir); got != c.want {
+			t.Errorf("%q in %q: %s, want %s", c.line, c.dir, got, c.want)
+		}
+	}
+	denyEnv := []permission.Rule{{Effect: permission.Deny, Tool: "read_file", Path: ".env", Scope: permission.ScopeGlobal}}
+	for _, line := range []string{"cat main.go", "git show HEAD:main.go", "git status"} {
+		if got := answer(denyEnv, line, root); got != "asks" {
+			t.Errorf("%q with a path denied: %s, want it to ask", line, got)
+		}
+	}
+	denyShow := []permission.Rule{{Effect: permission.Deny, Tool: "shell", Command: "git show *", Scope: permission.ScopeGlobal}}
+	if got := answer(denyShow, "git show HEAD:main.go", root); got != "refuses" {
+		t.Errorf("git show denied by a rule: %s", got)
+	}
+}
+
 // An update naming a rewrite shows what the model wrote, and which optimizer ran it.
 func TestShowOriginal(t *testing.T) {
-	s := &session{p: harness.Params{Optimizer: shortener{"short ls", "ls"}}}
+	s := &session{p: harness.Params{Optimizer: shortener{"short ls", "ls", ""}}}
 	m := map[string]any{"rawInput": map[string]any{"command": "short ls"}, "title": "short ls"}
 	s.showOriginal(m)
 	if m["title"] != "ls" || m["via"] != "Short" || m["rawInput"].(map[string]any)["command"] != "ls" {

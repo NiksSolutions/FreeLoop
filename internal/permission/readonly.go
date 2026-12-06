@@ -161,13 +161,21 @@ var followsLinks = map[string][]string{
 	"find": {"-L", "-H", "-follow"},
 }
 
-// ReadOnlyCommand is ReadOnlyCommand, also judged against the project's files: every
-// path the command names is followed through symbolic links, and the command is not
-// read-only when one leads out of the project, into a protected location, or to a
+// ReadOnlyCommand is ReadOnlyCommand, also judged against the project's files, for a
+// command run in dir, the folder the agent says it runs it in: every path the command
+// may name (namedPaths) is followed from dir through symbolic links, and the command is
+// not read-only when one leads out of the project, into a protected location, or to a
 // file whose name says it holds secrets, which reading asks about (SEC-005, SEC-017);
-// nor when it reads through the links it meets. What is not read-only is asked about.
-func (p *Policy) ReadOnlyCommand(root, line string) bool {
-	if !ReadOnlyCommand(line) {
+// nor when it reads through the links it meets, nor when dir is not known or is not
+// such a folder itself. What is not read-only is asked about.
+func (p *Policy) ReadOnlyCommand(root, dir, line string) bool {
+	if !ReadOnlyCommand(line) || !filepath.IsAbs(dir) {
+		return false
+	}
+	// Through its links first, so that a name which does not exist is judged where it
+	// would be, under the project's own spelling.
+	dir = environment.Canonical(dir)
+	if !p.readsSafely(root, dir) {
 		return false
 	}
 	commands, _ := shellWords(line)
@@ -176,18 +184,34 @@ func (p *Policy) ReadOnlyCommand(root, line string) bool {
 			if followingLinks(fields[0], word) {
 				return false
 			}
-			if strings.HasPrefix(word, "-") && !strings.Contains(word, "=") {
-				continue
-			}
-			if _, value, ok := strings.Cut(word, "="); ok && strings.HasPrefix(word, "-") {
-				word = value
-			}
-			if word != "" && !p.readsSafely(root, word) {
-				return false
+			for _, name := range namedPaths(word) {
+				if !p.readsSafely(root, filepath.Join(dir, name)) {
+					return false
+				}
 			}
 		}
 	}
 	return true
+}
+
+// namedPaths are the paths a word may name: the word itself, which after -- is a file
+// whatever it looks like; a short option's value attached after any of its letters,
+// -f.env as much as -rf.env, since which letters take one differs by program; and what
+// follows an =, a colon or a comma, as --file=.env names .env, and git's HEAD:.env and
+// :.env name it as committed and as staged.
+func namedPaths(word string) []string {
+	names := []string{word}
+	if strings.HasPrefix(word, "-") && !strings.HasPrefix(word, "--") {
+		for i := 2; i < len(word); i++ {
+			names = append(names, word[i:])
+		}
+	}
+	for i := range len(word) {
+		if strings.IndexByte("=:,", word[i]) >= 0 {
+			names = append(names, word[i+1:])
+		}
+	}
+	return names
 }
 
 // followingLinks reports one of prog's options that follow links, a short one also
@@ -204,9 +228,9 @@ func followingLinks(prog, word string) bool {
 	return false
 }
 
-// readsSafely reports a path, relative to root, that leads to something in the
-// project that is neither protected nor secret, after following links.
-func (p *Policy) readsSafely(root, rel string) bool {
-	real := environment.Canonical(filepath.Join(root, rel))
+// readsSafely reports a path that leads to something in the project that is neither
+// protected nor secret, after following links.
+func (p *Policy) readsSafely(root, path string) bool {
+	real := environment.Canonical(path)
 	return p.insideRoot(root, real) && p.readRefusal(real) == "" && !p.secret(root, []string{real})
 }

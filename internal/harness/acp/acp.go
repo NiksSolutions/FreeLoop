@@ -918,7 +918,10 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	judged, readOnly, via := command, false, ""
 	if s.p.Optimizer != nil && command != "" {
 		if original, by, ok := s.p.Optimizer.Original(command); ok {
-			judged, title, readOnly, via = original, original, s.p.Broker.Policy().ReadOnlyCommand(s.env.Root(), original), by
+			// Its paths are judged from the folder the agent runs it in, as its hook
+			// said, which need not be the project's: the agent's shell keeps a cd.
+			dir := s.p.Optimizer.Folder(command)
+			judged, title, readOnly, via = original, original, s.p.Broker.Policy().ReadOnlyCommand(s.env.Root(), dir, original), by
 			if in, ok := r.ToolCall.RawInput.(map[string]any); ok {
 				shown := maps.Clone(in)
 				shown["command"] = original

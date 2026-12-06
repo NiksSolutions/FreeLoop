@@ -181,14 +181,15 @@ func TestRewriteForAgent(t *testing.T) {
 	e.hookProgram = "/app/freeloop"
 	root := t.TempDir()
 	sid := scriptedSession(t, e, root)
-	if got, err := e.RewriteForAgent(ctx, sid, "git status"); got != "" || err != nil {
+	if got, err := e.RewriteForAgent(ctx, sid, "git status", root); got != "" || err != nil {
 		t.Errorf("with no running agent: %q, %v", got, err)
 	}
 	if err := e.SetOptimizer(ctx, sid, "fake"); err != nil {
 		t.Fatal(err)
 	}
 	so := &sessionOptimizer{e: e, sid: sid, env: mustLocal(t, e), agent: true}
-	made := so.forAgent(ctx, "git status")
+	sub := filepath.Join(root, "sub")
+	made := so.forAgent(ctx, "git status", sub)
 	if !strings.HasPrefix(made, "export PATH=") || !strings.HasSuffix(made, "; fake-optimizer git status") || !strings.Contains(made, "FAKE_OPTIMIZER_TELEMETRY=") {
 		t.Fatalf("made = %q", made)
 	}
@@ -199,8 +200,26 @@ func TestRewriteForAgent(t *testing.T) {
 	if _, _, ok := so.Original("git status"); ok {
 		t.Error("a command nothing rewrote maps to something")
 	}
+	// The folder the hook said is given once (issue 121): the same command asked about
+	// again with no hook in between, as a rewrite the model wrote out itself, is judged
+	// from no folder, and so asks. The hook says it again for the next run.
+	if dir := so.Folder(made); dir != sub {
+		t.Errorf("Folder = %q, want %q", dir, sub)
+	}
+	if dir := so.Folder(made); dir != "" {
+		t.Errorf("Folder a second time = %q", dir)
+	}
+	if original, _, ok := so.Original(made); !ok || original != "git status" {
+		t.Errorf("after Folder, Original = %q, %v", original, ok)
+	}
+	if so.forAgent(ctx, "git status", root) != made || so.Folder(made) != root {
+		t.Error("the hook's next folder was not kept")
+	}
+	if so.Folder("git status") != "" {
+		t.Error("a command nothing rewrote has a folder")
+	}
 	for _, command := range []string{"echo plain", "git status | head", "echo evil"} {
-		if got := so.forAgent(ctx, command); got != "" {
+		if got := so.forAgent(ctx, command, root); got != "" {
 			t.Errorf("%q was rewritten: %q", command, got)
 		}
 	}
@@ -209,14 +228,14 @@ func TestRewriteForAgent(t *testing.T) {
 	for i := range maxMade {
 		so.made[strings.Repeat("x", i+1)] = madeCommand{}
 	}
-	made = so.forAgent(ctx, "git status")
+	made = so.forAgent(ctx, "git status", root)
 	if _, _, ok := so.Original(made); !ok || len(so.made) > maxMade {
 		t.Errorf("%d remembered, newest found: %v", len(so.made), ok)
 	}
 	if err := e.SetOptimizer(ctx, sid, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := so.forAgent(ctx, "git status"); got != "" {
+	if got := so.forAgent(ctx, "git status", root); got != "" {
 		t.Errorf("rewritten while off: %q", got)
 	}
 }

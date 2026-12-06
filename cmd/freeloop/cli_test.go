@@ -26,9 +26,10 @@ func TestOutputCannotDisguiseItself(t *testing.T) {
 }
 
 // The hook stands between the agent and every command: whatever goes wrong, the
-// command runs as written, and the hook never answers for the permission.
+// command runs as written, and the hook never answers for the permission. It passes on
+// the folder the agent runs the command in, which the command is judged from (issue 121).
 func TestOptimizerHook(t *testing.T) {
-	input := `{"tool_input":{"command":"git status","description":"see"}}`
+	input := `{"cwd":"/work/repo/sub","tool_input":{"command":"git status","description":"see"}}`
 	if out := hookOutput([]string{"/nowhere/sock", "ses"}, input); out != "" {
 		t.Errorf("no app: %q", out)
 	}
@@ -46,7 +47,7 @@ func TestOptimizerHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	var answer atomic.Value
+	var answer, asked atomic.Value
 	answer.Store(`{"command":"made"}`)
 	go func() {
 		for {
@@ -55,10 +56,12 @@ func TestOptimizerHook(t *testing.T) {
 				return
 			}
 			var req struct {
-				ID     int    `json:"id"`
-				Method string `json:"method"`
+				ID     int               `json:"id"`
+				Method string            `json:"method"`
+				Params map[string]string `json:"params"`
 			}
 			if json.NewDecoder(c).Decode(&req) == nil && req.Method == "sessions.rewriteForAgent" {
+				asked.Store(req.Params)
 				fmt.Fprintf(c, `{"jsonrpc":"2.0","id":%d,"result":%s}`+"\n", req.ID, answer.Load())
 			}
 			c.Close()
@@ -81,6 +84,9 @@ func TestOptimizerHook(t *testing.T) {
 	}
 	if _, ok := got.HookSpecificOutput["permissionDecision"]; ok {
 		t.Errorf("the hook decided a permission: %+v", got)
+	}
+	if p, _ := asked.Load().(map[string]string); p["id"] != "ses" || p["command"] != "git status" || p["cwd"] != "/work/repo/sub" {
+		t.Errorf("the app was asked %+v", p)
 	}
 	answer.Store(`{"command":""}`)
 	if out := hookOutput([]string{sock, "ses"}, input); out != "" {

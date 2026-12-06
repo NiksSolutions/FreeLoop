@@ -425,6 +425,9 @@ func runOptimizerHook(args []string, in io.Reader, out io.Writer) {
 	sock, sid := args[0], args[1]
 	var hook struct {
 		ToolInput map[string]any `json:"tool_input"`
+		// Cwd is the folder the agent runs the command in, which its paths are judged
+		// from: the agent's shell keeps a cd.
+		Cwd string `json:"cwd"`
 	}
 	if json.NewDecoder(in).Decode(&hook) != nil {
 		return
@@ -433,6 +436,7 @@ func runOptimizerHook(args []string, in io.Reader, out io.Writer) {
 	if command == "" {
 		return
 	}
+	cwd := hook.Cwd
 	done := make(chan string, 1)
 	go func() {
 		c, err := rpc.Dial(sock)
@@ -444,7 +448,7 @@ func runOptimizerHook(args []string, in io.Reader, out io.Writer) {
 		var res struct {
 			Command string `json:"command"`
 		}
-		if c.Call("sessions.rewriteForAgent", map[string]any{"id": sid, "command": command}, &res) != nil {
+		if c.Call("sessions.rewriteForAgent", map[string]any{"id": sid, "command": command, "cwd": cwd}, &res) != nil {
 			done <- ""
 			return
 		}

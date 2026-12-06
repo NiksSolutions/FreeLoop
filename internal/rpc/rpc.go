@@ -154,7 +154,7 @@ type (
 	idParams   struct{ ID string }
 	promptP    struct{ ID, Text string }
 	optimizerP struct{ ID, Optimizer string }
-	rewriteP   struct{ ID, Command string }
+	rewriteP   struct{ ID, Command, Cwd string }
 	eventsP    struct {
 		ID    string
 		After int64
@@ -281,7 +281,7 @@ func (s *Server) call(ctx context.Context, method string, raw json.RawMessage) (
 		if err := decode(raw, &p); err != nil {
 			return nil, err
 		}
-		made, err := e.RewriteForAgent(ctx, p.ID, p.Command)
+		made, err := e.RewriteForAgent(ctx, p.ID, p.Command, p.Cwd)
 		return map[string]string{"command": made}, err
 	case "policy.check", "policy.overview":
 		// What the broker would do with a call, and what decides it (SEC-018).

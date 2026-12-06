@@ -590,6 +590,9 @@ type sessionOptimizer struct {
 // madeCommand is a rewrite given to an agent.
 type madeCommand struct {
 	original, via string
+	// dir is the folder the agent's hook said it runs the command in, until Folder
+	// gives it out.
+	dir string
 }
 
 // maxMade bounds what a long session remembers; the agent asks right after.
@@ -603,10 +606,26 @@ func (s *sessionOptimizer) Original(command string) (string, string, bool) {
 	return m.original, m.via, ok
 }
 
-// forAgent is the hook's answer for a shell command: what to run instead, or "".
-// It carries what the command needs with it, since the agent's process started
-// before the user chose this, and its environment is its own.
-func (s *sessionOptimizer) forAgent(ctx context.Context, command string) string {
+// Folder implements harness.CommandOptimizer. The hook says the folder again each time
+// the agent is about to run a command, so a command asked about once more without it
+// is not judged from where an earlier one ran.
+func (s *sessionOptimizer) Folder(command string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.made[command]
+	if !ok {
+		return ""
+	}
+	dir := m.dir
+	m.dir = ""
+	s.made[command] = m
+	return dir
+}
+
+// forAgent is the hook's answer for a shell command the agent runs in dir: what to
+// run instead, or "". It carries what the command needs with it, since the agent's
+// process started before the user chose this, and its environment is its own.
+func (s *sessionOptimizer) forAgent(ctx context.Context, command, dir string) string {
 	rw := s.Rewrite(ctx, command, false)
 	if rw.Via == "" {
 		return ""
@@ -625,7 +644,7 @@ func (s *sessionOptimizer) forAgent(ctx context.Context, command string) string 
 	if s.made == nil || len(s.made) >= maxMade {
 		s.made = map[string]madeCommand{}
 	}
-	s.made[made] = madeCommand{original: command, via: rw.Via}
+	s.made[made] = madeCommand{original: command, via: rw.Via, dir: dir}
 	s.mu.Unlock()
 	return made
 }
@@ -648,16 +667,17 @@ func mustSession(ctx context.Context, s *sessionOptimizer) string {
 	return ses.Optimizer
 }
 
-// RewriteForAgent is what an external agent's hook asks (HRN-019). "" leaves the
-// command as it is, and so does anything that goes wrong.
-func (e *Engine) RewriteForAgent(ctx context.Context, sid, command string) (string, error) {
+// RewriteForAgent is what an external agent's hook asks (HRN-019), for a command the
+// agent runs in dir. "" leaves the command as it is, and so does anything that goes
+// wrong.
+func (e *Engine) RewriteForAgent(ctx context.Context, sid, command, dir string) (string, error) {
 	e.mu.Lock()
 	r := e.runtimes[sid]
 	e.mu.Unlock()
 	if r == nil || r.optimizer == nil || !r.optimizer.agent {
 		return "", nil
 	}
-	return r.optimizer.forAgent(ctx, command), nil
+	return r.optimizer.forAgent(ctx, command, dir), nil
 }
 
 func (s *sessionOptimizer) probe(ctx context.Context, o config.Optimizer, fresh bool) optimizerProbe {

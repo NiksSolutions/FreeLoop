@@ -117,6 +117,10 @@ type CommandOptimizer interface {
 	// Original returns what the model wrote, for a command it made for an external
 	// agent's hook: the agent asks about what it is going to run.
 	Original(command string) (original, via string, ok bool)
+	// Folder returns, once, the folder the agent's hook said it runs a command it made
+	// in: "" when the hook did not say, or when asked again with no hook having made
+	// the command since, as for a rewrite the model wrote out itself.
+	Folder(command string) string
 }
 
 // Rewrite is what to run for an approved command. Via names the optimizer when

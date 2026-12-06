@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/FinanceNik/Freeloop/internal/environment"
 )
 
 func TestReadOnlyCommand(t *testing.T) {
@@ -79,7 +81,120 @@ func TestReadOnlyCommandFollowsTheFiles(t *testing.T) {
 		"find -L . -name x":         false,
 		"git diff --stat":           true,
 	} {
-		if got := p.ReadOnlyCommand(root, line); got != want {
+		if got := p.ReadOnlyCommand(root, root, line); got != want {
+			t.Errorf("%q: read-only %v, want %v", line, got, want)
+		}
+	}
+}
+
+// readOnlyFixture is a project with a secret, a folder whose name says it holds secrets,
+// and links into ~/.ssh: one in a subfolder and one named like an option.
+func readOnlyFixture(t *testing.T) (p *Policy, home, root string) {
+	t.Helper()
+	_, _, home, root = setup(t)
+	p = NewPolicy(home, filepath.Join(home, "Library", "Application Support", "freeloop"))
+	for _, d := range []string{filepath.Join(home, ".ssh"), filepath.Join(home, "elsewhere"), filepath.Join(root, "sub"), filepath.Join(root, ".aws"), filepath.Join(root, "src")} {
+		os.MkdirAll(d, 0o755)
+	}
+	key := filepath.Join(home, ".ssh", "id_ed25519")
+	os.WriteFile(key, []byte("key"), 0o600)
+	os.WriteFile(filepath.Join(root, ".env"), []byte("TOKEN=x"), 0o644)
+	os.WriteFile(filepath.Join(root, ".aws", "creds"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(root, "main.go"), []byte("package main"), 0o644)
+	os.WriteFile(filepath.Join(root, "sub", "notes.txt"), []byte("notes"), 0o644)
+	os.Symlink(key, filepath.Join(root, "sub", "key"))
+	os.Symlink(key, filepath.Join(root, "-k"))
+	return p, home, root
+}
+
+// Issue 121, first case: an external agent's shell keeps a cd, so a rewritten command
+// is judged from the folder its hook says it runs in, not from the project's. From
+// sub, cat key reads ~/.ssh through a link; from .aws, cat creds reads a secret. Not
+// knowing the folder, or one outside the project, is not read-only (SEC-005, SEC-017).
+func TestReadOnlyCommandJudgesFromTheAgentsFolder(t *testing.T) {
+	p, home, root := readOnlyFixture(t)
+	sub, aws := filepath.Join(root, "sub"), filepath.Join(root, ".aws")
+	for _, c := range []struct {
+		dir, line string
+		want      bool
+	}{
+		{root, "cat main.go", true},
+		{root, "git status", true},
+		{sub, "cat notes.txt", true},
+		{sub, "git status", true},
+		{root, "cat key", true}, // there is no key there
+		{sub, "cat key", false}, // a link into ~/.ssh
+		{root, "cat creds", true},
+		{aws, "cat creds", false}, // inside .aws
+		{aws, "git status", false},
+		{"", "git status", false},    // the hook did not say
+		{"sub", "git status", false}, // nor as a full path
+		{filepath.Join(home, "elsewhere"), "git status", false},
+		{home, "ls", false},
+	} {
+		if got := p.ReadOnlyCommand(root, c.dir, c.line); got != c.want {
+			t.Errorf("%q in %q: read-only %v, want %v", c.line, c.dir, got, c.want)
+		}
+	}
+	// The agent may spell the folder otherwise than the project is spelled, as /var and
+	// /private/var on a Mac: a name there that does not exist is still in the project.
+	if !p.ReadOnlyCommand(environment.Canonical(root), sub, "cat new.txt") {
+		t.Error("from another spelling of the project's folder, a new file is outside it")
+	}
+}
+
+// Issue 121, second case: a path attached to a short option, after any of its letters,
+// is a path, and so is a word after -- that looks like an option.
+func TestReadOnlyCommandSeesAttachedValues(t *testing.T) {
+	p, _, root := readOnlyFixture(t)
+	for line, want := range map[string]bool{
+		"grep -f.env pattern":  false,
+		"grep -f.env":          false,
+		"grep -rf.env x":       false,
+		"grep -rnf.env x src":  false,
+		"rg -f.env x":          false,
+		"rg --file=.env x":     false,
+		"grep --file .env x":   false,
+		"grep -f=.env x":       false,
+		"cat -- .env":          false,
+		"cat -- -k":            false, // a link into ~/.ssh named like an option
+		"sed -f.env":           false, // not on the list
+		"awk -f.env":           false,
+		"grep -rn TODO src":    true,
+		"grep -c TODO main.go": true,
+		"head -n5 main.go":     true,
+		"git log -n3":          true,
+		"ls -la":               true,
+		"cat -- main.go":       true,
+	} {
+		if got := p.ReadOnlyCommand(root, root, line); got != want {
+			t.Errorf("%q: read-only %v, want %v", line, got, want)
+		}
+	}
+}
+
+// Issue 121, third case: git names a file in a commit or the index after a colon, so
+// HEAD:.env is .env, as committed; its colon is not a Windows stream here.
+func TestReadOnlyCommandSeesGitsPaths(t *testing.T) {
+	p, _, root := readOnlyFixture(t)
+	for line, want := range map[string]bool{
+		"git show HEAD:.env":         false,
+		"git show :.env":             false, // as staged
+		"git show main:.env":         false,
+		"git show @:.env":            false,
+		"git show HEAD:./.env":       false,
+		"git show HEAD:server.pem":   false,
+		"git show HEAD:.aws/creds":   false,
+		"git cat-file -p HEAD:.env":  false, // not on the list
+		"git log -p -- .env":         false,
+		"git diff HEAD -- .env":      false,
+		"git diff HEAD:.env main.go": false,
+		"git show HEAD:main.go":      true,
+		"git log --format=%h:%s":     true,
+		"git log -p -- main.go":      true,
+		"git diff HEAD -- src":       true,
+	} {
+		if got := p.ReadOnlyCommand(root, root, line); got != want {
 			t.Errorf("%q: read-only %v, want %v", line, got, want)
 		}
 	}
