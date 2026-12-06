@@ -336,6 +336,54 @@ func TestPulledAndTypedModels(t *testing.T) {
 	}
 }
 
+// Issue 112, GUI-036: Ollama runs a model with the window its session is fitted to:
+// the model's own length, and once the user sets a context limit for the model, that
+// limit, from a running session's next call.
+func TestOllamaRunsAModelWithItsWindow(t *testing.T) {
+	var mu sync.Mutex
+	var windows []any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/show":
+			io.WriteString(w, `{"capabilities":["completion","tools"],"model_info":{"qwen3.context_length":40960}}`)
+		case "/api/chat":
+			var req struct{ Options map[string]any }
+			json.NewDecoder(r.Body).Decode(&req)
+			mu.Lock()
+			windows = append(windows, req.Options["num_ctx"])
+			mu.Unlock()
+			io.WriteString(w, `{"message":{"role":"assistant","content":"hello"},"done":false}`+"\n")
+			io.WriteString(w, `{"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}`+"\n")
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	e := openPlain(t, t.TempDir())
+	defer e.Close()
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	info, err := e.SaveProvider(SaveProviderRequest{Name: "Ollama", Type: "ollama", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: info.ID, Model: "qwen3:8b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "hi")
+	waitIdle(t, ch, ses.ID)
+	if err := e.SetContextLimit(ctx, info.ID, "qwen3:8b", 16000); err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "again")
+	waitIdle(t, ch, ses.ID)
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(windows, []any{float64(32768), float64(16000)}) {
+		t.Errorf("the chats asked for windows %v", windows)
+	}
+}
+
 // PRV-004: one read_file call, streamed as Anthropic, OpenRouter and Ollama each send
 // it, leaves the same transcript but for the words and the call's ID.
 func TestOneReadFileCallReadsTheSameOnEachProvider(t *testing.T) {

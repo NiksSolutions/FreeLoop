@@ -143,5 +143,5 @@ Two releases, no new features.
 ## Open questions
 
 - When code contributions open: no date was given; CONTRIBUTING says none is set until one is.
-- Whether Ollama needs `num_ctx` sent: to be checked in 1.0.2 before any change.
+- Whether Ollama needs `num_ctx` sent: to be checked in 1.0.2 before any change. *Checked 2026-12-06: it does; the adapter sends it (issue 112).*
 - Which shipped agents make unannounced file or terminal requests in practice: not verified; the fix does not depend on it.

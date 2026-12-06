@@ -28,7 +28,7 @@ Choosing a kind fills in the Base URL, and for Anthropic, OpenAI (Responses API)
 | Google Gemini | Needs an API key from Google AI Studio. |
 | OpenAI | OpenAI through the Chat Completions API. |
 | OpenRouter | Not every model on it supports tools. Pick one that does. |
-| Ollama (local) | Pull a model with tool support first, for example `ollama pull qwen3`. |
+| Ollama (local) | Pull a model with tool support first, for example `ollama pull qwen3`. Freeloop runs a model with up to 32,768 tokens of context, or its Modelfile's `num_ctx`; set a context limit for the model to use another size. This overrides Ollama's own context setting. |
 | LM Studio (local) | A local server. |
 | llama.cpp server (local) | Start `llama-server` with `--jinja`, or tool calls don't work. |
 | vLLM (local) | Start it with `--enable-auto-tool-choice` and a `--tool-call-parser`. |

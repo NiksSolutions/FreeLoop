@@ -2,6 +2,10 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -84,5 +88,75 @@ func TestProviderConcurrencyCap(t *testing.T) {
 	}
 	if p := sp.peak.Load(); p > 2 {
 		t.Errorf("%d calls ran at once on a provider capped at 2", p)
+	}
+}
+
+// Issue 112: a session on an Ollama that accepts each request and sends nothing
+// ends its turn with the stall error once the retries run out (PRV-010), and the
+// provider's slots are free again. The retries' own waits make this take seconds.
+func TestASilentOllamaEndsTheTurn(t *testing.T) {
+	defer func(s, l time.Duration) { provider.StallTimeout, provider.LoadTimeout = s, l }(provider.StallTimeout, provider.LoadTimeout)
+	provider.StallTimeout, provider.LoadTimeout = 50*time.Millisecond, 100*time.Millisecond
+	var chats atomic.Int32
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/show":
+			io.WriteString(w, `{"capabilities":["completion","tools"],"model_info":{"qwen3.context_length":40960}}`)
+		case "/api/chat":
+			chats.Add(1)
+			<-release
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	ctx := context.Background()
+	e := openPlain(t, t.TempDir())
+	defer e.Close()
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	info, err := e.SaveProvider(SaveProviderRequest{Name: "Ollama", Type: "ollama", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: info.ID, Model: "qwen3:8b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "hi")
+	var failed, stop string
+	deadline := time.After(30 * time.Second)
+	for stop == "" {
+		select {
+		case ev := <-ch:
+			if ev.SID != ses.ID {
+				continue
+			}
+			switch ev.Type {
+			case event.Error:
+				var d event.ErrorData
+				json.Unmarshal(ev.Data, &d)
+				failed = d.Message
+			case event.TurnEnded:
+				var d event.TurnEndedData
+				json.Unmarshal(ev.Data, &d)
+				stop = d.StopReason
+			}
+		case <-deadline:
+			t.Fatalf("the turn did not end; %d chats were sent", chats.Load())
+		}
+	}
+	if !strings.Contains(failed, provider.ErrStalled.Error()) || stop != "error" {
+		t.Errorf("the turn ended with %q: %q", stop, failed)
+	}
+	if n := chats.Load(); n != 4 {
+		t.Errorf("%d chats were sent, not one and three retries", n)
+	}
+	cp, err := e.provider(info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(cp.slots); n != 0 {
+		t.Errorf("%d of the provider's slots are still taken", n)
 	}
 }

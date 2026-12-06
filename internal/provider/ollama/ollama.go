@@ -28,11 +28,21 @@ const Type provider.Type = "ollama"
 // DefaultBaseURL is a local Ollama.
 const DefaultBaseURL = "http://localhost:11434"
 
+// DefaultWindow is the most context a model is run with when neither the user's
+// context limit nor its Modelfile names one (issue 112). Ollama's own choice is 4,096
+// tokens on a computer with less than 24 GB of GPU memory, which an agent's system
+// prompt and tools nearly fill, and a model's full length can need more memory than
+// the computer has (about 16 GB of cache for an 8B model at 128k); 32k takes about 4.
+const DefaultWindow = 32_768
+
 // Options configures New.
 type Options struct {
-	ID         string
-	BaseURL    string
-	HTTPClient *http.Client
+	ID      string
+	BaseURL string
+	// ContextLimits are the user's context limits by model (GUI-036), which Ollama
+	// runs those models with.
+	ContextLimits map[string]int
+	HTTPClient    *http.Client
 }
 
 // Provider talks to one Ollama server.
@@ -41,6 +51,7 @@ type Provider struct {
 	base   string
 	client *http.Client
 	calls  provider.CallIDs
+	limits map[string]int
 
 	mu   sync.Mutex
 	caps map[string]provider.ModelCaps
@@ -56,9 +67,9 @@ func New(opts Options) *Provider {
 	}
 	client := opts.HTTPClient
 	if client == nil {
-		client = &http.Client{}
+		client = provider.LoadingClient()
 	}
-	return &Provider{id: opts.ID, base: base, client: client, caps: map[string]provider.ModelCaps{}, thinks: map[string]bool{}}
+	return &Provider{id: opts.ID, base: base, client: client, limits: opts.ContextLimits, caps: map[string]provider.ModelCaps{}, thinks: map[string]bool{}}
 }
 
 func (p *Provider) ID() string          { return p.id }
@@ -93,6 +104,9 @@ func (p *Provider) send(req *http.Request) (*http.Response, error) {
 		var opErr *net.OpError
 		if errors.As(err, &opErr) && opErr.Op == "dial" {
 			return nil, fmt.Errorf("could not connect to Ollama at %s; is it running?", p.base)
+		}
+		if errors.Is(err, provider.ErrStalled) {
+			return nil, fmt.Errorf("%w (Ollama at %s)", provider.ErrStalled, p.base)
 		}
 		return nil, err
 	}
@@ -156,6 +170,7 @@ func (p *Provider) Describe(ctx context.Context, model string) (provider.ModelCa
 	var body struct {
 		Capabilities []string       `json:"capabilities"`
 		ModelInfo    map[string]any `json:"model_info"`
+		Parameters   string         `json:"parameters"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		return provider.ModelCaps{}, fmt.Errorf("unexpected /api/show response: %w", err)
@@ -174,6 +189,23 @@ func (p *Provider) Describe(ctx context.Context, model string) (provider.ModelCa
 				c.ContextWindow = int(n)
 			}
 		}
+	}
+	// A num_ctx in the model's Modelfile is the window it was made to run with; Ollama
+	// holds it to the model's own length. Without one the model runs with its own
+	// length up to DefaultWindow, which is also the window the session fits to.
+	made := false
+	for line := range strings.Lines(body.Parameters) {
+		if f := strings.Fields(line); len(f) == 2 && f[0] == "num_ctx" {
+			if n, err := strconv.Atoi(f[1]); err == nil && n > 0 {
+				made = true
+				if c.ContextWindow == 0 || n < c.ContextWindow {
+					c.ContextWindow = n
+				}
+			}
+		}
+	}
+	if !made {
+		c.ContextWindow = min(c.ContextWindow, DefaultWindow)
 	}
 	p.mu.Lock()
 	p.caps[model] = c
@@ -265,11 +297,40 @@ type chatChunk struct {
 	Error           string `json:"error"`
 }
 
+// window is the context to run model with: the user's limit, else what Describe
+// found, asked for on the model's first chat. Ollama otherwise runs a model with a
+// context of its own choosing, 4096 tokens on most computers, and drops what does not
+// fit without an error, while the session fits its conversation to the window
+// reported (issue 112). Each chat for a model sends the same number, since Ollama
+// reloads a model whose num_ctx changes. A model Ollama cannot describe gets none,
+// and the chat its own error.
+func (p *Provider) window(ctx context.Context, model string) (int, error) {
+	if n := p.limits[model]; n > 0 {
+		return n, nil
+	}
+	p.mu.Lock()
+	c, ok := p.caps[model]
+	p.mu.Unlock()
+	if !ok {
+		var err error
+		c, err = p.Describe(ctx, model)
+		// A server that stopped answering, or a call given up, ends the chat here.
+		if err != nil && (errors.Is(err, provider.ErrStalled) || ctx.Err() != nil) {
+			return 0, err
+		}
+	}
+	return c.ContextWindow, nil
+}
+
 func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
 	body := map[string]any{
 		"model":    req.Model,
 		"messages": toWire(req.System, req.Messages),
 		"stream":   true,
+	}
+	window, err := p.window(ctx, req.Model)
+	if err != nil {
+		return nil, err
 	}
 	p.mu.Lock()
 	if p.thinks[req.Model] {
@@ -285,8 +346,15 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 		}
 		body["tools"] = tools
 	}
+	options := map[string]any{}
 	if req.MaxTokens > 0 {
-		body["options"] = map[string]any{"num_predict": req.MaxTokens}
+		options["num_predict"] = req.MaxTokens
+	}
+	if window > 0 {
+		options["num_ctx"] = window
+	}
+	if len(options) > 0 {
+		body["options"] = options
 	}
 	resp, err := p.post(ctx, "/api/chat", body)
 	if err != nil {

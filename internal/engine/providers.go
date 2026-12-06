@@ -230,7 +230,14 @@ func (e *Engine) provider(id string) (*configuredProvider, error) {
 	case openaicompat.Type:
 		p = openaicompat.New(openaicompat.Options{ID: cfg.ID, Preset: cfg.Preset, BaseURL: cfg.BaseURL, APIKey: key, Headers: cfg.Headers})
 	case ollama.Type:
-		p = ollama.New(ollama.Options{ID: cfg.ID, BaseURL: cfg.BaseURL})
+		// A model's context limit is also the window Ollama runs it with (issue 112).
+		limits := map[string]int{}
+		for model, s := range cfg.Models {
+			if s.ContextWindow > 0 {
+				limits[model] = s.ContextWindow
+			}
+		}
+		p = ollama.New(ollama.Options{ID: cfg.ID, BaseURL: cfg.BaseURL, ContextLimits: limits})
 	case provider.TypeScripted:
 		switch cfg.ID {
 		case TourProviderID:

@@ -22,13 +22,32 @@ var ErrStreamEnded = errors.New("the provider's stream ended before the reply fi
 // on that provider would wait. Tests shorten it.
 var StallTimeout = 5 * time.Minute
 
-// stallTransport ends a request that goes quiet, whatever the provider's SDK does.
-type stallTransport struct{}
+// LoadTimeout is how long a request to a server that loads a model when asked for
+// it may wait for its first byte. Ollama sends nothing, not even its headers, until
+// the model is in memory and the prompt read, which for a large model from a slow
+// disk, or behind another session's call, takes longer than StallTimeout (issue
+// 112). After that byte StallTimeout holds. Tests shorten it.
+var LoadTimeout = 15 * time.Minute
 
-func (stallTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+// LoadingClient is the client for such a server: the stall guard, with LoadTimeout
+// for the first byte.
+func LoadingClient() *http.Client {
+	return &http.Client{Transport: stallTransport{loading: true}}
+}
+
+// stallTransport ends a request that goes quiet, whatever the provider's SDK does.
+// loading gives it LoadTimeout until the body's first byte, which a server
+// loading a model may send well after its headers.
+type stallTransport struct{ loading bool }
+
+func (t stallTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	idle := StallTimeout
+	first := idle
+	if t.loading {
+		first = max(LoadTimeout, idle)
+	}
 	ctx, cancel := context.WithCancelCause(req.Context())
-	timer := time.AfterFunc(idle, func() { cancel(ErrStalled) })
+	timer := time.AfterFunc(first, func() { cancel(ErrStalled) })
 	// Through http.DefaultTransport, so local-only mode covers it (NFR-OFF-003).
 	resp, err := http.DefaultTransport.RoundTrip(req.WithContext(ctx))
 	if err != nil {
@@ -40,7 +59,9 @@ func (stallTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return nil, err
 	}
-	timer.Reset(idle)
+	if !t.loading {
+		timer.Reset(idle)
+	}
 	resp.Body = &stallBody{ReadCloser: resp.Body, ctx: ctx, cancel: cancel, timer: timer, idle: idle}
 	return resp, nil
 }

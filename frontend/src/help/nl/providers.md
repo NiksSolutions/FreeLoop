@@ -28,7 +28,7 @@ Het kiezen van een soort vult de basis-URL in, en voor Anthropic, OpenAI (Respon
 | Google Gemini | Vraagt een API-key uit Google AI Studio. |
 | OpenAI | OpenAI via de Chat Completions API. |
 | OpenRouter | Niet elk model daar ondersteunt hulpprogramma's. Een model kiezen dat dat wel doet. |
-| Ollama (lokaal) | Eerst een model met ondersteuning voor hulpprogramma's binnenhalen, bijvoorbeeld `ollama pull qwen3`. |
+| Ollama (lokaal) | Eerst een model met ondersteuning voor hulpprogramma's binnenhalen, bijvoorbeeld `ollama pull qwen3`. Freeloop draait een model met maximaal 32.768 tokens context, of met de `num_ctx` uit zijn Modelfile; stel een contextlimiet in voor het model voor een andere grootte. Dit gaat voor de eigen contextinstelling van Ollama. |
 | LM Studio (lokaal) | Een lokale server. |
 | llama.cpp server (lokaal) | `llama-server` starten met `--jinja`, anders werken tool-aanroepen niet. |
 | vLLM (lokaal) | Starten met `--enable-auto-tool-choice` en een `--tool-call-parser`. |
