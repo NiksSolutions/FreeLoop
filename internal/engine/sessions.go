@@ -219,6 +219,7 @@ func (e *Engine) DeleteSession(ctx context.Context, sid string) error {
 	delete(e.streams, sid)
 	e.mu.Unlock()
 	e.startLocks.Delete(sid)
+	e.unrecorded.Delete(sid)
 	e.rules.forget(sid)
 	if err := e.store.DeleteSession(ctx, sid); err != nil {
 		return err

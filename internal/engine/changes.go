@@ -425,7 +425,9 @@ func (e *Engine) sessionConfined(ctx context.Context, sid string) bool {
 	return err != nil || cfg.SandboxOn() || cfg.Kind == string(environment.KindDocker) || isSSH(cfg)
 }
 
-// gitChanged records the session's new git state after a panel action.
+// gitChanged records the session's new git state after a panel action, with a
+// commit the app made that git could not be read after (issue 114). A read that
+// fails records nothing.
 func (e *Engine) gitChanged(sid string) {
 	e.mu.Lock()
 	r, ok := e.runtimes[sid]
@@ -440,7 +442,14 @@ func (e *Engine) gitChanged(sid string) {
 		if err != nil {
 			return
 		}
-		st := gitState(ctx, env, e.trusted(ses.ProjectID))
+		trusted := e.trusted(ses.ProjectID)
+		st, ok := gitState(ctx, env, trusted)
+		if !ok {
+			return
+		}
+		if before, made := e.takeUnrecorded(sid); made && st.Repo && st.Head != "" && st.Head != before {
+			st.Cause, st.Commits = event.CauseCommit, newCommits(ctx, env, before, st.Head, trusted)
+		}
 		st.BaseCommit = ses.BaseCommit
 		e.emit(sid, event.GitState, st)
 	})

@@ -79,8 +79,8 @@ func TestWorktreeSessions(t *testing.T) {
 		t.Errorf("main after merge = %q", read(repo))
 	}
 
-	// A git state without a branch (a timeout, a detached HEAD) does not
-	// lose the session's own branch.
+	// A git state without a branch (a detached HEAD, a folder no longer a
+	// repository) does not lose the session's own branch.
 	e.emit(a.ID, event.GitState, event.GitStateData{})
 	if got, _ := e.store.GetSession(ctx, a.ID); got.Branch != "" || got.OwnBranch() != a.WorktreeBranch {
 		t.Fatalf("after an empty git state: branch %q, own branch %q", got.Branch, got.OwnBranch())

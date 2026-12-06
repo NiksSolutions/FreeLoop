@@ -461,13 +461,19 @@ func (e *Engine) refreshGitLater(r *runtime) {
 }
 
 // refreshGit records the session's git state when it changed, with the commits
-// HEAD moved forward over since this runtime last looked (GUI-051).
+// HEAD moved forward over since this runtime last looked (GUI-051), as the app's
+// when it made one git could not be read after. A read that fails changes nothing,
+// so the next good one lists what HEAD moved over meanwhile (issue 114).
 func (e *Engine) refreshGit(r *runtime) {
 	r.gitMu.Lock()
 	defer r.gitMu.Unlock()
 	ctx := context.Background()
 	trusted := e.trusted(r.projectID)
-	st := gitState(ctx, r.host, trusted)
+	st, ok := gitState(ctx, r.host, trusted)
+	if !ok {
+		return
+	}
+	_, appMade := e.takeUnrecorded(r.sid)
 	st.BaseCommit = r.base
 	if sameGit(st, r.lastGit) || (!st.Repo && !r.lastGit.Repo) {
 		return
@@ -476,6 +482,9 @@ func (e *Engine) refreshGit(r *runtime) {
 	r.lastGit = st
 	if prev.Repo && st.Repo {
 		st.Commits = newCommits(ctx, r.host, prev.Head, st.Head, trusted)
+		if appMade && len(st.Commits) > 0 {
+			st.Cause = event.CauseCommit
+		}
 	}
 	e.emit(r.sid, event.GitState, st)
 }

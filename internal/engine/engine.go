@@ -284,6 +284,9 @@ type Engine struct {
 	starting map[string]*runtime
 	// startLocks holds a *sync.Mutex per session that serialises starts.
 	startLocks sync.Map
+	// unrecorded holds, by session, HEAD before commits the app made for it that no
+	// git_state lists yet, as git could not be read after them (issue 114).
+	unrecorded sync.Map
 	streams    map[string]*streamBuf
 	known      []string // secret values to redact
 	knownForms [][]byte // and other spellings of them
@@ -1164,7 +1167,7 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 	}
 	var git event.GitStateData
 	if env, err := e.localEnv(root, nil); err == nil {
-		git = gitState(ctx, env, project.Trusted)
+		git, _ = gitState(ctx, env, project.Trusted)
 	}
 	git.BaseCommit = git.Head
 	ses, err := e.store.CreateSession(ctx, session.Session{

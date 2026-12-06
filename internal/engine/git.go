@@ -351,26 +351,43 @@ func git(ctx context.Context, env environment.Environment, args ...string) (stri
 // gitState reads branch, HEAD and the number of changed files. In an untrusted
 // project, or a repository whose config names programs or whose common directory
 // was moved, both of which git status may act on, it reads only branch and HEAD
-// and reports the count as unknown (-1).
-func gitState(ctx context.Context, env environment.Environment, trusted bool) event.GitStateData {
+// and reports the count as unknown (-1). It returns false when git failed or timed
+// out where there may be a repository: that state is unknown, not "no repository",
+// and callers keep the last one (issue 114).
+func gitState(ctx context.Context, env environment.Environment, trusted bool) (event.GitStateData, bool) {
 	if !trusted || blocked(ctx, env) != "" {
-		if _, ok := git(ctx, env, "rev-parse", "--git-dir"); !ok {
-			return event.GitStateData{}
+		if repo, known := whetherRepo(ctx, env); !repo {
+			return event.GitStateData{}, known
 		}
 		st := event.GitStateData{Repo: true, Dirty: -1}
-		if out, ok := git(ctx, env, "rev-parse", "--verify", "--quiet", "HEAD"); ok {
-			st.Head = strings.TrimSpace(out)
+		// Each says no with 1: no commit yet, a detached HEAD.
+		read := func(to *string, args ...string) bool {
+			out, code, answered := gitCode(ctx, env, args...)
+			if answered && code == 0 {
+				*to = strings.TrimSpace(out)
+			}
+			return answered && (code == 0 || code == 1)
 		}
-		if out, ok := git(ctx, env, "symbolic-ref", "--quiet", "--short", "HEAD"); ok {
-			st.Branch = strings.TrimSpace(out)
+		if !read(&st.Head, "rev-parse", "--verify", "--quiet", "HEAD") || !read(&st.Branch, "symbolic-ref", "--quiet", "--short", "HEAD") {
+			return event.GitStateData{}, false
 		}
-		return st
+		return st, true
 	}
-	out, ok := git(ctx, env, "status", "--porcelain=v2", "--branch", "--ignore-submodules=all")
-	if !ok {
-		return event.GitStateData{}
+	out, code, answered := gitCode(ctx, env, "status", "--porcelain=v2", "--branch", "--ignore-submodules=all")
+	if answered && code == 0 {
+		return parseStatus(out), true
 	}
-	return parseStatus(out)
+	repo, known := whetherRepo(ctx, env)
+	return event.GitStateData{}, known && !repo
+}
+
+// whetherRepo asks git whether env's folder is in a repository. known is false when
+// git gave no answer: it did not run to an exit (not installed, killed, timed out), or
+// exited with neither 0 nor 128, git's exit for a folder in no repository. Unlike
+// inRepository, which an SSH copy decides on, a .git that git rejects counts as none.
+func whetherRepo(ctx context.Context, env environment.Environment) (repo, known bool) {
+	_, code, answered := gitCode(ctx, env, "rev-parse", "--git-dir")
+	return answered && code == 0, answered && (code == 0 || code == 128)
 }
 
 // repoConfigKeys lists the keys matching pattern that the repository's own
@@ -404,8 +421,9 @@ func gitCode(ctx context.Context, env environment.Environment, args ...string) (
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	res, err := env.Exec(ctx, environment.ExecSpec{
-		Argv: gitArgvFor(ctx, env, args...),
-		Env:  gitEnvFor(env, nil),
+		Argv:      gitArgvFor(ctx, env, args...),
+		Env:       gitEnvFor(env, nil),
+		MaxOutput: 1 << 20,
 	})
 	if err != nil || res.TimedOut {
 		return "", 0, false
@@ -514,20 +532,39 @@ func numstat(out string) (added, deleted, files int) {
 }
 
 // committed records a commit the app made for a session, the Diff tab's or an AFK
-// run's, as that session's (GUI-051): before is HEAD before it.
+// run's, as that session's (GUI-051): before is HEAD before it. When git cannot be
+// read after it, the session's next good read records it (issue 114).
 func (e *Engine) committed(ctx context.Context, sid string, env environment.Environment, before string, trusted bool) {
-	st := gitState(ctx, env, trusted)
+	e.mu.Lock()
+	r, running := e.runtimes[sid]
+	e.mu.Unlock()
+	if running {
+		r.gitMu.Lock()
+		defer r.gitMu.Unlock()
+	}
+	if earlier, ok := e.takeUnrecorded(sid); ok {
+		before = earlier // an earlier one is not recorded either
+	}
+	st, ok := gitState(ctx, env, trusted)
+	if !ok {
+		e.unrecorded.Store(sid, before)
+		return
+	}
 	if !st.Repo || st.Head == "" || st.Head == before {
 		return
 	}
 	st.Cause = event.CauseCommit
-	st.Commits = newCommits(ctx, env, before, st.Head, trusted)
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
-	if ok {
-		r.gitMu.Lock()
-		defer r.gitMu.Unlock()
+	// A running session lists from what it last read, which commits made while git
+	// could not be read follow.
+	from := before
+	if running && r.lastGit.Head != "" {
+		from = r.lastGit.Head
+	}
+	st.Commits = newCommits(ctx, env, from, st.Head, trusted)
+	if len(st.Commits) == 0 && from != before {
+		st.Commits = newCommits(ctx, env, before, st.Head, trusted)
+	}
+	if running {
 		st.BaseCommit = r.base
 		r.lastGit = st
 		r.lastGit.Commits, r.lastGit.Cause = nil, ""
@@ -535,4 +572,14 @@ func (e *Engine) committed(ctx context.Context, sid string, env environment.Envi
 		st.BaseCommit = ses.BaseCommit
 	}
 	e.emit(sid, event.GitState, st)
+}
+
+// takeUnrecorded returns and forgets HEAD before the commits the app made for sid that
+// no git_state lists yet, as git could not be read after them (issue 114).
+func (e *Engine) takeUnrecorded(sid string) (before string, ok bool) {
+	v, ok := e.unrecorded.LoadAndDelete(sid)
+	if !ok {
+		return "", false
+	}
+	return v.(string), true
 }

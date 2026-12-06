@@ -204,7 +204,7 @@ func TestWorktreeConfigFilterIsRefused(t *testing.T) {
 	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("changed"), 0o644)
 
 	env, _ := e.localEnv(repo, nil)
-	if st := gitState(ctx, env, true); st.Dirty != -1 {
+	if st, _ := gitState(ctx, env, true); st.Dirty != -1 {
 		t.Errorf("git state = %+v; want the file scan skipped", st)
 	}
 	if c, err := e.Changes(ctx, ses.ID); err != nil || c.Blocked == "" {

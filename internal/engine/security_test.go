@@ -411,7 +411,7 @@ func TestGitRefreshRunsNothingFromTheConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := gitState(context.Background(), env, true)
+	st, _ := gitState(context.Background(), env, true)
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("a git refresh ran a program the config names")
 	}
