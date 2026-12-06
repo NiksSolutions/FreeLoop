@@ -103,6 +103,23 @@ export function unsentText(now: string, sent: string): string {
   return rest.startsWith(head) ? rest.slice(head.length).trimStart() : now;
 }
 
+// commandWord is the /name at the start of the box, with any space before it; "" for none.
+export function commandWord(draft: string): string {
+  return /^\s*\/\S*/.exec(draft)?.[0] ?? "";
+}
+
+// boxChange is what choosing a command, a workflow's stage or a rewind does to the box:
+// the text to put in it, and whether to ask first, or null to leave it. text is what it
+// brings: a command's "/name ", a rewound message, "" for none (a mode, an MCP prompt).
+// Chosen as its name is typed, it takes the name's place and what follows stays. Chosen
+// anywhere else, what is typed is the user's: text goes into an empty box at once, and in
+// place of a draft once the user agrees (issue 118).
+export function boxChange(draft: string, text: string, typedInBox: boolean): { put: string; ask?: true } | null {
+  if (typedInBox) return { put: text + draft.slice(commandWord(draft).length).trimStart() };
+  if (!text || draft.trim() === text.trim()) return null;
+  return draft.trim() ? { put: text, ask: true } : { put: text };
+}
+
 // unsentOf is what was attached since a message was sent.
 export function unsentOf<T>(now: readonly T[], sent: readonly T[]): T[] {
   return now.filter((x) => !sent.includes(x));

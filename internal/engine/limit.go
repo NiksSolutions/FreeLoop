@@ -20,20 +20,52 @@ import (
 // kind of call carries besides the conversation (NFR-PRIV-003).
 type limited struct {
 	provider.Provider
-	slots  chan struct{}
-	queue  func(queued bool)
+	slots chan struct{}
+	// wait marks the session queued and returns what marks the wait over.
+	wait   func() (over func())
 	record func(ctx context.Context, req provider.ChatRequest)
 }
 
-// limit wraps cp for session sid; with no session, nothing is recorded.
+// limit wraps cp for a turn of session sid: a call that waits shows the session
+// queued, then running again. With no session, nothing is recorded.
 func (e *Engine) limit(cp *configuredProvider, sid string) provider.Provider {
-	l := limited{Provider: cp.p, slots: cp.slots, queue: func(queued bool) {
-		status := session.StatusRunning
-		if queued {
-			status = session.StatusQueued
+	return e.limited(cp, sid, func() func() {
+		e.emit(sid, event.SessionStatus, event.SessionStatusData{Status: string(session.StatusQueued)})
+		return func() {
+			e.emit(sid, event.SessionStatus, event.SessionStatusData{Status: string(session.StatusRunning)})
 		}
-		e.emit(sid, event.SessionStatus, event.SessionStatusData{Status: string(status)})
-	}}
+	})
+}
+
+// limitAside wraps cp for a call the user asked for outside the session's turns: a
+// commit message, a pull request's text, a handoff's summary. One that waits shows the
+// session queued meanwhile and then gives it back the status it had, not running, since
+// no turn runs (issue 118); unless something changed it since, as an archive. Beside a
+// turn, the turn's status stands.
+func (e *Engine) limitAside(cp *configuredProvider, sid string) provider.Provider {
+	return e.limited(cp, sid, func() func() {
+		if e.turnRunning(sid) {
+			return func() {}
+		}
+		// A busy status with no turn is another such call's wait.
+		before := session.StatusIdle
+		if ses, err := e.store.GetSession(context.Background(), sid); err == nil && !busy(ses.Status) {
+			before = ses.Status
+		}
+		e.emit(sid, event.SessionStatus, event.SessionStatusData{Status: string(session.StatusQueued)})
+		return func() {
+			if e.turnRunning(sid) {
+				return
+			}
+			if ses, err := e.store.GetSession(context.Background(), sid); err == nil && ses.Status == session.StatusQueued {
+				e.emit(sid, event.SessionStatus, event.SessionStatusData{Status: string(before)})
+			}
+		}
+	})
+}
+
+func (e *Engine) limited(cp *configuredProvider, sid string, wait func() func()) provider.Provider {
+	l := limited{Provider: cp.p, slots: cp.slots, wait: wait}
 	if sid != "" {
 		l.record = func(ctx context.Context, req provider.ChatRequest) { e.recordModelContext(ctx, sid, cp.cfg.ID, req) }
 	}
@@ -50,12 +82,12 @@ func (l limited) Stream(ctx context.Context, req provider.ChatRequest) (<-chan p
 	select {
 	case l.slots <- struct{}{}:
 	default:
-		l.queue(true)
+		over := l.wait()
 		select {
 		case l.slots <- struct{}{}:
-			l.queue(false)
+			over()
 		case <-ctx.Done():
-			l.queue(false)
+			over()
 			return nil, ctx.Err()
 		}
 	}

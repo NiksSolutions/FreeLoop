@@ -755,6 +755,34 @@ await step("earlier prompts come back, and @ puts the session's files first", as
   await sleep(100);
 });
 
+// Issue 118: what a transcript search found shows for a query with a tag or a double
+// space too, and a command chosen in the palette leaves what is typed in the box (the
+// session's own mode, so nothing after this changes).
+await step("a search shows with a tag or a double space, and the palette leaves a draft", async () => {
+  const searchBox = () => document.querySelector('.filter-search input[type="search"]');
+  const searchFor = (q) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(searchBox(), q);
+    searchBox().dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  for (const q of ["read  notes", "read notes #nosuchtag"]) {
+    searchFor(q);
+    await soon(`"${q}" shows what it found`, () => all(".search-results button.search-hit").length > 0, () => "no hits", 8000);
+  }
+  searchFor("");
+  await until("the list without results", () => !document.querySelector(".search-results"), 3000).catch(() => null);
+  const box = activePane().querySelector(".composer textarea");
+  type(box, "a draft the palette leaves");
+  await sleep(100);
+  const command = `/${(activePane().querySelector(".session-control[data-mode]")?.dataset.mode ?? "ask").replace("_", "-")}`;
+  await openPalette(command);
+  (await until("the palette entry", () => all(".palette-item").find((i) => i.querySelector(".palette-title")?.textContent === command), 3000)).click();
+  await until("the palette to close", () => !document.querySelector(".palette"), 4000);
+  await sleep(200);
+  check(`${command} from the palette leaves the draft`, box.value === "a draft the palette leaves", `it reads "${box.value}"`);
+  type(box, "");
+  await sleep(100);
+});
+
 // A busy machine draws late and a window behind others not at all. An earlier prompt
 // put in the box set its caret a frame later, in what was typed by then, so the words
 // dictated next went to the end of the box; and the list's second focus took the focus

@@ -42,7 +42,7 @@ import SourceMark from "./SourceMark.tsx";
 import GitMark from "./GitMark.tsx";
 import { contextHigh, contextLabel, contextShare, contextTitle } from "./contextMeter.ts";
 import type { Source } from "./source.ts";
-import { draftOf, forgetSent, rememberDraft, storeDraft, unsentOf, unsentText } from "./drafts.ts";
+import { boxChange, commandWord, draftOf, forgetSent, rememberDraft, storeDraft, unsentOf, unsentText } from "./drafts.ts";
 import { CloseIcon, CompactIcon, InfoIcon, MoreIcon, PanelRightIcon, PaperclipIcon, PlugIcon, QueueIcon, SendIcon, StopIcon } from "./icons.tsx";
 import SessionPanel, { showTool, type Tab as PanelTab } from "./SessionPanel.tsx";
 import type { SettingsPage } from "./SessionSettings.tsx";
@@ -409,21 +409,22 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   const attachPicker = useRef<HTMLDivElement>(null);
   const attachButton = useRef<HTMLButtonElement>(null);
   useDismissOpen(attaching !== null, attachPicker, attachButton, () => setAttaching(null));
-  const [promptForm, setPromptForm] = useState<{ command: SlashCommand; values: Record<string, string> } | null>(null);
+  // typed is the /name typed in the box for it, "" when it was chosen elsewhere.
+  const [promptForm, setPromptForm] = useState<{ command: SlashCommand; values: Record<string, string>; typed: string } | null>(null);
   // clearSent empties the box of the text a message took, once the engine has it, and
   // keeps what was typed since. Here as well as in the view: the view may be gone by then.
   const clearSent = (text: string) => {
     forgetSent(session.id, { text }, EngineService.RedactText);
     setDraft((now) => unsentText(now, text));
   };
-  const runPrompt = (c: SlashCommand, values: Record<string, string>) => {
+  // An MCP prompt runs at once; what leaves the box is the /name typed for it, if it was.
+  const runPrompt = (c: SlashCommand, values: Record<string, string>, typed: string) => {
     if (!c.prompt) return;
     holdBottom.current = false;
-    const sent = draft;
     EngineService.RunMCPPrompt(session.id, c.prompt.server, c.prompt.name, values)
       .then((r) => {
         setPromptForm(null);
-        clearSent(sent);
+        if (typed) clearSent(typed);
         if (r.queued) setQueued((n) => n + 1);
       })
       .catch(onError);
@@ -528,19 +529,30 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     if (q !== slash) setPick(0);
     setSlash(slashDismissed && q !== null ? null : q);
   };
-  const chooseCommand = (c: SlashCommand) => {
+  // putIn makes the change a command, a stage or a rewind brings to the box (boxChange):
+  // what is typed is replaced only once the user agrees (issue 118).
+  const putIn = async (text: string, typedInBox = false) => {
+    const change = boxChange(typed.current, text, typedInBox);
+    if (!change) return input.current?.focus();
+    if (change.ask && !(await askUser(t("composer.replaceDraft", { text: firstLine(text).trim().slice(0, 60) })))) return;
+    putText(change.put);
+  };
+  // A command chosen as its /name is typed in the box (typedInBox), or from the palette
+  // or a workflow, which leave what is typed.
+  const chooseCommand = (c: SlashCommand, typedInBox = false) => {
     setSlash(null);
     if (c.mode) {
-      setDraft("");
       setMode(c.mode);
+      if (typedInBox) void putIn("", true);
       return;
     }
     if (c.prompt) {
-      if (c.prompt.arguments.length > 0) setPromptForm({ command: c, values: {} });
-      else runPrompt(c, {});
+      const word = typedInBox ? commandWord(draft) : "";
+      if (c.prompt.arguments.length > 0) setPromptForm({ command: c, values: {}, typed: word });
+      else runPrompt(c, {}, word);
       return;
     }
-    putText(`/${c.name} `);
+    void putIn(`/${c.name} `, typedInBox);
   };
   const choose = (path: string) => {
     const el = input.current;
@@ -611,7 +623,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     if (!workflow) return;
     if (stage.kind === "afk") return onRunAFK?.(session.projectRoot, workflow.id, session.id);
     if (stage.needsInput) {
-      putText(`/${stage.command} `);
+      void putIn(`/${stage.command} `);
       return;
     }
     runStage(stage.command, "", null);
@@ -643,7 +655,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     // A message that is just an MCP prompt's command runs the prompt.
     const prompt = commands.find((c) => c.prompt && text === `/${c.name}`);
     if (prompt) {
-      chooseCommand(prompt);
+      chooseCommand(prompt, true);
       return;
     }
     holdBottom.current = false;
@@ -695,7 +707,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
       });
       if (action !== "move") e.preventDefault();
       if (action === "history") chooseHistory(historyMatches[Math.min(pick, historyMatches.length - 1)]);
-      else if (action === "command") chooseCommand(slashMatches[Math.min(pick, slashMatches.length - 1)]);
+      else if (action === "command") chooseCommand(slashMatches[Math.min(pick, slashMatches.length - 1)], true);
       else if (action === "mention") choose(matches[Math.min(pick, matches.length - 1)]);
       else if (action === "suggestion") putText(draft + rest);
       return;
@@ -728,7 +740,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
       }
       if (e.key === "Enter" && !primaryKey(e) && !e.shiftKey) {
         e.preventDefault();
-        chooseCommand(slashMatches[Math.min(pick, n - 1)]);
+        chooseCommand(slashMatches[Math.min(pick, n - 1)], true);
         return;
       }
       if (e.key === "Escape") {
@@ -875,11 +887,9 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     const check = rewindCheck(await EngineService.RewindPreview(session.id, seq).catch(() => null));
     if (check.refuse) return onError(check.refuse);
     if (check.ask && !(await askUser(check.ask))) return;
+    // The message rewound to comes back to the box, in place of a draft once the user agrees.
     return EngineService.Rewind(session.id, seq)
-      .then(() => {
-        setDraft(text);
-        input.current?.focus();
-      })
+      .then(() => putIn(text))
       .catch(onError);
   };
   // What an item calls is the same functions from one render to the next, each going to
@@ -1473,7 +1483,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
             aria-label={t("session.prompt.label", { name: promptForm.command.name })}
             onSubmit={(e) => {
               e.preventDefault();
-              runPrompt(promptForm.command, promptForm.values);
+              runPrompt(promptForm.command, promptForm.values, promptForm.typed);
             }}
           >
             <strong>/{promptForm.command.name}</strong> <span className="muted">{promptForm.command.description}</span>
@@ -1614,7 +1624,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                   className={i === pick ? "picked" : ""}
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    chooseCommand(c);
+                    chooseCommand(c, true);
                   }}
                   onMouseEnter={() => setPick(i)}
                 >

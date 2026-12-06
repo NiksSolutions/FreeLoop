@@ -508,8 +508,9 @@ func (e *Engine) complete(ctx context.Context, ses session.Session, system, prom
 	// Little reasoning for a short text, and room for the reasoning there
 	// is: models that reason count it against the output limit.
 	// Through the session's limit, as every model call for a session is: it waits for a
-	// free slot (OQ-013), and what it sends is recorded (NFR-PRIV-003).
-	ch, err := e.limit(p, ses.ID).Stream(ctx, provider.ChatRequest{
+	// free slot (OQ-013), and what it sends is recorded (NFR-PRIV-003). Not a turn, so a
+	// wait leaves the session as it was (issue 118).
+	ch, err := e.limitAside(p, ses.ID).Stream(ctx, provider.ChatRequest{
 		Model:     ses.Model,
 		System:    system,
 		Messages:  []provider.Message{{Role: provider.RoleUser, Parts: []provider.Part{{Type: provider.PartText, Text: prompt}}}},

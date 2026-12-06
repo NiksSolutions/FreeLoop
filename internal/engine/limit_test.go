@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/provider"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
+	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
 // slow is a provider whose calls wait at a gate, counting how many run at
@@ -88,6 +91,67 @@ func TestProviderConcurrencyCap(t *testing.T) {
 	}
 	if p := sp.peak.Load(); p > 2 {
 		t.Errorf("%d calls ran at once on a provider capped at 2", p)
+	}
+}
+
+// Issue 118: a commit message asked for on an idle session while every slot of its
+// provider is taken shows the session queued until one frees (OQ-013), and leaves it
+// idle once answered, not running: no turn runs. A pull request's text is asked for
+// through the same call.
+func TestASuggestionThatWaitedLeavesTheSessionIdle(t *testing.T) {
+	ctx := context.Background()
+	repo := gitRepo(t)
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	slots := make(chan struct{}, 1)
+	e.mu.Lock()
+	e.providers.built["p"] = &configuredProvider{cfg: config.Provider{ID: "p", Name: "p", Type: "scripted"}, p: scripted.New("p", scripted.Step{Text: "Change a"}), slots: slots}
+	e.mu.Unlock()
+	if _, err := e.SetProjectTrust(ctx, repo, true); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: repo, ProviderID: "p", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("changed\n"), 0o644)
+	ch, unsub := e.Subscribe()
+	defer unsub()
+	// Another session's call holds the only slot.
+	slots <- struct{}{}
+	type reply struct {
+		msg string
+		err error
+	}
+	got := make(chan reply, 1)
+	go func() {
+		msg, err := e.SuggestCommitMessage(ctx, ses.ID)
+		got <- reply{msg, err}
+	}()
+	deadline := time.After(10 * time.Second)
+	for queued := false; !queued; {
+		select {
+		case ev := <-ch:
+			queued = ev.SID == ses.ID && ev.Type == event.SessionStatus && strings.Contains(string(ev.Data), `"queued"`)
+		case <-deadline:
+			t.Fatal("the suggestion was not shown waiting for a slot")
+		}
+	}
+	<-slots
+	select {
+	case r := <-got:
+		if r.err != nil || r.msg != "Change a" {
+			t.Fatalf("suggestion = %q, %v", r.msg, r.err)
+		}
+	case <-deadline:
+		t.Fatal("the suggestion did not end once the slot was free")
+	}
+	now, err := e.store.GetSession(ctx, ses.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now.Status != session.StatusIdle {
+		t.Errorf("the session is %q after the suggestion, not idle", now.Status)
 	}
 }
 

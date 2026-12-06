@@ -77,6 +77,14 @@ export function openIn(w: WorkspaceState, sid: string, where: "active" | "new"):
   return openIn(w, sid, "active");
 }
 
+// openFrom shows a session made from another, a fork or a hand-off, which may come back
+// after the user moved to another pane: in the pane that shows the one it was made from,
+// else as openIn does in the active pane.
+export function openFrom(w: WorkspaceState, sid: string, from: string): WorkspaceState {
+  const at = w.panes.indexOf(from);
+  return at >= 0 && !w.panes.includes(sid) ? placeIn(w, sid, at) : openIn(w, sid, "active");
+}
+
 // placeIn puts a session in pane i (dropped there, or opened from it) and
 // makes it active; a pane that showed the session before is emptied.
 export function placeIn(w: WorkspaceState, sid: string, i: number): WorkspaceState {

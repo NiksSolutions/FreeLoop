@@ -733,6 +733,7 @@ export const nl = translationOf<typeof en>()({
   "composer.fileList": "Bestanden",
   "composer.listing": "Bestanden worden opgehaald…",
   "composer.noFiles": "Geen passende bestanden",
+  "composer.replaceDraft": "De tekst in het berichtvak vervangen door ‘{text}’?",
   "composer.suggestion": "Suggestie: {text}. Tab of pijl-rechts neemt hem over.",
   "composer.history.recalled": "Eerdere prompt {n} van {total}",
   "composer.history.title": "Eerdere prompts",

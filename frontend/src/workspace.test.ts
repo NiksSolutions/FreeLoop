@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withoutFailed, chooseLayout, closePane, cycle, focusPane, forget, gone, movePane, openIn, placeIn, restore, setLayout, SINGLE, stableOrder, swapPanes, tabbed, type WorkspaceState, USAGE_PANE, isSession } from "./workspace.ts";
+import { withoutFailed, chooseLayout, closePane, cycle, focusPane, forget, gone, movePane, openFrom, openIn, placeIn, restore, setLayout, SINGLE, stableOrder, swapPanes, tabbed, type WorkspaceState, USAGE_PANE, isSession } from "./workspace.ts";
 
 const w = (layout: 1 | 2 | 3 | 4, panes: (string | null)[], active = 0): WorkspaceState => ({ layout, panes, active });
 
@@ -16,6 +16,19 @@ test("a new pane is the first empty one, or one more, up to four", () => {
   assert.deepEqual(openIn(w(3, ["a", "b", "c"], 0), "d", "new"), w(4, ["a", "b", "c", "d"], 3));
   // All four full: the active pane takes it.
   assert.deepEqual(openIn(w(4, ["a", "b", "c", "d"], 2), "e", "new"), w(4, ["a", "b", "e", "d"], 2));
+});
+
+test("a fork or hand-off opens in the pane it was started from, wherever the user is by then (issue 118)", () => {
+  // Started in pane 0; the user moved to pane 1 while it was made.
+  assert.deepEqual(openFrom(w(2, ["a", "b"], 1), "a2", "a"), w(2, ["a2", "b"], 0));
+  assert.deepEqual(openFrom(w(4, ["a", "b", "c", null], 3), "b2", "b"), w(4, ["a", "b2", "c", null], 1));
+  // Still there.
+  assert.deepEqual(openFrom(w(2, ["a", "b"], 0), "a2", "a"), w(2, ["a2", "b"], 0));
+  // That pane shows another session by now, or was closed: the active pane takes it.
+  assert.deepEqual(openFrom(w(2, ["c", "b"], 1), "a2", "a"), w(2, ["c", "a2"], 1));
+  assert.deepEqual(openFrom(SINGLE, "a2", "a"), w(1, ["a2"]));
+  // Shown already: where it is.
+  assert.deepEqual(openFrom(w(2, ["a", "a2"], 0), "a2", "a"), w(2, ["a", "a2"], 1));
 });
 
 test("shrinking keeps the active session first and drops the rest in order", () => {

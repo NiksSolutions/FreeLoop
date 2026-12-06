@@ -1,6 +1,6 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { draftOf, extrasOf, forgetDraft, forgetSent, pruneDrafts, rememberDraft, rememberExtras, storeDraft, unsentOf, unsentText, useDraftStorage } from "./drafts.ts";
+import { boxChange, commandWord, draftOf, extrasOf, forgetDraft, forgetSent, pruneDrafts, rememberDraft, rememberExtras, storeDraft, unsentOf, unsentText, useDraftStorage } from "./drafts.ts";
 
 function fakeStorage() {
   const m = new Map<string, string>();
@@ -150,6 +150,38 @@ test("what was typed and attached while a message was being taken stays, stored 
   assert.equal(draftOf(sid), "");
   assert.deepEqual(extrasOf(sid), { attached: [], pictures: [] });
   assert.equal(disk.m.size, 0);
+});
+
+test("a command chosen as its name is typed takes the name's place, and what follows stays", () => {
+  // A command with text for the box, a stage's say.
+  assert.deepEqual(boxChange("/pl", "/plan ", true), { put: "/plan " });
+  assert.deepEqual(boxChange("/pl the login page", "/plan ", true), { put: "/plan the login page" });
+  // A mode: the name goes.
+  assert.deepEqual(boxChange("/plan", "", true), { put: "" });
+  assert.deepEqual(boxChange("/pla fix it", "", true), { put: "fix it" });
+  // An MCP prompt runs at once; once the engine has it, the name typed leaves the box.
+  assert.equal(commandWord("/review"), "/review");
+  assert.equal(commandWord("/rev the rest"), "/rev");
+  assert.equal(unsentText("/rev the rest", commandWord("/rev the rest")), "the rest");
+  assert.equal(unsentText(" /review\n", commandWord(" /review\n")), "");
+  assert.equal(commandWord("not a command"), "");
+});
+
+test("a command, a stage or a rewind from elsewhere leaves a typed draft, or asks first (issue 118)", () => {
+  const draft = "half a thought";
+  // /plan from the palette, or an MCP prompt: nothing for the box, so the draft stays.
+  assert.equal(boxChange(draft, "", false), null);
+  // "Start workflow…" and the stage strip's Next: the stage's name goes into an empty box,
+  // and in place of a draft once the user agrees.
+  assert.deepEqual(boxChange("", "/plan ", false), { put: "/plan " });
+  assert.deepEqual(boxChange(" \n", "/plan ", false), { put: "/plan " });
+  assert.deepEqual(boxChange(draft, "/plan ", false), { put: "/plan ", ask: true });
+  // A rewind's message alike.
+  assert.deepEqual(boxChange("", "fix the test", false), { put: "fix the test" });
+  assert.deepEqual(boxChange(draft, "fix the test", false), { put: "fix the test", ask: true });
+  // Already in the box: nothing to replace.
+  assert.equal(boxChange("fix the test\n", "fix the test", false), null);
+  assert.equal(boxChange("/plan ", "/plan ", false), null);
 });
 
 test("a command that sends no attachments leaves them", () => {

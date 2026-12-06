@@ -772,6 +772,9 @@ export const en = {
   "composer.fileList": "Files",
   "composer.listing": "Listing files…",
   "composer.noFiles": "No matching files",
+  // Asked before a command from the palette, a workflow's stage or a rewind puts its text
+  // in a box with a draft in it; {text} is the start of that text.
+  "composer.replaceDraft": "Replace what is typed in the message box with “{text}”?",
   // Earlier prompts (GUI-049).
   "composer.suggestion": "Suggestion: {text}. Tab or Right Arrow accepts it.",
   "composer.history.recalled": "Earlier prompt {n} of {total}",

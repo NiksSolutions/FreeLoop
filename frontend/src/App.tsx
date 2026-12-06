@@ -31,12 +31,12 @@ import { digitShortcut, placeOfDigit, sidebarView } from "./sidebar.ts";
 import { newest } from "./newest.ts";
 import { heldSessions, ingestHeld, letGo, LET_GO_MS } from "./heldTranscripts.ts";
 import { emptyTranscript, splitMissed, transcriptFrom, withEarlier, type Transcript, type TranscriptEvent } from "./transcript.ts";
-import { hitLabel, snippetParts } from "./search.ts";
+import { foundFor, hitLabel, newestSearch, searchText, snippetParts } from "./search.ts";
 import { formatCost, type PriceEntry } from "./cost.ts";
 import { windowSession } from "./windows.ts";
 import PaneBoundary from "./PaneBoundary.tsx";
 import * as ws from "./workspace.ts";
-import { agentChoices, agentName, allTags, LAST_USED_CHOICES, lastUsedText, parseQuery, sameFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
+import { agentChoices, agentName, allTags, LAST_USED_CHOICES, lastUsedText, sameFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
 import { Palette, PaletteContext, useRegistry } from "./Palette.tsx";
 import type { PaletteItem } from "./palette.ts";
 import SessionView from "./SessionView.tsx";
@@ -739,10 +739,11 @@ export default function App() {
     };
   }, []);
 
-  // A session opens in the active pane, or with where "new" in another one
-  // (GUI-017); the screen follows the active pane.
-  const openSession = (sid: string, seq?: number, where: "active" | "new" = "active") => {
-    setWork((w) => ws.openIn(w, sid, where));
+  // A session opens in the active pane, or with where "new" in another one, or made from
+  // another, a fork or a hand-off, in that one's pane (GUI-017); the screen follows the
+  // active pane.
+  const openSession = (sid: string, seq?: number, where: "active" | "new" | { from: string } = "active") => {
+    setWork((w) => (typeof where === "object" ? ws.openFrom(w, sid, where.from) : ws.openIn(w, sid, where)));
     setScreen({ kind: "session", id: sid, focus: seq ? { seq, n: Date.now() } : undefined });
     setLastSessionId(sid);
   };
@@ -1098,20 +1099,19 @@ export default function App() {
     if (config) refreshTodayNow();
   }, [config]);
 
-  // The query also searches every transcript, once typing pauses.
+  // The query's words also search every transcript, once typing pauses; what the newest
+  // search found is shown (issue 118).
+  const [search] = useState(() => newestSearch((text: string) => EngineService.Search(text).then((r) => r ?? []), setFound, report));
+  const searchFor = searchText(query);
   useEffect(() => {
-    const q = parseQuery(query).text;
-    if (q.length < 2) {
-      setFound(null);
+    if (!searchFor) {
+      search("");
       return;
     }
-    const timer = setTimeout(() => {
-      EngineService.Search(q)
-        .then((results) => setFound({ query: q, results: results ?? [] }))
-        .catch(report);
-    }, 200);
+    const timer = setTimeout(() => search(searchFor), 200);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [search, searchFor]);
+  const hits = foundFor(found, query);
 
   const filter: SessionFilter = { query, status: statusFilter, tags: tagFilter, harness: agentFilter, lastUsed: lastUsedFilter };
   const applyFilter = (f: SessionFilter) => {
@@ -1440,7 +1440,8 @@ export default function App() {
       onForked={(sid, text) => {
         startDraft(sid, text);
         refreshSessions();
-        openSession(sid);
+        // In this one's pane, which may no longer be the active one by now (issue 118).
+        openSession(sid, undefined, { from: s.id });
       }}
       prices={prices}
       onRunAFK={(root, workflowId, fromSession) => setAfkFor({ root, workflowId, startedBy: "/afk", fromSession })}
@@ -1648,12 +1649,12 @@ export default function App() {
               </section>
             ))}
             {sessions.length === 0 && <p className="muted">{t("sidebar.empty.none")}</p>}
-            {sessions.length > 0 && visible.length === 0 && !found?.results.length && <p className="muted">{t("sidebar.empty.noMatch")}</p>}
-            {found && found.query === query.trim() && found.results.length > 0 && (
+            {sessions.length > 0 && visible.length === 0 && hits.length === 0 && <p className="muted">{t("sidebar.empty.noMatch")}</p>}
+            {hits.length > 0 && (
               <section className="project-group search-results" aria-label={t("search.found")}>
                 <h2 className="project-name">{t("search.heading")}</h2>
                 <ul>
-                  {found.results.map((r) => {
+                  {hits.map((r) => {
                     const s = sessions.find((x) => x.id === r.sessionId);
                     if (!s) return null;
                     return (
