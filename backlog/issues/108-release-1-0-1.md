@@ -18,3 +18,7 @@ prd: fixes-after-the-1-0-review
 
 ## Notes
 - Needs the owner: the approval, and the update on their Mac.
+
+## 2026-12-06
+- The version and the notes are in. Two gates of the PRD are not met as written, by the owner's word to release once everything is green: the sandbox fix has not run in a real bubblewrap (CI's Linux job runs `TestAProtectedFileIsFound`, not the sandbox tests), and a request with no tool call from a real external agent has not been answered live (the fold's tests and a recorded session cover it). Both are in the notes' known gaps.
+- The app check on the owner's Mac failed one step in five of eight runs that day, the phone app's "the keyboard opening keeps it in view", on the code before issue 107 as well as after; it passed in the others. CI's macOS job decides.

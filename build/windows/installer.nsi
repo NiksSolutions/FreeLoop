@@ -7,8 +7,8 @@
 ;
 ; makensis runs with -NOCD and is given, from the Taskfile (absolute paths):
 ;   ARCH            amd64 or arm64
-;   VERSION         the app's version, as in build/config.yml (1.0.0)
-;   VERSION4        the same as four numbers for the version resource (1.0.0.0)
+;   VERSION         the app's version, as in build/config.yml (1.0.1)
+;   VERSION4        the same as four numbers for the version resource (1.0.1.0)
 ;   BINARY          the Freeloop.exe to install
 ;   NOTICES         its THIRD_PARTY_NOTICES.txt
 ;   LICENSE_FILE    the repository's LICENSE

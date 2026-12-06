@@ -46,8 +46,15 @@ func TestAppVersionMatchesTheBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(b), `"version": "`+AppVersion+`"`); n != 2 {
-		t.Errorf("frontend/package-lock.json gives version %s %d times, not 2 (its top and the root package)", AppVersion, n)
+	// A package it lists may have the same version, so the two are found by their
+	// names: the line after each "name": "freeloop-frontend".
+	if n := strings.Count(string(b), `"name": "freeloop-frontend",`+"\n"); n != 2 {
+		t.Fatalf("frontend/package-lock.json names the app %d times, not 2 (its top and the root package)", n)
+	}
+	for _, at := range []string{"  ", "      "} {
+		if want := at + `"name": "freeloop-frontend",` + "\n" + at + `"version": "` + AppVersion + `"`; !strings.Contains(string(b), want) {
+			t.Errorf("frontend/package-lock.json does not give version %s after the app's name indented by %d", AppVersion, len(at))
+		}
 	}
 }
 
