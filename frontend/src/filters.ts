@@ -177,10 +177,11 @@ export function statusSummary(sessions: { status: string }[]): { status: string;
 
 // dateGroups sorts sessions into calendar days counted back from now, by when
 // each was last used (SES-021), most recent first and empty groups left out.
-// Within a group the order moves by the minute, so that sessions streaming at
-// the same time do not keep swapping places under the pointer. Each group has an
-// id that stays the same in every language, and a label in the language in force.
-export function dateGroups<T extends { id: string; updatedAt: unknown }>(sessions: T[], now: Date): { id: string; label: string; sessions: T[] }[] {
+// Within a group the sessions keep the order they come in, the sidebar's, which
+// moves a session only at a turn's boundaries (issue 117), so sessions streaming
+// at the same time keep their places under the pointer. Each group has an id that
+// stays the same in every language, and a label in the language in force.
+export function dateGroups<T extends { updatedAt: unknown }>(sessions: readonly T[], now: Date): { id: string; label: string; sessions: T[] }[] {
   const edges: [id: string, label: PlainKey, from: number][] = [
     ["today", "sidebar.date.today", dayStart(now, 0)],
     ["yesterday", "sidebar.date.yesterday", dayStart(now, 1)],
@@ -188,13 +189,10 @@ export function dateGroups<T extends { id: string; updatedAt: unknown }>(session
     ["month", "sidebar.date.month", dayStart(now, 30)],
     ["older", "sidebar.date.older", -Infinity],
   ];
-  const minute = (s: T) => Math.floor(usedAt(s) / 60000);
-  const sorted = [...sessions].sort((a, b) => minute(b) - minute(a) || a.id.localeCompare(b.id));
-  return edges
-    .map(([id, label, from], i) => ({
-      id,
-      label: t(label),
-      sessions: sorted.filter((s) => usedAt(s) >= from && (i === 0 || usedAt(s) < edges[i - 1][2])),
-    }))
-    .filter((g) => g.sessions.length > 0);
+  const days = edges.map((): T[] => []);
+  for (const s of sessions) {
+    const at = usedAt(s);
+    days[edges.findIndex(([, , from]) => at >= from)].push(s);
+  }
+  return edges.map(([id, label], i) => ({ id, label: t(label), sessions: days[i] })).filter((g) => g.sessions.length > 0);
 }

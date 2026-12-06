@@ -199,7 +199,7 @@ test("every session status is told apart in the sidebar", () => {
   setLanguage("en");
 });
 
-test("dateGroups sorts sessions into calendar days by when they were last used", () => {
+test("dateGroups sorts sessions into calendar days by when they were last used, each day in the list's order", () => {
   const now = new Date(2026, 10, 3, 9, 30);
   const at = (id: string, d: Date | string) => ({ id, updatedAt: typeof d === "string" ? d : d.toISOString() });
   const list = [
@@ -216,21 +216,23 @@ test("dateGroups sorts sessions into calendar days by when they were last used",
   ];
   const shape = dateGroups(list, now).map((g) => [g.label, g.sessions.map((s) => s.id)]);
   assert.deepEqual(shape, [
-    ["Today", ["future", "today-late", "today-early"]],
+    ["Today", ["today-early", "today-late", "future"]],
     ["Yesterday", ["yesterday-late", "yesterday-early"]],
     ["Previous 7 days", ["day2"]],
     ["Previous 30 days", ["day30"]],
-    ["Older", ["day31", "older", "broken"]],
+    ["Older", ["older", "day31", "broken"]],
   ]);
   assert.deepEqual(dateGroups([], now), []);
 });
 
-test("dateGroups keeps its order among sessions used in the same minute", () => {
+// Issue 117: the list moves a session only at a turn's boundaries; a day keeps that order,
+// so two sessions streaming at once do not swap places, by the minute or otherwise.
+test("dateGroups keeps the sidebar's order within a day while sessions stream", () => {
   const now = new Date(2026, 10, 3, 9, 30);
   const a = { id: "a", updatedAt: new Date(2026, 10, 3, 9, 0, 1).toISOString() };
-  const b = { id: "b", updatedAt: new Date(2026, 10, 3, 9, 0, 40).toISOString() };
-  assert.deepEqual(dateGroups([b, a], now)[0].sessions.map((s) => s.id), ["a", "b"]);
-  assert.deepEqual(dateGroups([{ ...a, updatedAt: new Date(2026, 10, 3, 9, 0, 59).toISOString() }, b], now)[0].sessions.map((s) => s.id), ["a", "b"]);
+  const b = { id: "b", updatedAt: new Date(2026, 10, 3, 9, 20).toISOString() };
+  assert.deepEqual(dateGroups([a, b], now)[0].sessions.map((s) => s.id), ["a", "b"]);
+  assert.deepEqual(dateGroups([a, { ...b, updatedAt: new Date(2026, 10, 3, 9, 29, 59).toISOString() }], now)[0].sessions.map((s) => s.id), ["a", "b"]);
 });
 
 test("dateGroups names its days in the language in force, and keeps an id that does not change with it (GUI-048)", () => {

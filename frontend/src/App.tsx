@@ -26,7 +26,8 @@ import {
   type SessionHits,
   type Style,
 } from "./api.ts";
-import { bySession, createBatcher, foldSessions, mergeList } from "./eventBatch.ts";
+import { bySession, createBatcher, foldSessions, idsOf, mergeList } from "./eventBatch.ts";
+import { digitShortcut, placeOfDigit, sidebarView } from "./sidebar.ts";
 import { newest } from "./newest.ts";
 import { heldSessions, ingestHeld, letGo, LET_GO_MS } from "./heldTranscripts.ts";
 import { emptyTranscript, splitMissed, transcriptFrom, withEarlier, type Transcript, type TranscriptEvent } from "./transcript.ts";
@@ -35,7 +36,7 @@ import { formatCost, type PriceEntry } from "./cost.ts";
 import { windowSession } from "./windows.ts";
 import PaneBoundary from "./PaneBoundary.tsx";
 import * as ws from "./workspace.ts";
-import { agentChoices, agentName, allTags, dateGroups, isEmpty, LAST_USED_CHOICES, lastUsedText, matches, parseQuery, sameFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
+import { agentChoices, agentName, allTags, LAST_USED_CHOICES, lastUsedText, parseQuery, sameFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
 import { Palette, PaletteContext, useRegistry } from "./Palette.tsx";
 import type { PaletteItem } from "./palette.ts";
 import SessionView from "./SessionView.tsx";
@@ -233,6 +234,10 @@ export default function App() {
   // The list as last set, for code that must read it outside a state updater.
   const sessionsRef = useRef<Session[]>(sessions);
   sessionsRef.current = sessions;
+  // Which sessions exist: the same set until one comes or goes, not with each batch.
+  const idsRef = useRef<ReadonlySet<string>>(new Set());
+  idsRef.current = idsOf(sessions, idsRef.current);
+  const sessionIds = idsRef.current;
   // The main window's panes (GUI-017).
   const [work, setWork] = useState<ws.WorkspaceState>(ws.SINGLE);
   const workLoaded = useRef(false);
@@ -294,6 +299,8 @@ export default function App() {
       return [];
     }
   });
+  // For a row to ask, rather than search the list.
+  const unreadIds = useMemo(() => new Set(unread), [unread]);
   const [tabbedPanes, setTabbedPanes] = useState(false);
   const [windowFocused, setWindowFocused] = useState(() => document.hasFocus());
   const seenNow = useRef<string[]>([]);
@@ -818,16 +825,17 @@ export default function App() {
   const listedIds = useRef(new Set<string>());
   useEffect(() => {
     if (!sessionsLoaded) return;
-    for (const s of sessions) listedIds.current.add(s.id);
-    const missing = ws.gone(work, (sid) => sessions.some((x) => x.id === sid), (sid) => listedIds.current.has(sid));
+    for (const sid of sessionIds) listedIds.current.add(sid);
+    const missing = ws.gone(work, (sid) => sessionIds.has(sid), (sid) => listedIds.current.has(sid));
     if (missing.length > 0) setWork((w) => ws.forget(w, (sid) => !missing.includes(sid)));
-  }, [sessions, sessionsLoaded, work]);
+  }, [sessionIds, sessionsLoaded, work]);
+  // Only when a session comes or goes, not with every batch of events (issue 117).
   useEffect(() => {
     if (!sessionsLoaded) return;
-    pruneDrafts((sid) => sessions.some((x) => x.id === sid));
+    pruneDrafts((sid) => sessionIds.has(sid));
     // What was typed in a deleted session goes with it (GUI-049).
-    pruneHistory((sid) => sessions.some((x) => x.id === sid));
-  }, [sessions, sessionsLoaded]);
+    pruneHistory((sid) => sessionIds.has(sid));
+  }, [sessionIds, sessionsLoaded]);
 
   // A pane chosen with the keyboard takes the keyboard: its composer.
   const focusActivePane = () => requestAnimationFrame(() => document.querySelector<HTMLElement>(".pane-active textarea")?.focus());
@@ -880,7 +888,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
-  // ⌘1 to ⌘9 (Ctrl outside a Mac) open the sessions listed first, ⌘0 the attention
+  // ⌘1 to ⌘9 (Ctrl outside a Mac) open the sessions shown first, ⌘0 the attention
   // view (NFR-A11Y-001).
   const listedRef = useRef<Session[]>([]);
   useEffect(() => {
@@ -891,9 +899,10 @@ export default function App() {
         setScreen({ kind: "attention" });
         return;
       }
-      if (!primaryOnly(e) || !/^[1-9]$/.test(e.key)) return;
+      const place = placeOfDigit(e.key);
+      if (!primaryOnly(e) || place < 0) return;
       e.preventDefault();
-      const s = listedRef.current[Number(e.key) - 1];
+      const s = listedRef.current[place];
       if (s) openRef.current(s.id);
     };
     window.addEventListener("keydown", onKey);
@@ -1104,9 +1113,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  // Sessions grouped under their projects (GUI-001); sessions from before
-  // projects existed are grouped by folder.
-  const groups: { key: string; name: string; project?: ProjectInfo; sessions: Session[] }[] = [];
   const filter: SessionFilter = { query, status: statusFilter, tags: tagFilter, harness: agentFilter, lastUsed: lastUsedFilter };
   const applyFilter = (f: SessionFilter) => {
     setQuery(f.query);
@@ -1120,28 +1126,15 @@ export default function App() {
     settingsSaver.change({ filters })?.catch(report);
   };
   const tagsInUse = allTags(sessions.filter((s) => s.status !== "archived"));
+  // Sessions grouped under their projects (GUI-001) or by day, in the list's order, with
+  // what each row looks up, built once here so no row scans the list (sidebar.ts).
+  const view = sidebarView(sessions, { projects, filter, showArchived, groupBy, collapsed: collapsedProjects, now: new Date() });
+  const { groups, visible, isCollapsed } = view;
   // Subagents are listed under the session that started them (HRN-014).
-  const subagents = (id: string) => sessions.filter((c) => c.parentId === id && (showArchived || c.status !== "archived"));
-  // What the list holds before the filters, and the agents it offers to filter by.
-  const listable = sessions.filter((s) => !s.parentId && (showArchived ? s.status === "archived" : s.status !== "archived"));
-  const agents = agentChoices(listable, harnesses, agentFilter);
+  const subagents = view.subagents;
+  // The agents the list offers to filter by.
+  const agents = agentChoices(view.listable, harnesses, agentFilter);
   const nameAgent = (id: string) => agentName(id, harnesses);
-  const now = new Date();
-  const visible = listable.filter((s) => matches(s, filter, now));
-  if (groupBy === "date") {
-    for (const d of dateGroups(visible, now)) groups.push({ key: `date:${d.id}`, name: d.label, sessions: d.sessions });
-  } else {
-    for (const s of visible) {
-      const project = projects.find((p) => p.id === s.projectId);
-      const key = project?.id ?? s.projectRoot;
-      let g = groups.find((x) => x.key === key);
-      if (!g) {
-        g = { key, name: project?.name ?? basename(s.projectRoot), project, sessions: [] };
-        groups.push(g);
-      }
-      g.sessions.push(s);
-    }
-  }
   const chooseGroupBy = (next: GroupBy) => {
     setGroupBy(next);
     try {
@@ -1150,8 +1143,6 @@ export default function App() {
       // Only a convenience: it is back to projects next time.
     }
   };
-  // A search or filter shows what it found, in collapsed projects too.
-  const isCollapsed = (key: string) => isEmpty(filter) && !showArchived && collapsedProjects.includes(key);
   const toggleProject = (key: string) => {
     const next = collapsedProjects.includes(key) ? collapsedProjects.filter((k) => k !== key) : [...collapsedProjects, key];
     setCollapsedProjects(next);
@@ -1163,7 +1154,7 @@ export default function App() {
   };
   const isIdleOrDone = (s: Session) => s.status === "idle" || s.status === "archived";
   // ⌘1 to ⌘9 go down the sessions that can be seen.
-  listedRef.current = groups.filter((g) => !isCollapsed(g.key)).flatMap((g) => g.sessions);
+  listedRef.current = view.shown;
   const filterChips = [
     ...(statusFilter ? [{ label: statusText(statusFilter), clear: () => setStatusFilter("") }] : []),
     ...tagFilter.map((tag) => ({ label: `#${tag}`, clear: () => setTagFilter(tagFilter.filter((x) => x !== tag)) })),
@@ -1327,14 +1318,14 @@ export default function App() {
         .filter((p) => p.missing)
         .map((p) => ({ id: `relink:${p.id}`, title: t("app.palette.relink", { project: p.name }), group: "Action", detail: p.root, keywords: "missing moved", run: () => relink(p) })),
       ...sessions.map((s) => {
-        const listed = listedRef.current.indexOf(s);
+        const key = digitShortcut(view.places.get(s.id));
         return {
           id: `session:${s.id}`,
           title: s.title,
           group: "Session",
-          detail: `${projects.find((p) => p.id === s.projectId)?.name ?? basename(s.projectRoot)} · ${statusText(s.status)}`,
+          detail: `${view.project(s.projectId)?.name ?? basename(s.projectRoot)} · ${statusText(s.status)}`,
           keywords: `${s.branch ?? ""} ${s.status === "archived" ? "archived" : ""}`,
-          shortcut: listed >= 0 && listed < 9 ? keyLabel(`Meta+${listed + 1}`) : undefined,
+          shortcut: key ? keyLabel(key) : undefined,
           run: () => openSession(s.id),
         };
       }),
@@ -1550,7 +1541,7 @@ export default function App() {
                     <span>{g.name}</span>
                   </button>
                   {isCollapsed(g.key) &&
-                    statusSummary(sessions.filter((s) => !isIdleOrDone(s) && g.sessions.some((x) => x.id === s.id || x.id === s.parentId))).map((c) => (
+                    statusSummary(g.sessions.flatMap((s) => [s, ...subagents(s.id)]).filter((s) => !isIdleOrDone(s))).map((c) => (
                       <span key={c.status} className={`badge badge-${c.status}`}>
                         {statusCount(c.status, c.count)}
                       </span>
@@ -1607,7 +1598,7 @@ export default function App() {
                           setRowMenu({ session: s, x: keyboard ? at.left + 12 : e.clientX, y: keyboard ? at.bottom : e.clientY });
                         }}
                         aria-current={screen.kind === "session" && screen.id === s.id ? "true" : undefined}
-                        aria-keyshortcuts={listedRef.current.indexOf(s) < 9 ? `Meta+${listedRef.current.indexOf(s) + 1}` : undefined}
+                        aria-keyshortcuts={digitShortcut(view.places.get(s.id))}
                         data-shown={!STANDALONE && screen.kind === "session" && work.panes.includes(s.id) ? "" : undefined}
                         title={[describeActivity(s.status, activities[s.id], rootsOf(s), new Date()), s.branch, (s.tags ?? []).map((tag) => `#${tag}`).join(" "), t("sidebar.row.openBeside", { click: isMac ? t("sidebar.row.click.mac") : t("sidebar.row.click.other") })].filter(Boolean).join(" · ")}
                         draggable
@@ -1620,7 +1611,7 @@ export default function App() {
                         <span className="session-line">
                           <SourceMark source={sourceOf(s)} detail={s.model || undefined} />
                           <StatusDot status={s.status} />
-                          {unread.includes(s.id) && <span className="unread-dot" role="img" aria-label={t("status.unread")} title={t("sidebar.row.unreadTitle")} />}
+                          {unreadIds.has(s.id) && <span className="unread-dot" role="img" aria-label={t("status.unread")} title={t("sidebar.row.unreadTitle")} />}
                           <span className="session-title">{s.title}</span>
                           {s.branch && <GitMark branch={s.branch} />}
                           {contextHigh(activities[s.id]?.context) && (
@@ -1628,7 +1619,7 @@ export default function App() {
                               {contextLabel(activities[s.id].context)}
                             </span>
                           )}
-                          {groupBy === "date" && <RowProject session={s} project={projects.find((p) => p.id === s.projectId)} />}
+                          {groupBy === "date" && <RowProject session={s} project={view.project(s.projectId)} />}
                         </span>
                         {/* Tags are in the tooltip, the filter menu and the palette, not on a line of their own. */}
                         {(s.tags ?? []).length > 0 && <span className="sr-only">{(s.tags ?? []).map((tag) => `#${tag}`).join(" ")}</span>}

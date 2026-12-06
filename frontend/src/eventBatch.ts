@@ -104,23 +104,54 @@ export function agentModel(data: unknown): string {
   return (o?.currentValue as string | undefined) ?? "";
 }
 
-// foldSessions moves each session a batch touches to the front of the list, the one
-// touched last first, with what its events changed. Sessions the list does not hold are
-// named in unknown, for the caller to refresh outside any state updater. It does not
-// change its input.
+// moves says an event moves its session to the front of the sidebar (issue 117): a
+// prompt, which starts a turn, the turn's end, and the session starting to wait for the
+// user, on a permission request or an agent's question (both permission_requested) or a
+// status saying so, an error's among them (an agent that could not start has no turn).
+// Nothing else moves a session, streaming least of all, so two sessions at work keep
+// their places and a row stays where the pointer is going.
+export function moves(ev: { type: string; data?: unknown }): boolean {
+  if (ev.type === "turn_started" || ev.type === "turn_ended" || ev.type === "permission_requested") return true;
+  const status = (ev.data as { status?: unknown } | null | undefined)?.status;
+  return ev.type === "session_status" && (status === "waiting_permission" || status === "waiting_input" || status === "error");
+}
+
+// foldSessions applies what a batch's events change to the sessions of the list, each
+// where it is, and moves a session to the front when an event moves it, the one moved
+// last first. Sessions the list does not hold are named in unknown, for the caller to
+// refresh outside any state updater. It does not change its input, and it passes over
+// the list once however long the batch is: a search of the list per event was a frame's
+// work growing with tokens times sessions.
 export function foldSessions(list: readonly Session[], batch: readonly TranscriptEvent[]): { sessions: Session[]; unknown: string[] } {
-  let sessions = [...list];
-  const unknown: string[] = [];
-  for (const ev of batch) {
-    const i = sessions.findIndex((s) => s.id === ev.sid);
-    if (i < 0) {
-      if (!unknown.includes(ev.sid)) unknown.push(ev.sid);
-      continue;
+  const sessions = [...list];
+  const index = new Map(sessions.map((s, i) => [s.id, i]));
+  const unknown = new Set<string>();
+  // The sessions moved, each by the place in the batch of its last move.
+  const moved = new Map<string, number>();
+  batch.forEach((ev, at) => {
+    const i = index.get(ev.sid);
+    if (i === undefined) {
+      unknown.add(ev.sid);
+      return;
     }
-    const s = touch(sessions[i], ev);
-    sessions = [s, ...sessions.slice(0, i), ...sessions.slice(i + 1)];
-  }
-  return { sessions, unknown };
+    sessions[i] = touch(sessions[i], ev);
+    if (moves(ev)) {
+      moved.delete(ev.sid);
+      moved.set(ev.sid, at);
+    }
+  });
+  if (moved.size === 0) return { sessions, unknown: [...unknown] };
+  const front = [...moved.keys()].reverse().map((sid) => sessions[index.get(sid)!]);
+  return { sessions: [...front, ...sessions.filter((s) => !moved.has(s.id))], unknown: [...unknown] };
+}
+
+// idsOf is the set of the list's session IDs, the same object as before while the list
+// holds the same sessions. A fold changes and moves sessions but never adds or removes
+// one, so what depends only on which sessions exist, such as pruning the drafts and
+// history of deleted ones, runs when a session comes or goes and not with every batch.
+export function idsOf(list: readonly { id: string }[], before: ReadonlySet<string>): ReadonlySet<string> {
+  if (list.length === before.size && list.every((s) => before.has(s.id))) return before;
+  return new Set(list.map((s) => s.id));
 }
 
 // mergeList is the session list after a read from the engine: the read's sessions, each
@@ -128,8 +159,26 @@ export function foldSessions(list: readonly Session[], batch: readonly Transcrip
 // after the read was asked for, which it cannot know, as the demo or a session started
 // meanwhile. A list without them empties a pane showing one, as if it had been deleted:
 // on a slow computer a read asked for before the demo started came back after it.
+// The order is the window's (issue 117): the engine lists sessions by their last event,
+// which streaming moves, so a session the window lists keeps its place. First come the
+// sessions created since the read was asked for, then those the window did not list yet
+// (all of them on the first read, else a session started, forked or imported since the
+// last one) in the read's order.
 export function mergeList(old: readonly Session[], read: readonly Session[], askedAt: number): Session[] {
-  const fresh = read.map((s) => old.find((o) => o.id === s.id && o.lastSeq > s.lastSeq) ?? s);
-  const since = old.filter((o) => !read.some((s) => s.id === o.id) && Date.parse(o.createdAt) >= askedAt);
-  return [...since, ...fresh];
+  const held = new Map(old.map((o) => [o.id, o]));
+  const fresh = new Map<string, Session>();
+  const unlisted: Session[] = [];
+  for (const s of read) {
+    const o = held.get(s.id);
+    if (o) fresh.set(s.id, o.lastSeq > s.lastSeq ? o : s);
+    else unlisted.push(s);
+  }
+  const since: Session[] = [];
+  const listed: Session[] = [];
+  for (const o of old) {
+    const s = fresh.get(o.id);
+    if (s) listed.push(s);
+    else if (Date.parse(o.createdAt) >= askedAt) since.push(o);
+  }
+  return [...since, ...unlisted, ...listed];
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bySession, createBatcher, foldSessions, FRAME_MS, mergeList, type Clock } from "./eventBatch.ts";
+import { bySession, createBatcher, foldSessions, FRAME_MS, idsOf, mergeList, moves, type Clock } from "./eventBatch.ts";
 import type { Session } from "./api.ts";
 import type { TranscriptEvent } from "./transcript.ts";
 
@@ -86,19 +86,139 @@ test("bySession keeps each session's order", () => {
 
 const session = (id: string): Session => ({ id, title: id, lastSeq: 0, status: "idle", updatedAt: "" }) as unknown as Session;
 
-test("foldSessions moves touched sessions to the front, applies changes and names unknown ones without side effects", () => {
+test("foldSessions applies changes in place and names unknown ones without side effects", () => {
   const list = [session("a"), session("b"), session("c")];
   const r = foldSessions(list, [ev(1, "session_status", "c", { status: "running" }), ev(1, "x", "zzz"), ev(2, "session_info_update", "b", { title: "B!" }), ev(2, "x", "zzz")]);
   assert.deepEqual(
     r.sessions.map((s) => s.id),
-    ["b", "c", "a"],
+    ["a", "b", "c"],
   );
-  assert.equal(r.sessions[1].status, "running");
-  assert.equal(r.sessions[0].title, "B!");
-  assert.equal(r.sessions[0].lastSeq, 2);
+  assert.equal(r.sessions[2].status, "running");
+  assert.equal(r.sessions[1].title, "B!");
+  assert.equal(r.sessions[1].lastSeq, 2);
   assert.deepEqual(r.unknown, ["zzz"]);
-  assert.equal(list[0].id, "a");
+  assert.equal(list[2].status, "idle");
   assert.equal(list[1].title, "b");
+});
+
+// Issue 117: a session moves in the sidebar at a turn's boundaries only, so rows stay
+// still while the user reaches for one.
+const streaming = (sid: string, from: number) => [
+  ev(from, "agent_message_chunk", sid, { content: { type: "text", text: "Lo" } }),
+  ev(from + 1, "agent_thought_chunk", sid),
+  ev(from + 2, "tool_call", sid, { toolCallId: "c1", status: "pending" }),
+  ev(from + 3, "tool_call_update", sid, { toolCallId: "c1", status: "completed" }),
+  ev(from + 4, "usage_update", sid),
+  ev(from + 5, "plan", sid),
+  ev(from + 6, "git_state", sid, { branch: "main" }),
+  ev(from + 7, "session_status", sid, { status: "running" }),
+  ev(from + 8, "permission_decided", sid),
+  ev(from + 9, "tags_changed", sid, { tags: ["x"] }),
+];
+
+test("two sessions streaming at once keep their places", () => {
+  const list = [session("a"), session("b"), session("c"), session("d")];
+  const c = streaming("c", 1);
+  const d = streaming("d", 1);
+  const batch = c.flatMap((e, i) => [e, d[i]]);
+  const r = foldSessions(list, batch);
+  assert.deepEqual(
+    r.sessions.map((s) => s.id),
+    ["a", "b", "c", "d"],
+  );
+  assert.equal(r.sessions[2].lastSeq, 10);
+  assert.equal(r.sessions[3].branch, "main");
+  // Batch after batch, as the frames come.
+  let sessions: Session[] = list;
+  for (let i = 0; i < 20; i++) sessions = foldSessions(sessions, [...streaming("d", 10 * i + 1), ...streaming("c", 10 * i + 1)]).sessions;
+  assert.deepEqual(
+    sessions.map((s) => s.id),
+    ["a", "b", "c", "d"],
+  );
+});
+
+test("a prompt, a turn's end, a permission request or question and a wait for a reply move a session to the front", () => {
+  const moving = [
+    ev(1, "turn_started", "c"),
+    ev(1, "turn_ended", "c", { stopReason: "end_turn" }),
+    ev(1, "permission_requested", "c", { requestId: "r1", toolCallId: "t1" }),
+    // An agent's question is a request with a form to fill in (HRN-021).
+    ev(1, "permission_requested", "c", { requestId: "q1", requestSchema: { type: "object" } }),
+    ev(1, "session_status", "c", { status: "waiting_input" }),
+    ev(1, "session_status", "c", { status: "waiting_permission" }),
+    // A prompt whose agent could not start ends in an error, with no turn.
+    ev(1, "session_status", "c", { status: "error" }),
+  ];
+  for (const e of moving) {
+    assert.equal(moves(e), true, e.type);
+    const r = foldSessions([session("a"), session("b"), session("c")], [e]);
+    assert.deepEqual(
+      r.sessions.map((s) => s.id),
+      ["c", "a", "b"],
+      e.type,
+    );
+  }
+  const still = [ev(1, "session_status", "c", { status: "idle" }), ev(1, "session_status", "c", { status: "queued" }), ev(1, "session_status", "c", { status: "archived" }), ev(1, "session_info_update", "c", { title: "T" }), ev(1, "stuck", "c")];
+  for (const e of [...streaming("c", 1), ...still]) {
+    assert.equal(moves(e), false, `${e.type} ${JSON.stringify(e.data)}`);
+  }
+});
+
+test("the session moved last comes first, and what streams after its move does not move it again", () => {
+  const list = [session("a"), session("b"), session("c"), session("d")];
+  const r = foldSessions(list, [ev(1, "turn_started", "c"), ...streaming("a", 1), ev(1, "turn_ended", "b", { stopReason: "end_turn" }), ...streaming("c", 2)]);
+  assert.deepEqual(
+    r.sessions.map((s) => s.id),
+    ["b", "c", "a", "d"],
+  );
+  // c streams on, a starts a turn: only a moves.
+  const next = foldSessions(r.sessions, [...streaming("c", 20), ev(20, "turn_started", "a"), ...streaming("c", 30)]);
+  assert.deepEqual(
+    next.sessions.map((s) => s.id),
+    ["a", "b", "c", "d"],
+  );
+});
+
+// countingList is n sessions that count every read of their fields, as a list the size
+// of a lived-in sidebar.
+function countingList(n: number) {
+  const reads = { n: 0 };
+  const list = Array.from({ length: n }, (_, i) => new Proxy(session(`s${i}`), { get: (t, k) => (reads.n++, Reflect.get(t, k)) }));
+  return { list, reads };
+}
+
+test("with 3,000 sessions and one streaming, a batch is folded in one pass over the list", () => {
+  const { list, reads } = countingList(3000);
+  // A frame's worth of tokens for the session listed last, the farthest from the front.
+  const batch = Array.from({ length: 200 }, (_, i) => ev(i + 1, "agent_message_chunk", "s2999"));
+  const r = foldSessions(list, batch);
+  assert.equal(r.sessions.at(-1)!.lastSeq, 200);
+  // A scan of the list per event read every session's ID 200 times: 600,000 reads.
+  assert.ok(reads.n < 4 * list.length, `${reads.n} reads of 3,000 sessions`);
+});
+
+test("the set of sessions stays the same object while a fold moves and changes them, and is new when one comes or goes", () => {
+  const list = [session("a"), session("b"), session("c")];
+  const ids = idsOf(list, new Set());
+  assert.deepEqual([...ids].sort(), ["a", "b", "c"]);
+  let sessions: Session[] = list;
+  for (let i = 0; i < 50; i++) {
+    sessions = foldSessions(sessions, [...streaming("b", 10 * i + 1), ev(10 * i + 1, "turn_ended", i % 2 ? "c" : "a")]).sessions;
+    assert.equal(idsOf(sessions, ids), ids, "a batch alone");
+  }
+  // Pruning what deleted sessions left runs on a new set: one gone, one come, one gone and another come.
+  assert.notEqual(idsOf(sessions.slice(1), ids), ids);
+  assert.notEqual(idsOf([...sessions, session("d")], ids), ids);
+  assert.notEqual(idsOf([...sessions.slice(1), session("d")], ids), ids);
+  assert.deepEqual([...idsOf([...sessions.slice(1), session("d")], ids)].sort(), [...sessions.slice(1).map((s) => s.id), "d"].sort());
+});
+
+test("with 3,000 sessions, the set of sessions is checked in one pass and kept", () => {
+  const { list, reads } = countingList(3000);
+  const ids = idsOf(list, new Set());
+  reads.n = 0;
+  for (let frame = 0; frame < 60; frame++) assert.equal(idsOf(list, ids), ids);
+  assert.ok(reads.n <= 60 * list.length, `${reads.n} reads in 60 frames`);
 });
 
 // Issue 093: an external agent's model, switched through its own options, and an effort
@@ -129,9 +249,50 @@ test("a read session list keeps what the window learned after asking for it", ()
   ];
   const read = [at("a", "2026-11-19T09:00:00Z", 4), at("b", "2026-11-18T09:00:00Z")];
   const got = mergeList(old, read, asked);
+  // b is new to the window, so it comes before what the window listed (issue 117).
   assert.deepEqual(
     got.map((s) => s.id),
-    ["demo", "a", "b"],
+    ["demo", "b", "a"],
   );
-  assert.equal(got[1].lastSeq, 9);
+  assert.equal(got[2].lastSeq, 9);
+});
+
+// Issue 117: the engine lists sessions by their last event, which streaming moves; a read
+// must not move rows the window keeps still.
+test("a read keeps the window's order, and puts the sessions it did not list first", () => {
+  const asked = Date.parse("2026-11-20T10:00:00Z");
+  const at = (id: string, lastSeq = 0): Session => ({ ...session(id), createdAt: "2026-11-19T09:00:00Z", lastSeq }) as unknown as Session;
+  // The first read is taken as it is.
+  assert.deepEqual(
+    mergeList([], [at("c"), at("b"), at("a")], asked).map((s) => s.id),
+    ["c", "b", "a"],
+  );
+  // c and b streamed since and lead the engine's list; the window has a first, from its turn's end.
+  const old = [at("a", 5), at("b", 5), at("c", 5)];
+  const kept = mergeList(old, [at("c", 9), at("b", 8), at("a", 5)], asked);
+  assert.deepEqual(
+    kept.map((s) => s.id),
+    ["a", "b", "c"],
+  );
+  assert.equal(kept[2].lastSeq, 9);
+  // Sessions started or imported since the last read come first, in the read's order, wherever
+  // the engine has them; a deleted one (b) goes.
+  const got = mergeList(old, [at("new"), at("c", 9), at("imported"), at("a", 5)], asked);
+  assert.deepEqual(
+    got.map((s) => s.id),
+    ["new", "imported", "a", "c"],
+  );
+});
+
+test("a read of 3,000 sessions is merged in one pass over each list", () => {
+  const n = 3000;
+  const reads = { n: 0 };
+  const counted = (s: Session) => new Proxy(s, { get: (t, k) => (reads.n++, Reflect.get(t, k)) });
+  const old = Array.from({ length: n }, (_, i) => counted({ ...session(`s${i}`), createdAt: "2026-11-19T09:00:00Z", lastSeq: 2 } as unknown as Session));
+  const read = Array.from({ length: n }, (_, i) => counted({ ...session(`s${n - 1 - i}`), createdAt: "2026-11-19T09:00:00Z", lastSeq: 1 } as unknown as Session));
+  const got = mergeList(old, read, Date.parse("2026-11-20T10:00:00Z"));
+  assert.equal(got.length, n);
+  assert.equal(got[0].id, "s0");
+  // A search of the window's list for each session read is 4.5 million reads.
+  assert.ok(reads.n < 10 * n, `${reads.n} reads`);
 });
