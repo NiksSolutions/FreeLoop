@@ -1,6 +1,6 @@
 ---
 title: Budgets hold when spend cannot be read (1.0.1)
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: fixes-after-the-1-0-review
@@ -16,3 +16,10 @@ When the spend behind budgets cannot be read, the queue starts no task and an AF
 
 ## Notes
 - The discarded errors are at `budgetStates`' callers in `internal/engine/queue.go` and `afk.go` (two places).
+
+## Done, 2026-12-06
+- "In each language", not as the first line asks: the reason is English text made by the engine (`spendUnread` in `internal/engine/budgets.go`), as every other reason a task waits with is (a budget reached, an agent's limit); the window shows a task's note as it comes and has no catalogue entry for any of them. Translating held reasons is one change for all of them, not made here.
+- It holds only where a budget covers the task: the budgets are in the settings and need no read, so with no budget, or none for the task's profile, a read that fails holds nothing.
+- An AFK run between two issues has no task and no step to carry a reason: it queues no next issue, stays running and says why only in the log. Once its issue is queued, the Board shows the task's reason on the issue.
+- A pass cancelled because the app is closing starts nothing and writes no reason.
+- A task that got the reason and then waits for room keeps the text until it is held for something else or starts, as the other reasons do.

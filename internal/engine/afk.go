@@ -775,7 +775,12 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 	case config.TaskWaiting:
 		// A budget reached holds the task; the run stops rather than wait for a new
 		// period, which may be next month.
-		budgets, _ := e.budgetStates(ctx, now)
+		// When what was spent cannot be read, the queue holds the task and says so,
+		// and the run waits with it rather than stop for a budget it cannot see.
+		budgets, err := e.budgetStates(ctx, now)
+		if err != nil {
+			return
+		}
 		if note := budgetHeld(budgets, r.ProfileID); note != "" {
 			e.RemoveTask(t.ID)
 			e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) {
@@ -1120,7 +1125,15 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		end(config.RunFinished, reason)
 		return
 	}
-	budgets, _ := e.budgetStates(ctx, now)
+	budgets, err := e.budgetStates(ctx, now)
+	if err != nil && budgetCovers(e.Config().Budgets, r.ProfileID) {
+		// What was spent cannot be read now, and a budget that covers the run may be
+		// reached: no issue is queued, and the next tick reads again (PRV-017).
+		if ctx.Err() == nil {
+			log.Printf("engine: afk runs: what was spent cannot be read, so %s queues no next issue yet: %v", r.ID, err)
+		}
+		return
+	}
 	if note := budgetHeld(budgets, r.ProfileID); note != "" {
 		end(config.RunStopped, "A budget is reached: "+note+".")
 		return

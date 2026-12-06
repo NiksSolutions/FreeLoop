@@ -101,6 +101,24 @@ func budgetHeld(states []BudgetState, profileID string) string {
 	return ""
 }
 
+// spendUnread is why a task waits when what was spent could not be read (a database
+// that stayed busy, say): a budget that covers it may be reached, so nothing starts
+// under one until a pass can read it. It names no budget, so that it is not taken for
+// a budget reached.
+const spendUnread = "Waiting: spend could not be read"
+
+// budgetCovers reports whether any budget counts profileID's sessions. The budgets
+// are known from the settings without reading what was spent, so a read that fails
+// holds only what a budget is for, and nothing when there is no budget.
+func budgetCovers(budgets []config.Budget, profileID string) bool {
+	for _, b := range budgets {
+		if b.ProfileID == "" || b.ProfileID == profileID {
+			return true
+		}
+	}
+	return false
+}
+
 // checkBudgets tells the user once per period and level that a budget is near or
 // reached (PRV-017). It runs with the schedule loop.
 func (e *Engine) checkBudgets(ctx context.Context, now time.Time) {

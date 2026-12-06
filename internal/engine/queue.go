@@ -155,13 +155,29 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			return nil
 		}
 		held := e.agentsAtLimit(ctx, now)
-		budgets, _ := e.budgetStates(ctx, now)
+		// What was spent may not be readable now: nothing starts under a budget then,
+		// and the next pass reads again (PRV-017).
+		budgets, unread := e.budgetStates(ctx, now)
+		if unread != nil {
+			if ctx.Err() != nil {
+				// The pass was cancelled, as when the app closes: nothing starts, and
+				// no task is given a reason that is not its own.
+				return nil
+			}
+			log.Printf("engine: queue: what was spent cannot be read, so tasks under a budget wait: %v", unread)
+		}
+		configured := e.Config().Budgets
 		for i := range q.Tasks {
 			t := &q.Tasks[i]
 			if t.State != config.TaskWaiting || running >= q.RunLimit() {
 				continue
 			}
-			if note := budgetHeld(budgets, e.taskProfile(ctx, *t).ID); note != "" {
+			profile := e.taskProfile(ctx, *t).ID
+			note := budgetHeld(budgets, profile)
+			if unread != nil && budgetCovers(configured, profile) {
+				note = spendUnread
+			}
+			if note != "" {
 				if t.Note != note {
 					t.Note, changed = note, true
 				}
