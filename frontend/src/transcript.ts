@@ -188,6 +188,9 @@ type ItemKinds =
       input: unknown;
       content: ToolContent[];
       permission?: PermissionState;
+      // The card was made from a permission request no tool call was announced for;
+      // a tool call that comes later under the same ID takes its place (issue 105).
+      asked?: boolean;
       // The token optimizer that ran this command in a shorter form (HRN-019).
       via?: string;
     }
@@ -584,6 +587,15 @@ function newFold(): Fold {
           input: d.rawInput,
           content: [] as ToolContent[],
         };
+        // A call reported after its permission was asked joins the request's card, where
+        // it stands and with what was asked and answered: no second item, and no card
+        // left waiting behind it.
+        const asked = tools.get(d.toolCallId)?.item;
+        if (asked?.asked) {
+          replaceTool({ ...item, key: asked.key, permission: asked.permission });
+          touchTool(d);
+          break;
+        }
         tools.set(d.toolCallId, { item, i: items.length });
         push(item);
         trackTool(items.length - 1);
@@ -618,20 +630,49 @@ function newFold(): Fold {
           hookFailed: d.hookFailed || undefined,
           form: d.form ?? undefined,
         };
-        if (item) replaceTool({ ...item, rev, permission });
+        if (item) {
+          replaceTool({ ...item, rev, permission });
+          break;
+        }
+        // A request no tool call was announced for (an agent that asks before it
+        // reports the call, or a transcript from before the app announced what it does
+        // for an agent) still has a card, made from what the request itself says: the
+        // session is waiting on it, so it must be answerable here (SEC-003, GUI-017).
+        const id = d.toolCallId || d.requestId;
+        if (!id) break;
+        const card = {
+          kind: "tool" as const,
+          key,
+          rev,
+          toolCallId: id,
+          tool: d.tool ?? "",
+          title: d.title || d.form?.message || d.command || d.tool || t("transcript.aRequest"),
+          toolKind: d.kind ?? "other",
+          status: "pending",
+          input: d.input,
+          content: [] as ToolContent[],
+          permission,
+          asked: true,
+        };
+        tools.set(id, { item: card, i: items.length });
+        push(card);
+        trackTool(items.length - 1);
         break;
       }
       case "permission_decided": {
-        const item = tools.get(d.toolCallId)?.item;
+        const id = d.toolCallId || d.requestId;
+        const item = tools.get(id)?.item;
         if (d.outcome === "denied" && !forms.has(d.requestId)) {
-          deny({ seq: item ? Number(item.key) : ev.seq, kind: d.actor ?? "", what: "", reason: d.reason ?? "", toolCallId: d.toolCallId });
+          deny({ seq: item ? Number(item.key) : ev.seq, kind: d.actor ?? "", what: "", reason: d.reason ?? "", toolCallId: id });
         }
         if (!item) break;
         const decided = { outcome: d.outcome, actor: d.actor, optionId: d.optionId, reason: d.reason, persisted: d.persisted, ...(d.via ? { via: d.via } : {}) };
         const permission: PermissionState = item.permission
           ? { ...item.permission, decided }
           : { requestId: d.requestId, options: [], decided };
-        replaceTool({ ...item, rev, permission });
+        // A request's own card has no call to end it: its answer does.
+        const status = item.asked ? (d.outcome === "allowed" ? "completed" : "failed") : item.status;
+        replaceTool({ ...item, rev, status, permission });
         break;
       }
       case "mode_refused":

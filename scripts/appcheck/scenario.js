@@ -2919,6 +2919,24 @@ await step("the bypass setting", async () => {
   window.fetch = real;
 });
 
+// A permission request no tool call was announced for has a card in its session (issue
+// 105): "Check asked" holds one from a transcript on disk, with its answer
+// (scripts/appcheck.sh). One still waiting cannot be made here: the demo provider drives
+// the built-in agent, which announces every call, and only an external agent leaves a
+// request without one.
+await step("a request with no tool call shows in its session", async () => {
+  openSession("Check asked");
+  await until("Check asked", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check asked");
+  const pane = activePane();
+  const title = await until("the request's card", () => all(".tool-title", pane).find((el) => el.textContent.includes("make deploy-asked")), 15000);
+  const card = title.closest("details");
+  check("the card says how the request was answered", /denied/i.test(card.querySelector(".decision-denied")?.textContent ?? ""), card.textContent.slice(0, 120));
+  check("a request already answered offers no buttons", !card.querySelector(".approval-buttons button"));
+  withText(".panel-tabs [role=tab]", "Approvals")?.click();
+  const listed = await until("the panel's Approvals tab", () => document.querySelector("aside.panel")?.textContent.includes("make deploy-asked"), 10000).catch(() => false);
+  check("the panel's Approvals tab lists it among the answered", !!listed, document.querySelector("aside.panel")?.textContent.slice(0, 160));
+});
+
 // A pane that fails to draw leaves the rest of the window working (GUI-017): the session
 // "Check boom" holds a tool call that throws when drawn (scripts/appcheck.sh).
 await step("a pane that fails leaves the window working", async () => {

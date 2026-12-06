@@ -850,3 +850,88 @@ test("splitMissed takes out the marker of events the window missed", () => {
   assert.equal(none.missed, false);
   assert.equal(none.events.length, 1);
 });
+
+// Issue 105 (SEC-003, GUI-017): a request nobody announced a tool call for.
+const askOptions = [
+  { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+  { optionId: "reject_once", name: "Deny", kind: "reject_once" },
+];
+const unannounced = [
+  at(1, "turn_started", {}),
+  at(2, "permission_requested", { requestId: "r1", toolCallId: "acp-1", tool: "acp:execute", kind: "execute", title: "Run make test", command: "make test", options: askOptions }),
+  at(3, "session_status", { status: "waiting_permission" }),
+];
+
+test("a permission request with no tool call gets a waiting card of its own", () => {
+  // buildView folds at once and in steps, and wants the same view: live and on replay.
+  const v = buildView(unannounced);
+  assert.deepEqual(v.items.map((i) => i.kind), ["tool"]);
+  const card = v.items[0] as any;
+  assert.equal(awaitingDecision(card), true);
+  assert.deepEqual([card.toolCallId, card.tool, card.toolKind, card.title, card.status], ["acp-1", "acp:execute", "execute", "Run make test", "pending"]);
+  assert.equal(card.permission.command, "make test");
+  assert.equal(card.permission.requestId, "r1");
+  // The places that list what waits see it: the palette and the announcement read
+  // view.waiting, the panel's Approvals tab panelData.
+  assert.deepEqual(v.waiting.map((w) => w.toolCallId), ["acp-1"]);
+  assert.deepEqual(panelData(v).pending.map((w) => w.toolCallId), ["acp-1"]);
+
+  const file = buildView([
+    at(1, "permission_requested", { requestId: "r2", toolCallId: "acp-2", tool: "acp:edit", kind: "edit", title: "Write notes.md", paths: ["/p/notes.md"], input: { path: "/p/notes.md" }, options: askOptions }),
+  ]).items[0] as any;
+  assert.deepEqual([file.title, file.toolKind, file.permission.paths, file.input], ["Write notes.md", "edit", ["/p/notes.md"], { path: "/p/notes.md" }]);
+
+  // One that names no tool call at all is kept under its request.
+  const bare = buildView([at(1, "permission_requested", { requestId: "r3", command: "ls", options: askOptions }), at(2, "permission_decided", { requestId: "r3", outcome: "allowed", actor: "user" })]);
+  assert.equal(bare.items.length, 1);
+  assert.equal(bare.waiting.length, 0);
+  assert.equal((bare.items[0] as any).title, "ls");
+});
+
+test("the decision settles a request's own card", () => {
+  const allowed = buildView([...unannounced, at(4, "permission_decided", { requestId: "r1", toolCallId: "acp-1", outcome: "allowed", actor: "user", optionId: "allow_once" })]);
+  const a = allowed.items[0] as any;
+  assert.equal(allowed.items.length, 1);
+  assert.equal(awaitingDecision(a), false);
+  assert.deepEqual([a.status, a.permission.decided.outcome, a.permission.decided.actor], ["completed", "allowed", "user"]);
+  assert.equal(allowed.waiting.length, 0);
+  assert.deepEqual(panelData(allowed).pending, []);
+  assert.deepEqual(panelData(allowed).decided.map((w) => w.toolCallId), ["acp-1"]);
+
+  const denied = buildView([...unannounced, at(4, "permission_decided", { requestId: "r1", toolCallId: "acp-1", outcome: "denied", actor: "user", reason: "no" })]);
+  const d = denied.items[0] as any;
+  assert.deepEqual([d.status, d.permission.decided.outcome, awaitingDecision(d)], ["failed", "denied", false]);
+  assert.equal(denied.waiting.length, 0);
+  assert.deepEqual(denied.held.map((h) => [h.kind, h.what]), [["user", "make test"]]);
+
+  const cancelled = buildView([...unannounced, at(4, "permission_decided", { requestId: "r1", toolCallId: "acp-1", outcome: "cancelled", actor: "user" })]);
+  assert.equal((cancelled.items[0] as any).status, "failed");
+  assert.equal(cancelled.waiting.length, 0);
+});
+
+test("a tool call reported after its request joins the request's card", () => {
+  const call = at(4, "tool_call", { toolCallId: "acp-1", tool: "acp:execute", kind: "execute", title: "make test", status: "in_progress", rawInput: { command: "make test" } });
+  // While it still waits: one card, still waiting, now with the call's own words.
+  const early = buildView([...unannounced, call]);
+  assert.equal(early.items.length, 1);
+  const e = early.items[0] as any;
+  assert.deepEqual([e.title, e.status, e.input, awaitingDecision(e)], ["make test", "in_progress", { command: "make test" }, true]);
+  assert.deepEqual(early.waiting.map((w) => w.permission?.requestId), ["r1"]);
+
+  // After the answer: the decision stays on it, and the call's updates reach it.
+  const late = buildView([
+    ...unannounced,
+    at(4, "permission_decided", { requestId: "r1", toolCallId: "acp-1", outcome: "allowed", actor: "user" }),
+    { ...call, seq: 5 },
+    at(6, "tool_call_update", { toolCallId: "acp-1", status: "completed" }),
+  ]);
+  assert.equal(late.items.length, 1);
+  const l = late.items[0] as any;
+  assert.deepEqual([l.title, l.status, l.permission.requestId, l.permission.decided.outcome], ["make test", "completed", "r1", "allowed"]);
+  assert.equal(late.waiting.length, 0);
+
+  // A call that is not a request's card is left as it was: a second call under an ID
+  // already used is its own item.
+  const twice = buildView([at(1, "tool_call", { toolCallId: "c", title: "one" }), at(2, "tool_call", { toolCallId: "c", title: "two" })]);
+  assert.equal(twice.items.length, 2);
+});
