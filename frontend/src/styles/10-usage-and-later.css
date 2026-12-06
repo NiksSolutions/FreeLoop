@@ -1003,7 +1003,8 @@
   margin-left: 0;
 }
 
-/* The usage pane's views (GUI-038): arrows either side of the view's name. */
+/* The usage pane's views (GUI-038): the two arrows side by side before the view's name, so
+   neither moves when the name's length changes, and a little room between them and it. */
 .usage-views {
   display: flex;
   align-items: center;
@@ -1011,6 +1012,7 @@
   min-width: 0;
 }
 .usage-views h2 {
+  margin-left: 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

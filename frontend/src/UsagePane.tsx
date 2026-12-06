@@ -8,8 +8,8 @@ import { cycleView, PANE_VIEWS, viewIndex } from "./usagePane.ts";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 
-// The usage pane (GUI-023, GUI-038): one view at a time, which the arrows either side of
-// its name step through. Only the view shown is mounted, so the others ask for nothing.
+// The usage pane (GUI-023, GUI-038): one view at a time, which the two arrows before its
+// name step through. Only the view shown is mounted, so the others ask for nothing.
 
 type Named = { id: string; name: string };
 const VIEW_KEY = "freeloop.usagePaneView";
@@ -61,13 +61,13 @@ export default function UsagePane({ draggable, onDragStart, onUsagePage, onClose
           <button className="icon-button usage-view-step usage-view-previous" onClick={() => go(-1)} aria-label={t("usagePane.previous", { view: previous })} title={previous}>
             <ChevronIcon />
           </button>
+          <button className="icon-button usage-view-step" onClick={() => go(1)} aria-label={t("usagePane.next", { view: next })} title={next}>
+            <ChevronIcon />
+          </button>
           <h2>{tNodes("usagePane.title", { view: <span className="usage-view-name">{t(PANE_VIEWS[at].label)}</span> })}</h2>
           <span className="muted usage-view-count" aria-label={t("usagePane.position", { number: at + 1, total: n })}>
             {at + 1}/{n}
           </span>
-          <button className="icon-button usage-view-step" onClick={() => go(1)} aria-label={t("usagePane.next", { view: next })} title={next}>
-            <ChevronIcon />
-          </button>
         </div>
         <span className="spacer" />
         <button className="icon-button" aria-label={t("usagePane.fullPage")} title={t("usagePane.fullPage")} onClick={onUsagePage}>
