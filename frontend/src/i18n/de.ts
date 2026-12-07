@@ -1942,6 +1942,8 @@ export const de = translationOf<typeof en>()({
   "limits.col.reached": "Erreicht",
   "limits.under": "unter {percent}",
   "limits.reported": "{ago} gemeldet",
+  "limits.forecast.reached": "Bei diesem Tempo erreicht: {when}",
+  "limits.forecast.atReset": "Bei diesem Tempo etwa {percent} beim Zurücksetzen",
   "limits.hasReset": "wurde zurückgesetzt",
   "limits.resetsInMinutes": "wird in {minutes} min zurückgesetzt",
   "limits.resetsInHours": "wird in {hours} h {minutes} min zurückgesetzt",

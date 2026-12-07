@@ -93,3 +93,34 @@ func (s *Store) LimitPeriods(ctx context.Context, since time.Time) ([]LimitPerio
 	}
 	return out, rows.Err()
 }
+
+// LimitPoint is one report of a limit: how much was used, and when it was said.
+type LimitPoint struct {
+	Source   string
+	Window   string
+	ResetsAt time.Time
+	At       time.Time
+	Used     float64
+}
+
+// LimitTrail returns the reports of the runs that end from since on, each run's in
+// the order they were made: what a pace is read from.
+func (s *Store) LimitTrail(ctx context.Context, since time.Time) ([]LimitPoint, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT source, window_id, resets_at, ts, used FROM limit_reports
+		WHERE resets_at >= ? ORDER BY source, window_id, resets_at, ts`, since.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("store: limit trail: %w", err)
+	}
+	defer rows.Close()
+	var out []LimitPoint
+	for rows.Next() {
+		var p LimitPoint
+		var resets, ts int64
+		if err := rows.Scan(&p.Source, &p.Window, &resets, &ts, &p.Used); err != nil {
+			return nil, fmt.Errorf("store: limit trail: %w", err)
+		}
+		p.ResetsAt, p.At = time.Unix(resets, 0), time.UnixMilli(ts)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

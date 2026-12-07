@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentLimits, limitSummaries, percentText, reportAge, resetText } from "./limits.ts";
+import { currentLimits, forecastText, limitForecast, limitSummaries, percentText, reportAge, resetText } from "./limits.ts";
 import { setLanguage } from "./i18n.ts";
 
 const now = new Date("2026-11-03T12:00:00Z");
@@ -100,4 +100,25 @@ test("use, the reset and a report's age are in the language in force", () => {
   assert.equal(after(45), "begint over 45 min opnieuw");
   assert.equal(after(60 * 49), "begint over 2 dagen 1 uur opnieuw");
   setLanguage("en");
+});
+
+test("a forecast carries the pace of late forward, and says nothing without enough to go on", () => {
+  setLanguage("en");
+  const one = (peak: number, resetsAt: string, pace: { from: string; used: number; long: boolean } | null, more = {}) => currentLimits([run("hours", resetsAt, peak, { pace, ...more })], now)[0];
+  // 20 points in two hours, 50 left: reached in five hours, before the reset in eight.
+  const reached = limitForecast(one(50, "2026-11-03T20:00:00Z", { from: "2026-11-03T10:00:00Z", used: 30, long: false }), now);
+  assert.deepEqual(reached, { reachedAt: new Date("2026-11-03T17:00:00Z") });
+  // The same pace with the reset in two hours: 70 % by then.
+  assert.deepEqual(limitForecast(one(50, "2026-11-03T14:00:00Z", { from: "2026-11-03T10:00:00Z", used: 30, long: false }), now), { atReset: 70 });
+  assert.equal(forecastText({ atReset: 70 }, now), "At this pace about 70% at the reset");
+  assert.match(forecastText(reached!, now), /^At this pace reached \S*\d{1,2}:\d{2}/);
+  // Another day is named.
+  assert.match(forecastText({ reachedAt: new Date("2026-11-05T12:00:00Z") }, now), /^At this pace reached [A-Z][a-z]{2},? /);
+  // Too short a stretch, no rise, no pace, a limit reached or refused: nothing.
+  assert.equal(limitForecast(one(50, "2026-11-03T20:00:00Z", { from: "2026-11-03T11:50:00Z", used: 30, long: false }), now), null);
+  assert.equal(limitForecast(one(50, "2026-11-09T00:00:00Z", { from: "2026-11-03T10:00:00Z", used: 30, long: true }), now), null);
+  assert.equal(limitForecast(one(50, "2026-11-03T20:00:00Z", { from: "2026-11-03T10:00:00Z", used: 50, long: false }), now), null);
+  assert.equal(limitForecast(one(50, "2026-11-03T20:00:00Z", null), now), null);
+  assert.equal(limitForecast(one(100, "2026-11-03T20:00:00Z", { from: "2026-11-03T10:00:00Z", used: 30, long: false }), now), null);
+  assert.equal(limitForecast(one(90, "2026-11-03T20:00:00Z", { from: "2026-11-03T10:00:00Z", used: 30, long: false }, { refused: 1 }), now), null);
 });

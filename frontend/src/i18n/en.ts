@@ -2168,6 +2168,8 @@ export const en = {
   "limits.under": "under {percent}",
   // {ago} is how long ago, such as "12 min ago".
   "limits.reported": "reported {ago}",
+  "limits.forecast.reached": "At this pace reached {when}",
+  "limits.forecast.atReset": "At this pace about {percent} at the reset",
   "limits.hasReset": "has reset",
   "limits.resetsInMinutes": "resets in {minutes} min",
   "limits.resetsInHours": "resets in {hours} h {minutes} min",

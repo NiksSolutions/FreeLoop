@@ -1,6 +1,6 @@
 // An account's limits as agents reported them (GUI-028). Pure, so limits.test.ts
 // covers it. A report comes back with a model call, so what is shown may be old.
-import { numberFormat, t, type PlainKey } from "./i18n.ts";
+import { locale, numberFormat, t, type PlainKey } from "./i18n.ts";
 
 export type LimitPeriodRow = {
   source: string;
@@ -12,6 +12,8 @@ export type LimitPeriodRow = {
   lastReport: string | Date;
   warned: number;
   refused: number;
+  // Where the run stood at the start of the stretch its pace is read over.
+  pace?: { from: string | Date; used: number; long: boolean } | null;
 };
 
 export type CurrentLimit = {
@@ -23,6 +25,7 @@ export type CurrentLimit = {
   resetsAt: Date;
   lastReport: Date;
   state: "ok" | "warning" | "refused" | "reset";
+  pace: { from: Date; used: number; long: boolean } | null;
 };
 
 const time = (t: string | Date) => new Date(t).getTime() || 0;
@@ -52,6 +55,7 @@ export function currentLimits(periods: readonly LimitPeriodRow[], now: Date = ne
       resetsAt: new Date(p.resetsAt),
       lastReport: new Date(p.lastReport),
       state,
+      pace: p.pace ? { from: new Date(p.pace.from), used: p.pace.used, long: p.pace.long } : null,
     };
   });
   return out.sort((a, b) => a.resetsAt.getTime() - b.resetsAt.getTime() || a.key.localeCompare(b.key));
@@ -115,3 +119,35 @@ export const LIMIT_STATE_LABEL: Record<CurrentLimit["state"], PlainKey | null> =
   refused: "limits.state.refused",
   reset: "limits.state.reset",
 };
+
+// A forecast needs a stretch this long to read a pace from, and this much of a rise:
+// a few minutes of one busy session say little about the hours to come.
+const MIN_STRETCH_MS = { short: 20 * 60000, long: 6 * 3600000 };
+const MIN_RISE = 1;
+
+// When the limit would be reached at the pace of late, or what share it would stand at
+// when it resets.
+export type LimitForecast = { reachedAt: Date } | { atReset: number };
+
+// limitForecast carries a run's pace forward (GUI-028): the rise since the start of its
+// stretch, over the time up to now, so a pause slows the pace instead of freezing it.
+// It says nothing without enough to go on, or once the limit is reached. Use outside
+// the app takes from the same limit unseen, so this is the pace of the reports only.
+export function limitForecast(l: CurrentLimit, now: Date = new Date()): LimitForecast | null {
+  if (!l.pace || l.used === null || l.used >= 100 || l.state === "refused" || l.state === "reset") return null;
+  const stretch = now.getTime() - l.pace.from.getTime();
+  const rise = l.used - l.pace.used;
+  if (stretch < (l.pace.long ? MIN_STRETCH_MS.long : MIN_STRETCH_MS.short) || rise < MIN_RISE) return null;
+  const perMs = rise / stretch;
+  const reached = now.getTime() + (100 - l.used) / perMs;
+  if (reached < l.resetsAt.getTime()) return { reachedAt: new Date(reached) };
+  return { atReset: l.used + perMs * (l.resetsAt.getTime() - now.getTime()) };
+}
+
+// forecastText says a forecast in words: a time today, or a weekday and a time.
+export function forecastText(f: LimitForecast, now: Date = new Date()): string {
+  if ("atReset" in f) return t("limits.forecast.atReset", { percent: percentText(f.atReset) });
+  const today = f.reachedAt.toDateString() === now.toDateString();
+  const when = f.reachedAt.toLocaleString(locale(), today ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  return t("limits.forecast.reached", { when });
+}

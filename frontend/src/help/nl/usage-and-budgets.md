@@ -37,7 +37,7 @@ Prijzen komen uit **Instellingen → Kosten**. Modellen van Anthropic, OpenAI en
 
 ## Limieten van agents
 
-Het onderdeel Limieten van het tabblad **Overzicht** toont hoeveel van een accountlimiet een agent als verbruikt heeft gemeld, wanneer die opnieuw begint en hoe oud de melding is. Een limiet kan **Dicht bij de limiet** of **Limiet bereikt** aangeven.
+Het onderdeel Limieten van het tabblad **Overzicht** toont hoeveel van een accountlimiet een agent als verbruikt heeft gemeld, wanneer die opnieuw begint en hoe oud de melding is. Een limiet kan **Dicht bij de limiet** of **Limiet bereikt** aangeven. Heeft een agent een paar keer gemeld, dan zegt de tegel ook wanneer de limiet in het recente tempo bereikt zou zijn, of hoe vol die ongeveer is bij de reset. Verbruik buiten Freeloop zit niet in dat tempo.
 
 Freeloop vraagt geen enkele leverancier om deze cijfers. Ze komen mee met de eigen modelaanroepen van een agent, dus een limiet verschijnt pas na de volgende aanroep van de agent. API-keys en lokale modellen melden er geen.
 

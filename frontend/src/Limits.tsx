@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import { EngineService, EVENT_NAME } from "./api.ts";
 import { since } from "./board.ts";
-import { currentLimits, LIMIT_STATE_LABEL, limitSummaries, percentText, reportAge, resetText, type LimitPeriodRow } from "./limits.ts";
+import { currentLimits, forecastText, limitForecast, LIMIT_STATE_LABEL, limitSummaries, percentText, reportAge, resetText, type LimitPeriodRow } from "./limits.ts";
 import { t, type PlainKey } from "./i18n.ts";
 
 const COLUMNS: PlainKey[] = ["limits.col.limit", "limits.col.runs", "limits.col.averagePeak", "limits.col.highest", "limits.col.close", "limits.col.reached"];
@@ -45,7 +45,11 @@ export default function Limits({ compact = false, show = compact ? "tiles" : "bo
   return (
     <div className={compact ? "limits limits-compact" : "limits"}>
       {show !== "history" && <div className="limits-tiles">
-        {current.map((l) => (
+        {current.map((l) => {
+          // In a pane only the forecast that matters shows: the limit reached before it resets.
+          const ahead = limitForecast(l, now);
+          const forecast = ahead && (!compact || "reachedAt" in ahead) ? ahead : null;
+          return (
           <div key={l.key} className={`limit-tile limit-${l.state}`}>
             <span className="limit-head">
               <span className="muted">
@@ -71,8 +75,10 @@ export default function Limits({ compact = false, show = compact ? "tiles" : "bo
             )}
             {LIMIT_STATE_LABEL[l.state] && <span className="limit-state">{t(LIMIT_STATE_LABEL[l.state]!)}</span>}
             <span className="muted">{[l.used !== null ? resetText(l.resetsAt, now) : "", reportAge(l.lastReport, now, since)].filter(Boolean).join(" · ")}</span>
+            {forecast && <span className={"reachedAt" in forecast ? "limit-forecast limit-forecast-reached" : "limit-forecast muted"}>{forecastText(forecast, now)}</span>}
           </div>
-        ))}
+          );
+        })}
       </div>}
       {show !== "tiles" && summaries.length > 0 && (
         <table className="limits-history">

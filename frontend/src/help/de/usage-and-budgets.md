@@ -37,7 +37,7 @@ Die Preise kommen aus **Einstellungen → Kosten**. Modelle von Anthropic, OpenA
 
 ## Limits der Agenten
 
-Der Abschnitt Nutzungslimits im Reiter **Übersicht** zeigt, wie viel eines Kontolimits ein Agent als verbraucht gemeldet hat, wann es zurückgesetzt wird und wie alt die Meldung ist. Ein Limit kann **Nahe am Limit** oder **Limit erreicht** lauten.
+Der Abschnitt Nutzungslimits im Reiter **Übersicht** zeigt, wie viel eines Kontolimits ein Agent als verbraucht gemeldet hat, wann es zurückgesetzt wird und wie alt die Meldung ist. Ein Limit kann **Nahe am Limit** oder **Limit erreicht** lauten. Hat ein Agent einige Male gemeldet, sagt die Kachel auch, wann das Limit beim Tempo der letzten Zeit erreicht wäre, oder wie voll es beim Zurücksetzen etwa sein wird. Verbrauch außerhalb von Freeloop ist in diesem Tempo nicht enthalten.
 
 Freeloop fragt keinen Hersteller nach diesen Zahlen. Sie kommen mit den eigenen Modellaufrufen eines Agenten, sodass ein Limit erst nach dem nächsten Aufruf des Agenten erscheint. API-Keys und lokale Modelle melden keine.
 

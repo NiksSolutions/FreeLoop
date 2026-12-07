@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/store"
 )
 
 // GUI-028: an agent's window for use beyond the plan is not shown beside the
@@ -36,5 +37,34 @@ func TestTheOverageWindowIsNotShown(t *testing.T) {
 	}
 	if len(shown) != 1 || shown[0].Window != "five_hour" {
 		t.Errorf("shown: %+v", shown)
+	}
+}
+
+// GUI-028: a pace is read from where a run stood at the start of its stretch: the
+// whole of a run of hours, the last two days of a run of days, and nothing from too
+// few reports or a run that has reset.
+func TestLimitPaces(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	at := func(h float64) time.Time { return now.Add(time.Duration(h * float64(time.Hour))) }
+	point := func(window string, resets, when, used float64) store.LimitPoint {
+		return store.LimitPoint{Source: "Agent", Window: window, ResetsAt: at(resets), At: at(when), Used: used}
+	}
+	got := limitPaces([]store.LimitPoint{
+		// A run of hours: from its first report.
+		point("five_hour", 2, -3, 10), point("five_hour", 2, -2, 30), point("five_hour", 2, -1, 28), point("five_hour", 2, -0.5, 50),
+		// A run of days: from two days ago, with the peak reached by then.
+		point("seven_day", 72, -90, 5), point("seven_day", 72, -60, 20), point("seven_day", 72, -50, 18), point("seven_day", 72, -30, 30), point("seven_day", 72, -1, 44),
+		// Two reports say no pace; nor does a run that is over.
+		point("thin", 2, -1, 10), point("thin", 2, -0.5, 20),
+		point("over", -1, -5, 10), point("over", -1, -4, 20), point("over", -1, -3, 30),
+	}, now)
+	if len(got) != 2 {
+		t.Fatalf("%d paces: %+v", len(got), got)
+	}
+	if p := got[limitRun{"Agent", "five_hour", at(2).Unix()}]; !p.From.Equal(at(-3)) || p.Used != 10 || p.Long {
+		t.Errorf("the run of hours: %+v", p)
+	}
+	if p := got[limitRun{"Agent", "seven_day", at(72).Unix()}]; !p.From.Equal(at(-48)) || p.Used != 20 || !p.Long {
+		t.Errorf("the run of days: %+v", p)
 	}
 }

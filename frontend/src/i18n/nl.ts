@@ -1935,6 +1935,8 @@ export const nl = translationOf<typeof en>()({
   "limits.col.reached": "Bereikt",
   "limits.under": "minder dan {percent}",
   "limits.reported": "{ago} gemeld",
+  "limits.forecast.reached": "In dit tempo bereikt: {when}",
+  "limits.forecast.atReset": "In dit tempo ongeveer {percent} bij de reset",
   "limits.hasReset": "is opnieuw begonnen",
   "limits.resetsInMinutes": "begint over {minutes} min opnieuw",
   "limits.resetsInHours": "begint over {hours} uur {minutes} min opnieuw",

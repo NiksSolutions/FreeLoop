@@ -1568,3 +1568,14 @@
 .pane-efficiency > p {
   margin: 0;
 }
+
+/* A limit's forecast (GUI-028): the one that says it will be reached stands out. */
+.limit-forecast {
+  font-size: calc(12rem / 14);
+}
+.limit-forecast-reached {
+  color: var(--warn);
+}
+.limits-compact .limit-forecast {
+  font-size: 0.8em;
+}

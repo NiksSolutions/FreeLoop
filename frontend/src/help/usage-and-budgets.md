@@ -37,7 +37,7 @@ Prices come from **Settings → Costs**. Anthropic, OpenAI and Google models use
 
 ## Agent limits
 
-The Limits section of the **Overview** tab shows how much of an account limit an agent has reported using, when it resets and how old the report is. A limit can read **Close to the limit** or **Limit reached**.
+The Limits section of the **Overview** tab shows how much of an account limit an agent has reported using, when it resets and how old the report is. A limit can read **Close to the limit** or **Limit reached**. Once an agent has reported a few times, the tile also says when the limit would be reached at the recent pace, or about how full it will be when it resets. Use outside Freeloop is not in that pace.
 
 Freeloop asks no vendor for these numbers. They come with an agent's own model calls, so a limit appears only after the agent's next call. API keys and local models report none.
 
