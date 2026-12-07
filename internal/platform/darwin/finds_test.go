@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,9 @@ import (
 // the project, which keeps its own; a folder with nothing it names below moves; only
 // where a pattern's matches can lie is looked through; and a walk too long refuses.
 func TestNoMoveFound(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sandbox reads these patterns on Windows (OQ-044)")
+	}
 	root := environment.Canonical(t.TempDir())
 	for _, f := range []string{"src/a/b/keys/x", "src/c/notes", "lib/keys/y", "deep/sub/.env", "free/z"} {
 		os.MkdirAll(filepath.Dir(filepath.Join(root, f)), 0o755)
