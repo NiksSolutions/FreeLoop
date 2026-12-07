@@ -36,6 +36,8 @@ func TestSubscriptionValues(t *testing.T) {
 		{Source: "Claude Code", Window: "seven_day", ResetsAt: at("2026-10-12"), Peak: 64},
 		{Source: "Claude Code", Window: "seven_day", ResetsAt: at("2026-11-02"), Peak: 91}, // from October 26
 		{Source: "Claude Code", Window: "five_hour", ResetsAt: at("2026-11-20"), Peak: 100},
+		// Use beyond the plan is not the weekly limit (GUI-028).
+		{Source: "Claude Code", Window: "seven_day_overage_included", ResetsAt: at("2026-10-12"), Peak: 100},
 		{Source: "Codex", Window: "seven_day", ResetsAt: at("2026-11-20"), Peak: 99},
 	}
 	subs := []config.Subscription{{Agent: "claude-code", Name: "Max", Price: 200}}

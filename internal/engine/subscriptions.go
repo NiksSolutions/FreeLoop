@@ -111,7 +111,7 @@ func subscriptionValues(subs []config.Subscription, names map[string]string, row
 			}
 			for _, p := range periods {
 				// A week that overlaps the month, from the reset that ends it.
-				if p.Source == v.AgentName && strings.HasPrefix(p.Window, "seven_day") && p.ResetsAt.After(start) && p.ResetsAt.Add(-week).Before(end) {
+				if p.Source == v.AgentName && strings.HasPrefix(p.Window, "seven_day") && shownLimit(p.Window) && p.ResetsAt.After(start) && p.ResetsAt.Add(-week).Before(end) {
 					m.WeeklyPeak = max(m.WeeklyPeak, p.Peak)
 				}
 			}

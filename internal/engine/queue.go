@@ -343,7 +343,7 @@ func (p LimitPeriod) holds(now time.Time) bool {
 // limit and when it resets (GUI-028). The one resetting last wins.
 func (e *Engine) agentsAtLimit(ctx context.Context, now time.Time) map[string]limitHold {
 	out := map[string]limitHold{}
-	periods, err := e.Limits(ctx)
+	periods, err := e.limitPeriods(ctx)
 	if err != nil {
 		return out
 	}

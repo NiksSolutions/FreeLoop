@@ -305,7 +305,7 @@ func (e *Engine) limitValues(ctx context.Context, since time.Time, price func(st
 	var order []key
 	for _, sp := range spans {
 		step := sp.Peak - sp.FirstUse
-		if step < minLimitStep || sp.Reports < minLimitReports || sp.PeakAt.Before(since) {
+		if step < minLimitStep || sp.Reports < minLimitReports || sp.PeakAt.Before(since) || !shownLimit(sp.Window) {
 			continue
 		}
 		rows, err := e.store.BucketUsage(ctx, sp.First, sp.PeakAt, sp.Harnesses)
