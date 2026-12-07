@@ -53,6 +53,18 @@ export const MCP_SUGGESTIONS: McpSuggestion[] = [
     signIn: "oauth",
     docs: "https://linear.app/docs/mcp",
   },
+  // Atlassian's own remote server, for Jira and Confluence in the cloud (address checked
+  // against Atlassian's documentation on 2026-12-07).
+  {
+    id: "jira",
+    name: "Jira",
+    description: "mcp.suggest.jira.description",
+    reach: "mcp.suggest.jira.reach",
+    transport: "http",
+    url: "https://mcp.atlassian.com/v2/mcp",
+    signIn: "oauth",
+    docs: "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/",
+  },
   {
     id: "sentry",
     name: "Sentry",

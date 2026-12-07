@@ -2393,7 +2393,7 @@ await step("suggested MCP servers are added through the usual form", async () =>
   (await until("the entry", () => all(".palette-item").find((i) => i.querySelector(".palette-title")?.textContent === "MCP servers"), 4000)).click();
   await until("the suggestions", () => all(".mcp-suggestion").length > 0, 8000);
   const names = all(".mcp-suggestion strong").map((e) => e.textContent);
-  check("six servers are suggested", names.join(",") === "GitHub,Linear,Sentry,Notion,Context7,Playwright", names.join(","));
+  check("seven servers are suggested", names.join(",") === "GitHub,Linear,Jira,Sentry,Notion,Context7,Playwright", names.join(","));
   check("each says where it runs", all(".mcp-suggestion").every((c) => /remote|runs locally/.test(c.textContent)));
   named("button", "Add Context7").click();
   const url = await until("the form", () => withText("label", "URL")?.querySelector("input"), 4000);

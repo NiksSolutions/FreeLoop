@@ -2679,6 +2679,8 @@ export const de = translationOf<typeof en>()({
   "mcp.suggest.github.hint": "Bearer, gefolgt von einem persönlichen GitHub-Zugriffstoken",
   "mcp.suggest.linear.description": "Issues, Projekte und Kommentare im eigenen Linear-Arbeitsbereich.",
   "mcp.suggest.linear.reach": "Läuft bei Linear, im eigenen Namen, nach der Anmeldung.",
+  "mcp.suggest.jira.description": "Issues in Jira und Seiten in Confluence, auf der eigenen Atlassian-Cloud-Site.",
+  "mcp.suggest.jira.reach": "Läuft bei Atlassian, im eigenen Namen, nach der Anmeldung. Die Administration der Site muss es gegebenenfalls erst erlauben.",
   "mcp.suggest.sentry.description": "Fehler, Issues und Releases in der eigenen Sentry-Organisation.",
   "mcp.suggest.sentry.reach": "Läuft bei Sentry, im eigenen Namen, nach der Anmeldung.",
   "mcp.suggest.notion.description": "Seiten und Datenbanken im eigenen Notion-Arbeitsbereich.",

@@ -41,7 +41,7 @@ MCP-Server geben einem Agenten zusätzliche Werkzeuge. Sie laufen als Befehl auf
 | Geheimnisse | Liegen in {{dem macOS-Schlüsselbund|der Windows-Anmeldeinformationsverwaltung|dem Schlüsselbund des Systems}} und werden als Variablen übergeben oder als Header gesendet. |
 | Seine Werkzeuge in jeder Sitzung anbieten | Schaltet den Server für alle ein. Ein Profil kann ausgeschaltete Server hinzufügen. |
 
-Am schnellsten geht es mit **Vorschläge** weiter unten auf derselben Seite: GitHub, Linear, Sentry, Notion, Context7 und Playwright. **Hinzufügen…** füllt das Formular aus; gespeichert und freigegeben wird wie bei jedem anderen Server. Jede Karte sagt, wo der Server läuft und was er erreichen kann.
+Am schnellsten geht es mit **Vorschläge** weiter unten auf derselben Seite: GitHub, Linear, Jira, Sentry, Notion, Context7 und Playwright. **Hinzufügen…** füllt das Formular aus; gespeichert und freigegeben wird wie bei jedem anderen Server. Jede Karte sagt, wo der Server läuft und was er erreichen kann.
 
 **Ein Verzeichnis durchsuchen…** füllt das Formular aus dem offiziellen MCP-Verzeichnis oder einer eigenen Adresse aus. **Aus Claude Code importieren…** kopiert Server aus den Einstellungen von Claude Code.
 

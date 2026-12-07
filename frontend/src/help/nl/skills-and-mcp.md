@@ -41,7 +41,7 @@ MCP-servers geven een agent extra hulpprogramma's. Ze draaien als opdracht op de
 | Geheimen | Bewaard in {{de macOS-sleutelhanger|Windows Referentiebeheer|de sleutelbos van het systeem}} en doorgegeven als variabelen of verstuurd als headers. |
 | De hulpprogramma's ervan in elke sessie aanbieden | Zet de server voor iedereen aan. Een profiel kan servers toevoegen die uit staan. |
 
-De snelste start is **Suggesties**, verderop op dezelfde pagina: GitHub, Linear, Sentry, Notion, Context7 en Playwright. **Toevoegen…** vult het formulier in; opslaan en goedkeuren gaat zoals bij elke andere server. Elke kaart vermeldt waar de server draait en wat hij kan bereiken.
+De snelste start is **Suggesties**, verderop op dezelfde pagina: GitHub, Linear, Jira, Sentry, Notion, Context7 en Playwright. **Toevoegen…** vult het formulier in; opslaan en goedkeuren gaat zoals bij elke andere server. Elke kaart vermeldt waar de server draait en wat hij kan bereiken.
 
 **Een register doorzoeken…** vult het formulier in vanuit het officiële MCP-register of een eigen adres. **Importeren uit Claude Code…** kopieert servers uit de instellingen van Claude Code.
 

@@ -3016,6 +3016,8 @@ export const en = {
   "mcp.suggest.github.hint": "Bearer followed by a GitHub personal access token",
   "mcp.suggest.linear.description": "Issues, projects and comments in your Linear workspace.",
   "mcp.suggest.linear.reach": "Runs at Linear, as you, once you sign in.",
+  "mcp.suggest.jira.description": "Issues in Jira and pages in Confluence, on your Atlassian cloud site.",
+  "mcp.suggest.jira.reach": "Runs at Atlassian, as you, once you sign in. Your site's admin may have to allow it first.",
   "mcp.suggest.sentry.description": "Errors, issues and releases in your Sentry organization.",
   "mcp.suggest.sentry.reach": "Runs at Sentry, as you, once you sign in.",
   "mcp.suggest.notion.description": "Pages and databases in your Notion workspace.",

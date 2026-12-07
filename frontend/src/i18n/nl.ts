@@ -2671,6 +2671,8 @@ export const nl = translationOf<typeof en>()({
   "mcp.suggest.github.hint": "Bearer, gevolgd door een persoonlijk GitHub-toegangstoken",
   "mcp.suggest.linear.description": "Issues, projecten en opmerkingen in de eigen Linear-werkruimte.",
   "mcp.suggest.linear.reach": "Draait bij Linear, op eigen naam, na het aanmelden.",
+  "mcp.suggest.jira.description": "Issues in Jira en pagina's in Confluence, op de eigen Atlassian-cloudsite.",
+  "mcp.suggest.jira.reach": "Draait bij Atlassian, op eigen naam, na het aanmelden. De beheerder van de site moet het mogelijk eerst toestaan.",
   "mcp.suggest.sentry.description": "Fouten, issues en releases in de eigen Sentry-organisatie.",
   "mcp.suggest.sentry.reach": "Draait bij Sentry, op eigen naam, na het aanmelden.",
   "mcp.suggest.notion.description": "Pagina's en databases in de eigen Notion-werkruimte.",
