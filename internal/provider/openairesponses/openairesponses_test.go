@@ -278,3 +278,45 @@ func TestNoToolCalls(t *testing.T) {
 		}
 	}
 }
+
+// Issue 120: a call cut off at the output limit keeps the arguments it got, which are
+// not JSON, so the loop's cut-off guard refuses it instead of running it with none; a
+// call with no arguments at all still has {}.
+func TestACutOffCallKeepsItsArguments(t *testing.T) {
+	cutOff := []string{
+		`{"type":"response.created","sequence_number":0,"response":{"id":"resp_2","object":"response","status":"in_progress","output":[]}}`,
+		`{"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"write_file","arguments":"","status":"in_progress"}}`,
+		`{"type":"response.function_call_arguments.delta","sequence_number":2,"item_id":"fc_1","output_index":0,"delta":"{\"path\":\"notes.txt\",\"content\":\"half of i"}`,
+		`{"type":"response.output_item.added","sequence_number":3,"output_index":1,"item":{"id":"fc_2","type":"function_call","call_id":"call_2","name":"list_dir","arguments":"","status":"in_progress"}}`,
+		`{"type":"response.incomplete","sequence_number":4,"response":{"id":"resp_2","object":"response","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[` +
+			`{"id":"fc_1","type":"function_call","call_id":"call_1","name":"write_file","arguments":"{\"path\":\"notes.txt\",\"content\":\"half of i","status":"incomplete"},` +
+			`{"id":"fc_2","type":"function_call","call_id":"call_2","name":"list_dir","arguments":"","status":"incomplete"}` +
+			`],"usage":{"input_tokens":10,"output_tokens":5}}}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { sse(w, cutOff) }))
+	defer srv.Close()
+	p := New(Options{ID: "o", BaseURL: srv.URL, APIKey: "k"})
+	ch, err := p.Stream(context.Background(), provider.ChatRequest{Model: "gpt-5.5", Messages: []provider.Message{{Role: provider.RoleUser, Parts: []provider.Part{{Type: provider.PartText, Text: "write it"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var done provider.Event
+	for ev := range ch {
+		if ev.Type == provider.EventError {
+			t.Fatal(ev.Err)
+		}
+		if ev.Type == provider.EventDone {
+			done = ev
+		}
+	}
+	calls := done.Message.ToolCalls()
+	if len(calls) != 2 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if json.Valid(calls[0].Input) || string(calls[0].Input) != `{"path":"notes.txt","content":"half of i` {
+		t.Errorf("the cut-off call's input = %s; the loop would run it", calls[0].Input)
+	}
+	if string(calls[1].Input) != `{}` {
+		t.Errorf("a call with no arguments = %q", calls[1].Input)
+	}
+}

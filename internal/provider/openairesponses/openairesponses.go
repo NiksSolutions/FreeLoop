@@ -339,8 +339,11 @@ func fromResponse(r responses.Response) (provider.Message, provider.StopReason) 
 			})
 		case "function_call":
 			fc := item.AsFunctionCall()
+			// A call cut off at the output limit keeps what it got, which is not JSON, so
+			// the loop refuses it as cut off rather than running it with no arguments
+			// (issue 120); the loop puts {} in its place when the history goes again.
 			input := json.RawMessage(fc.Arguments)
-			if !json.Valid(input) {
+			if strings.TrimSpace(fc.Arguments) == "" {
 				input = json.RawMessage(`{}`)
 			}
 			out.Parts = append(out.Parts, provider.Part{Type: provider.PartToolUse, ToolCallID: fc.CallID, ToolName: fc.Name, Input: input})
