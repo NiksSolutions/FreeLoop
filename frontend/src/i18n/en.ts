@@ -1588,6 +1588,9 @@ export const en = {
   "usagePage.limits": "Limits",
   "usagePage.subscriptions": "Subscriptions",
   "usagePage.showInPane": "Show in a pane",
+  "usagePage.tab.overview": "Overview",
+  "usagePage.showAll": "Show all {count}",
+  "usagePage.showFewer": "Show fewer",
   "usagePage.tab.tokens": "Tokens and cost",
   "usagePage.tab.activity": "Activity",
   "usagePage.tab.approvals": "Approvals",
@@ -1816,6 +1819,7 @@ export const en = {
   "overview.longestStreak": "Longest streak, of {days} active",
   "overview.calendar": "Tokens per day, last 12 months",
   "overview.pointHint": "Point at a day to see it. Its colour is the model used most, its strength how much was used.",
+  "overview.lastWeeks": "The last {weeks} weeks.",
   "overview.tableSummary": "The days as a table",
   // What a day says, spoken and in the readout; {tokens} is a short count such as 12K.
   "overview.dayUse": "{date}: {tokens} tokens, {models}",
@@ -2071,6 +2075,8 @@ export const en = {
   "usagePane.view.year": "Last 12 months",
   "usagePane.view.tokens": "Tokens",
   "usagePane.view.models": "By model",
+  "usagePane.view.efficiency": "Efficiency",
+  "paneEfficiency.range": "Last {days} days",
   "usagePane.views": "Usage views",
   // {view} is the name of the view an arrow goes to.
   "usagePane.previous": "Previous view: {view}",

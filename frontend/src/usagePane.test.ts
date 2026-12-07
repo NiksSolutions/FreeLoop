@@ -9,7 +9,7 @@ test("the views go round in both directions", () => {
   assert.equal(cycleView(0, 1, n), 1);
   assert.equal(cycleView(n - 1, 1, n), 0);
   assert.equal(cycleView(0, -1, n), n - 1);
-  assert.equal(cycleView(2, -5, n), cycleView(2, -1, n));
+  assert.equal(cycleView(2, -n, n), 2);
   assert.equal(cycleView(0, 1, 0), 0);
 });
 
@@ -35,9 +35,9 @@ test("a period is the last days up to today, against the same span before", () =
 
 // GUI-048: the views are named in the language in force.
 test("the views' names follow the language", () => {
-  assert.deepEqual(PANE_VIEWS.map((v) => t(v.label)), ["Recent hours", "Last 12 months", "Tokens", "By model"]);
+  assert.deepEqual(PANE_VIEWS.map((v) => t(v.label)), ["Recent hours", "Last 12 months", "Tokens", "By model", "Efficiency"]);
   setLanguage("de");
-  assert.deepEqual(PANE_VIEWS.map((v) => t(v.label)), ["Letzte Stunden", "Letzte 12 Monate", "Token", "Nach Modell"]);
+  assert.deepEqual(PANE_VIEWS.map((v) => t(v.label)), ["Letzte Stunden", "Letzte 12 Monate", "Token", "Nach Modell", "Effizienz"]);
   setLanguage("nl");
   assert.equal(t(PANE_VIEWS[0].label), "Afgelopen uren");
   setLanguage("en");

@@ -1,8 +1,8 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { compact, withoutCacheReads, type Row } from "./analytics.ts";
 import { duration, weekdayName, type ActivityRow } from "./activity.ts";
 import { EngineService } from "./api.ts";
-import { calendar, dayLevel, longestChat, modelName, monthLabels, usageOverview, type CalendarDay } from "./overview.ts";
+import { calendar, dayLevel, longestChat, modelName, monthLabels, usageOverview, weeksThatFit, type CalendarDay } from "./overview.ts";
 import { locale, t } from "./i18n.ts";
 
 // The overview at the top of the usage page (GUI-033): a year's totals and a calendar with
@@ -16,8 +16,8 @@ const STEP = [32, 48, 64, 80, 100];
 
 const dateLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(locale(), { weekday: "short", year: "numeric", month: "short", day: "numeric" });
 
-// compact is for the usage pane (GUI-038): its header names the view, the grid opens on
-// today, and the days as a table stay on the usage page.
+// compact is for the usage pane (GUI-038): its header names the view, and the days as a
+// table stay on the usage page. The grid fits the width it has, in a pane and on the page.
 export default function UsageOverview({ cacheReads, compact: inPane = false, onError }: { cacheReads: boolean; compact?: boolean; onError: (err: unknown) => void }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [today, setToday] = useState("");
@@ -59,7 +59,22 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
   const loc = locale();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the language is a cache key: the words come from t(), which reads it
   const overview = useMemo(() => usageOverview(shown, today), [shown, today, loc]);
-  const weeks = useMemo(() => (today ? calendar(shown, today) : []), [shown, today]);
+  const year = useMemo(() => (today ? calendar(shown, today) : []), [shown, today]);
+  // As many weeks as the width holds, the latest ones: nothing here scrolls sideways.
+  const grid = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const loaded = rows !== null;
+  useLayoutEffect(() => {
+    const box = grid.current;
+    if (!box) return;
+    const measure = () => setWidth(box.clientWidth);
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(box);
+    return () => sizes.disconnect();
+  }, [loaded]);
+  const fit = useMemo(() => weeksThatFit(width, year.length || undefined), [width, year.length]);
+  const weeks = useMemo(() => year.slice(-fit.weeks), [year, fit.weeks]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the language is a cache key: the words come from t(), which reads it
   const months = useMemo(() => monthLabels(weeks), [weeks, loc]);
   const chat = useMemo(() => longestChat(turns), [turns]);
@@ -89,27 +104,8 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
     return d.models.length > 3 ? t("overview.dayUseMore", { ...vars, count: d.models.length - 3 }) : t("overview.dayUse", vars);
   };
 
-  const grid = useRef<HTMLDivElement>(null);
-  // Today is at the right end: in a narrow pane, start there, and stay there while the
-  // grid and the pane settle their sizes. Scrolling by hand changes neither.
-  useEffect(() => {
-    const box = grid.current;
-    if (!inPane || !box) return;
-    const toToday = () => {
-      box.scrollLeft = box.scrollWidth;
-    };
-    toToday();
-    const sizes = new ResizeObserver(toToday);
-    sizes.observe(box);
-    if (box.firstElementChild) sizes.observe(box.firstElementChild);
-    return () => sizes.disconnect();
-  }, [inPane, weeks.length]);
   const [cursor, setCursor] = useState<{ w: number; d: number } | null>(null);
   const [pointed, setPointed] = useState<CalendarDay | null>(null);
-  // The newest days are what a narrow window should open on.
-  useEffect(() => {
-    if (grid.current) grid.current.scrollLeft = grid.current.scrollWidth;
-  }, [weeks.length]);
   const lastCell = useMemo(() => {
     const w = weeks.length - 1;
     if (w < 0) return { w: 0, d: 0 };
@@ -159,11 +155,11 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
           <Label text={t("overview.longestStreak", { days: streak(overview.activeDays) })} />
         </div>
       </div>
-      <div ref={grid} className="usage-calendar-scroll">
-        <div className="usage-calendar" role="group" aria-label={t("overview.calendar")} onKeyDown={onKey} onPointerLeave={() => setPointed(null)}>
+      <div ref={grid} className="usage-calendar-box">
+        <div className="usage-calendar" style={{ gridTemplateColumns: `1.75rem repeat(${weeks.length}, ${fit.cell}px)`, gridAutoRows: `${fit.cell}px` }} role="group" aria-label={t("overview.calendar")} onKeyDown={onKey} onPointerLeave={() => setPointed(null)}>
           <span />
           {weeks.map((_, w) => (
-            <span key={w} className="usage-calendar-month">
+            <span key={w} className={w > weeks.length - 4 ? "usage-calendar-month usage-calendar-month-end" : "usage-calendar-month"}>
               {months.find((m) => m.week === w)?.label ?? ""}
             </span>
           ))}
@@ -196,7 +192,7 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
         </div>
       </div>
       <p className="muted usage-calendar-readout" aria-hidden="true">
-        {pointed ? say(pointed) : t("overview.pointHint")}
+        {pointed ? say(pointed) : [weeks.length < year.length ? t("overview.lastWeeks", { weeks: weeks.length }) : "", t("overview.pointHint")].filter(Boolean).join(" ")}
       </p>
       <div className="usage-calendar-legend">
         {overview.models.map((m) => (

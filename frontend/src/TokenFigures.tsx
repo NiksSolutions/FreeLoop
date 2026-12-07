@@ -7,7 +7,9 @@ const percent = (share: number) => numberFormat({ style: "percent", maximumFract
 
 // The figures over a range of days, the same on the usage page and in the usage pane
 // (GUI-018, GUI-038), so the two cannot come to disagree.
-export default function TokenFigures({ now, delta, before, metric, priced, cacheReads }: { now: Totals; delta: number | null; before: string; metric: Metric; priced: boolean; cacheReads: boolean }) {
+// brief is for the page's Overview: the total, what went in and out and the cost; the
+// rest is the Tokens and cost tab's.
+export default function TokenFigures({ now, delta, before, metric, priced, cacheReads, brief = false }: { now: Totals; delta: number | null; before: string; metric: Metric; priced: boolean; cacheReads: boolean; brief?: boolean }) {
   return (
     <div className="usage-figures">
       <div className="usage-hero">
@@ -18,13 +20,15 @@ export default function TokenFigures({ now, delta, before, metric, priced, cache
       </div>
       <Tile label={t("tokenFigures.input")} value={compact(now.input)} />
       <Tile label={t("tokenFigures.output")} value={compact(now.output)} />
-      {cacheReads && <Tile label={t("tokenFigures.fromPromptCache")} value={percent(now.cacheShare)} note={t("tokenFigures.tokensRead", { tokens: compact(now.cacheRead) })} />}
-      <Tile label={t("tokenFigures.perCall")} value={compact(perCall(now))} note={t("tokenFigures.outputOfThem", { tokens: compact(now.calls ? now.output / now.calls : 0) })} />
-      <Tile
-        label={t("tokenFigures.perSession")}
-        value={compact(now.sessions ? value(now, "tokens") / now.sessions : 0)}
-        note={t("tokenFigures.callsInSessions", { calls: compact(now.calls), count: now.sessions })}
-      />
+      {!brief && cacheReads && <Tile label={t("tokenFigures.fromPromptCache")} value={percent(now.cacheShare)} note={t("tokenFigures.tokensRead", { tokens: compact(now.cacheRead) })} />}
+      {!brief && <Tile label={t("tokenFigures.perCall")} value={compact(perCall(now))} note={t("tokenFigures.outputOfThem", { tokens: compact(now.calls ? now.output / now.calls : 0) })} />}
+      {!brief && (
+        <Tile
+          label={t("tokenFigures.perSession")}
+          value={compact(now.sessions ? value(now, "tokens") / now.sessions : 0)}
+          note={t("tokenFigures.callsInSessions", { calls: compact(now.calls), count: now.sessions })}
+        />
+      )}
       {metric === "tokens" && priced && <Tile label={t("tokenFigures.cost")} value={formatCost(now.cost)} />}
     </div>
   );

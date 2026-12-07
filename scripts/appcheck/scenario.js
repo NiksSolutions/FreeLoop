@@ -1073,6 +1073,9 @@ await step("Escape cancels renaming in the header", async () => {
 
 await step("the year at a glance", async () => {
   named(".footer-links button", "Usage").click();
+  // The year is the Activity tab's opening; the page itself opens on its Overview.
+  check("the usage page opens on its Overview", (await until("the tabs", () => document.querySelector("#usage-tab-overview"), 8000)).getAttribute("aria-selected") === "true");
+  document.querySelector("#usage-tab-activity").click();
   const box = await until("the overview", () => document.querySelector(".usage-overview"), 8000);
   const cells = await until("the calendar", () => { const c = all(".usage-calendar-day", box); return c.length > 300 && c; }, 8000);
   check("the calendar has a square per day", cells.length >= 365 && cells.length <= 371, `${cells.length} squares`);
@@ -1611,6 +1614,7 @@ await step("a subscription shows on the usage page, and with none it says where 
     await until("saved", () => !document.querySelector(".settings-save"), 8000);
   };
   named(".footer-links button", "Usage").click();
+  (await until("the efficiency tab", () => document.querySelector("#usage-tab-efficiency"), 8000)).click();
   const none = await until("no subscription", () => withText(".usage-subscriptions p", "No subscription declared"), 8000);
   withText("button", "Declare one beside the prices", none).click();
   (await until("Add a subscription", () => withText("button", "Add a subscription"), 5000)).click();
@@ -1621,6 +1625,7 @@ await step("a subscription shows on the usage page, and with none it says where 
   await save();
   document.querySelector(".settings-nav .settings-back").click();
   named(".footer-links button", "Usage").click();
+  (await until("the efficiency tab", () => document.querySelector("#usage-tab-efficiency"), 8000)).click();
   const card = await until("the subscription", () => document.querySelector(".subscription"), 8000);
   check("it names its plan, agent and price, with the month so far", /^Max for .+\$200\.00 a month/.test(card.textContent) && /, so far/.test(card.querySelector("tbody th")?.textContent ?? ""), card.textContent.slice(0, 200));
   document.querySelector(".settings-link").click();
@@ -2043,7 +2048,7 @@ await step("the usage pane cycles through its views", async () => {
   }
   const name = () => usage.querySelector(".usage-view-name")?.textContent;
   const arrow = (which) => usage.querySelector(`button[aria-label^="${which} view"]`);
-  const names = ["Recent hours", "Last 12 months", "Tokens", "By model"];
+  const names = ["Recent hours", "Last 12 months", "Tokens", "By model", "Efficiency"];
   const seen = [name()];
   for (let i = 0; i < names.length; i++) {
     arrow("Next").click();
@@ -2061,11 +2066,21 @@ await step("the usage pane cycles through its views", async () => {
     }
   };
   await to("Last 12 months");
-  const scroller = await until("the year grid", () => usage.querySelector(".usage-calendar-scroll"));
-  await until("the days", () => scroller.querySelector(".usage-calendar-day"));
-  await soon("the year opens on today", () => scroller.scrollWidth <= scroller.clientWidth || scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2, () => `${scroller.scrollLeft} of ${scroller.scrollWidth - scroller.clientWidth}`);
-  check("the year stays in its pane", scroller.getBoundingClientRect().right <= usage.getBoundingClientRect().right + 1);
+  const year = await until("the year grid", () => usage.querySelector(".usage-calendar-box"));
+  await until("the days", () => year.querySelector(".usage-calendar-day"));
+  // The grid shows the weeks its pane holds, the latest ones, and never scrolls.
+  const sideways = () => (usage.scrollWidth > usage.clientWidth + 1 ? `the pane ${usage.scrollWidth}/${usage.clientWidth}` : all("*", usage).filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.className} ${el.scrollWidth}/${el.clientWidth}`).join(", "));
+  await soon("the year fits its pane", () => !sideways() && year.querySelector(".usage-calendar").getBoundingClientRect().right <= usage.getBoundingClientRect().right + 1, sideways);
+  check("the year ends today", all(".usage-calendar-day", year).some((c) => c.getAttribute("tabindex") === "0"));
   check("the pane leaves the days as a table to the page", !usage.querySelector(".usage-calendar-table"));
+  check("the year view does not scroll sideways", !sideways(), sideways());
+  await to("Efficiency");
+  const paneTurn = (await until("the pane's tokens per turn", () => usage.querySelector(".pane-efficiency .usage-hero strong"), 20000))?.textContent;
+  check("the efficiency view has its figures", /\d/.test(paneTurn) && /Tokens per turn/.test(usage.querySelector(".pane-efficiency .usage-hero").textContent), paneTurn);
+  check("the efficiency view does not scroll sideways", !sideways(), sideways());
+  await to("By model");
+  await until("the models", () => usage.querySelector(".pane-shares li"));
+  check("the models view does not scroll sideways", !sideways(), sideways());
   await to("Tokens");
   const paneTotal = (await until("the pane's tokens", () => usage.querySelector(".usage-hero strong")))?.textContent;
   check("the tokens view has its figures", /\d/.test(paneTotal) && usage.querySelectorAll(".usage-tile").length >= 3, paneTotal);
@@ -2120,6 +2135,22 @@ await step("the usage pane cycles through its views", async () => {
   usage.querySelector('button[aria-label="Full usage page"]').click();
   const pageTotal = (await until("the usage page's tokens", () => document.querySelector(".usage-page .usage-hero strong"), 20000))?.textContent;
   check("the pane and the usage page agree", paneTotal === pageTotal, `${paneTotal} and ${pageTotal}`);
+  // Nothing on the page scrolls sideways, on any tab, at its own width and at a narrow one.
+  const page = document.querySelector(".usage-page");
+  for (const narrow of [false, true]) {
+    page.style.maxWidth = narrow ? "460px" : "";
+    for (const id of ["overview", "tokens", "activity", "approvals", "efficiency"]) {
+      document.querySelector(`#usage-tab-${id}`).click();
+      await sleep(400);
+      const wide = [page, ...all(".usage-card, .usage-overview, .limits, .usage-figures, .usage-filters, .usage-tabs", page)].filter((el) => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > page.getBoundingClientRect().right + 1).map((el) => `${el.className} ${el.scrollWidth}/${el.clientWidth}`);
+      check(`the ${id} tab does not scroll sideways${narrow ? " when narrow" : ""}`, wide.length === 0, wide.join(", "));
+      if (id === "efficiency" && !narrow) {
+        const pageTurn = (await until("the page's tokens per turn", () => document.querySelector("#usage-panel .usage-hero strong"), 20000))?.textContent;
+        check("the pane's efficiency and the page's agree", paneTurn === pageTurn, `${paneTurn} and ${pageTurn}`);
+      }
+    }
+  }
+  page.style.maxWidth = "";
   openSession("Check alpha");
   await until("the workspace", () => document.querySelector(".pane"));
   document.querySelector('.layout-switch button[aria-label="One pane"]')?.click();

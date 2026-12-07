@@ -143,3 +143,20 @@ export function longestChat(rows: { sessionId: string; kind: string; millis: num
   for (const [sessionId, millis] of by) if (millis > 0 && (!best || millis > best.millis)) best = { sessionId, millis };
   return best;
 }
+
+// The calendar's squares: at most CELL_MAX px and at least CELL_MIN, in a column of
+// LABEL px for the weekdays' names, GAP px apart.
+const CELL_MAX = 12;
+const CELL_MIN = 8;
+const CELL_GAP = 2;
+const LABEL = 30;
+
+// weeksThatFit says how many of a year's weeks a width holds and how big their squares
+// are, so the calendar never scrolls sideways: the squares shrink first, and below
+// their smallest the earliest weeks go, the latest staying.
+export function weeksThatFit(width: number, all = WEEKS): { weeks: number; cell: number } {
+  const room = Math.max(0, width - LABEL);
+  const cell = Math.floor(room / all) - CELL_GAP;
+  if (cell >= CELL_MIN) return { weeks: all, cell: Math.min(CELL_MAX, cell) };
+  return { weeks: Math.max(1, Math.min(all, Math.floor(room / (CELL_MIN + CELL_GAP)))), cell: CELL_MIN };
+}

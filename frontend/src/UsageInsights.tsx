@@ -1,10 +1,11 @@
 import { HELD_BY } from "./transcript.ts";
 import { useState } from "react";
-import { decisionStats, duration, heldStats, efficiency, eventCount, forecast, heatLevel, heatmap, perDay, repeatApprovals, sessionStats, timeUnit, toolStats, turnStats, WEEKDAYS, type ActivityRow, type EffRow, type Efficiency } from "./activity.ts";
+import { decisionStats, duration, heldStats, efficiency, eventCount, forecast, heatLevel, heatmap, perDay, repeatApprovals, sessionStats, timeUnit, toolStats, turnStats, WEEKDAYS, type ActivityRow, type EffRow, type Efficiency, type Forecast } from "./activity.ts";
 import { compact, days, weekStart, weeks } from "./analytics.ts";
 import { EngineService } from "./api.ts";
 import { formatCost } from "./cost.ts";
 import Heatmap from "./Heatmap.tsx";
+import { Short } from "./ShortTable.tsx";
 import UsageChart, { type Series } from "./UsageChart.tsx";
 import { locale, numberFormat, t, type PlainKey } from "./i18n.ts";
 
@@ -181,32 +182,36 @@ export function ActivityView({ rows: all, since, until, rangeLabel, onOpenSessio
 
       <div className="usage-card">
         <h3>{t("insights.activity.tools")}</h3>
-        <table className="usage-table">
+        <Short rows={tools}>
+{(shown) => (
+<table className="usage-table">
           <thead>
             <tr>
               <th>{t("insights.activity.tool")}</th>
               <th className="usage-share-col">{t("insights.activity.shareOfCalls")}</th>
               <th className="num">{t("insights.activity.calls")}</th>
-              <th className="num">{t("insights.failed")}</th>
+              <th className="num col-extra">{t("insights.failed")}</th>
               <th className="num">{t("insights.activity.failureRate")}</th>
               <th className="num">{t("insights.activity.averageTime")}</th>
-              <th className="num">{t("insights.activity.totalTime")}</th>
+              <th className="num col-extra">{t("insights.activity.totalTime")}</th>
             </tr>
           </thead>
           <tbody>
-            {tools.map((tool) => (
+            {shown.map((tool) => (
               <tr key={tool.name}>
                 <td>{tool.name || t("insights.activity.unnamedTool")}</td>
                 <Share value={tool.calls} max={maxCalls} label={percent(calls ? tool.calls / calls : 0)} />
                 <td className="num">{compact(tool.calls)}</td>
-                <td className="num">{tool.failures ? compact(tool.failures) : "–"}</td>
+                <td className="num col-extra">{tool.failures ? compact(tool.failures) : "–"}</td>
                 <td className="num">{tool.failures ? percent(tool.failureRate) : "–"}</td>
                 <td className="num">{duration(tool.average)}</td>
-                <td className="num">{duration(tool.millis)}</td>
+                <td className="num col-extra">{duration(tool.millis)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+)}
+</Short>
         <p className="muted usage-note">{t("insights.activity.toolsNote")}</p>
       </div>
 
@@ -238,7 +243,9 @@ export function ActivityView({ rows: all, since, until, rangeLabel, onOpenSessio
 
       <div className="usage-card">
         <h3>{t("insights.activity.busiest")}</h3>
-        <table className="usage-table">
+        <Short rows={sessions}>
+{(shown) => (
+<table className="usage-table">
           <thead>
             <tr>
               <th>{t("insights.session")}</th>
@@ -249,7 +256,7 @@ export function ActivityView({ rows: all, since, until, rangeLabel, onOpenSessio
             </tr>
           </thead>
           <tbody>
-            {sessions.map((s) => {
+            {shown.map((s) => {
               const r = rows.find((x) => x.sessionId === s.sessionId);
               return (
                 <tr key={s.sessionId}>
@@ -273,6 +280,8 @@ export function ActivityView({ rows: all, since, until, rangeLabel, onOpenSessio
             })}
           </tbody>
         </table>
+)}
+</Short>
       </div>
     </div>
   );
@@ -373,23 +382,25 @@ export function ApprovalsView({ rows: all, since, until, rangeLabel, onChanged, 
       {repeats.length > 0 && (
         <div className="usage-card">
           <h3>{t("insights.approvals.repeats")}</h3>
-          <table className="usage-table">
+          <Short rows={repeats.slice(0, 15)}>
+{(shown) => (
+<table className="usage-table">
             <thead>
               <tr>
                 <th>{t("insights.approvals.commandOrFile")}</th>
                 <th>{t("insights.activity.tool")}</th>
-                <th className="num">{t("insights.approvals.timesAllowed")}</th>
+                <th className="num col-extra">{t("insights.approvals.timesAllowed")}</th>
                 <th className="num">{t("insights.approvals.timeWaited")}</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {repeats.slice(0, 15).map((r) => {
+              {shown.map((r) => {
                 const id = `${r.tool}\t${r.command}\t${r.path}`;
                 return (
                   <tr key={id}>
                     <td className="usage-mono">{r.command || r.path}</td>
-                    <td>{r.tool}</td>
+                    <td className="col-extra">{r.tool}</td>
                     <td className="num">{compact(r.allowed)}</td>
                     <td className="num">{duration(r.waited)}</td>
                     <td className="num">
@@ -402,6 +413,8 @@ export function ApprovalsView({ rows: all, since, until, rangeLabel, onChanged, 
               })}
             </tbody>
           </table>
+)}
+</Short>
           <p className="muted usage-note">{t("insights.approvals.repeatsNote")}</p>
         </div>
       )}
@@ -415,8 +428,8 @@ export function ApprovalsView({ rows: all, since, until, rangeLabel, onChanged, 
               <th className="usage-share-col">{t("insights.share")}</th>
               <th className="num">{t("insights.approvals.decisions")}</th>
               <th className="num">{t("insights.approvals.allowed")}</th>
-              <th className="num">{t("insights.approvals.denied")}</th>
-              <th className="num">{t("insights.approvals.cancelled")}</th>
+              <th className="num col-extra">{t("insights.approvals.denied")}</th>
+              <th className="num col-extra">{t("insights.approvals.cancelled")}</th>
             </tr>
           </thead>
           <tbody>
@@ -426,8 +439,8 @@ export function ApprovalsView({ rows: all, since, until, rangeLabel, onChanged, 
                 <Share value={a.total} max={maxActor} label={percent(a.total / stats.total)} />
                 <td className="num">{compact(a.total)}</td>
                 <td className="num">{a.allowed ? compact(a.allowed) : "–"}</td>
-                <td className="num">{a.denied ? compact(a.denied) : "–"}</td>
-                <td className="num">{a.cancelled ? compact(a.cancelled) : "–"}</td>
+                <td className="num col-extra">{a.denied ? compact(a.denied) : "–"}</td>
+                <td className="num col-extra">{a.cancelled ? compact(a.cancelled) : "–"}</td>
               </tr>
             ))}
           </tbody>
@@ -485,32 +498,12 @@ export function EfficiencyView<R extends EffRow>({ usage, allUsage, rows, today,
   const projects = efficiency(usage, rows, projectOf);
   const pace = forecast(allUsage, today);
   const priced = models.some((m) => m.priced);
-  const sum = (f: (e: Efficiency) => number) => models.reduce((n, m) => n + f(m), 0);
-  const turns = sum((m) => m.turns);
-  const tokens = sum((m) => m.tokens);
-  const cost = sum((m) => m.cost);
-  const saved = sum((m) => m.saved);
   if (models.length === 0) {
     return <Empty note={t("insights.efficiency.noneNote")}>{t("insights.efficiency.none")}</Empty>;
   }
-  const monthName = new Date(`${today}T12:00:00`).toLocaleDateString(locale(), { month: "long" });
   return (
     <div className="usage-body">
-      <div className="usage-figures">
-        <div className="usage-hero">
-          <span className="muted">{t("insights.efficiency.tokensPerTurn")}</span>
-          <strong>{turns ? compact(tokens / turns) : "–"}</strong>
-          <span className="muted">{t("insights.efficiency.tokensInTurns", { tokens: compact(tokens), turns: compact(turns), count: Math.round(turns) })}</span>
-        </div>
-        {priced && <Tile label={t("insights.efficiency.costPerTurn")} value={turns ? formatCost(cost / turns) : "–"} />}
-        {priced && <Tile label={t("insights.efficiency.savedByPromptCache")} value={formatCost(saved)} note={t("insights.efficiency.savedNote")} />}
-        {pace &&
-          (priced ? (
-            <Tile label={t("insights.efficiency.projected", { month: monthName })} value={formatCost(pace.projected)} note={t("insights.efficiency.spentSoFar", { spent: formatCost(pace.spent) })} />
-          ) : (
-            <Tile label={t("insights.efficiency.projected", { month: monthName })} value={compact(pace.projectedTokens)} note={t("insights.efficiency.tokensSoFar", { tokens: compact(pace.tokens) })} />
-          ))}
-      </div>
+      <EfficiencyFigures models={models} pace={pace} today={today} />
       {!priced && (
         <p className="muted usage-note">
           {t("insights.efficiency.addPricesNote")}{" "}
@@ -526,30 +519,61 @@ export function EfficiencyView<R extends EffRow>({ usage, allUsage, rows, today,
   );
 }
 
+// The figures of what a turn takes, the same on the usage page and in the usage pane
+// (GUI-021, GUI-038), so the two cannot come to disagree.
+export function EfficiencyFigures({ models, pace, today }: { models: Efficiency[]; pace: Forecast | null; today: string }) {
+  const priced = models.some((m) => m.priced);
+  const sum = (f: (e: Efficiency) => number) => models.reduce((n, m) => n + f(m), 0);
+  const turns = sum((m) => m.turns);
+  const tokens = sum((m) => m.tokens);
+  const cost = sum((m) => m.cost);
+  const saved = sum((m) => m.saved);
+  const monthName = new Date(`${today}T12:00:00`).toLocaleDateString(locale(), { month: "long" });
+  return (
+    <div className="usage-figures">
+      <div className="usage-hero">
+        <span className="muted">{t("insights.efficiency.tokensPerTurn")}</span>
+        <strong>{turns ? compact(tokens / turns) : "–"}</strong>
+        <span className="muted">{t("insights.efficiency.tokensInTurns", { tokens: compact(tokens), turns: compact(turns), count: Math.round(turns) })}</span>
+      </div>
+      {priced && <Tile label={t("insights.efficiency.costPerTurn")} value={turns ? formatCost(cost / turns) : "–"} />}
+      {priced && <Tile label={t("insights.efficiency.savedByPromptCache")} value={formatCost(saved)} note={t("insights.efficiency.savedNote")} />}
+      {pace &&
+        (priced ? (
+          <Tile label={t("insights.efficiency.projected", { month: monthName })} value={formatCost(pace.projected)} note={t("insights.efficiency.spentSoFar", { spent: formatCost(pace.spent) })} />
+        ) : (
+          <Tile label={t("insights.efficiency.projected", { month: monthName })} value={compact(pace.projectedTokens)} note={t("insights.efficiency.tokensSoFar", { tokens: compact(pace.tokens) })} />
+        ))}
+    </div>
+  );
+}
+
 function EfficiencyTable({ heading, column, groups, priced }: { heading: PlainKey; column: PlainKey; groups: Efficiency[]; priced: boolean }) {
   const max = Math.max(0, ...groups.map((g) => g.tokensPerTurn));
   return (
     <div className="usage-card">
       <h3>{t(heading)}</h3>
-      <table className="usage-table">
+      <Short rows={groups}>
+{(shown) => (
+<table className="usage-table">
         <thead>
           <tr>
             <th>{t(column)}</th>
             <th className="usage-share-col">{t("insights.efficiency.tokensPerTurn")}</th>
             <th className="num">{t("insights.turns")}</th>
-            <th className="num">{t("insights.efficiency.outputPerCall")}</th>
+            <th className="num col-extra">{t("insights.efficiency.outputPerCall")}</th>
             <th className="num">{t("insights.efficiency.fromCache")}</th>
             {priced && <th className="num">{t("insights.efficiency.estCostPerTurn")}</th>}
             {priced && <th className="num">{t("insights.efficiency.savedByCache")}</th>}
           </tr>
         </thead>
         <tbody>
-          {groups.map((g) => (
+          {shown.map((g) => (
             <tr key={g.key}>
               <td>{g.key}</td>
               <Share value={g.tokensPerTurn} max={max} label={g.turns ? compact(g.tokensPerTurn) : "–"} />
               <td className="num">{g.turns ? compact(g.turns) : "–"}</td>
-              <td className="num">{compact(g.outputPerCall)}</td>
+              <td className="num col-extra">{compact(g.outputPerCall)}</td>
               <td className="num">{percent(g.cacheShare)}</td>
               {priced && <td className="num">{g.priced && g.turns ? formatCost(g.costPerTurn) : "–"}</td>}
               {priced && <td className="num">{g.priced ? formatCost(g.saved) : "–"}</td>}
@@ -557,6 +581,8 @@ function EfficiencyTable({ heading, column, groups, priced }: { heading: PlainKe
           ))}
         </tbody>
       </table>
+)}
+</Short>
     </div>
   );
 }

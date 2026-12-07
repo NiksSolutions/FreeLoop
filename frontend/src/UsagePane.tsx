@@ -2,6 +2,7 @@ import { useEffect, useState, type DragEvent, type KeyboardEvent } from "react";
 import { ChevronIcon, CloseIcon, ExpandIcon } from "./icons.tsx";
 import Limits from "./Limits.tsx";
 import LiveUsage from "./LiveUsage.tsx";
+import PaneEfficiency from "./PaneEfficiency.tsx";
 import PaneRange from "./PaneRange.tsx";
 import UsageOverview from "./UsageOverview.tsx";
 import { cycleView, PANE_VIEWS, viewIndex } from "./usagePane.ts";
@@ -84,6 +85,7 @@ export default function UsagePane({ draggable, onDragStart, onUsagePage, onClose
         </>
       )}
       {view === "year" && <UsageOverview compact cacheReads onError={onError} />}
+      {view === "efficiency" && <PaneEfficiency providers={providers} harnesses={harnesses} onError={onError} />}
       {(view === "tokens" || view === "models") && <PaneRange key={view} view={view} providers={providers} harnesses={harnesses} onError={onError} />}
     </div>
   );

@@ -116,24 +116,21 @@ export default function WorkCostView({ matches, tagged, cacheReads, onOpenSessio
               <th>{t("work.week")}</th>
               <th className="num">{t("work.commits")}</th>
               <th className="num">{t(priced ? "work.median" : "work.medianTokens")}</th>
-              {priced && <th className="num">{t("work.middleHalf")}</th>}
-              {priced && <th className="num">{t("work.allIn")}</th>}
               <th className="num">{t("work.uncommitted")}</th>
-              <th className="num">{t("work.lines")}</th>
-              {series.map((s) => (
-                <th key={s.key} className="num">
-                  {t("work.perPercent", { label: s.label })}
-                </th>
-              ))}
             </tr>
           </thead>
           <tbody>
             {[...stats].reverse().map((s) => {
               const mine = commits.filter((c) => c.week === s.week).sort((a, b) => per(b) - per(a));
+              // The week's other figures are below its row, so the table is as wide as its page.
+              const limitsOf = series.flatMap((x) => {
+                const w = x.weeks.find((v) => v.week === s.week);
+                return w ? [{ key: x.key, label: x.label, runs: w.runs, perPercent: w.perPercent }] : [];
+              });
               return [
                 <tr key={s.week}>
                   <td>
-                    {s.commits > 0 ? (
+                    {s.commits > 0 || limitsOf.length > 0 ? (
                       <button className="link" aria-expanded={open === s.week} onClick={() => setOpen(open === s.week ? null : s.week)}>
                         {weekLabel(s.week)}
                       </button>
@@ -143,22 +140,39 @@ export default function WorkCostView({ matches, tagged, cacheReads, onOpenSessio
                   </td>
                   <td className="num">{s.commits}</td>
                   <td className="num">{s.commits ? fmt(priced ? s.median : s.medianTokens) : "–"}</td>
-                  {priced && <td className="num">{s.commits ? `${formatCost(s.p25)}–${formatCost(s.p75)}` : "–"}</td>}
-                  {priced && <td className="num">{s.commits ? formatCost(s.allIn) : "–"}</td>}
                   <td className="num">{s.spend > 0 ? share(s.uncommitted) : "–"}</td>
-                  <td className="num">{s.commits ? compact(s.medianLines) : "–"}</td>
-                  {series.map((x) => {
-                    const w = x.weeks.find((v) => v.week === s.week);
-                    return (
-                      <td key={x.key} className="num" title={w ? t("work.runs", { count: w.runs }) : undefined}>
-                        {w ? formatCost(w.perPercent) : "–"}
-                      </td>
-                    );
-                  })}
                 </tr>,
                 open === s.week && (
                   <tr key={`${s.week}-commits`} className="work-commits">
-                    <td colSpan={5 + (priced ? 2 : 0) + series.length}>
+                    <td colSpan={4}>
+                      <dl className="work-figures">
+                        {priced && s.commits > 0 && (
+                          <div>
+                            <dt>{t("work.middleHalf")}</dt>
+                            <dd>
+                              {formatCost(s.p25)}–{formatCost(s.p75)}
+                            </dd>
+                          </div>
+                        )}
+                        {priced && s.commits > 0 && (
+                          <div>
+                            <dt>{t("work.allIn")}</dt>
+                            <dd>{formatCost(s.allIn)}</dd>
+                          </div>
+                        )}
+                        {s.commits > 0 && (
+                          <div>
+                            <dt>{t("work.lines")}</dt>
+                            <dd>{compact(s.medianLines)}</dd>
+                          </div>
+                        )}
+                        {limitsOf.map((l) => (
+                          <div key={l.key} title={t("work.runs", { count: l.runs })}>
+                            <dt>{t("work.perPercent", { label: l.label })}</dt>
+                            <dd>{formatCost(l.perPercent)}</dd>
+                          </div>
+                        ))}
+                      </dl>
                       <ul>
                         {mine.slice(0, 10).map((c) => (
                           <li key={c.sha}>

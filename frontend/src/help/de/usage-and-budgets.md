@@ -4,7 +4,7 @@ Sehen, was die Sitzungen verbrauchen und kosten, und Kostenrahmen festlegen, die
 
 ## Die Nutzungsansichten öffnen
 
-Die Schaltfläche **Nutzung** in der Seitenleiste öffnet die Nutzungsseite. Auf einen Bereich gezogen, lässt sich die Nutzung neben den Sitzungen verfolgen. In einem Bereich blättern Pfeile durch Letzte Stunden, Letzte 12 Monate, Token und Nach Modell.
+Die Schaltfläche **Nutzung** in der Seitenleiste öffnet die Nutzungsseite. Auf einen Bereich gezogen, lässt sich die Nutzung neben den Sitzungen verfolgen. In einem Bereich blättern Pfeile durch Letzte Stunden, Letzte 12 Monate, Token, Nach Modell und Effizienz.
 
 Sobald etwas, das heute verbraucht wurde, einen Preis hat oder ein Kostenrahmen fast erreicht ist, zeigt die Seitenleiste auch die geschätzten Kosten von heute.
 
@@ -12,11 +12,13 @@ Sobald etwas, das heute verbraucht wurde, einen Preis hat oder ein Kostenrahmen 
 
 | Reiter | Zeigt |
 | --- | --- |
-| Letzte Stunden | Die letzten 12 oder 24 Stunden, mit jedem Modellaufruf, sobald er fertig ist. |
+| Übersicht | Die wichtigsten Zahlen des Zeitraums, Ihre Budgets, die Limits der Agenten und die letzten 12 oder 24 Stunden, mit jedem Modellaufruf, sobald er fertig ist. |
 | Token und Kosten | 7 Tage bis 12 Monate, verglichen mit dem Zeitraum davor. |
-| Aktivität, Freigaben, Effizienz | Was Agenten getan haben, wer über jede Freigabe entschieden hat, was eine Runde braucht. |
+| Aktivität, Freigaben, Effizienz | Die letzten 12 Monate als Kalender und was Agenten getan haben, wer über jede Freigabe entschieden hat, was eine Runde und ein Commit brauchen. |
 
 ![Die Nutzungsseite](usage)
+
+Eine lange Tabelle zeigt zuerst ihre ersten Zeilen, **Alle anzeigen** zeigt den Rest. In einem schmalen Fenster lässt eine Tabelle ihre Nebenspalten weg, sodass nichts seitwärts scrollt; der CSV-Export enthält jede Spalte.
 
 Unter **Token und Kosten** teilt **Gruppieren nach** das Diagramm nach Token-Art, Modell, Anbieter oder Agent oder Projekt auf. Filter gelten für jeden Reiter, und **Filter zurücksetzen** entfernt sie. **CSV exportieren…** speichert die Daten.
 
@@ -35,7 +37,7 @@ Die Preise kommen aus **Einstellungen → Kosten**. Modelle von Anthropic, OpenA
 
 ## Limits der Agenten
 
-Der Abschnitt Nutzungslimits zeigt, wie viel eines Kontolimits ein Agent als verbraucht gemeldet hat, wann es zurückgesetzt wird und wie alt die Meldung ist. Ein Limit kann **Nahe am Limit** oder **Limit erreicht** lauten.
+Der Abschnitt Nutzungslimits im Reiter **Übersicht** zeigt, wie viel eines Kontolimits ein Agent als verbraucht gemeldet hat, wann es zurückgesetzt wird und wie alt die Meldung ist. Ein Limit kann **Nahe am Limit** oder **Limit erreicht** lauten.
 
 Freeloop fragt keinen Hersteller nach diesen Zahlen. Sie kommen mit den eigenen Modellaufrufen eines Agenten, sodass ein Limit erst nach dem nächsten Aufruf des Agenten erscheint. API-Keys und lokale Modelle melden keine.
 
@@ -43,7 +45,7 @@ Freeloop fragt keinen Hersteller nach diesen Zahlen. Sie kommen mit den eigenen 
 
 Wer einen Agenten monatlich bezahlt, etwa Max für Claude Code, gibt das unter **Einstellungen → Kosten → Abonnements** an: auf **Abonnement hinzufügen** klicken, dann den Agenten wählen und den Tarif und seinen Preis pro Monat in US-Dollar eintragen.
 
-Der Abschnitt Abonnements der Nutzungsseite zeigt dann für jeden der letzten sechs Monate, was die Arbeit des Agenten zu API-Preisen gekostet hätte, das Wievielfache des Tarifpreises das ist und das höchste Wochenlimit, das der Agent gemeldet hat. Der laufende Monat zeigt den Betrag bisher und wo er bei diesem Tempo endet.
+Der Abschnitt Abonnements im Reiter **Effizienz** zeigt dann für jeden der letzten sechs Monate, was die Arbeit des Agenten zu API-Preisen gekostet hätte, das Wievielfache des Tarifpreises das ist und das höchste Wochenlimit, das der Agent gemeldet hat. Der laufende Monat zeigt den Betrag bisher und wo er bei diesem Tempo endet.
 
 - Freeloop liest die Anmeldung eines Agenten nie und kann ein Abonnement daher nicht von einem API-Key unterscheiden. Die ganze Arbeit des Agenten zählt, auch die mit einem Key.
 - Arbeit ohne Preis und Durchgänge, für die der Agent keine Tokens gemeldet hat, bleiben außen vor, und ein Hinweis sagt das.
@@ -55,6 +57,7 @@ Der Tab **Effizienz** der Nutzungsseite zeigt Woche für Woche, was jeder Commit
 - Median und mittlere Hälfte halten einem einzelnen riesigen Commit stand. **Alle Ausgaben pro Commit** und **Ohne folgenden Commit** zählen auch die Arbeit, die zu keinem Commit führte.
 - **Pro 1 % von** einem Limit ist, was ein Prozent davon brachte, zu heutigen Preisen. Verbrauch anderswo, etwa durch den Agenten in einem Terminal, geht unbemerkt vom selben Limit ab und lässt ein Prozent billiger aussehen.
 - Eine Änderung wird genannt, sobald die letzten 2 Wochen und die 8 davor je genug Commits haben. Bis dahin sagt der Tab, dass es zu früh ist.
+- Ein Klick auf eine Woche zeigt ihre mittlere Hälfte, alle Ausgaben pro Commit, Zeilen pro Commit, was 1 % jedes Limits brachte, und ihre Commits.
 
 Commits aus einem Terminal, außerhalb jeder Sitzung, sind nicht enthalten. **Commits als CSV exportieren…** speichert die Liste.
 

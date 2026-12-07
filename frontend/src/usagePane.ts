@@ -8,10 +8,13 @@ export const PANE_VIEWS = [
   { id: "year", label: "usagePane.view.year" },
   { id: "tokens", label: "usagePane.view.tokens" },
   { id: "models", label: "usagePane.view.models" },
+  { id: "efficiency", label: "usagePane.view.efficiency" },
 ] as const satisfies readonly { id: string; label: PlainKey }[];
 export type PaneView = (typeof PANE_VIEWS)[number]["id"];
 
 export const PANE_RANGES = [7, 30] as const;
+// The efficiency view's days: the usage page's default range, so the two agree.
+export const EFFICIENCY_DAYS = 30;
 
 // cycleView steps through n views and comes round at either end.
 export function cycleView(i: number, step: number, n: number): number {

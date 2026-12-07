@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { language, setLanguage } from "./i18n.ts";
 import assert from "node:assert/strict";
-import { calendar, dayLevel, longestChat, monthLabels, usageOverview } from "./overview.ts";
+import { calendar, dayLevel, longestChat, monthLabels, usageOverview, weeksThatFit } from "./overview.ts";
 import type { Row } from "./analytics.ts";
 
 const row = (day: string, model: string, input: number, extra: Partial<Row> = {}): Row => ({
@@ -115,4 +115,18 @@ test("a model that did not say is named in the language", () => {
   setLanguage("nl");
   assert.deepEqual(usageOverview(rows, "2026-11-03").models, ["Model niet gemeld"]);
   setLanguage(before);
+});
+
+test("the calendar's squares shrink to the width, and then its earliest weeks go", () => {
+  assert.deepEqual(weeksThatFit(1000), { weeks: 53, cell: 12 });
+  assert.deepEqual(weeksThatFit(30 + 53 * 14), { weeks: 53, cell: 12 });
+  assert.deepEqual(weeksThatFit(30 + 53 * 11), { weeks: 53, cell: 9 });
+  assert.deepEqual(weeksThatFit(30 + 53 * 10), { weeks: 53, cell: 8 });
+  assert.deepEqual(weeksThatFit(330), { weeks: 30, cell: 8 });
+  assert.deepEqual(weeksThatFit(0), { weeks: 1, cell: 8 });
+  // What is shown is never wider than the width given.
+  for (let w = 40; w < 900; w += 7) {
+    const f = weeksThatFit(w);
+    assert.ok(30 + f.weeks * (f.cell + 2) <= w, `${w}: ${JSON.stringify(f)}`);
+  }
 });

@@ -10,7 +10,8 @@ const COLUMNS: PlainKey[] = ["limits.col.limit", "limits.col.runs", "limits.col.
 // Limits shows how much of an account's limits agents have reported using (GUI-028).
 // No agent or vendor is asked: a report comes back with a model call, and the page says
 // how old it is. Each limit is one number and a reset time, so it is a tile, not a chart.
-export default function Limits({ compact = false, onError }: { compact?: boolean; onError: (err: unknown) => void }) {
+// show picks a part: the tiles of the limits now, or how their finished runs went.
+export default function Limits({ compact = false, show = compact ? "tiles" : "both", onError }: { compact?: boolean; show?: "tiles" | "history" | "both"; onError: (err: unknown) => void }) {
   const [periods, setPeriods] = useState<LimitPeriodRow[] | null>(null);
   const [now, setNow] = useState(() => new Date());
   const failed = useEffectEvent((err: unknown) => onError(err));
@@ -35,6 +36,7 @@ export default function Limits({ compact = false, onError }: { compact?: boolean
   }, []);
   if (periods === null) return null;
   if (periods.length === 0) {
+    if (show === "history") return null;
     return <p className="muted limits-empty">{t("limits.none")}</p>;
   }
   const current = currentLimits(periods, now);
@@ -42,7 +44,7 @@ export default function Limits({ compact = false, onError }: { compact?: boolean
   const sources = new Set(current.map((l) => l.source));
   return (
     <div className={compact ? "limits limits-compact" : "limits"}>
-      <div className="limits-tiles">
+      {show !== "history" && <div className="limits-tiles">
         {current.map((l) => (
           <div key={l.key} className={`limit-tile limit-${l.state}`}>
             <span className="limit-head">
@@ -71,8 +73,8 @@ export default function Limits({ compact = false, onError }: { compact?: boolean
             <span className="muted">{[l.used !== null ? resetText(l.resetsAt, now) : "", reportAge(l.lastReport, now, since)].filter(Boolean).join(" · ")}</span>
           </div>
         ))}
-      </div>
-      {!compact && summaries.length > 0 && (
+      </div>}
+      {show !== "tiles" && summaries.length > 0 && (
         <table className="limits-history">
           <caption className="muted">{t("limits.history")}</caption>
           <thead>

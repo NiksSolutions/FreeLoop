@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { tabAfterKey } from "./a11y.ts";
 import { niceTicks, type Day } from "./analytics.ts";
 import { t } from "./i18n.ts";
@@ -35,17 +35,21 @@ const MAX_BAR = 24;
 
 export default function UsageChart({ data, series, format, bucketLabel, axisLabel = bucketLabel, label, fill = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
+  // Measured before the first paint: a guess wider than a narrow pane would stand out
+  // of it for a frame.
+  const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const [hover, setHover] = useState<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       // Never wider than its box, so a narrow pane neither clips it nor scrolls.
       setWidth(Math.max(MIN_WIDTH, el.clientWidth));
       if (fill) setHeight(Math.max(MIN_HEIGHT, el.clientHeight));
-    });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, [fill]);

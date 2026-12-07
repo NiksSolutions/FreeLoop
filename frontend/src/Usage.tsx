@@ -14,6 +14,7 @@ import { ActivityView, ApprovalsView, EfficiencyView } from "./UsageInsights.tsx
 import WorkCostView from "./WorkCost.tsx";
 import { basename } from "./paths.ts";
 import Limits from "./Limits.tsx";
+import { Short } from "./ShortTable.tsx";
 import Subscriptions from "./Subscriptions.tsx";
 import CostSummaryPanel from "./CostSummary.tsx";
 import { costSummary } from "./costsummary.ts";
@@ -58,6 +59,7 @@ type GroupID = (typeof GROUPS)[number]["id"];
 const groupOf = (id: GroupID) => GROUPS.find((g) => g.id === id)!;
 
 const TABS = [
+  { id: "overview", label: "usagePage.tab.overview" },
   { id: "tokens", label: "usagePage.tab.tokens" },
   { id: "activity", label: "usagePage.tab.activity" },
   { id: "approvals", label: "usagePage.tab.approvals" },
@@ -96,7 +98,7 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
       .then((p) => setPricesAsOf(p.asOf))
       .catch(failed);
   }, []);
-  const [tab, setTab] = useState<TabID>("tokens");
+  const [tab, setTab] = useState<TabID>("overview");
   const [filters, setFilters] = useState(NO_FILTERS);
   // A filter holds the text of a group's name, which a change of language rewrites
   // (the unnamed provider, the deleted sessions), so a filter set before it would match
@@ -230,23 +232,6 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
   return (
     <section className="page usage-page">
       <h2>{t("usagePage.title")}</h2>
-      <UsageOverview cacheReads={cacheReads} onError={onError} />
-      <div className="usage-limits">
-        <h3>{t("usagePage.limits")}</h3>
-        <Limits onError={onError} />
-      </div>
-      <div className="usage-subscriptions">
-        <h3>{t("usagePage.subscriptions")}</h3>
-        <Subscriptions onDeclare={onOpenSubscriptions ?? onOpenPrices} onOpenPrices={onOpenPrices} settingsRevision={settingsRevision} />
-      </div>
-      <div className="usage-recent">
-        <div className="pane-usage-head">
-          <h3>{t("usagePane.view.recent")}</h3>
-          <span className="spacer" />
-          {onShowInPane && <button onClick={onShowInPane}>{t("usagePage.showInPane")}</button>}
-        </div>
-        <LiveUsage projects={projects} providers={providers} harnesses={harnesses} onError={onError} />
-      </div>
       <div
         className="panel-tabs usage-tabs"
         role="tablist"
@@ -351,12 +336,40 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
       )}
 
       <div id="usage-panel" role="tabpanel" aria-labelledby={`usage-tab-${tab}`}>
-        {activity && activity.pending > 0 && tab !== "tokens" && <p className="muted usage-note">{t("usagePage.counting", { pending: activity.pending })}</p>}
+        {tab === "overview" && (
+          <div className={loading && report ? "usage-body usage-loading" : "usage-body"}>
+            {rows.length > 0 ? (
+              <TokenFigures brief now={now} delta={delta} before={rangeLabel(range)} metric={m} priced={priced} cacheReads={cacheReads} />
+            ) : (
+              report && <p className="muted usage-note">{t("usagePage.none", { range: rangeLabel(range) })}</p>
+            )}
+            <Budgets onOpenPrices={onOpenPrices} settingsRevision={settingsRevision} />
+            <div className="usage-limits">
+              <h3>{t("usagePage.limits")}</h3>
+              <Limits show="tiles" onError={onError} />
+            </div>
+            <div className="usage-recent">
+              <div className="pane-usage-head">
+                <h3>{t("usagePane.view.recent")}</h3>
+                <span className="spacer" />
+                {onShowInPane && <button onClick={onShowInPane}>{t("usagePage.showInPane")}</button>}
+              </div>
+              <LiveUsage projects={projects} providers={providers} harnesses={harnesses} onError={onError} />
+            </div>
+          </div>
+        )}
+        {activity && activity.pending > 0 && tab !== "tokens" && tab !== "overview" && <p className="muted usage-note">{t("usagePage.counting", { pending: activity.pending })}</p>}
+        {tab === "activity" && <UsageOverview cacheReads={cacheReads} onError={onError} />}
         {tab === "activity" && <ActivityView rows={activityRows} since={since} until={until} rangeLabel={rangeLabel(range)} onOpenSession={onOpenSession} />}
         {tab === "approvals" && <ApprovalsView rows={activityRows} since={since} until={until} rangeLabel={rangeLabel(range)} onOpenSession={onOpenSession} onChanged={() => setReloads((n) => n + 1)} onError={onError} />}
         {tab === "efficiency" && <EfficiencyView usage={fetched.filter((r) => r.day >= since)} allUsage={fetched} rows={activityRows} today={until} modelOf={keyOf.model} projectOf={project} onOpenPrices={onOpenPrices} />}
         {tab === "efficiency" && (
           <div className="usage-body">
+            <div className="usage-subscriptions">
+              <h3>{t("usagePage.subscriptions")}</h3>
+              <Subscriptions onDeclare={onOpenSubscriptions ?? onOpenPrices} onOpenPrices={onOpenPrices} settingsRevision={settingsRevision} />
+            </div>
+            <Limits show="history" onError={onError} />
             <WorkCostView
               matches={(r) => (!filters.project || project(r) === filters.project) && (!filters.agent || agent(r) === filters.agent) && (!filters.model || keyOf.model(r as UsageRow) === filters.model)}
               tagged={!!filters.tag}
@@ -375,7 +388,6 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                 <p className="muted">{t("usagePage.noneNote")}</p>
               </div>
             )}
-            <Budgets onOpenPrices={onOpenPrices} settingsRevision={settingsRevision} />
             {reporting.map((note) => (
               <p key={note} className="muted usage-note usage-reporting">
                 {note}
@@ -453,9 +465,9 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                           <th>{t("usagePage.group.type")}</th>
                           <th className="usage-share-col">{t("usagePage.col.shareOfTokens")}</th>
                           <th className="num">{t("tokenFigures.tokens")}</th>
-                          <th className="num">{t("tokenFigures.perCall")}</th>
+                          <th className="num col-extra">{t("tokenFigures.perCall")}</th>
                           <th className="num">{t("usagePage.col.estCost")}</th>
-                          <th className="num">{t("usagePage.col.shareOfCost")}</th>
+                          <th className="num col-extra">{t("usagePage.col.shareOfCost")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -472,9 +484,9 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                               <span className="muted">{tokensTotal ? percent(type.tokens / tokensTotal) : ""}</span>
                             </td>
                             <td className="num">{compact(type.tokens)}</td>
-                            <td className="num">{compact(now.calls ? type.tokens / now.calls : 0)}</td>
+                            <td className="num col-extra">{compact(now.calls ? type.tokens / now.calls : 0)}</td>
                             <td className="num">{priced ? formatCost(type.cost) : "–"}</td>
-                            <td className="num">{priced && now.cost ? percent(type.cost / now.cost) : "–"}</td>
+                            <td className="num col-extra">{priced && now.cost ? percent(type.cost / now.cost) : "–"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -484,21 +496,23 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
 
                 <div className="usage-card">
                   <h3>{t(byKind ? "usagePage.by.model" : groupOf(group).by)}</h3>
-                  <table className="usage-table">
+                  <Short rows={groups}>
+{(shown) => (
+<table className="usage-table">
                     <thead>
                       <tr>
                         <th>{t(byKind ? "usage.model" : groupOf(group).label)}</th>
                         <th className="usage-share-col">{t("insights.share")}</th>
                         <th className="num">{t("tokenFigures.tokens")}</th>
-                        <th className="num">{t("recentUsage.input")}</th>
-                        <th className="num">{t("recentUsage.output")}</th>
-                        {cacheReads && <th className="num">{t("recentUsage.cacheRead")}</th>}
-                        <th className="num">{t("insights.activity.calls")}</th>
+                        <th className="num col-extra">{t("recentUsage.input")}</th>
+                        <th className="num col-extra">{t("recentUsage.output")}</th>
+                        {cacheReads && <th className="num col-extra">{t("recentUsage.cacheRead")}</th>}
+                        <th className="num col-extra">{t("insights.activity.calls")}</th>
                         <th className="num">{t("usagePage.col.estCost")}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {groups.map((g) => (
+                      {shown.map((g) => (
                         <tr key={g.key}>
                           <td>
                             {!byKind && <span className="usage-swatch" style={{ background: colorOf(top.includes(g.key) ? g.key : OTHER) }} />}
@@ -518,24 +532,28 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                             <span className="muted">{value(now, m) ? percent(value(g, m) / value(now, m)) : ""}</span>
                           </td>
                           <td className="num">{compact(value(g, "tokens"))}</td>
-                          <td className="num">{compact(g.input)}</td>
-                          <td className="num">{compact(g.output)}</td>
-                          {cacheReads && <td className="num">{compact(g.cacheRead)}</td>}
-                          <td className="num">{compact(g.calls)}</td>
+                          <td className="num col-extra">{compact(g.input)}</td>
+                          <td className="num col-extra">{compact(g.output)}</td>
+                          {cacheReads && <td className="num col-extra">{compact(g.cacheRead)}</td>}
+                          <td className="num col-extra">{compact(g.calls)}</td>
                           <td className="num">{g.unpricedTokens === value(g, "tokens") ? "–" : formatCost(g.cost)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+)}
+</Short>
                 </div>
 
                 <div className="usage-card">
                   <h3>{t("usagePage.topSessions")}</h3>
-                  <table className="usage-table">
+                  <Short rows={sessions}>
+{(shown) => (
+<table className="usage-table">
                     <thead>
                       <tr>
                         <th>{t("insights.session")}</th>
-                        <th>{t("sidebar.groupBy.project")}</th>
+                        <th className="col-extra">{t("sidebar.groupBy.project")}</th>
                         <th>{t("usagePage.group.agent")}</th>
                         <th className="num">{t("tokenFigures.tokens")}</th>
                         <th className="num">{t("insights.activity.calls")}</th>
@@ -543,7 +561,7 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                       </tr>
                     </thead>
                     <tbody>
-                      {sessions.map((g) => {
+                      {shown.map((g) => {
                         const r = sessionRow(g.key);
                         return (
                           <tr key={g.key}>
@@ -558,7 +576,7 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                                 </button>
                               )}
                             </td>
-                            <td>{project(r)}</td>
+                            <td className="col-extra">{project(r)}</td>
                             <td>{agent(r)}</td>
                             <td className="num">{compact(value(g, "tokens"))}</td>
                             <td className="num">{compact(g.calls)}</td>
@@ -568,6 +586,8 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                       })}
                     </tbody>
                   </table>
+)}
+</Short>
                 </div>
               </>
             )}

@@ -468,6 +468,10 @@
   font-size: 0.8em;
 }
 .live-usage-controls select {
+  min-width: 0;
+  max-width: 100%;
+}
+.live-usage-compact .live-usage-controls select {
   max-width: 170px;
 }
 .live-usage-strip {
@@ -672,17 +676,18 @@
   overflow-wrap: anywhere;
 }
 
-.usage-calendar-scroll {
-  overflow-x: auto;
-  padding: 2px;
+/* The grid takes the weeks and the square its width holds (weeksThatFit), so it
+   never scrolls sideways; its columns and rows are set where it is drawn. */
+.usage-calendar-box {
+  padding: 2px 0;
+  min-width: 0;
 }
 
 .usage-calendar {
   display: grid;
-  grid-template-columns: 2rem repeat(53, 12px);
-  grid-auto-rows: 12px;
   gap: 2px;
   width: max-content;
+  max-width: 100%;
   margin-inline: auto;
 }
 
@@ -692,6 +697,12 @@
   line-height: 12px;
   color: var(--muted);
   white-space: nowrap;
+}
+
+/* A month that starts in the last columns is named leftwards, inside the grid. */
+.usage-calendar-month-end {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .usage-calendar-weekday {
@@ -1524,4 +1535,36 @@
 }
 .update-failed {
   color: var(--danger);
+}
+
+/* What a commit costs (GUI-051): a week's other figures open below its row. */
+.usage-table .work-commits td {
+  white-space: normal;
+  max-width: none;
+  overflow: visible;
+}
+.work-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px 16px;
+  margin: 4px 0 10px;
+}
+.work-figures div {
+  min-width: 0;
+}
+.work-figures dt {
+  color: var(--muted);
+  font-size: calc(12rem / 14);
+}
+.work-figures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.work-commits ul {
+  margin: 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+.pane-efficiency > p {
+  margin: 0;
 }

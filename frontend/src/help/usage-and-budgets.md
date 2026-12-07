@@ -4,7 +4,7 @@ See what your sessions use and cost, and set budgets that warn you.
 
 ## Open the usage views
 
-The **Usage** button in the sidebar opens the usage page. Drag it onto a pane to watch usage beside your sessions. In a pane, arrows step through Recent hours, Last 12 months, Tokens and By model.
+The **Usage** button in the sidebar opens the usage page. Drag it onto a pane to watch usage beside your sessions. In a pane, arrows step through Recent hours, Last 12 months, Tokens, By model and Efficiency.
 
 Once anything used today has a price, or a budget is near, the sidebar also shows today's estimated cost.
 
@@ -12,11 +12,13 @@ Once anything used today has a price, or a budget is near, the sidebar also show
 
 | Tab | Shows |
 | --- | --- |
-| Recent hours | The last 12 or 24 hours, following model calls as they finish. |
+| Overview | The range's key figures, your budgets, agent limits, and the last 12 or 24 hours as model calls finish. |
 | Tokens and cost | 7 days to 12 months, compared with the period before. |
-| Activity, Approvals, Efficiency | What agents did, who decided each approval, what a turn takes. |
+| Activity, Approvals, Efficiency | The last 12 months as a calendar and what agents did, who decided each approval, what a turn and a commit take. |
 
 ![The usage page](usage)
+
+A long table opens on its first rows, and **Show all** shows the rest. In a narrow window a table leaves out its secondary columns, so nothing scrolls sideways; the CSV export has every column.
 
 On **Tokens and cost**, **Group by** splits the chart by token type, model, provider or agent, or project. Filters apply to every tab, and **Clear filters** removes them. **Export CSV…** saves the data.
 
@@ -35,7 +37,7 @@ Prices come from **Settings → Costs**. Anthropic, OpenAI and Google models use
 
 ## Agent limits
 
-The Limits section shows how much of an account limit an agent has reported using, when it resets and how old the report is. A limit can read **Close to the limit** or **Limit reached**.
+The Limits section of the **Overview** tab shows how much of an account limit an agent has reported using, when it resets and how old the report is. A limit can read **Close to the limit** or **Limit reached**.
 
 Freeloop asks no vendor for these numbers. They come with an agent's own model calls, so a limit appears only after the agent's next call. API keys and local models report none.
 
@@ -43,7 +45,7 @@ Freeloop asks no vendor for these numbers. They come with an agent's own model c
 
 If you pay for an agent by the month, such as Max for Claude Code, declare it under **Settings → Costs → Subscriptions**: click **Add a subscription**, then choose the agent and enter the plan and its price a month in US dollars.
 
-The Subscriptions section of the usage page then shows, for each of the last six months, what the agent's work would have cost at API prices, how many times the plan's price that is, and the highest weekly limit the agent reported. The month in progress shows the amount so far and where it ends at this pace.
+The Subscriptions section of the **Efficiency** tab then shows, for each of the last six months, what the agent's work would have cost at API prices, how many times the plan's price that is, and the highest weekly limit the agent reported. The month in progress shows the amount so far and where it ends at this pace.
 
 - Freeloop never reads an agent's sign-in, so it cannot tell a subscription from an API key. All of the agent's work counts, also any done on a key.
 - Work with no price, and turns the agent reported no tokens for, are left out, and a note says so.
@@ -55,6 +57,7 @@ The **Efficiency** tab of the Usage page shows, week by week, what each commit a
 - The median and the middle half are robust to the odd huge commit. **All spend per commit** and **Not followed by a commit** also count the work that never led to a commit.
 - **Per 1% of** a limit is what a percent of it bought, at today's prices. Use elsewhere, such as the agent in a terminal, takes from the same limit unseen and makes a percent look cheaper.
 - A change is named once the last 2 weeks and the 8 before each have enough commits. Until then the tab says it is too early.
+- Click a week for its middle half, all spend per commit, lines per commit, what 1% of each limit bought, and its commits.
 
 Commits made in a terminal, outside any session, are left out. **Export commits as CSV…** saves the list.
 
