@@ -48,12 +48,9 @@ const PhoneHTTPSPort = 8443
 
 // Tailscale looks at this computer's Tailscale, reading only.
 func (e *Engine) Tailscale(ctx context.Context) TailscaleInfo {
-	port := e.Config().Remote.RemotePort()
-	info := TailscaleInfo{}
 	env, err := e.localEnv(e.home, nil)
 	if err != nil {
-		info.Error = err.Error()
-		return info
+		return TailscaleInfo{Error: err.Error()}
 	}
 	program := locateProgram(ctx, env, "tailscale")
 	for _, p := range tailscalePaths {
@@ -65,9 +62,16 @@ func (e *Engine) Tailscale(ctx context.Context) TailscaleInfo {
 		}
 	}
 	if program == "" {
-		return info
+		return TailscaleInfo{}
 	}
-	info.Found, info.Path = true, program
+	return tailscaleAt(ctx, env, program, e.Config().Remote.RemotePort())
+}
+
+// tailscaleAt asks the tailscale command at program about this computer. Only its
+// standard output is its answer: what it writes on standard error, such as Homebrew's
+// command warning that its version is not the Mac app's, is not JSON.
+func tailscaleAt(ctx context.Context, env environment.Environment, program string, port int) TailscaleInfo {
+	info := TailscaleInfo{Found: true, Path: program}
 	quoted := program
 	if strings.ContainsAny(quoted, " \\") {
 		quoted = `"` + quoted + `"`
@@ -77,7 +81,7 @@ func (e *Engine) Tailscale(ctx context.Context) TailscaleInfo {
 	run := func(args ...string) (string, bool) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		res, err := env.Exec(ctx, environment.ExecSpec{Argv: append([]string{program}, args...), MaxOutput: 1 << 20})
+		res, err := env.Exec(ctx, environment.ExecSpec{Argv: append([]string{program}, args...), MaxOutput: 1 << 20, SeparateStderr: true})
 		if err != nil || res.ExitCode != 0 {
 			return "", false
 		}
