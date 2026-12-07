@@ -82,6 +82,7 @@ func (Harness) NewSession(_ context.Context, p harness.Params) (harness.Session,
 // repair answers tool calls a crash left without results: the API rejects
 // a history in which a tool_use has no tool_result.
 func (s *session) repair() {
+	s.history = pairCalls(s.history)
 	n := len(s.history)
 	if n == 0 || s.history[n-1].Role != provider.RoleAssistant {
 		return
@@ -857,6 +858,47 @@ func (s *session) prepareMCP(name string, input json.RawMessage) (*call, error) 
 }
 
 // ToolNames lists the built-in tools, for validating profiles.
+// pairCalls answers each tool call in the message after it and has each result answer
+// a call in the message before it, as every provider's API requires: a line lost from
+// the saved record, which Restore fills with a note, would otherwise leave a call with
+// no result, or a result with no call, and every later request would be refused
+// (issue 122). A lost result is answered as lost, first in the message as results go;
+// a result whose call was lost is kept as text. The last message's calls are repair's.
+// The saved record is not changed: a restore pairs them again.
+func pairCalls(history []provider.Message) []provider.Message {
+	out := slices.Clone(history)
+	for i := range out {
+		if out[i].Role != provider.RoleUser {
+			continue
+		}
+		var asked []provider.Part
+		if i > 0 && out[i-1].Role == provider.RoleAssistant {
+			asked = out[i-1].ToolCalls()
+		}
+		answered := map[string]bool{}
+		var parts []provider.Part
+		for _, p := range out[i].Parts {
+			if p.Type == provider.PartToolResult {
+				if !slices.ContainsFunc(asked, func(c provider.Part) bool { return c.ToolCallID == p.ToolCallID }) {
+					p = provider.Part{Type: provider.PartText, Text: "[The result of a tool call lost from the saved record of this conversation: " + p.Text + "]"}
+				} else {
+					answered[p.ToolCallID] = true
+				}
+			}
+			parts = append(parts, p)
+		}
+		var lost []provider.Part
+		for _, c := range asked {
+			if !answered[c.ToolCallID] {
+				lost = append(lost, provider.Part{Type: provider.PartToolResult, ToolCallID: c.ToolCallID, IsError: true,
+					Text: "The result of this tool call was lost from the saved record of this conversation; it may or may not have run."})
+			}
+		}
+		out[i].Parts = append(lost, parts...)
+	}
+	return out
+}
+
 func ToolNames() []string {
 	var out []string
 	for _, t := range tools() {

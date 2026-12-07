@@ -768,3 +768,66 @@ func TestGrepLeavesOutSecretFilesUnlessNamed(t *testing.T) {
 		t.Errorf("bypass: the secret file was left out:\n%s", out)
 	}
 }
+
+// Issue 122: a restored history with a lost line in the middle still pairs every tool
+// call with a result in the message after it, and every result with a call in the one
+// before, which each provider's API requires: a lost result is answered as lost, and a
+// result whose call was lost is kept as text.
+func TestARestoredGapKeepsCallsAndResultsPaired(t *testing.T) {
+	text := func(role provider.Role, s string) provider.Message {
+		return provider.Message{Role: role, Parts: []provider.Part{{Type: provider.PartText, Text: s}}}
+	}
+	call := func(id string) provider.Message {
+		return provider.Message{Role: provider.RoleAssistant, Parts: []provider.Part{{Type: provider.PartToolUse, ToolCallID: id, ToolName: "shell", Input: json.RawMessage(`{"command":"make"}`)}}}
+	}
+	result := func(id string) provider.Message {
+		return provider.Message{Role: provider.RoleUser, Parts: []provider.Part{{Type: provider.PartToolResult, ToolCallID: id, Text: "built"}}}
+	}
+	ev := func(i int, m provider.Message) event.Event {
+		b, _ := json.Marshal(map[string]any{"index": i, "message": m})
+		return event.Event{Type: event.HistoryMessage, Data: b}
+	}
+	for name, events := range map[string][]event.Event{
+		"a lost result": {ev(0, text(provider.RoleUser, "build it")), ev(1, call("c1")) /* 2 is lost */, ev(3, text(provider.RoleAssistant, "built"))},
+		"a lost call":   {ev(0, text(provider.RoleUser, "build it")) /* 1 is lost */, ev(2, result("c1")), ev(3, text(provider.RoleAssistant, "built"))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t, permission.ModeAsk, scripted.Step{Text: "ok"})
+			p := f.sess.(*session).p
+			p.History = Restore(events)
+			sess, err := Harness{}.NewSession(context.Background(), p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := sess.Prompt(context.Background(), harness.Prompt{Text: "and now?"}); err != nil {
+				t.Fatal(err)
+			}
+			msgs := f.prov.Requests()[0].Messages
+			for i, m := range msgs {
+				answered := map[string]bool{}
+				if i+1 < len(msgs) {
+					for _, part := range msgs[i+1].Parts {
+						if part.Type == provider.PartToolResult {
+							answered[part.ToolCallID] = true
+						}
+					}
+				}
+				for _, c := range m.ToolCalls() {
+					if !answered[c.ToolCallID] {
+						t.Errorf("call %s at %d has no result after it: %+v", c.ToolCallID, i, msgs)
+					}
+				}
+				for _, part := range m.Parts {
+					if part.Type == provider.PartToolResult && (i == 0 || !slices.ContainsFunc(msgs[i-1].ToolCalls(), func(c provider.Part) bool { return c.ToolCallID == part.ToolCallID })) {
+						t.Errorf("result %s at %d answers no call before it: %+v", part.ToolCallID, i, msgs)
+					}
+				}
+			}
+			if name == "a lost call" && !slices.ContainsFunc(msgs, func(m provider.Message) bool {
+				return slices.ContainsFunc(m.Parts, func(p provider.Part) bool { return strings.Contains(p.Text, "built") && p.Type == provider.PartText })
+			}) {
+				t.Errorf("the orphaned result's text was dropped: %+v", msgs)
+			}
+		})
+	}
+}
