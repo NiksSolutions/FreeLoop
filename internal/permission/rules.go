@@ -1164,6 +1164,32 @@ func DeniedPathMoves(rules []Rule, root string, folders []string) []string {
 	return out
 }
 
+// DeniedPathFinds are regular expressions for the paths a deny rule with a ** names,
+// to be found in the folders commands can write at each command's start, so that the
+// folders above each one keep their names too (OQ-064, issue 124). DeniedPathMoves
+// leaves out what a ** stands for, any folder, so on a Mac, where the sandbox judges a
+// path by its name, `mv sub "$TMPDIR/sub"` would take what such a rule closes out of
+// the place the rule is about. Linux's sandbox needs none: its mounts move with the
+// folders they are in.
+func DeniedPathFinds(rules []Rule, root string) []string {
+	var out []string
+	for _, r := range rules {
+		if _, ok := sandboxRule(r); !ok || r.Literal {
+			continue
+		}
+		for _, sp := range sandboxSpellings(r, root) {
+			if !slices.Contains(sp.segs, "**") {
+				continue
+			}
+			re := "^" + regexp.QuoteMeta(sp.base) + segmentsRegex(sp.segs, false) + "$"
+			if !slices.Contains(out, re) {
+				out = append(out, re)
+			}
+		}
+	}
+	return out
+}
+
 // sandboxRule reports whether r is a deny rule on a path, which a sandbox has to keep,
 // and whether it closes reading too or only writing.
 func sandboxRule(r Rule) (reads, ok bool) {

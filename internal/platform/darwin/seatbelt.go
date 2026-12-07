@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -28,6 +29,11 @@ func (Seatbelt) Confine(c environment.Confinement, argv []string) ([]string, err
 	if _, err := os.Stat(sandboxExec); err != nil {
 		return nil, fmt.Errorf("%s is not on this Mac", sandboxExec)
 	}
+	found, err := noMoveFound(c)
+	if err != nil {
+		return nil, err
+	}
+	c.NoMove = append(slices.Clone(c.NoMove), found...)
 	profile, err := SeatbeltProfile(c)
 	if err != nil {
 		return nil, err

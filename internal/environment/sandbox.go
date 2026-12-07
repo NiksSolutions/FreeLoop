@@ -76,6 +76,12 @@ type Confinement struct {
 	// expressions.
 	NoMove         []string
 	NoMovePatterns []string
+	// NoMoveFinds are regular expressions for paths whose folders, from each one found
+	// at a command's start in the folders it can write up to that folder, keep their
+	// names too: what a deny rule with a ** names, which could otherwise be moved out of
+	// the place the rule is about (issue 124). A sandbox whose rules move with a folder,
+	// as Linux's mounts do, needs none.
+	NoMoveFinds []string
 	// NoAccess is neither readable nor writable, and wins over the above.
 	NoAccess []string
 	// NoAccessPatterns are regular expressions over absolute paths, for deny
@@ -150,6 +156,8 @@ func (l *Local) confined(spec ExecSpec, argv []string) ([]string, map[string]str
 	if l.sandbox.Live != nil {
 		c.NoAccessPatterns = slices.Clone(c.NoAccessPatterns)
 		c.ProtectedPatterns = slices.Clone(c.ProtectedPatterns)
+		c.NoMovePatterns = slices.Clone(c.NoMovePatterns)
+		c.NoMoveFinds = slices.Clone(c.NoMoveFinds)
 		l.sandbox.Live(&c)
 	}
 	if spec.Network != "" {

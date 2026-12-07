@@ -175,3 +175,32 @@ func TestDeniedPathMoves(t *testing.T) {
 		}
 	}
 }
+
+// Issue 124: the paths a deny rule with a ** before a name names, for the sandbox to
+// find at a command's start and keep the folders above in place; a rule whose ** only
+// ends it, a literal one and an allow rule give none.
+func TestDeniedPathFinds(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sandbox reads these patterns on Windows (OQ-044)")
+	}
+	root := "/h/p"
+	rules := []Rule{
+		{Effect: Deny, Tool: "read_file", Path: "**/.env"},
+		{Effect: Deny, Tool: "*", Path: "src/**/keys/*"},
+		{Effect: Deny, Tool: "*", Path: "conf/keys/**"},
+		{Effect: Deny, Tool: "*", Path: "lit/**/x", Literal: true},
+		{Effect: Allow, Tool: "*", Path: "**/open"},
+	}
+	finds := DeniedPathFinds(rules, root)
+	matches := func(p string) bool {
+		return slices.ContainsFunc(finds, func(re string) bool { return regexp.MustCompile(re).MatchString(p) })
+	}
+	for p, want := range map[string]bool{
+		"/h/p/.env": true, "/h/p/deep/sub/.env": true, "/h/p/src/a/b/keys/x": true, "/h/p/src/keys/x": true,
+		"/h/p/conf/keys/id": false, "/h/p/lit/a/x": false, "/h/p/a/open": false, "/h/p/src/a/b/keys": false, "/h/other/.env": false,
+	} {
+		if matches(p) != want {
+			t.Errorf("%s: found %v, want %v (%v)", p, !want, want, finds)
+		}
+	}
+}

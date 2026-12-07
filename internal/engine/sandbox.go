@@ -241,6 +241,9 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 				// A denied path and the folders above it keep their names, or the
 				// rule would hold only until one was renamed (SEC-022, issue 101).
 				c.NoMovePatterns = append(c.NoMovePatterns, permission.DeniedPathMoves(rules, root, append(append([]string{}, c.Write...), c.Scratch...))...)
+				// A ** stands for any folder: the folders above what such a rule names keep
+				// their names where it is found (OQ-064, issue 124).
+				c.NoMoveFinds = append(c.NoMoveFinds, permission.DeniedPathFinds(rules, root)...)
 			},
 		},
 	})

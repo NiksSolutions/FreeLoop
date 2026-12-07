@@ -732,6 +732,7 @@ func TestSandboxHoldsAProtectedPathUnderAnyName(t *testing.T) {
 		"cls/a1.key":      "hidden-class",
 		"cls/c1.key":      "open-class",
 		"deep/sub/.env":   "hidden-anywhere",
+		"src/a/b/keys/x":  "hidden-keys",
 		// Accented names: composed on disk, as a letter and its mark, and in capitals.
 		"acc/s\u00e9cret.txt":   "hidden-composed",
 		"one/s\u00e9cret.txt":   "hidden-one-char",
@@ -770,6 +771,7 @@ func TestSandboxHoldsAProtectedPathUnderAnyName(t *testing.T) {
 		{Effect: permission.Deny, Tool: "write_file", Path: "ro/live/**"},
 		{Effect: permission.Deny, Tool: "read_file", Path: "CLS/[ab-b]?.key"},
 		{Effect: permission.Deny, Tool: "read_file", Path: "**/.env"},
+		{Effect: permission.Deny, Tool: "read_file", Path: "src/**/keys/*"},
 		{Effect: permission.Deny, Tool: "*", Path: "acc/s\u00e9cret.txt/**"},
 		{Effect: permission.Deny, Tool: "*", Path: "one/s?cret.txt"},
 		{Effect: permission.Deny, Tool: "*", Path: "mark/s\u00e9cret.txt/**"},
@@ -803,9 +805,14 @@ func TestSandboxHoldsAProtectedPathUnderAnyName(t *testing.T) {
 		{"cat mark/*", "hidden-marked"},
 		{"cat caps/*", "hidden-capitals"},
 		{"mv cls cls2; cat cls2/a1.key", "hidden-class"},
-		// A ** is any folder, so these still move, and the rule holds under the new
-		// name in the project (outside it, OQ-064).
+		// A ** is any folder: the rule holds under a new name in the project, and the
+		// folders above what it matches keep theirs, so it cannot be moved out of the
+		// project, where the rule is not about (OQ-064, issue 124).
 		{"mv deep/sub deep/sub2; cat deep/sub2/.env; mv deep deep2; cat deep2/sub2/.env", "hidden-anywhere"},
+		{"mv deep/sub " + tmp + "/sub; cat " + tmp + "/sub/.env", "hidden-anywhere"},
+		{"mv deep " + tmp + "/deep; cat " + tmp + "/deep/sub/.env", "hidden-anywhere"},
+		{"mv src/a " + tmp + "/a; cat " + tmp + "/a/b/keys/x", "hidden-keys"},
+		{"mv src/a/b/keys " + tmp + "/keys; cat " + tmp + "/keys/x", "hidden-keys"},
 	} {
 		if out, _ := inSandbox(t, env, c.script); strings.Contains(out, c.hidden) {
 			t.Errorf("%s read what is protected: %s", c.script, out)
