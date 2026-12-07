@@ -243,8 +243,11 @@ func main() {
 	// MCP sign-ins open in the user's browser (MCP-006).
 	eng.SetOpenURL(func(u string) error { return app.Browser.OpenURL(u) })
 
-	if thisPlatform.PrepareWebViews != nil {
-		thisPlatform.PrepareWebViews()
+	// The served build has no web view of its own (desktop_server.go).
+	if thisPlatform.PrepareWebViews != nil && !servedBuild {
+		if err := thisPlatform.PrepareWebViews(); err != nil {
+			log.Printf("freeloop: %v", err)
+		}
 	}
 	// Its smallest size is set once it is open, and it fits the screen (screenfit.go).
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{

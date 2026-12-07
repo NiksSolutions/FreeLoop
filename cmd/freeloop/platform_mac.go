@@ -24,4 +24,6 @@ var thisPlatform = platform{
 	UpdateKind:     darwin.UpdateKind,
 	ApplyUpdate:    darwin.ApplyUpdate,
 	FinishUpdate:   darwin.FinishUpdate,
+	// Windows that stay on the app's page (issue 119).
+	PrepareWebViews: darwin.PrepareWebViews,
 }

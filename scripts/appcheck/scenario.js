@@ -3048,6 +3048,41 @@ await step("a request with no tool call shows in its session", async () => {
   check("the panel's Approvals tab lists it among the answered", !!listed, document.querySelector("aside.panel")?.textContent.slice(0, 160));
 });
 
+// A link an agent wrote opens in the browser when middle-clicked, as a click opens it,
+// and one dropped on the window does not load there (issue 119): the view, set up as the
+// app's is, loaded both in its own place. The session "Check link" holds the link
+// (scripts/appcheck.sh); what the page asks the engine to open is kept here, so no
+// browser opens.
+await step("an agent's link opens outside the app, however it is activated", async () => {
+  (await until("the session Check link", () => withText(".session-row", "Check link"))).click();
+  const link = await until("the agent's link", () => activePane().querySelector(".md a[href]"));
+  const address = link.getAttribute("href");
+  const opened = [];
+  const fetchBefore = window.fetch;
+  window.fetch = (url, init) => {
+    if (String(url).includes("/wails/runtime") && String(init?.body).includes('"object":9')) {
+      opened.push(JSON.parse(init.body).args?.url);
+      return Promise.resolve(new Response(null, { status: 200 }));
+    }
+    return fetchBefore(url, init);
+  };
+  try {
+    const before = location.href;
+    link.scrollIntoView({ block: "center" });
+    await sleep(200);
+    const at = link.getBoundingClientRect();
+    await window.webkit.messageHandlers.mouse.postMessage([at.left + at.width / 2, at.top + at.height / 2, -2]);
+    await soon("a middle click on it opens it in the browser", () => opened.includes(address), () => opened.join(" "));
+    check("and leaves the app where it is", location.href === before && !!document.querySelector(".sidebar"), location.href);
+    const conversation = activePane().querySelector(".conversation").getBoundingClientRect();
+    await window.webkit.messageHandlers.drop.postMessage([conversation.left + 40, conversation.top + 40, address]);
+    await sleep(1000);
+    check("dropped on the window, it does not load there", location.href === before && !!document.querySelector(".sidebar") && opened.length === 1, `${location.href} ${opened.join(" ")}`);
+  } finally {
+    window.fetch = fetchBefore;
+  }
+});
+
 // A pane that fails to draw leaves the rest of the window working (GUI-017): the session
 // "Check boom" holds a tool call that throws when drawn (scripts/appcheck.sh).
 await step("a pane that fails leaves the window working", async () => {

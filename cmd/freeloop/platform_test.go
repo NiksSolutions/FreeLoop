@@ -17,3 +17,19 @@ func TestPageOriginIsThePlatforms(t *testing.T) {
 		t.Errorf("PageOrigin = %q, want %q", thisPlatform.PageOrigin, want)
 	}
 }
+
+// Issue 119: on a Mac a window's page leaves the app for a link an agent wrote when it
+// is middle-clicked or dropped on the window, unless the web view is given a policy,
+// which needs the delegate class of the Wails this app is built with. Windows has no
+// way in yet: its page holds the links itself (frontend/src/links.ts).
+func TestWindowsAreKeptOnTheAppsPage(t *testing.T) {
+	if runtime.GOOS == "darwin" && thisPlatform.PrepareWebViews == nil {
+		t.Fatal("no guard for the Mac's web views")
+	}
+	if thisPlatform.PrepareWebViews == nil {
+		t.Skip("no web view guard on " + runtime.GOOS)
+	}
+	if err := thisPlatform.PrepareWebViews(); err != nil {
+		t.Fatal(err)
+	}
+}

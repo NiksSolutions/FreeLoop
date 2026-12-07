@@ -145,6 +145,14 @@ asked=$("$APP" new "$DATA/projects/asked" -title "Check asked" -provider demo -m
 seq=$(($(wc -l < "$FREELOOP_HOME/sessions/$asked/events.jsonl") + 1))
 printf '{"v":1,"seq":'$seq',"ts":"2026-01-01T00:00:00Z","sid":"%s","type":"permission_requested","data":{"requestId":"perm_1_1","sessionId":"%s","toolCallId":"acp-1","tool":"shell","kind":"execute","title":"Run make deploy-asked","command":"make deploy-asked","options":[{"optionId":"allow_once","name":"Allow once","kind":"allow_once"},{"optionId":"reject_once","name":"Deny","kind":"reject_once"}],"createdAt":"2026-01-01T00:00:00Z"}}\n' "$asked" "$asked" >> "$FREELOOP_HOME/sessions/$asked/events.jsonl"
 printf '{"v":1,"seq":'$((seq + 1))',"ts":"2026-01-01T00:00:01Z","sid":"%s","type":"permission_decided","data":{"requestId":"perm_1_1","toolCallId":"acp-1","outcome":"denied","actor":"user"}}\n' "$asked" >> "$FREELOOP_HOME/sessions/$asked/events.jsonl"
+
+# A session whose agent wrote a link, which a middle click or a drop loaded in the app's
+# own view before 1.0.2 (issue 119). Nothing listens at its address, so a load fails the
+# check by its name.
+mkdir -p "$DATA/projects/link"
+link=$("$APP" new "$DATA/projects/link" -title "Check link" -provider demo -model scripted)
+seq=$(($(wc -l < "$FREELOOP_HOME/sessions/$link/events.jsonl") + 1))
+printf '{"v":1,"seq":'$seq',"ts":"2026-01-01T00:00:00Z","sid":"%s","type":"agent_message_chunk","data":{"content":{"type":"text","text":"The notes are [here](http://127.0.0.1:9/the-agents-link-left-the-app)."}}}\n' "$link" >> "$FREELOOP_HOME/sessions/$link/events.jsonl"
 restart_app "$DATA/app-boom.log"
 
 # A project with seven finished issues, for the Board's Done column, its cap and the

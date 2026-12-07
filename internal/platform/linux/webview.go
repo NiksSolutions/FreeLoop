@@ -8,6 +8,13 @@ import "net/url"
 // view in its window, before the page loads, and answers the view's requests for
 // the microphone with mayRecord.
 //
+// A window that stays on the app's page (issue 119). A web view loads whatever its
+// page is led to in the page's place, a link an agent wrote among them when it is
+// middle-clicked or dropped on the window, and WebKitGTK's navigation policy does not
+// say whether a load is the page's or a frame's in it (the Preview tab's server, a
+// PDF). webview_gtk3.go stops a load of the page itself, which load-changed is about
+// alone, as it starts, unless staysInApp, and shows no error page in its place.
+//
 // This file has no build constraint, unlike most of the package, so that its
 // tests run on every system.
 
@@ -28,4 +35,12 @@ func mayRecord(page string, audio, video, display bool) bool {
 	}
 	u, err := url.Parse(page)
 	return err == nil && u.Scheme == appScheme && u.Hostname() == appHost
+}
+
+// staysInApp says whether a window's page may load address: only the app's own page,
+// at any path, so that a reload and a session's own window load. Wails' Reload loads
+// wails:// with no host, which its scheme handler serves as the app's page too.
+func staysInApp(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Scheme == appScheme && (u.Hostname() == appHost || u.Host == "") && u.Opaque == ""
 }

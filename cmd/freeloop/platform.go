@@ -42,9 +42,10 @@ type platform struct {
 	// empty where the page comes from Wails' wails: URL scheme.
 	PageOrigin string
 	// PrepareWebViews readies the system's web view for what Wails does not, before
-	// the first window opens: on Linux, the microphone for voice input (GUI-050).
-	// Nil where nothing is needed.
-	PrepareWebViews func()
+	// the first window opens: on a Mac and on Linux, a window that never leaves the
+	// app's own page (issue 119), and on Linux the microphone for voice input
+	// (GUI-050). It says what it could not do. Nil where nothing is needed.
+	PrepareWebViews func() error
 	// UpdateKind, ApplyUpdate and FinishUpdate replace this copy of the app with a
 	// release's file (SET-008): which kind of file, putting it in place, and
 	// clearing up once the new copy runs.

@@ -19,8 +19,8 @@ final class CheckedWebView: WKWebView {
 }
 
 // Real mouse events, for what the page's own synthetic ones cannot do, such as changing a
-// selection: the scenario sends [x, y, clicks], [x, y, 1, toX, toY] for a drag, or
-// [x, y, -1] for a right click.
+// selection: the scenario sends [x, y, clicks], [x, y, 1, toX, toY] for a drag, [x, y, -1]
+// for a right click, or [x, y, -2] for a middle click.
 final class Mouse: NSObject, WKScriptMessageHandlerWithReply {
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
     guard let a = message.body as? [Double], a.count >= 3 else { return replyHandler(nil, "bad mouse message") }
@@ -29,14 +29,21 @@ final class Mouse: NSObject, WKScriptMessageHandlerWithReply {
       window.makeFirstResponder(web)
       let point = { (x: Double, y: Double) in NSPoint(x: x, y: web.frame.height - y) }
       func send(_ type: NSEvent.EventType, _ p: NSPoint, _ clicks: Int) async {
-        let event = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: clicks, pressure: 1)!
+        var event = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: clicks, pressure: 1)!
+        // A real middle button is button 2, which this leaves at 0: WebKit then calls it
+        // the left one.
+        if type == .otherMouseDown || type == .otherMouseUp, let real = event.cgEvent?.copy() {
+          real.setIntegerValueField(.mouseEventButtonNumber, value: 2)
+          event = NSEvent(cgEvent: real) ?? event
+        }
         window.sendEvent(event)
         try? await Task.sleep(nanoseconds: 40_000_000)
       }
       let from = point(a[0], a[1])
       if a[2] < 0 {
-        await send(.rightMouseDown, from, 1)
-        await send(.rightMouseUp, from, 1)
+        let middle = a[2] == -2
+        await send(middle ? .otherMouseDown : .rightMouseDown, from, 1)
+        await send(middle ? .otherMouseUp : .rightMouseUp, from, 1)
         return replyHandler(true, nil)
       }
       for click in 1...Int(a[2]) {
@@ -53,6 +60,60 @@ final class Mouse: NSObject, WKScriptMessageHandlerWithReply {
       replyHandler(true, nil)
     }
   }
+}
+
+// A link dropped on the page from another app: the scenario sends [x, y, address]. AppKit's
+// own drag follows the real mouse, so the view is handed the drop as AppKit hands it one,
+// with the link on a pasteboard of its own.
+final class Drop: NSObject, WKScriptMessageHandlerWithReply {
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+    guard let a = message.body as? [Any], a.count == 3, let x = a[0] as? Double, let y = a[1] as? Double,
+      let address = a[2] as? String, let link = URL(string: address)
+    else { return replyHandler(nil, "bad drop message") }
+    Task { @MainActor in
+      let board = NSPasteboard(name: NSPasteboard.Name("freeloop-appcheck-drop-\(ProcessInfo.processInfo.processIdentifier)"))
+      board.clearContents()
+      board.writeObjects([link as NSURL])
+      let info = Dropped(board: board, at: NSPoint(x: x, y: web.frame.height - y))
+      _ = web.draggingEntered(info)
+      for _ in 0..<3 {
+        _ = web.draggingUpdated(info)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+      }
+      if web.prepareForDragOperation(info) {
+        _ = web.performDragOperation(info)
+      }
+      web.concludeDragOperation(info)
+      board.releaseGlobally()
+      replyHandler(true, nil)
+    }
+  }
+}
+
+// What AppKit tells a view about a drop from another app.
+final class Dropped: NSObject, NSDraggingInfo {
+  let board: NSPasteboard
+  let at: NSPoint
+  init(board: NSPasteboard, at: NSPoint) {
+    self.board = board
+    self.at = at
+  }
+  var draggingDestinationWindow: NSWindow? { window }
+  var draggingSourceOperationMask: NSDragOperation { [.copy, .link, .generic] }
+  var draggingLocation: NSPoint { at }
+  var draggedImageLocation: NSPoint { at }
+  var draggedImage: NSImage? { nil }
+  var draggingPasteboard: NSPasteboard { board }
+  var draggingSource: Any? { nil }
+  var draggingSequenceNumber: Int { 1 }
+  func slideDraggedImage(to screenPoint: NSPoint) {}
+  override func namesOfPromisedFilesDropped(atDestination dropDestination: URL) -> [String]? { nil }
+  var draggingFormation: NSDraggingFormation = .default
+  var animatesToDestination = false
+  var numberOfValidItemsForDrop = 1
+  func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?, classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+  var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+  func resetSpringLoading() {}
 }
 
 // A new size for the window, as a phone's keyboard shrinks what the page can show: the
@@ -184,6 +245,8 @@ let shot = Shot()
 configuration.userContentController.addScriptMessageHandler(shot, contentWorld: .page, name: "shot")
 let resize = Resize()
 configuration.userContentController.addScriptMessageHandler(resize, contentWorld: .page, name: "resize")
+let drop = Drop()
+configuration.userContentController.addScriptMessageHandler(drop, contentWorld: .page, name: "drop")
 // APPCHECK_INIT names a script run before the page's own, such as one putting a paired
 // phone's key in the page's storage.
 if let path = ProcessInfo.processInfo.environment["APPCHECK_INIT"], !path.isEmpty, let source = try? String(contentsOfFile: path, encoding: .utf8) {
