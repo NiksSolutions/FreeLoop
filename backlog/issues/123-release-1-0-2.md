@@ -16,3 +16,6 @@ prd: fixes-after-the-1-0-review
 
 ## Notes
 - Started only on the owner's word.
+
+## 2026-12-07
+- Started on the owner's word. The version is 1.0.2 where 1.0.1 set it, and `docs/release-notes/1.0.2.md` says what changed since 1.0.1, the features that came in beside the fixes, and that usage of sessions deleted before this release stays unattributed. The app check on the owner's Mac has hung at the terminal step since the evening of 2026-12-06, also on the code before issue 118 that passed it that afternoon, while CI's macOS app check passed on main (0ceb12d); the dry run's app check decides here.
