@@ -502,7 +502,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -3px;
+  bottom: -6px;
   height: 2px;
   border-radius: 1px;
   background: var(--border);
