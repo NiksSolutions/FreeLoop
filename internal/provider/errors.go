@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,37 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string { return e.Message }
+
+// ErrContextOverflow is a request refused for its length: the conversation does not
+// fit the model's context (issue 109). An HTTPError that refuses a request so is it,
+// whichever API said so, for errors.Is.
+var ErrContextOverflow = errors.New("the conversation is longer than the model's context")
+
+// Is makes an HTTPError that refuses a request for its length ErrContextOverflow.
+func (e *HTTPError) Is(target error) bool {
+	return target == ErrContextOverflow && overflows(e.Status, e.Message)
+}
+
+// overflowWords are what each API says when it refuses a request for its length:
+// Anthropic's "prompt is too long: N tokens > M maximum" and request_too_large (413);
+// OpenAI's context_length_exceeded, "This model's maximum context length is N
+// tokens", which OpenRouter, vLLM and LM Studio say too; Gemini's "The input token
+// count (N) exceeds the maximum number of tokens allowed (M)"; llama.cpp's "the
+// request exceeds the available context size". Ollama refuses none: it cuts the
+// prompt to its window itself.
+var overflowWords = []string{
+	"prompt is too long", "request_too_large", "context_length_exceeded", "maximum context length",
+	"exceeds the maximum number of tokens", "exceeds the available context size", "context window",
+}
+
+// overflows reports a refusal for the request's length.
+func overflows(status int, msg string) bool {
+	if status != http.StatusBadRequest && status != http.StatusRequestEntityTooLarge {
+		return false
+	}
+	m := strings.ToLower(msg)
+	return slices.ContainsFunc(overflowWords, func(w string) bool { return strings.Contains(m, w) })
+}
 
 // NewHTTPError reads the status and Retry-After of resp.
 func NewHTTPError(resp *http.Response, message string) *HTTPError {

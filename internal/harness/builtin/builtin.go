@@ -132,6 +132,10 @@ type session struct {
 	// the first contextLen messages of the history.
 	context    int64
 	contextLen int
+	// overflowed is, by model, the smallest context it refused as longer than its
+	// own this session (issue 109), which stands for its window when that is smaller
+	// or not known, so the next compaction comes before it.
+	overflowed map[string]int64
 	// nested are AGENTS.md files below the root, as paths relative to it,
 	// found when a tool call touched their folder (HRN-010).
 	nested []string
@@ -359,6 +363,9 @@ func (s *session) loop(ctx context.Context) (harness.StopReason, error) {
 	if limit <= 0 {
 		limit = MaxTurns
 	}
+	// overflowed says the last call was refused as too long and the conversation
+	// compacted since: one more refusal ends the turn.
+	overflowed := false
 	for range limit {
 		if ctx.Err() != nil {
 			return harness.StopCancelled, nil
@@ -387,9 +394,31 @@ func (s *session) loop(ctx context.Context) (harness.StopReason, error) {
 		if ctx.Err() != nil {
 			return harness.StopCancelled, nil
 		}
+		// A context the model refused as too long (issue 109): its size stands for the
+		// window from now on, the conversation is compacted to fit, and the call is made
+		// once more; refused again, the turn ends naming the setting that fixes it.
+		if errors.Is(err, provider.ErrContextOverflow) {
+			if overflowed {
+				return harness.StopError, fmt.Errorf("%w, even after the conversation was compacted. Set the model's Context limit, in the right panel or the new-session form, to its real size, so the session compacts before it", err)
+			}
+			overflowed = true
+			s.mu.Lock()
+			refused := s.projected()
+			s.mu.Unlock()
+			s.overflowedAt(refused)
+			s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%v. The conversation is compacted to fit, and the call made again.", err)})
+			if err := s.compact(ctx, "auto"); err != nil {
+				if ctx.Err() != nil {
+					return harness.StopCancelled, nil
+				}
+				return harness.StopError, fmt.Errorf("compacting the context: %w", err)
+			}
+			continue
+		}
 		if err != nil {
 			return harness.StopError, err
 		}
+		overflowed = false
 		s.commit(len(s.history), sanitize(*msg))
 
 		calls := msg.ToolCalls()

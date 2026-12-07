@@ -45,7 +45,47 @@ Be specific: paths, names, numbers, error messages. Do not call tools. Reply wit
 func (s *session) needsCompaction() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.window > 0 && float64(s.projected()) >= compactAt*float64(s.window) && len(s.history) > 2
+	window := s.effectiveWindow()
+	return window > 0 && float64(s.projected()) >= compactAt*float64(window) && len(s.history) > 2
+}
+
+// effectiveWindow is the model's window, or the context it refused as too long this
+// session when that is smaller or no window is known (issue 109); 0 when neither is
+// known, as no window is guessed. Callers hold s.mu.
+func (s *session) effectiveWindow() int {
+	window := s.window
+	if o := s.overflowed[s.model]; o > 0 && (window == 0 || o < int64(window)) {
+		window = int(o)
+	}
+	return window
+}
+
+// overflowedAt records that the model refused a context of size tokens as longer than
+// its own (issue 109).
+func (s *session) overflowedAt(size int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.overflowed == nil {
+		s.overflowed = map[string]int64{}
+	}
+	if o := s.overflowed[s.model]; o == 0 || size < o {
+		s.overflowed[s.model] = size
+	}
+}
+
+// fitBudget is what a summary request may fill (issue 109): summaryBudget of the
+// model's window when it is known and was not refused below; with no window known,
+// half of the context the model refused or, on /compact, half of the history itself.
+// Callers hold s.mu.
+func (s *session) fitBudget(msgs []provider.Message) int64 {
+	o := s.overflowed[s.model]
+	switch {
+	case s.window > 0 && (o == 0 || int64(s.window) <= o):
+		return int64(summaryBudget * float64(s.window))
+	case o > 0:
+		return o / 2
+	}
+	return estimate(msgs) / 2
 }
 
 // projected is the context the next call would send. Callers hold s.mu.
@@ -217,7 +257,7 @@ func estimate(msgs []provider.Message) int64 {
 // current turn when that is small.
 func (s *session) compact(ctx context.Context, reason string) error {
 	s.mu.Lock()
-	before, window := s.projected(), s.window
+	before, window := s.projected(), s.effectiveWindow()
 	history := slices.Clone(s.history)
 	s.mu.Unlock()
 	if len(history) == 0 {
@@ -236,11 +276,14 @@ func (s *session) compact(ctx context.Context, reason string) error {
 	} else {
 		msgs = append(msgs, provider.Message{Role: provider.RoleUser, Parts: []provider.Part{ask}})
 	}
-	if window > 0 {
-		var err error
-		if msgs, err = fitForSummary(ctx, msgs, int64(summaryBudget*float64(window))); err != nil {
-			return err
-		}
+	// The request always fits: with no window known, into half of what was refused or
+	// of the history itself, never a window guessed (issue 109).
+	s.mu.Lock()
+	budget := s.fitBudget(msgs)
+	s.mu.Unlock()
+	var err error
+	if msgs, err = fitForSummary(ctx, msgs, budget); err != nil {
+		return err
 	}
 	prov, model := s.current()
 	// The record of what was sent says what this call is (NFR-PRIV-003).

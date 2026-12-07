@@ -381,7 +381,15 @@ func reasoningItem(ri responses.ResponseReasoningItem) json.RawMessage {
 func describe(err error) error {
 	var apiErr *sdk.Error
 	if errors.As(err, &apiErr) {
+		// The SDK's own text is the status line alone; what the API said, and its code,
+		// such as context_length_exceeded, are what name the cause.
 		msg := apiErr.Error()
+		if apiErr.Message != "" {
+			msg = fmt.Sprintf("OpenAI refused the request (%d): %s", apiErr.StatusCode, apiErr.Message)
+			if apiErr.Code != "" && !strings.Contains(apiErr.Message, apiErr.Code) {
+				msg += " (" + apiErr.Code + ")"
+			}
+		}
 		switch {
 		case apiErr.StatusCode == http.StatusUnauthorized:
 			msg = "OpenAI rejected the API key (401)"
