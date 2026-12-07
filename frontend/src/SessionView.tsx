@@ -28,7 +28,7 @@ import {
 } from "./transcript.ts";
 import { heardChange, pickLabel } from "./a11y.ts";
 import { useDismiss, useDismissOpen } from "./useDismiss.ts";
-import { placeholder, tabAction } from "./composer.ts";
+import { placeholder, resourceNote, tabAction } from "./composer.ts";
 import { openSessionEvent } from "./ToolView.tsx";
 import { firstApproval, noteApprovalTarget, revealApproval, useApprovalPlace } from "./approvalSight.ts";
 import { ItemView, TodoList } from "./TranscriptItem.tsx";
@@ -1564,13 +1564,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
               />
               <ul role="listbox" aria-label={t("composer.resourcePicker.list")}>
                 {mcp === null && <li className="muted">{t("composer.resourcePicker.asking")}</li>}
-                {mcp !== null && (mcp.resources ?? []).length === 0 && (
-                  <li className="muted">
-                    {(mcp.problems ?? []).length
-                      ? t("composer.resourcePicker.noneProblems", { problems: (mcp.problems ?? []).join("; ") })
-                      : t("composer.resourcePicker.none")}
-                  </li>
-                )}
+                {mcp !== null && (mcp.resources ?? []).length === 0 && <li className="muted">{resourceNote(mcp)}</li>}
                 {(mcp?.resources ?? [])
                   .filter((r) => `${r.server} ${r.name} ${r.title ?? ""} ${r.uri} ${r.description ?? ""}`.toLowerCase().includes(attaching.trim().toLowerCase()))
                   .map((r) => (
@@ -1589,6 +1583,17 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                     </li>
                   ))}
               </ul>
+              {onOpenSettings && (
+                <button
+                  className="link attach-picker-add"
+                  onClick={() => {
+                    setAttaching(null);
+                    onOpenSettings("mcp");
+                  }}
+                >
+                  {t("composer.resourcePicker.add")}
+                </button>
+              )}
             </div>
           )}
           <AttachmentChips pictures={pictures} dropPicture={dropPicture} textFiles={textFiles} setTextFiles={setTextFiles} copied={copied} setCopied={setCopied} copying={copying} attached={attached} setAttached={setAttached} />
@@ -1768,7 +1773,10 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                 onError={onError}
               />
               <span className="composer-spacer" />
-              {(mcp?.resources ?? []).length > 0 && (
+              {/* What goes with the message and Send stay together: short of room, they
+                  move to a line of their own as one, and Send is never left alone. */}
+              <span className="composer-tools">
+                {/* Always there, also for adding a server: the picker says why it lists nothing. */}
                 <button
                   ref={attachButton}
                   className="ghost composer-attach"
@@ -1782,33 +1790,33 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                 >
                   <PlugIcon />
                 </button>
-              )}
-              <DictateButton active={active} onText={dictated} onAnnounce={setAnnouncement} />
-              <button
-                className="ghost composer-attach"
-                aria-label={t("composer.attach")}
-                title={t("composer.attach.tip")}
-                onClick={chooseFiles}
-              >
-                <PaperclipIcon />
-              </button>
-              {/* The count sits on the button, so a queued message never makes the row wrap,
-                  and outside it, so it stays clear while the button is dimmed. */}
-              <span className="composer-send-wrap">
+                <DictateButton active={active} onText={dictated} onAnnounce={setAnnouncement} />
                 <button
-                  className="primary icon-button composer-send"
-                  aria-label={sendLabel}
-                  title={sendTitle}
-                  onClick={send}
-                  disabled={(!draft.trim() && pictures.length === 0 && textFiles.length === 0 && copied.length === 0) || accepting}
+                  className="ghost composer-attach"
+                  aria-label={t("composer.attach")}
+                  title={t("composer.attach.tip")}
+                  onClick={chooseFiles}
                 >
-                  {view.running ? <QueueIcon /> : <SendIcon />}
+                  <PaperclipIcon />
                 </button>
-                {queued > 0 && (
-                  <span className="composer-queued" aria-hidden="true">
-                    {queued}
-                  </span>
-                )}
+                {/* The count sits on the button, so a queued message never makes the row wrap,
+                    and outside it, so it stays clear while the button is dimmed. */}
+                <span className="composer-send-wrap">
+                  <button
+                    className="primary icon-button composer-send"
+                    aria-label={sendLabel}
+                    title={sendTitle}
+                    onClick={send}
+                    disabled={(!draft.trim() && pictures.length === 0 && textFiles.length === 0 && copied.length === 0) || accepting}
+                  >
+                    {view.running ? <QueueIcon /> : <SendIcon />}
+                  </button>
+                  {queued > 0 && (
+                    <span className="composer-queued" aria-hidden="true">
+                      {queued}
+                    </span>
+                  )}
+                </span>
               </span>
             </div>
           </div>

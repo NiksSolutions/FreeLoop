@@ -17,6 +17,17 @@
   overflow-y: auto;
 }
 
+/* Why the list is empty is a sentence, read whole. */
+.attach-picker li.muted {
+  white-space: normal;
+  cursor: default;
+}
+
+.attach-picker-add {
+  align-self: flex-start;
+  margin: 2px 10px 6px;
+}
+
 .attachments {
   display: flex;
   flex-wrap: wrap;

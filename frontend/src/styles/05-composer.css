@@ -338,6 +338,15 @@
   flex: 1;
 }
 
+/* The plug, the microphone, the paperclip and Send, kept as one: short of room, they
+   move to a line of their own together. */
+.composer-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
 /* Model, effort and permissions, beside the message they apply to (PRV-014). */
 .composer-actions {
   flex-wrap: wrap;

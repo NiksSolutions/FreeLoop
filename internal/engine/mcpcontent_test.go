@@ -8,6 +8,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/mcp"
 	"github.com/FinanceNik/Freeloop/internal/provider"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 )
@@ -92,5 +93,44 @@ func TestMCPResourcesAndPrompts(t *testing.T) {
 	}
 	if _, err := e.RunMCPPrompt(ctx, ses.ID, "other", "review", nil); err == nil {
 		t.Error("ran a prompt of a server the session does not use")
+	}
+}
+
+// MCP-007: the composer's plug is always there, so a session says which servers it
+// uses and whether they run, for the picker to say why it lists nothing.
+func TestSessionMCPServers(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	e.mu.Lock()
+	e.providers.built["p"] = &configuredProvider{cfg: config.Provider{ID: "p", Name: "p", Type: "scripted"}, p: scripted.New("p")}
+	e.mu.Unlock()
+	ses, _ := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "p", Model: "m"})
+
+	mc, err := e.SessionMCP(ctx, ses.ID)
+	if err != nil || mc.Servers == nil || len(mc.Servers) != 0 {
+		t.Fatalf("with no servers: %+v, %v", mc, err)
+	}
+
+	exe, _ := os.Executable()
+	info, err := e.SaveMCPServer(SaveMCPServerRequest{Server: config.MCPServer{ID: "test", Name: "Test", Transport: "stdio", Command: exe, Env: map[string]string{"FREELOOP_MCP_TEST_SERVER": "1"}, Enabled: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ApproveMCPServer(ctx, "test", info.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	e.StopMCPServer("test")
+	mc, err = e.SessionMCP(ctx, ses.ID)
+	if err != nil || len(mc.Servers) != 1 || mc.Servers[0] != (MCPSessionServer{ID: "test", Name: "Test", State: mcp.Stopped}) || len(mc.Resources) != 0 {
+		t.Fatalf("with the server stopped: %+v, %v", mc, err)
+	}
+
+	if err := e.StartMCPServer(ctx, "test"); err != nil {
+		t.Fatal(err)
+	}
+	mc, err = e.SessionMCP(ctx, ses.ID)
+	if err != nil || len(mc.Servers) != 1 || mc.Servers[0].State != mcp.Running || len(mc.Resources) != 1 {
+		t.Fatalf("with the server running: %+v, %v", mc, err)
 	}
 }

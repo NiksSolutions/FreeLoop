@@ -747,7 +747,7 @@ export const en = {
   "composer.attach.tip":
     "Attach files from anywhere on your computer: short text goes in the message, pictures go to the model as pictures, and anything else up to 500 MB is copied into the project for the agent to read. You can also drop them on the session.",
   "composer.resource": "Attach an MCP resource",
-  "composer.resource.tip": "Attach a resource of one of the session's MCP servers",
+  "composer.resource.tip": "Attach a resource of one of the session's MCP servers, or add a server",
   "composer.resourcePicker.label": "Attach a resource",
   "composer.resourcePicker.find": "Find a resource",
   "composer.resourcePicker.list": "Resources",
@@ -755,6 +755,11 @@ export const en = {
   "composer.resourcePicker.none": "None of this session's MCP servers offers resources.",
   // {problems} is what the servers reported, as given.
   "composer.resourcePicker.noneProblems": "None of this session's MCP servers offers resources ({problems}).",
+  "composer.resourcePicker.noServers": "This session uses no MCP server.",
+  "composer.resourcePicker.starting": "This session's MCP servers are starting…",
+  // {names} are the servers' names, joined.
+  "composer.resourcePicker.notRunning": "None of this session's MCP servers is running ({names}). The next message starts them; one you stopped starts on the MCP servers page.",
+  "composer.resourcePicker.add": "Add or install an MCP server",
   "composer.pictures": "Pictures for the next message",
   "composer.picture": "Picture {n}",
   "composer.removePicture": "Remove picture {n}",

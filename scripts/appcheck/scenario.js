@@ -556,6 +556,34 @@ await step("a queued message leaves the composer's size alone", async () => {
   check("the row did not wrap", actions.getBoundingClientRect().height < 60, actions.getBoundingClientRect().height);
 });
 
+// MCP-007: the plug is there before any MCP server is, says why it lists nothing, and
+// leads to adding one.
+await step("the plug is there with no MCP server, and leads to adding one", async () => {
+  const plug = await until("the plug", () => named(".composer-actions button", "Attach an MCP resource", activePane()));
+  plug.click();
+  await soon("its picker says the session uses no MCP server", () => withText(".attach-picker li.muted", "uses no MCP server"), () => all(".attach-picker li").map((li) => li.textContent).join(" | "));
+  (await until("the link to add one", () => withText(".attach-picker-add", "Add or install an MCP server"))).click();
+  await soon("the link opens the MCP servers page", () => withText('.settings-nav button[aria-current="page"]', "MCP servers"));
+  document.querySelector(".settings-nav .settings-back").click();
+  await until("the session again", () => activePane().querySelector(".composer textarea"));
+  check("the picker closed on the way", !document.querySelector(".attach-picker"));
+
+  // Short of room, the plug, the paperclip and Send wrap as one: Send is never alone.
+  const box = activePane().querySelector(".composer");
+  const width = box.style.width;
+  box.style.width = "420px";
+  await sleep(100);
+  const top = (el) => Math.round(el.getBoundingClientRect().top);
+  const tools = activePane().querySelector(".composer-tools");
+  const sendTop = top(tools.querySelector(".composer-send"));
+  const plugTop = top(named("button", "Attach an MCP resource", tools));
+  const clipTop = top(named("button", "Attach files", tools));
+  const wrapped = activePane().querySelector(".composer-actions").getBoundingClientRect().height > 60;
+  box.style.width = width;
+  check("narrowed, the row wraps", wrapped);
+  check("and the plug, the paperclip and Send stay on one line", Math.abs(plugTop - sendTop) <= 4 && Math.abs(clipTop - sendTop) <= 4, `${plugTop}, ${clipTop}, ${sendTop}`);
+});
+
 // No demo session has subagents, so this goes by the rule, which a broader one has hidden.
 await step("subagents are indented under their parent", async () => {
   const list = document.createElement("ul");

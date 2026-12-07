@@ -1,4 +1,24 @@
-import { t } from "./i18n.ts";
+import { list, t } from "./i18n.ts";
+
+// What the plug's picker says when it lists no resource (MCP-007). The plug is always
+// there, also for adding a server, so the session may use none, or none of its servers
+// may run yet: they start with the session's next message.
+export interface McpState {
+  servers: { id: string; name: string; state: string }[] | null;
+  problems: string[] | null;
+}
+
+export function resourceNote(mcp: McpState): string {
+  const servers = mcp.servers ?? [];
+  if (servers.length === 0) return t("composer.resourcePicker.noServers");
+  if (!servers.some((s) => s.state === "running")) {
+    if (servers.some((s) => s.state === "starting")) return t("composer.resourcePicker.starting");
+    return t("composer.resourcePicker.notRunning", { names: list(servers.map((s) => s.name || s.id)) });
+  }
+  const problems = mcp.problems ?? [];
+  if (problems.length) return t("composer.resourcePicker.noneProblems", { problems: problems.join("; ") });
+  return t("composer.resourcePicker.none");
+}
 
 // The message box's placeholder. An empty box's height does not count its placeholder,
 // so a pane the user is not in, where the box is narrow and one line, gets the short

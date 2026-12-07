@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/mcp"
@@ -43,23 +44,42 @@ type MCPPromptInfo struct {
 	mcp.Prompt
 }
 
+// MCPSessionServer is a server a session uses and its state.
+type MCPSessionServer struct {
+	ID    string    `json:"id"`
+	Name  string    `json:"name"`
+	State mcp.State `json:"state"`
+}
+
 // SessionMCPContext is what a session's composer can attach and run.
 type SessionMCPContext struct {
-	Resources []MCPResourceInfo `json:"resources"`
-	Prompts   []MCPPromptInfo   `json:"prompts"`
+	// Servers are the servers the session uses, running or not, so the
+	// composer can say why it lists nothing.
+	Servers   []MCPSessionServer `json:"servers"`
+	Resources []MCPResourceInfo  `json:"resources"`
+	Prompts   []MCPPromptInfo    `json:"prompts"`
 	// Problems are servers that could not list theirs.
 	Problems []string `json:"problems"`
 }
 
-// sessionServerIDs are the running servers of a session.
-func (e *Engine) sessionServerIDs(ctx context.Context, sid string) ([]string, error) {
+// sessionServerList is the servers a session uses, running or not.
+func (e *Engine) sessionServerList(ctx context.Context, sid string) ([]config.MCPServer, error) {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
 		return nil, err
 	}
 	src := sessionMCP{e: e, projectID: ses.ProjectID, root: ses.ProjectRoot, profileID: ses.ProfileID}
+	return e.sessionServers(src.profile()), nil
+}
+
+// sessionServerIDs are the running servers of a session.
+func (e *Engine) sessionServerIDs(ctx context.Context, sid string) ([]string, error) {
+	list, err := e.sessionServerList(ctx, sid)
+	if err != nil {
+		return nil, err
+	}
 	var ids []string
-	for _, s := range e.sessionServers(src.profile()) {
+	for _, s := range list {
 		if e.mcp.Status(s.ID).State == mcp.Running {
 			ids = append(ids, s.ID)
 		}
@@ -67,13 +87,21 @@ func (e *Engine) sessionServerIDs(ctx context.Context, sid string) ([]string, er
 	return ids, nil
 }
 
-// SessionMCP lists the resources and prompts of a session's running
-// servers.
+// SessionMCP lists the servers a session uses and the resources and prompts
+// of those running.
 func (e *Engine) SessionMCP(ctx context.Context, sid string) (SessionMCPContext, error) {
-	out := SessionMCPContext{Resources: []MCPResourceInfo{}, Prompts: []MCPPromptInfo{}, Problems: []string{}}
-	ids, err := e.sessionServerIDs(ctx, sid)
+	out := SessionMCPContext{Servers: []MCPSessionServer{}, Resources: []MCPResourceInfo{}, Prompts: []MCPPromptInfo{}, Problems: []string{}}
+	list, err := e.sessionServerList(ctx, sid)
 	if err != nil {
 		return out, err
+	}
+	var ids []string
+	for _, s := range list {
+		st := e.mcp.Status(s.ID).State
+		out.Servers = append(out.Servers, MCPSessionServer{ID: s.ID, Name: s.Name, State: st})
+		if st == mcp.Running {
+			ids = append(ids, s.ID)
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, mcpListTimeout)
 	defer cancel()

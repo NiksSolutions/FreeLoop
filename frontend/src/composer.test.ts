@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { placeholder, tabAction } from "./composer.ts";
+import { placeholder, resourceNote, tabAction } from "./composer.ts";
 import { setLanguage } from "./i18n.ts";
+
+// MCP-007: the plug is always there, so its picker says why it lists no resource.
+test("the resource picker says why it lists nothing", () => {
+  const server = (name: string, state: string) => ({ id: name.toLowerCase(), name, state });
+  assert.equal(resourceNote({ servers: [], problems: [] }), "This session uses no MCP server.");
+  assert.equal(resourceNote({ servers: null, problems: null }), "This session uses no MCP server.");
+  assert.equal(
+    resourceNote({ servers: [server("GitHub", "stopped"), server("Linear", "error")], problems: [] }),
+    "None of this session's MCP servers is running (GitHub and Linear). The next message starts them; one you stopped starts on the MCP servers page.",
+  );
+  assert.match(resourceNote({ servers: [{ id: "fs", name: "", state: "stopped" }], problems: [] }), /\(fs\)/);
+  assert.equal(resourceNote({ servers: [server("GitHub", "starting"), server("Linear", "stopped")], problems: [] }), "This session's MCP servers are starting…");
+  assert.equal(resourceNote({ servers: [server("GitHub", "running")], problems: ["github: timed out"] }), "None of this session's MCP servers offers resources (github: timed out).");
+  assert.equal(resourceNote({ servers: [server("GitHub", "running")], problems: [] }), "None of this session's MCP servers offers resources.");
+  setLanguage("de");
+  assert.equal(resourceNote({ servers: [], problems: [] }), "Diese Sitzung nutzt keinen MCP-Server.");
+  setLanguage("en");
+});
 
 test("a pane the user is not in gets the short placeholder", () => {
   assert.equal(placeholder(false, false), "Ask for a change…");
