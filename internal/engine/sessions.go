@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -44,7 +45,8 @@ func titleFrom(text string) string {
 	return strings.TrimRight(cut, " ,.;:") + "…"
 }
 
-// RenameSession sets a session's title.
+// RenameSession sets a session's title, which the user chose: the agent's own
+// name for the session no longer replaces it.
 func (e *Engine) RenameSession(ctx context.Context, sid, title string) error {
 	title = strings.TrimSpace(title)
 	if title == "" {
@@ -53,8 +55,39 @@ func (e *Engine) RenameSession(ctx context.Context, sid, title string) error {
 	if _, err := e.store.GetSession(ctx, sid); err != nil {
 		return err
 	}
-	e.emit(sid, event.SessionInfoUpdate, map[string]string{"title": title})
+	e.emit(sid, event.SessionInfoUpdate, map[string]any{"title": title, "chosen": true})
+	e.mu.Lock()
+	r := e.runtimes[sid]
+	e.mu.Unlock()
+	if r != nil {
+		r.keepTitle.Store(true)
+	}
 	return nil
+}
+
+// titleChosen reports whether a session's title is one the user chose: given when
+// the session was made, or set by renaming it, and not changed since (SES-004).
+// An external agent's name for the session replaces only a title Freeloop gave it,
+// "New session" or its first message's first line, or the agent's own earlier one.
+// A session made with a title has no event that set it.
+func titleChosen(ses session.Session, events []event.Event) bool {
+	chosen, seen := false, false
+	for _, ev := range events {
+		if ev.Type != event.SessionInfoUpdate {
+			continue
+		}
+		var d struct {
+			Title  string `json:"title"`
+			Chosen bool   `json:"chosen"`
+		}
+		if json.Unmarshal(ev.Data, &d) == nil && d.Title != "" {
+			chosen, seen = d.Chosen, true
+		}
+	}
+	if !seen {
+		return ses.Title != defaultTitle
+	}
+	return chosen
 }
 
 // stopRuntime cancels a session's turn and queue, waits for it and its git

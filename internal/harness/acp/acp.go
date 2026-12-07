@@ -800,8 +800,6 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 	}
 	s.showOriginal(m)
 	switch {
-	case t == event.SessionInfoUpdate && s.p.KeepTitle:
-		return nil
 	case t == event.ConfigOptionUpdate:
 		if raw, err := json.Marshal(m["configOptions"]); err == nil {
 			s.mu.Lock()

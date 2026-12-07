@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
@@ -30,7 +31,10 @@ import (
 // running, if any. Prompts sent while one runs wait in a queue and start at
 // the next turn boundary (GUI-004).
 type runtime struct {
-	hs        harness.Session
+	hs harness.Session
+	// keepTitle leaves the session's title alone when its agent names the session:
+	// the user chose the title, or it is an imported session's (SES-004, SES-020).
+	keepTitle atomic.Bool
 	sid       string
 	harnessID string
 	// agentFiles fingerprints the folder of an agent its preset watches,
@@ -297,6 +301,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 	}
 	e.rules.restore(sid, events)
 	r := &runtime{env: env, host: host, closeEgress: closeEgress, base: ses.BaseCommit, sid: sid, harnessID: ses.HarnessID, projectID: ses.ProjectID, profileID: ses.ProfileID, handoff: pendingHandoff(events), idleSince: time.Now()}
+	r.keepTitle.Store(ses.ImportedFrom != "" || titleChosen(ses, events))
 	if preset.Watch != "" {
 		r.agentFiles = config.DirFingerprint(preset.Watch)
 	}
@@ -363,6 +368,9 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		Skills:         sessionSkills{e: e, projectID: ses.ProjectID, root: ses.ProjectRoot, profileID: ses.ProfileID},
 		SkillPlugin:    plugin,
 		Emit: func(typ event.Type, data any) {
+			if typ == event.SessionInfoUpdate && r.keepTitle.Load() {
+				return
+			}
 			e.emit(sid, typ, data)
 			e.toolHooks(r, typ, data)
 			if changesFiles(typ, data) {
@@ -402,7 +410,6 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		r.agentTools = e.startedTools(params.MCPServers, preset, project, prof)
 		params.ExternalID = ses.ExternalID
 		params.Recap = func() string { return recapOf(ses, events) }
-		params.KeepTitle = ses.ImportedFrom != ""
 		if why := e.signInWarning(preset); why != "" {
 			e.emit(sid, event.Notice, event.NoticeData{Message: why})
 		}

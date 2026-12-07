@@ -106,8 +106,8 @@ func (e *Engine) ForkSession(ctx context.Context, sid string, seq int64) (ForkRe
 		log.Printf("engine: copy the images of %s to its fork: %v", src.ID, err)
 	}
 	// The copied events set the source's title and mode again; the fork
-	// has its own.
-	e.emit(fork.ID, event.SessionInfoUpdate, map[string]string{"title": ses.Title})
+	// has its own, chosen by the user when the source's was.
+	e.emit(fork.ID, event.SessionInfoUpdate, map[string]any{"title": ses.Title, "chosen": titleChosen(src, events)})
 	copiedMode := ""
 	for _, ev := range copied {
 		if ev.Type == event.CurrentModeUpdate {

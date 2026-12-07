@@ -95,10 +95,6 @@ type Params struct {
 	// Options are the choices the session's agent last reported, put back when it
 	// starts again, since a new process begins with its defaults (PRV-014).
 	Options []OptionValue
-	// KeepTitle leaves the session's title alone when the agent reports one: an
-	// imported session has the title it was chosen by, and an agent names its
-	// copy differently (SES-020).
-	KeepTitle bool
 	// ExternalID, when set, is the harness-side session to load instead of
 	// starting a new one (SES-003).
 	ExternalID string
