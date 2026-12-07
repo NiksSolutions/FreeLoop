@@ -3205,9 +3205,31 @@ await step("a picture opens over the whole window, and zooms where the pointer i
   const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
   const box = await until("the message box", () => pane.querySelector(".composer textarea"));
   box.focus();
-  const paste = new Event("paste", { bubbles: true, cancelable: true });
-  Object.defineProperty(paste, "clipboardData", { value: { files: [new File([blob], "corner.png", { type: "image/png" })], getData: () => "" } });
-  box.dispatchEvent(paste);
+  const pasteFile = (b, name) => {
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: { files: [new File([b], name, { type: "image/png" })], getData: () => "" } });
+    box.dispatchEvent(paste);
+  };
+  // A whole screen of a MacBook Pro and of a 6K display are scaled as Claude's
+  // high-resolution models scale them, not to 2000 px (found by the user on 2026-12-07);
+  // the 6K one in halves on the way.
+  for (const [w, h, want] of [[3024, 1964, [2380, 1546]], [6016, 3384, [2576, 1449]]]) {
+    const big = document.createElement("canvas");
+    big.width = w;
+    big.height = h;
+    const bg = big.getContext("2d");
+    bg.fillStyle = "#1e1e1e";
+    bg.fillRect(0, 0, w, h);
+    bg.fillStyle = "#e0e0e0";
+    bg.font = "22px monospace";
+    for (let y = 30; y < h; y += 30) bg.fillText("const answer = readable(text, at, every, size); // 0123456789", 10, y);
+    pasteFile(await new Promise((r) => big.toBlob(r, "image/png")), "screen.png");
+    const shot = await until("the screenshot in the composer", () => { const i = pane.querySelector(".picture-strip img"); return i?.complete && i.naturalWidth > 0 && i; }, 15000);
+    check(`a ${w}×${h} screenshot is scaled to ${want.join("×")}`, shot.naturalWidth === want[0] && shot.naturalHeight === want[1], `${shot.naturalWidth}×${shot.naturalHeight}`);
+    named(".picture-strip button", "Remove picture 1", pane).click();
+    await until("the screenshot removed", () => !pane.querySelector(".picture-strip img"), 3000);
+  }
+  pasteFile(blob, "corner.png");
   await until("the picture in the composer", () => pane.querySelector(".picture-strip img"), 8000);
   await turn(title, () => {}, "what is in the corner?");
   const thumb = await until("the picture in the conversation", () => all(".msg-picture", pane).at(-1)?.tagName === "BUTTON" && all(".msg-picture", pane).at(-1), 8000);
