@@ -31,6 +31,7 @@ Prijzen komen uit **Instellingen → Kosten**. Modellen van Anthropic, OpenAI en
 - Een model zonder prijs telt als gratis. De pagina vermeldt hoeveel tokens dat zijn en biedt **Prijzen toevoegen** aan.
 - Sommige agents melden voor een beurt geen tokens, of alleen een totaal. Een opmerking vermeldt welke, en de kosten laten die beurten weg.
 - Een agent die wel tokens meldt maar niet zijn model, zoals Gemini CLI, kan toch een prijs krijgen. Daarvoor **Model waarop de agent draait** instellen in zijn profiel op de pagina Profielen.
+- Een agent schrijft de naam van een model soms anders dan de prijslijst. Een punt en een streepje gelden als gelijk: `claude-opus-5.5` van Copilot CLI krijgt de prijs van `claude-opus-5-5`.
 - Een bedrag waarin iets ontbreekt, eindigt op **+**.
 
 > Als er in de periode niets een prijs heeft, blijft de keuze Kosten uitgeschakeld tot er een prijs is toegevoegd.

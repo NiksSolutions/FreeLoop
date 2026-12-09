@@ -70,18 +70,38 @@ func FindPriceOn(prices []Price, providerID, model, day string) (Price, bool) {
 }
 
 func findPrice(prices []Price, providerID, model, day string) (Price, bool) {
-	for _, p := range prices {
-		if p.From > day {
-			continue
+	first := func(same func(pattern string) bool) (Price, bool) {
+		for _, p := range prices {
+			if p.From > day {
+				continue
+			}
+			if p.ProviderID != "" && p.ProviderID != providerID {
+				continue
+			}
+			if same(p.Model) {
+				return p, true
+			}
 		}
-		if p.ProviderID != "" && p.ProviderID != providerID {
-			continue
-		}
-		if ok, _ := path.Match(p.Model, model); ok || p.Model == model {
-			return p, true
-		}
+		return Price{}, false
 	}
-	return Price{}, false
+	if p, ok := first(func(pattern string) bool { return modelIs(pattern, model) }); ok || providerID != "" {
+		return p, ok
+	}
+	// An agent may write a version's dot as a dash, or the other way round: Copilot CLI
+	// names claude-opus-5.5, which the list has as claude-opus-5-5 (PRV-008). With no
+	// price for the name as written, the two are read alike. Only for an agent's usage,
+	// as the slash above: a model of one of the user's own providers is priced by its
+	// own name. Not for a pattern with a class, where a dash is a range.
+	dashed := strings.ReplaceAll(model, ".", "-")
+	return first(func(pattern string) bool {
+		return !strings.Contains(pattern, "[") && modelIs(strings.ReplaceAll(pattern, ".", "-"), dashed)
+	})
+}
+
+// modelIs reports whether a price's model, a name or a pattern, is model.
+func modelIs(pattern, model string) bool {
+	ok, _ := path.Match(pattern, model)
+	return ok || pattern == model
 }
 
 // Cost is the price of tokens in US dollars. cacheWrite1h is the part of

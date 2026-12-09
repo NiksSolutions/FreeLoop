@@ -31,6 +31,7 @@ Prices come from **Settings → Costs**. Anthropic, OpenAI and Google models use
 - A model with no price counts as no cost. The page says how many tokens that is and offers **Add prices**.
 - Some agents report no tokens for a turn, or only a total. A note says which, and the cost leaves those turns out.
 - An agent that reports tokens but not its model, such as Gemini CLI, can be priced anyway. Set **Model it runs on** in its profile on the Profiles page.
+- An agent may write a model's name another way than the price list does. A dot and a dash are read alike, so Copilot CLI's `claude-opus-5.5` is priced as `claude-opus-5-5`.
 - A figure that leaves something out ends in **+**.
 
 > If nothing in the range is priced, the Cost choice is disabled until you add a price.

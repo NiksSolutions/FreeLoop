@@ -57,6 +57,10 @@ var listPrices = []listPrice{
 	{model: "claude-haiku-4-5", input: 1, output: 5, read: 0.1, write: 1.25, write1h: 2},
 	{model: "claude-3-5-haiku", input: 0.8, output: 4, read: 0.08, write: 1, write1h: 1.6},
 
+	// gpt-6.2-sol was added on 2026-12-09 from OpenAI's list, where it costs what
+	// gpt-6.1-sol does; the other rows are as of PricesAsOf.
+	{model: "gpt-6.2-sol" + LongPromptSuffix, input: 4, output: 15, read: 0.2},
+	{model: "gpt-6.2-sol", input: 2, output: 10, read: 0.1, longOver: 272_000},
 	{model: "gpt-6-astra" + LongPromptSuffix, input: 20, output: 75, read: 2},
 	{model: "gpt-6-astra", input: 10, output: 50, read: 1, longOver: 272_000},
 	{model: "gpt-6.1-sol" + LongPromptSuffix, input: 4, output: 15, read: 0.2},

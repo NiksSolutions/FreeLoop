@@ -41,6 +41,24 @@ test("findPrice reads an agent's names for a model, as the engine does", () => {
   assert.equal(findPrice(prices, "ollama", "someone/gpt-x"), null);
 });
 
+test("findPrice reads an agent's dot for the list's dash, and the other way round", () => {
+  const prices: PriceEntry[] = [
+    { providerId: "", model: "claude-opus-5-5", input: 4, output: 20 },
+    { providerId: "", model: "claude-opus-5-5-20*", input: 4, output: 20 },
+    { providerId: "", model: "gpt-5", input: 1, output: 10 },
+    { providerId: "", model: "gpt-5-20*", input: 1, output: 10 },
+    { providerId: "", model: "gpt-5.2", input: 2, output: 14 },
+  ] as PriceEntry[];
+  assert.equal(findPrice(prices, "", "claude-opus-5.5")?.model, "claude-opus-5-5");
+  assert.equal(findPrice(prices, "", "anthropic/claude-opus-5.5")?.model, "claude-opus-5-5");
+  assert.equal(findPrice(prices, "", "gpt-5-2")?.model, "gpt-5.2");
+  // The name as written comes first: gpt-5 with a date is not gpt-5.2.
+  assert.equal(findPrice(prices, "", "gpt-5-2025-08-07")?.model, "gpt-5-20*");
+  assert.equal(findPrice(prices, "", "anthropic.claude-opus-5-5"), null);
+  // A model of one of the user's own providers is priced by its own name.
+  assert.equal(findPrice(prices, "ollama", "claude-opus-5.5"), null);
+});
+
 test("a price holds from its day, and a call pays the price of its own day", () => {
   // As config.FindPriceOn: the first row whose day has come.
   const prices = [{ ...price("", "m", 4), from: "2026-12-01" }, price("", "m", 2)];

@@ -31,6 +31,7 @@ Die Preise kommen aus **Einstellungen → Kosten**. Modelle von Anthropic, OpenA
 - Ein Modell ohne Preis zählt als kostenlos. Die Seite sagt, wie viele Token das sind, und bietet **Preise hinzufügen** an.
 - Manche Agenten melden für eine Runde keine Token oder nur eine Summe. Ein Hinweis sagt, welche, und die Kosten lassen diese Runden weg.
 - Ein Agent, der Token meldet, aber nicht sein Modell, etwa Gemini CLI, lässt sich trotzdem bepreisen. Dazu in seinem Profil auf der Seite Profile **Modell, auf dem der Agent läuft** setzen.
+- Ein Agent schreibt den Namen eines Modells manchmal anders als die Preisliste. Punkt und Bindestrich gelten als gleich: `claude-opus-5.5` von Copilot CLI wird als `claude-opus-5-5` bepreist.
 - Eine Zahl, die etwas auslässt, endet auf **+**.
 
 > Ist im Zeitraum nichts bepreist, bleibt die Auswahl Kosten gesperrt, bis ein Preis hinzugefügt ist.

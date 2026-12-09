@@ -64,6 +64,8 @@ func TestBuiltinPrices(t *testing.T) {
 		{"claude-3-5-haiku-20241022", 0.8, 4},
 		{"claude-haiku-5-5", 0.1, 0.5},
 		{"claude-haiku-5-5 (long prompt)", 0.5, 2.5},
+		{"gpt-6.2-sol", 2, 10},
+		{"gpt-6.2-sol (long prompt)", 4, 15},
 		{"gpt-5", 1.25, 10},
 		{"gpt-5-mini", 0.25, 2},
 		{"gpt-5-2025-08-07", 1.25, 10},
@@ -107,6 +109,41 @@ func TestBuiltinPrices(t *testing.T) {
 
 // Through OpenRouter this model's ID has its vendor in front, and a cache read costs
 // a tenth of an input, near enough.
+// PRV-008: an agent may write a version's dot as a dash or the other way round, as
+// Copilot CLI's claude-opus-5.5 is the list's claude-opus-5-5, and its usage is priced
+// by the list's row. Found on 2026-12-09 in real usage: two models Copilot CLI named
+// that way counted as free. Only an agent's usage, which names no provider.
+func TestAnAgentsSpellingOfAModelIsPriced(t *testing.T) {
+	prices := BuiltinPrices()
+	for _, c := range [][2]string{
+		{"claude-opus-5.5", "claude-opus-5-5"}, {"claude-sonnet-5.5", "claude-sonnet-5-5"}, {"claude-3.5-haiku", "claude-3-5-haiku"},
+		{"gpt-5-4", "gpt-5.4"}, {"anthropic/claude-opus-5.5", "claude-opus-5-5"}, {"claude-opus-5.5/high", "claude-opus-5-5"},
+		{"gpt-5-4 (long prompt)", "gpt-5.4 (long prompt)"},
+	} {
+		got, ok := FindPrice(prices, "", c[0])
+		want, _ := FindPrice(prices, "", c[1])
+		if !ok || got.Model != want.Model || got.Input != want.Input || got.Output != want.Output {
+			t.Errorf("%s: %+v, %v; want the price of %s, %+v", c[0], got, ok, c[1], want)
+		}
+	}
+	// The name as written comes first: gpt-5 with a date is not gpt-5.2.
+	if p, _ := FindPrice(prices, "", "gpt-5-2025-08-07"); p.Input != 1.25 {
+		t.Errorf("gpt-5-2025-08-07 = %+v", p)
+	}
+	for _, unknown := range []string{"anthropic.claude-opus-5-5", "llama3.2", "gpt-4-1106-preview"} {
+		if p, ok := FindPrice(prices, "", unknown); ok {
+			t.Errorf("%q priced as %+v", unknown, p)
+		}
+	}
+	if p, ok := FindPrice(prices, "ollama", "claude-opus-5.5"); ok {
+		t.Errorf("a provider's own model priced by another spelling: %+v", p)
+	}
+	// A long prompt is still told apart by the list's row.
+	if got := PricedModel("gpt-5-4", 272_001); got != "gpt-5-4 (long prompt)" {
+		t.Errorf("PricedModel = %q", got)
+	}
+}
+
 func TestQwenFlashIsPriced(t *testing.T) {
 	p, ok := FindPrice(BuiltinPrices(), "openrouter", "qwen/qwen3.8-flash")
 	if !ok || p.Input != 0.15 || p.Output != 0.47 || p.CacheRead != 0.016 {

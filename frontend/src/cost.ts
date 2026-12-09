@@ -86,14 +86,28 @@ export function findPrice(prices: readonly PriceEntry[], providerId: string, mod
   return matchPrice(prices, providerId, model.slice(slash + 1), day) ?? matchPrice(prices, providerId, model.slice(0, slash), day);
 }
 
-// matchPrice is the first row for the model that holds on day, as config.FindPriceOn.
+// matchPrice is the first row for the model that holds on day, as config's findPrice.
 function matchPrice(prices: readonly PriceEntry[], providerId: string, model: string, day: string): PriceEntry | null {
-  for (const p of prices) {
-    if (p.from && p.from > day) continue;
-    if (p.providerId && p.providerId !== providerId) continue;
-    if (p.model === model || globMatch(p.model, model)) return p;
-  }
-  return null;
+  const first = (same: (pattern: string) => boolean): PriceEntry | null => {
+    for (const p of prices) {
+      if (p.from && p.from > day) continue;
+      if (p.providerId && p.providerId !== providerId) continue;
+      if (same(p.model)) return p;
+    }
+    return null;
+  };
+  const written = first((pattern) => pattern === model || globMatch(pattern, model));
+  if (written || providerId) return written;
+  // An agent may write a version's dot as a dash, or the other way round: Copilot CLI
+  // names claude-opus-5.5, which the list has as claude-opus-5-5. With no price for the
+  // name as written the two are read alike, for an agent's usage only, and not for a
+  // pattern with a class, where a dash is a range (config's findPrice does the same).
+  const dashed = model.replaceAll(".", "-");
+  return first((pattern) => {
+    if (pattern.includes("[")) return false;
+    const p = pattern.replaceAll(".", "-");
+    return p === dashed || globMatch(p, dashed);
+  });
 }
 
 export interface Estimate {
