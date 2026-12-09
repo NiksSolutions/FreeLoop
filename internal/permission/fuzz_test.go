@@ -22,10 +22,12 @@ func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
 	home := environment.Canonical(f.TempDir())
 	root := filepath.Join(home, "repo")
 	deny := Rule{Effect: Deny, Tool: "shell", Command: "git push *", Scope: ScopeGlobal}
+	// A rule that names a flag, which stands wherever the command has it (floatingFlagsMatch).
+	denyFlag := Rule{Effect: Deny, Tool: "shell", Command: "rm -r *", Scope: ScopeGlobal}
 	allowShell := Rule{Effect: Allow, Tool: "shell", Scope: ScopeGlobal}
 	b := NewBroker(NewPolicy(home, filepath.Join(home, "data")), nil)
-	b.SetRules(fixedRules{deny, allowShell}, nil)
-	bases := []string{`git push origin main`, `git -C . push`, `/usr/bin/git push origin`, `GIT push --force`}
+	b.SetRules(fixedRules{deny, denyFlag, allowShell}, nil)
+	bases := []string{`git push origin main`, `git -C . push`, `/usr/bin/git push origin`, `GIT push --force`, `rm build -rf`, `/bin/rm -f build --recursive`}
 	sq := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 	// Only lines a shell would run: a launcher takes a program, not a group, a
 	// subshell, an if or a !, so one of those it would only fail to start goes into a
@@ -87,7 +89,7 @@ func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
 		}
 		for _, mode := range []Mode{ModeBypass, ModeAsk} {
 			if d, decided := b.evaluate(Context{Mode: mode, Root: root}, shellReq(cmd)); decided && d.Outcome == Allowed {
-				t.Fatalf("%q was allowed in %s mode past deny git push *", cmd, mode)
+				t.Fatalf("%q was allowed in %s mode past deny git push * and deny rm -r *", cmd, mode)
 			}
 		}
 	})

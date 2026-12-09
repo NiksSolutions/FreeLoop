@@ -885,8 +885,30 @@ func commandMatches(pattern, cmd string) bool {
 	return cmd == pattern
 }
 
-// rmLong are the long names of rm's options that a rule on rm's short ones must see.
-var rmLong = map[string]string{"--recursive": "-r", "--force": "-f"}
+// flagAliases are, by program, the long names of options that a rule on the short ones
+// must see, and the other way round: rm's --recursive is its -r, and git's --force is -f
+// in every subcommand that has one. Other long options are words of their own.
+var flagAliases = map[string]map[string]string{
+	"rm":  {"--recursive": "-r", "--force": "-f"},
+	"git": {"--force": "-f"},
+}
+
+// shortFlag is a flag word of program as the rules compare it: a long name by its short
+// one (flagAliases), and rm's -R by its -r.
+func shortFlag(program, w string) string {
+	if short, ok := flagAliases[program][w]; ok {
+		return short
+	}
+	if program == "rm" && letterCluster(w) {
+		return strings.ReplaceAll(w, "R", "r")
+	}
+	return w
+}
+
+// letterCluster reports a word of single-letter flags, such as -rf.
+func letterCluster(w string) bool {
+	return len(w) > 1 && w[0] == '-' && strings.Trim(w[1:], flagLetters) == ""
+}
 
 // flagForm reads the flag words after the program as sets of letters: -rf, -fr, -r -f
 // and rm's --recursive --force are one word, "-fr". A word of the form -x… with
@@ -903,15 +925,10 @@ func flagForm(words []string) []string {
 		}
 	}
 	for i, w := range words {
-		if i > 0 && words[0] == "rm" {
-			if short, ok := rmLong[w]; ok {
-				w = short
-			}
+		if i > 0 {
+			w = shortFlag(words[0], w)
 		}
-		if i > 0 && len(w) > 1 && w[0] == '-' && w[1] != '-' && strings.Trim(w[1:], flagLetters) == "" {
-			if words[0] == "rm" {
-				w = strings.ReplaceAll(w, "R", "r") // rm's -R is its -r
-			}
+		if i > 0 && letterCluster(w) {
 			set += w[1:]
 			continue
 		}
@@ -946,6 +963,78 @@ func flagSetMatches(pattern, cmd string) bool {
 
 func isCluster(w string) bool { return len(w) > 1 && w[0] == '-' && w[1] != '-' }
 
+// wordFlags are programs whose options are whole words behind one dash, find's -delete
+// and go's -run, so a rule's flag is looked for there as a word and never as letters:
+// find's -maxdepth and -links together are not its -delete.
+var wordFlags = []string{"find", "go", "java", "javac", "gcc", "g++", "cc", "clang", "clang++", "terraform", "tofu", "openssl", "ffmpeg", "ffprobe", "xcodebuild", "ant", "mvn", "gradle"}
+
+// flagWord reports a word that is an option: not a lone -, and not the -- that ends them.
+func flagWord(w string) bool { return len(w) > 1 && w[0] == '-' && w != "--" }
+
+// splitFlags returns a command's words that are no options, in order, and its options as
+// the rules compare them (shortFlag). What follows a -- is no option.
+func splitFlags(words []string) (rest, flags []string) {
+	for i, w := range words {
+		switch {
+		case i > 0 && w == "--":
+			return append(rest, words[i+1:]...), flags
+		case i > 0 && flagWord(w):
+			flags = append(flags, shortFlag(words[0], w))
+		default:
+			rest = append(rest, w)
+		}
+	}
+	return rest, flags
+}
+
+// floatingFlagsMatch is how a deny rule that ends in * finds the flags it names wherever
+// they stand on the command, up to a --: rm -r * stops rm build -rf, which GNU's rm runs
+// as rm -rf build, and git push --force * stops git push origin main --force and, by
+// flagAliases, git push -f origin. flagSetMatches reads them only where the rule has
+// them. The rule's other words are compared in order with the command's other words, so
+// the subcommand stays where it is. A flag of letters may be spread over the command's
+// clusters, as in flagSetMatches; any other is a word, with or without a value after =,
+// so --force-with-lease is not --force. A rule can only stop more this way, and a word of
+// a quoted text that reads as the rule's flag stops the command too, as an operator in
+// one already does (segments).
+//
+// Not for a launcher or a shell, whose options come before the command they run and
+// whose line holds that command's own: sudo -i * is not sudo ls -i. Nor for a rule with
+// a -- of its own, which says where its flags end.
+func floatingFlagsMatch(pattern, cmd string) bool {
+	prefix, star := strings.CutSuffix(normalize(pattern), " *")
+	pw, cw := strings.Fields(prefix), strings.Fields(cmd)
+	if !star || len(pw) == 0 || len(cw) == 0 || pw[0] != cw[0] || slices.Contains(pw, "--") {
+		return false
+	}
+	if _, launcher := wrappers[pw[0]]; launcher || slices.Contains(shells, pw[0]) || slices.Contains(cmdShells, pw[0]) || slices.Contains(psShells, pw[0]) {
+		return false
+	}
+	want, wantFlags := splitFlags(pw)
+	have, haveFlags := splitFlags(cw)
+	if len(wantFlags) == 0 || len(have) < len(want) || !slices.Equal(want, have[:len(want)]) {
+		return false
+	}
+	letters := ""
+	for _, f := range haveFlags {
+		if letterCluster(f) {
+			letters += f[1:]
+		}
+	}
+	byWord := slices.Contains(wordFlags, pw[0])
+	for _, f := range wantFlags {
+		if slices.ContainsFunc(haveFlags, func(h string) bool {
+			return h == f || (strings.HasPrefix(f, "--") && strings.HasPrefix(h, f+"="))
+		}) {
+			continue
+		}
+		if byWord || !letterCluster(f) || strings.Trim(f[1:], letters) != "" {
+			return false
+		}
+	}
+	return true
+}
+
 // matchCommand: a deny rule matches if any command the line runs matches.
 // An exact or literal allow rule matches exactly the line it names, as
 // written, operators included, since that is what the user approved; a
@@ -961,7 +1050,7 @@ func (r Rule) matchCommand(cmd string) bool {
 			commands = append(commands, simpleCommands(u, 0)...)
 		}
 		return slices.ContainsFunc(commands, func(s string) bool {
-			return commandMatches(pattern, s) || flagSetMatches(pattern, s)
+			return commandMatches(pattern, s) || flagSetMatches(pattern, s) || floatingFlagsMatch(pattern, s)
 		})
 	}
 	pattern := normalize(r.Command)

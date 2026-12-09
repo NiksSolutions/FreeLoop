@@ -61,6 +61,63 @@ func TestShellDenyRulesReadFlagsAsASet(t *testing.T) {
 	}
 }
 
+// A deny rule ending in * finds the flags it names wherever they stand on the line, up to
+// a --: GNU's rm reads options after its files, so rm build -rf is rm -rf build, and git
+// push takes --force after the remote. git's --force is its -f. The rule's other words
+// keep their order, and a long option is a word: --force-with-lease is not --force. Found
+// in a review on 2026-12-09: deny git push --force * let git push origin main --force and
+// git push -f through, and deny rm -r * let rm build -rf through (SEC-002).
+func TestShellDenyRulesFindFlagsAnywhere(t *testing.T) {
+	for _, c := range []struct {
+		rule            string
+		stopped, passes []string
+	}{
+		{"rm -r *",
+			[]string{`rm build -rf`, `rm build -r`, `rm a b -R`, `rm -f build -r`, `rm build --recursive`, `sudo rm build -fr`, `make && rm build -rf`},
+			[]string{`rm -- -r`, `rm build -f`, `rm build`, `rm -f -- -r`, `grep -r rm .`}},
+		{"rm -rf *",
+			[]string{`rm build -rf`, `rm -r build -f`, `rm build --force --recursive`},
+			[]string{`rm build -r`, `rm -r -- -f`}},
+		{"git push --force *",
+			[]string{`git push origin main --force`, `git push -f origin main`, `git push origin -f`, `git push -uf origin x`, `git -C . push origin --force`, `git push --force`},
+			[]string{`git push origin main`, `git push --force-with-lease origin`, `git push origin -- -f`, `git commit --force`, `git push -u origin feature`}},
+		{"git push -f *",
+			[]string{`git push origin --force`, `git push origin main -f`},
+			[]string{`git push --follow-tags`, `git push --force-with-lease`}},
+		{"git push --force-with-lease *",
+			[]string{`git push origin --force-with-lease`, `git push origin --force-with-lease=main:abc`},
+			[]string{`git push origin --force`, `git push -f`}},
+		{"docker run --privileged *",
+			[]string{`docker run -it --rm --privileged img sh`},
+			[]string{`docker run -it img`, `docker ps --privileged`}},
+		// The rule's words that are no flags keep their place among the command's.
+		{"chmod -R 777 *",
+			[]string{`chmod 777 -R /srv`, `chmod -R 777 /srv`},
+			[]string{`chmod 777 /srv`, `chmod -R 755 /srv`}},
+		// Options that are whole words behind one dash are compared as words, not letters.
+		{"find -delete *",
+			[]string{`find . -name x -delete`},
+			[]string{`find . -maxdepth 2 -type d -empty -links 1`}},
+		{"terraform apply -auto-approve *",
+			[]string{`terraform apply plan.out -auto-approve`},
+			[]string{`terraform apply plan.out`, `terraform plan -auto-approve`}},
+		// A launcher's options are its own and come before what it runs.
+		{"sudo -i *", []string{`sudo -i`}, []string{`sudo ls -i`}},
+	} {
+		r := Rule{Effect: Deny, Tool: "shell", Command: c.rule}
+		for _, line := range c.stopped {
+			if !r.Matches(shellReq(line), "/p") {
+				t.Errorf("deny %s: %q got past the rule", c.rule, line)
+			}
+		}
+		for _, line := range c.passes {
+			if r.Matches(shellReq(line), "/p") {
+				t.Errorf("deny %s: %q matched the rule", c.rule, line)
+			}
+		}
+	}
+}
+
 // A command whose program, or the subcommand after it, is built when it runs cannot be
 // compared with a deny rule. It is never allowed by a rule that allows commands, and
 // bypass mode refuses it while a shell deny rule exists; with none it runs as before.
