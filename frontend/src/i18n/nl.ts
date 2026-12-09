@@ -1042,6 +1042,8 @@ export const nl = translationOf<typeof en>()({
   "tool.alwaysScope": "‘Altijd toestaan’ geldt voor",
   "tool.alwaysSession": "Altijd: deze sessie",
   "tool.alwaysGlobal": "Altijd: overal",
+  "tool.noRule.call": "‘Altijd toestaan’ staat dit één keer toe: één regel kan deze aanroep niet dekken, dus er wordt geen regel opgeslagen.",
+  "tool.noRule.credential": "Deze opdracht bevat iets dat op een wachtwoord of token lijkt. ‘Altijd toestaan’ overal staat haar daarom één keer toe en slaat geen regel op. Alleen voor deze sessie wordt er wel een opgeslagen.",
   "tool.shortcut": "Sneltoets: {keys}",
   "tool.openSession": "Sessie openen",
 
@@ -2850,6 +2852,7 @@ export const nl = translationOf<typeof en>()({
   "rules.session.note": "Gemaakt met ‘{allowAlways}’ voor deze sessie; ze eindigen met de sessie.",
   "rules.none": "Geen regels.",
   "rules.pending": "geldt pas na goedkeuring in Instellingen",
+  "rules.credential": "De opdracht van deze regel bevat iets dat op een wachtwoord of token lijkt en staat hier leesbaar. Verwijder de regel, en wijzig het wachtwoord als iemand dit bestand kan hebben gezien.",
   "rules.delete": "Verwijderen",
   "rules.check.title": "Zou dit worden toegestaan?",
   "rules.check.where": "Waar",

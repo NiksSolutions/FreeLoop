@@ -5,7 +5,7 @@ import { EngineService } from "./api.ts";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { approvalHint, approvalKey, coveredByDialog, formLabel, isTextField, keyTime, optionKind, optionLabel } from "./shortcuts.ts";
 import { approvalSince, noteApprovalTarget } from "./approvalSight.ts";
-import { awaitingDecision, hookFailedText, lineDiff, phoneName, type Item, type PermissionOption, type ToolContent } from "./transcript.ts";
+import { awaitingDecision, hookFailedText, lineDiff, noRuleNote, phoneName, type Item, type PermissionOption, type ToolContent } from "./transcript.ts";
 import { planText } from "./planView.ts";
 import { agentQuestions } from "./forms.ts";
 import { proposedEdit } from "./attentionview.ts";
@@ -239,6 +239,7 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
                 </p>
               ))}
               {item.permission?.hookFailed && <p className="warn-text">{hookFailedText(item.permission.hookFailed)}</p>}
+              {noRuleNote(item.permission?.noRule, scope) && <p className="muted">{noRuleNote(item.permission?.noRule, scope)}</p>}
               {!form && <input aria-label={t("tool.note")} placeholder={t("tool.notePlaceholder")} value={reason} onChange={(e) => setReason(e.target.value)} />}
               <div className="approval-buttons">
                 {offersAlways && (

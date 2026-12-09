@@ -70,6 +70,28 @@ type Option struct {
 	Kind string `json:"kind"` // allow_once | allow_always | reject_once | reject_always
 }
 
+// Why "Allow always" saves no rule for a request (Request.NoRule).
+const (
+	NoRuleCall       = "call"
+	NoRuleCredential = "credential"
+)
+
+// noRule is why "Allow always" would save no rule for req, or "" when it would save one
+// or the request does not offer it.
+func noRule(req Request, root string) string {
+	always := slices.ContainsFunc(req.Options, func(o Option) bool { return o.Kind == "allow_always" })
+	if !always || req.Kind == KindSwitchMode || req.Form != nil {
+		return ""
+	}
+	if _, ok := RuleFor(req, root, ScopeSession); !ok {
+		return NoRuleCall
+	}
+	if _, ok := RuleFor(req, root, ScopeGlobal); !ok {
+		return NoRuleCredential
+	}
+	return ""
+}
+
 // DefaultOptions are offered when a request names none.
 var DefaultOptions = []Option{
 	{ID: "allow_once", Name: "Allow once", Kind: "allow_once"},
@@ -109,9 +131,14 @@ type Request struct {
 	// HookFailed says which guard hook failed and how, when that is why the call
 	// is put to the user although a rule or the mode would have allowed it
 	// (EXT-005).
-	HookFailed string    `json:"hookFailed,omitempty"`
-	Options    []Option  `json:"options"`
-	Created    time.Time `json:"createdAt"`
+	HookFailed string `json:"hookFailed,omitempty"`
+	// NoRule says "Allow always" would save no rule for this call, and why, so the
+	// window can say it before the user chooses: NoRuleCall when one rule cannot cover
+	// the call, NoRuleCredential when its command carries a password or a token, which
+	// holds for a rule everywhere only (RuleFor).
+	NoRule  string    `json:"noRule,omitempty"`
+	Options []Option  `json:"options"`
+	Created time.Time `json:"createdAt"`
 	// Form is set when the request asks the user for input rather than
 	// for permission: an MCP server's elicitation (MCP-008). It is always
 	// put to the user; no rule, mode or hook answers it.
@@ -333,6 +360,7 @@ func (b *Broker) Request(ctx context.Context, pc Context, req Request) Decision 
 		}
 	}
 	if !settled {
+		req.NoRule = noRule(req, pc.Root)
 		d = b.ask(ctx, pc, req)
 	}
 	d.RequestID, d.ToolCallID = req.ID, req.ToolCallID
@@ -646,7 +674,11 @@ func (b *Broker) DecideVia(requestID, optionID, reason string, scope Scope, answ
 		}
 		r, ok := RuleFor(p.req, p.pc.Root, scope)
 		if !ok {
-			d.Reason = strings.TrimSpace(d.Reason + " Allowed once: one rule cannot cover this call, so none was saved.")
+			why := "one rule cannot cover this call"
+			if noRule(p.req, p.pc.Root) == NoRuleCredential {
+				why = "the command carries what looks like a password or a token, which a rule everywhere would keep in rules.yaml"
+			}
+			d.Reason = strings.TrimSpace(d.Reason + " Allowed once: " + why + ", so none was saved.")
 			break
 		}
 		rule = &r

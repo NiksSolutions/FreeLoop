@@ -1043,6 +1043,8 @@ export const de = translationOf<typeof en>()({
   "tool.alwaysScope": "„Immer erlauben“ gilt für",
   "tool.alwaysSession": "Immer: diese Sitzung",
   "tool.alwaysGlobal": "Immer: überall",
+  "tool.noRule.call": "„Immer erlauben“ erlaubt dies einmal: Eine Regel kann diesen Aufruf nicht abdecken, also wird keine gespeichert.",
+  "tool.noRule.credential": "Dieser Befehl enthält etwas, das wie ein Passwort oder ein Token aussieht. „Immer erlauben“ überall erlaubt ihn deshalb einmal und speichert keine Regel. Nur für diese Sitzung wird eine gespeichert.",
   "tool.shortcut": "Kurzbefehl: {keys}",
   "tool.openSession": "Sitzung öffnen",
 
@@ -2859,6 +2861,7 @@ export const de = translationOf<typeof en>()({
   "rules.session.note": "Mit „{allowAlways}“ für diese Sitzung angelegt; sie enden mit ihr.",
   "rules.none": "Keine Regeln.",
   "rules.pending": "gilt erst nach Freigabe in den Einstellungen",
+  "rules.credential": "Der Befehl dieser Regel enthält etwas, das wie ein Passwort oder ein Token aussieht, und steht hier im Klartext. Die Regel löschen und das Passwort ändern, falls jemand diese Datei gesehen haben könnte.",
   "rules.delete": "Löschen",
   "rules.check.title": "Wäre das erlaubt?",
   "rules.check.where": "Wo",

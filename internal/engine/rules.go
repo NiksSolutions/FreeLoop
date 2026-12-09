@@ -248,6 +248,7 @@ func (e *Engine) ListRules(sessionID string) []permission.Rule {
 	}
 	for i := range rules {
 		rules[i].Pending = e.rules.pending(rules[i])
+		rules[i].Credential = permission.CarriesCredential(rules[i].Command)
 	}
 	return rules
 }

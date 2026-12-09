@@ -1142,6 +1142,8 @@ export const en = {
   "tool.alwaysScope": "Allow always applies to",
   "tool.alwaysSession": "Always: this session",
   "tool.alwaysGlobal": "Always: everywhere",
+  "tool.noRule.call": "Allow always allows this once: one rule cannot cover this call, so none is saved.",
+  "tool.noRule.credential": "This command carries what looks like a password or a token, so Allow always everywhere allows it once and saves no rule. For this session alone it saves one.",
   "tool.shortcut": "Shortcut: {keys}",
   "tool.openSession": "Open the session",
 
@@ -3202,6 +3204,7 @@ export const en = {
   "rules.session.note": 'Created with "{allowAlways}" for this session; they end with it.',
   "rules.none": "No rules.",
   "rules.pending": "does not apply until you approve it in Settings",
+  "rules.credential": "This rule's command carries what looks like a password or a token, kept here in the clear. Delete the rule, and change the password if this file may have been seen.",
   "rules.delete": "Delete",
   // "Would this be allowed?": a call checked without being made.
   "rules.check.title": "Would this be allowed?",

@@ -124,6 +124,8 @@ export interface PermissionState {
   paths?: string[];
   // A guard hook that failed, which is why this is asked (EXT-005).
   hookFailed?: string;
+  // Why "Allow always" would save no rule for this call (noRuleNote).
+  noRule?: string;
   // An MCP server's request for input (MCP-008), asked as a form.
   form?: { server: string; message: string; schema?: unknown; url?: string };
   decided?: {
@@ -631,6 +633,7 @@ function newFold(): Fold {
           command: d.command,
           paths: d.paths ?? undefined,
           hookFailed: d.hookFailed || undefined,
+          noRule: d.noRule || undefined,
           form: d.form ?? undefined,
         };
         if (item) {
@@ -1016,6 +1019,16 @@ export function viewOf(tr: Transcript): SessionView {
 // might have allowed it: a guard hook did not answer (EXT-005).
 export function hookFailedText(why: string): string {
   return t("transcript.hookFailed", { why });
+}
+
+// noRuleNote says, before the user chooses, that "Allow always" would allow a call once
+// and save no rule: one rule cannot cover the call, or its command carries what looks
+// like a password or a token, which a rule everywhere would keep in rules.yaml (SEC-002).
+// A session's rule is still saved for such a command. "" when a rule would be saved.
+export function noRuleNote(noRule: string | undefined, scope: string): string {
+  if (noRule === "call") return t("tool.noRule.call");
+  if (noRule === "credential" && scope === "global") return t("tool.noRule.credential");
+  return "";
 }
 
 // pendingRequest returns the permission the user still has to answer.

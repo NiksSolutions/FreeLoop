@@ -6,7 +6,7 @@ import { currentOf, moved, oldestFirst, proposedEdit } from "./attentionview.ts"
 import { since } from "./board.ts";
 import { approvalClock, approvalKey, coveredByDialog, isTextField, keyTime, optionKind } from "./shortcuts.ts";
 import { isPlan } from "./planView.ts";
-import { hookFailedText } from "./transcript.ts";
+import { hookFailedText, noRuleNote } from "./transcript.ts";
 import { DiffLines } from "./ToolView.tsx";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { basename } from "./paths.ts";
@@ -199,6 +199,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
         </code>
       ))}
       {req.hookFailed && <p className="warn-text">{hookFailedText(req.hookFailed)}</p>}
+      {noRuleNote(req.noRule, scope) && <p className="muted">{noRuleNote(req.noRule, scope)}</p>}
       {edit && (
         <div className="diff">
           <DiffLines oldText={edit.oldText} newText={edit.newText} />
@@ -231,7 +232,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
                 key={o.optionId}
                 disabled={busy}
                 className={o.kind.startsWith("allow") ? "primary" : "danger"}
-                title={o.kind === "allow_always" ? t("attention.savesRule") : undefined}
+                title={o.kind === "allow_always" && !noRuleNote(req.noRule, scope) ? t("attention.savesRule") : undefined}
                 onClick={() => mcpForm.choose(o.optionId, o.kind, decide)}
               >
                 {req.form ? formLabel(o.kind) : optionLabel(o.kind, o.name)}

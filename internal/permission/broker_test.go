@@ -330,6 +330,43 @@ func TestAllowAlwaysGlobalScope(t *testing.T) {
 	}
 }
 
+// SEC-002: "Allow always" everywhere on a command that carries a password allows it once
+// and saves nothing, the request having said so before the user chose; for the session it
+// saves a rule, which is kept in the transcript the command is in already.
+func TestAllowAlwaysKeepsACredentialOutOfGlobalRules(t *testing.T) {
+	b, _, _, root := setup(t)
+	rules := &memRules{}
+	b.SetRules(rules, rules)
+	ask := func(cmd string, scope Scope) (Request, Decision) {
+		got := make(chan Decision, 1)
+		go func() {
+			got <- b.Request(context.Background(), Context{Mode: ModeAsk, Root: root}, Request{SessionID: "s", Tool: "shell", Kind: KindExecute, Command: cmd})
+		}()
+		for len(b.Pending()) == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		req := b.Pending()[0]
+		if err := b.Decide(req.ID, "allow_always", "", scope); err != nil {
+			t.Fatal(err)
+		}
+		return req, <-got
+	}
+	const withPassword = "mysql --password=hunter2 app"
+	req, d := ask(withPassword, ScopeGlobal)
+	if req.NoRule != NoRuleCredential {
+		t.Errorf("the request's NoRule = %q", req.NoRule)
+	}
+	if d.Outcome != Allowed || d.Persisted != nil || len(rules.global) != 0 || !strings.Contains(d.Reason, "password") {
+		t.Errorf("decision = %+v, global rules = %+v", d, rules.global)
+	}
+	if _, d := ask(withPassword, ScopeSession); d.Persisted == nil || d.Persisted.Scope != ScopeSession {
+		t.Errorf("for the session: %+v", d)
+	}
+	if req, d := ask("make test", ScopeGlobal); req.NoRule != "" || d.Persisted == nil {
+		t.Errorf("a plain command: NoRule = %q, decision = %+v", req.NoRule, d)
+	}
+}
+
 // Review finding: protected paths were compared case-sensitively, but APFS
 // opens .GIT as .git and ~/.SSH as ~/.ssh.
 func TestProtectedPathsIgnoreCase(t *testing.T) {

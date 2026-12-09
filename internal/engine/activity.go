@@ -398,6 +398,9 @@ func (e *Engine) AllowRepeated(tool, command, path string) error {
 		return errors.New("nothing to make a rule from")
 	}
 	r, ok := permission.RuleFor(req, "", permission.ScopeGlobal)
+	if !ok && permission.CarriesCredential(command) {
+		return errors.New("the command carries what looks like a password or a token, which a rule would keep in rules.yaml, so none was made")
+	}
 	if !ok {
 		return fmt.Errorf("a rule cannot be made for %s", tool)
 	}

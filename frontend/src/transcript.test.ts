@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { optimizerCounts, apply, awaitingDecision, buildView as foldOnce, emptyTranscript, transcriptFrom, viewOf, withEarlier, type SessionView, type Transcript, HELD_BY, hookFailedText, lineDiff, panelData, splitMissed, summary, toolRuns, type Item, type TranscriptEvent } from "./transcript.ts";
+import { optimizerCounts, apply, awaitingDecision, buildView as foldOnce, emptyTranscript, transcriptFrom, viewOf, withEarlier, type SessionView, type Transcript, HELD_BY, hookFailedText, lineDiff, noRuleNote, panelData, splitMissed, summary, toolRuns, type Item, type TranscriptEvent } from "./transcript.ts";
 import { setLanguage } from "./i18n.ts";
 
 // stepped folds events the way a window gets them: in batches through apply, the view
@@ -96,6 +96,25 @@ test("a request a failed guard hook put to the user says so", () => {
   assert.equal(a.permission.hookFailed, 'the pre_tool_use hook "guard" timed out after 1 s');
   assert.equal(b.permission.hookFailed, undefined);
   assert.match(hookFailedText(a.permission.hookFailed), /guard hook did not answer: the pre_tool_use hook "guard" timed out after 1 s\./);
+});
+
+test("a request says beforehand when Allow always would save no rule", () => {
+  const v = buildView([
+    at(1, "tool_call", { toolCallId: "c1", title: "mysql", kind: "execute", status: "pending" }),
+    at(2, "permission_requested", { requestId: "r1", toolCallId: "c1", command: "mysql --password=hunter2 app", noRule: "credential", options: [] }),
+    at(3, "tool_call", { toolCallId: "c2", title: "make", kind: "execute", status: "pending" }),
+    at(4, "permission_requested", { requestId: "r2", toolCallId: "c2", command: "make test", options: [] }),
+  ]);
+  const [a, b] = v.items as any[];
+  assert.equal(a.permission.noRule, "credential");
+  assert.equal(b.permission.noRule, undefined);
+  // A password keeps a rule out of rules.yaml, not out of the session.
+  assert.match(noRuleNote(a.permission.noRule, "global"), /password or a token.*saves no rule/);
+  assert.equal(noRuleNote(a.permission.noRule, "session"), "");
+  // A call one rule cannot cover saves none in either place.
+  assert.match(noRuleNote("call", "session"), /one rule cannot cover this call/);
+  assert.match(noRuleNote("call", "global"), /one rule cannot cover this call/);
+  assert.equal(noRuleNote(b.permission.noRule, "global"), "");
 });
 
 test("buildView folds a tool-calling turn", () => {

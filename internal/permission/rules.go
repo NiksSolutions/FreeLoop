@@ -76,6 +76,10 @@ type Rule struct {
 	// Pending marks an allow rule from a file the user has not approved, as the
 	// app lists it (SET-005). The broker never sees one.
 	Pending bool `yaml:"-" json:"pending,omitempty"`
+	// Credential marks a rule whose command carries what looks like a password or a
+	// token (CarriesCredential), as the app lists it, so the user can remove it: one
+	// written by hand, or saved before "Allow always" stopped saving such a rule.
+	Credential bool `yaml:"-" json:"credential,omitempty"`
 }
 
 // Validate reports a rule that cannot match anything sensible.
@@ -1541,11 +1545,18 @@ func classRegex(runes []rune) (string, int) {
 // or the literal path (relative to root when inside it), or the tool alone
 // for a tool that names neither. It reports false for a request one rule
 // cannot narrow, several paths or a command it does not show: a rule for
-// the whole tool would allow far more than the user saw.
+// the whole tool would allow far more than the user saw. And for a rule
+// everywhere on a command that carries a credential (CarriesCredential).
 func RuleFor(req Request, root string, scope Scope) (Rule, bool) {
 	r := Rule{Effect: Allow, Tool: req.Tool, Scope: scope}
 	switch {
 	case req.Command != "":
+		// A rule everywhere is written into rules.yaml as the command stands, where a
+		// password or a token in it would stay in the clear. A session's rule is kept in
+		// its transcript, which holds the command already.
+		if scope == ScopeGlobal && CarriesCredential(req.Command) {
+			return r, false
+		}
 		r.Command, r.Literal = exactForm(req.Command), true
 	case len(req.Paths) == 1:
 		r.Path, r.Literal = req.Paths[0], true

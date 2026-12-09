@@ -124,6 +124,7 @@ function RuleList({ rules, onDelete }: { rules: Rule[]; onDelete?: (r: Rule) => 
           <div>
             <span className={r.effect === "deny" ? "error-text" : "ok"}>{effectName(r.effect)}</span> <code>{describeRule(r)}</code>
             {r.pending && <span className="muted"> {t("rules.pending")}</span>}
+            {r.credential && <div className="warn-text">{t("rules.credential")}</div>}
             <div className="muted">{r.source}</div>
           </div>
           {onDelete && (

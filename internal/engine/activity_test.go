@@ -287,4 +287,17 @@ func TestAllowRepeated(t *testing.T) {
 	if err := e.AllowRepeated("shell", "", ""); err == nil {
 		t.Error("a rule with nothing to name was made")
 	}
+	// SEC-002: a command with a password is not written into rules.yaml, and a rule that
+	// holds one already, written by hand or saved before, is marked in the list.
+	if err := e.AllowRepeated("shell", "mysql --password=hunter2 app", ""); err == nil || !strings.Contains(err.Error(), "password") {
+		t.Errorf("a rule for a command with a password: %v", err)
+	}
+	if err := e.AddRule(permission.Rule{Effect: permission.Allow, Tool: "shell", Command: "psql postgres://me:hunter2@db/app", Literal: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range e.ListRules("") {
+		if want := strings.Contains(r.Command, "hunter2"); r.Credential != want {
+			t.Errorf("%s: Credential = %v", r, r.Credential)
+		}
+	}
 }
