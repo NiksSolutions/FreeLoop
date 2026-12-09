@@ -257,9 +257,11 @@ ${APPCHECK_SLOW:+taskpolicy -c background} "$DATA/drive" "http://localhost:$PORT
 printf 'localStorage.setItem("freeloop.phone.key", "%s");\n' "$PHONE_KEY" > "$DATA/phone-init.js"
 # The check's window may be covered, or never shown (CI), which WebKit reports as a
 # hidden page, and a hidden phone app holds no stream open (issue 076). The phone's page
-# is in front; phone.js hides it on purpose.
+# is in front; phone.js hides it on purpose. The phone app takes the system's language
+# unless one was chosen in it, and the checks read English, as the window's do.
 cat >> "$DATA/phone-init.js" <<'JS'
 Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+localStorage.setItem("freeloop.phone.language", "en");
 JS
 # The view has no authenticator: a stand-in makes and shows passkeys (OQ-052), and holds
 # this phone's.
@@ -282,6 +284,7 @@ APPCHECK_INIT="$DATA/phone-unreachable-init.js" APPCHECK_WIDTH=390 APPCHECK_HEIG
 printf 'localStorage.setItem("freeloop.phone.key", "%s");\n' "$OLD_PHONE_KEY" > "$DATA/phone-old-init.js"
 cat >> "$DATA/phone-old-init.js" <<'JS'
 Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+localStorage.setItem("freeloop.phone.language", "en");
 JS
 cat "$HERE/appcheck/phone-authenticator.js" >> "$DATA/phone-old-init.js"
 cat "$HERE/appcheck/lib.js" "$HERE/appcheck/phone-passkey.js" > "$DATA/phone-passkey.js"
