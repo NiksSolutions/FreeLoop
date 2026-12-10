@@ -18,7 +18,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -288,7 +287,13 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	if strings.TrimSpace(p.Text) == "/"+CompactCommand && len(p.Resources) == 0 {
 		return s.endTurn(harness.StopEndTurn, s.compact(ctx, "manual"))
 	}
-	parts := []provider.Part{{Type: provider.PartText, Text: s.expand(p.Text)}}
+	// The engine writes a profile's slash command out; a session it does not drive
+	// does so itself.
+	text := p.Expanded
+	if text == "" {
+		text = harness.ExpandCommand(p.Text, s.p.Commands)
+	}
+	parts := []provider.Part{{Type: provider.PartText, Text: text}}
 	if p.Note != "" {
 		parts = append([]provider.Part{{Type: provider.PartText, Text: p.Note}}, parts...)
 	}
@@ -332,30 +337,6 @@ func (s *session) endTurn(stop harness.StopReason, err error) (harness.StopReaso
 	}
 	s.p.Emit(event.SessionStatus, event.SessionStatusData{Status: status})
 	return stop, err
-}
-
-// expand replaces a leading /name with the command's prompt, followed by any
-// text after the name. The transcript keeps what the user typed; the model
-// sees the prompt.
-func (s *session) expand(text string) string {
-	text = strings.TrimSpace(text)
-	name, args := text, ""
-	if i := strings.IndexFunc(text, unicode.IsSpace); i >= 0 {
-		name, args = text[:i], text[i:]
-	}
-	name, ok := strings.CutPrefix(name, "/")
-	if !ok {
-		return text
-	}
-	for _, c := range s.p.Commands {
-		if c.Name == name {
-			if args = strings.TrimSpace(args); args != "" {
-				return c.Prompt + "\n\n" + args
-			}
-			return c.Prompt
-		}
-	}
-	return text
 }
 
 func (s *session) loop(ctx context.Context) (harness.StopReason, error) {

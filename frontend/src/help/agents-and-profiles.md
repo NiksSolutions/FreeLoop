@@ -47,7 +47,7 @@ Open **Settings → Profiles** and choose **New profile**, or **Edit** on an exi
 - System prompt, added to the built-in agent's own.
 - Tools, Skills and MCP servers to offer.
 - Whether to read the project's `AGENTS.md` or `CLAUDE.md`.
-- Slash commands: a name and a prepared prompt.
+- Slash commands: a name and a prepared prompt. They work with every agent, beside the agent's own; with the same name as one of the agent's, the profile's is used.
 
 Rules and hooks live in the YAML. Choose **YAML** to edit it.
 

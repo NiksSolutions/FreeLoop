@@ -47,7 +47,7 @@ Via **Instellingen → Profielen** voor **Nieuw profiel** kiezen, of voor **Bewe
 - Systeemprompt, toegevoegd aan die van de ingebouwde agent.
 - Aan te bieden hulpprogramma's, vaardigheden en MCP-servers.
 - Of de `AGENTS.md` of `CLAUDE.md` van het project wordt gelezen.
-- Slash-opdrachten: een naam en een voorbereide prompt.
+- Slash-opdrachten: een naam en een voorbereide prompt. Ze werken met elke agent, naast diens eigen opdrachten; bij dezelfde naam geldt de opdracht van het profiel.
 
 Regels en hooks staan in de YAML. Om die te bewerken **YAML** kiezen.
 

@@ -424,6 +424,9 @@ type AvailableCommand struct {
 	Description string `json:"description"`
 	// Input says what the command expects after its name, as in ACP (GUI-049).
 	Input *CommandInput `json:"input,omitempty"`
+	// Profile marks a command of the session's profile, which the engine writes out
+	// for the agent, among an agent's own (GUI-004).
+	Profile bool `json:"profile,omitempty"`
 }
 
 // CommandInput is a command's unstructured input: a hint shown where it goes.

@@ -1,7 +1,8 @@
 // Slash commands in the composer (GUI-004). Mode commands are the app's own
-// and work for every harness; the others come from the session's harness
-// (available_commands_update) and are sent as typed, so the harness expands
-// them. Its only runtime import is the translation module, so `node --test` can run it.
+// and work for every harness; the others are the session's profile's and its
+// agent's own (available_commands_update) and are sent as typed: the engine writes a
+// profile's command out for the agent, and an agent's own the agent reads itself.
+// Its only runtime import is the translation module, so `node --test` can run it.
 
 import { t, type PlainKey } from "./i18n.ts";
 

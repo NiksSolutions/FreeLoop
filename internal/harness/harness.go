@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -339,7 +340,11 @@ const (
 // Prompt is one user message: its text and the files it mentions, which the
 // engine reads and embeds the way an ACP client embeds resources (GUI-004).
 type Prompt struct {
-	Text      string
+	Text string
+	// Expanded is Text with a profile's slash command written out (ExpandCommand), for
+	// the model; "" when Text names none. The transcript shows Text, what the user typed.
+	// The engine sets it for every harness (GUI-004).
+	Expanded  string
 	Resources []Resource
 	// Images are pictures the user attached (SES-015), with their data;
 	// the engine has stored each as an attachment of the session.
@@ -350,6 +355,38 @@ type Prompt struct {
 	// Via is where the user sent it from, for the transcript, when not this
 	// computer's window (GUI-052). The model does not see it.
 	Via string
+}
+
+// ModelText is the prompt's text as the model gets it.
+func (p Prompt) ModelText() string {
+	if p.Expanded != "" {
+		return p.Expanded
+	}
+	return p.Text
+}
+
+// ExpandCommand returns text with a slash command of commands written out: "/name rest"
+// is the command's prompt, with the rest after it. Text that names none of them is
+// returned as it is, an agent's own command among them.
+func ExpandCommand(text string, commands []Command) string {
+	text = strings.TrimSpace(text)
+	name, args := text, ""
+	if i := strings.IndexFunc(text, unicode.IsSpace); i >= 0 {
+		name, args = text[:i], text[i:]
+	}
+	name, ok := strings.CutPrefix(name, "/")
+	if !ok {
+		return text
+	}
+	for _, c := range commands {
+		if c.Name == name {
+			if args = strings.TrimSpace(args); args != "" {
+				return c.Prompt + "\n\n" + args
+			}
+			return c.Prompt
+		}
+	}
+	return text
 }
 
 // Subagents runs a child agent on a task and returns its final reply and

@@ -42,6 +42,10 @@ type runtime struct {
 	agentFiles string
 	projectID  string
 	profileID  string
+	// commands are the profile's slash commands, which the engine writes out for
+	// every harness, and advertised is how the session lists them (GUI-004).
+	commands   []harness.Command
+	advertised event.AvailableCommandsData
 	// Tool calls in progress, for post_tool_use hooks (EXT-005).
 	callsMu sync.Mutex
 	calls   map[string]hookCall
@@ -330,9 +334,16 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		}
 	}
 	commands, advertised := commandsOf(prof)
-	if b, _ := json.Marshal(advertised); !bytes.Equal(b, lastCommands) {
+	r.commands, r.advertised = commands, advertised
+	// An external agent's own commands stay listed until it advertises them again:
+	// the profile's replace only the profile's.
+	listed := advertised
+	if ses.HarnessID != "" && ses.HarnessID != builtin.ID {
+		listed = withAgentCommands(advertised, lastCommands)
+	}
+	if b, _ := json.Marshal(listed); !bytes.Equal(b, lastCommands) {
 		// The profile's commands changed since the session last ran.
-		e.emit(sid, event.AvailableCommandsUpdate, advertised)
+		e.emit(sid, event.AvailableCommandsUpdate, listed)
 	}
 	history := builtin.Restore(events)
 	if n := builtin.LostMessages(history); n > 0 {
@@ -370,6 +381,10 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		Emit: func(typ event.Type, data any) {
 			if typ == event.SessionInfoUpdate && r.keepTitle.Load() {
 				return
+			}
+			if typ == event.AvailableCommandsUpdate {
+				// An agent's own commands, listed with the profile's.
+				data = withAgentCommands(r.advertised, data)
 			}
 			e.emit(sid, typ, data)
 			e.toolHooks(r, typ, data)
@@ -736,6 +751,11 @@ func (e *Engine) promptSafely(r *runtime, ctx context.Context, p harness.Prompt)
 		}
 	}()
 	p.Note = e.optimizerNote(ctx, r)
+	// A profile's slash command is written out here, for every harness alike: the
+	// agent gets its prompt, and the transcript keeps what the user typed.
+	if text := harness.ExpandCommand(p.Text, r.commands); text != strings.TrimSpace(p.Text) {
+		p.Expanded = text
+	}
 	_, err = r.hs.Prompt(ctx, p)
 	return err
 }

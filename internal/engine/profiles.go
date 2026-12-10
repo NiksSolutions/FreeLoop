@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -122,8 +123,8 @@ func (e *Engine) SetProjectProfile(ctx context.Context, projectID, profileID str
 	return e.store.UpdateProject(ctx, p)
 }
 
-// commandsOf returns a profile's slash commands as the harness takes them
-// and as the session advertises them.
+// commandsOf returns a profile's slash commands as the engine writes them out for
+// the agent and as the session advertises them, marked as the profile's.
 func commandsOf(p config.Profile) ([]harness.Command, event.AvailableCommandsData) {
 	cmds := []harness.Command{}
 	data := event.AvailableCommandsData{AvailableCommands: []event.AvailableCommand{}}
@@ -133,9 +134,37 @@ func commandsOf(p config.Profile) ([]harness.Command, event.AvailableCommandsDat
 	}
 	for _, c := range p.Commands {
 		cmds = append(cmds, harness.Command{Name: c.Name, Description: c.Description, Prompt: c.Prompt})
-		data.AvailableCommands = append(data.AvailableCommands, event.AvailableCommand{Name: c.Name, Description: c.Description})
+		data.AvailableCommands = append(data.AvailableCommands, event.AvailableCommand{Name: c.Name, Description: c.Description, Profile: true})
 	}
 	return cmds, data
+}
+
+// withAgentCommands is a session's command list: the profile's and the built-in
+// harness's own, as commandsOf gives them, then those an external agent advertised in
+// listed, an available_commands_update as the agent sent it or as a session's last one
+// has it. A profile's command comes first and takes a name an agent's has too, since
+// the engine writes it out before the agent sees the message (GUI-004). What the engine
+// put into listed itself, the profile's commands marked so, is left out of the agent's.
+func withAgentCommands(own event.AvailableCommandsData, listed any) event.AvailableCommandsData {
+	var agent event.AvailableCommandsData
+	switch b := listed.(type) {
+	case []byte:
+		json.Unmarshal(b, &agent)
+	case json.RawMessage:
+		json.Unmarshal(b, &agent)
+	default:
+		if b, err := json.Marshal(listed); err == nil {
+			json.Unmarshal(b, &agent)
+		}
+	}
+	out := event.AvailableCommandsData{AvailableCommands: slices.Clone(own.AvailableCommands)}
+	for _, c := range agent.AvailableCommands {
+		if c.Profile || slices.ContainsFunc(out.AvailableCommands, func(o event.AvailableCommand) bool { return o.Name == c.Name }) {
+			continue
+		}
+		out.AvailableCommands = append(out.AvailableCommands, c)
+	}
+	return out
 }
 
 // ProfileYAML returns a profile's file as written, or the profile in YAML

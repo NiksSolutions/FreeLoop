@@ -55,6 +55,10 @@ const ModelVar = "FREELOOP_ACP_TEST_MODEL"
 // prompt containing "plan by myself" first switches it to plan by itself.
 const ModeOptionVar = "FREELOOP_ACP_TEST_MODE_OPTION"
 
+// CommandsVar set to 1 makes the agent advertise two slash commands of its own, status
+// and review, at each prompt, and only say "got: <the prompt's text>" (GUI-004).
+const CommandsVar = "FREELOOP_ACP_TEST_COMMANDS"
+
 // modeOption is the mode setting the agent reports with ModeOptionVar.
 func modeOption(current string) []sdk.SessionConfigOption {
 	var out []sdk.SessionConfigOption
@@ -202,6 +206,12 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	text := r.Prompt[0].Text.Text
 	say := func(s string) {
 		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.UpdateAgentMessageText(s)})
+	}
+	if os.Getenv(CommandsVar) == "1" {
+		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{AvailableCommandsUpdate: &sdk.SessionAvailableCommandsUpdate{
+			AvailableCommands: []sdk.AvailableCommand{{Name: "status", Description: "The agent's status"}, {Name: "review", Description: "The agent's own review"}}}}})
+		say("got: " + text)
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	if os.Getenv(ModeOptionVar) == "1" {
 		if strings.Contains(text, "plan by myself") {

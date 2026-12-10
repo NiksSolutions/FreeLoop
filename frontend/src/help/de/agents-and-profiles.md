@@ -47,7 +47,7 @@ Unter **Einstellungen → Profile** auf **Neues Profil** klicken oder bei einem 
 - System-Prompt, der den eigenen des eingebauten Agenten ergänzt.
 - Angebotene Werkzeuge, Fähigkeiten und MCP-Server.
 - Ob die `AGENTS.md` oder `CLAUDE.md` des Projekts gelesen wird.
-- Slash-Befehle: ein Name und ein vorbereiteter Prompt.
+- Slash-Befehle: ein Name und ein vorbereiteter Prompt. Sie funktionieren mit jedem Agenten, neben dessen eigenen; bei gleichem Namen gilt der Befehl des Profils.
 
 Regeln und Hooks stehen im YAML. Zum Bearbeiten **YAML** wählen.
 
