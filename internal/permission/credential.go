@@ -29,6 +29,11 @@ var (
 	credentialQuoted = regexp.MustCompile(`(?i)` + credentialKey + `["']\s*:\s*["']([^"']+)["']`)
 	// An Authorization header, and a bearer token wherever it stands.
 	credentialHeader = regexp.MustCompile(`(?i)\bauthorization["']?\s*:\s*(?:(?:bearer|basic|token)\s+)?["']?([^\s'"]+)|\bbearer\s+([a-z0-9._~+/=-]{8,})`)
+	// Any other header that carries one, X-Api-Key: x or Cookie: x, after curl's -H or
+	// as a quoted word of its own, as HTTPie takes it. A header is written with a space
+	// after its colon, which credentialPair does not read: "password:" before a file's
+	// name is a search for the word, not a password.
+	credentialOtherHeader = regexp.MustCompile(`(?i)(?:(?:-H|--header)[=\s]+["']?|["'])[a-z0-9-]*(?:token|key|secret|password|cookie|authorization)\s*:\s+(?:(?:bearer|basic|token)\s+)?([^\s'"]+)`)
 	// scheme://user:password@host.
 	credentialURL = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^/@\s:]*:([^/@\s]+)@`)
 	// A key of a common service by its form, and a private key.
@@ -43,7 +48,7 @@ func CarriesCredential(cmd string) bool {
 	if credentialForm.MatchString(cmd) {
 		return true
 	}
-	for _, re := range []*regexp.Regexp{credentialPair, credentialOption, credentialQuoted, credentialHeader, credentialURL} {
+	for _, re := range []*regexp.Regexp{credentialPair, credentialOption, credentialQuoted, credentialHeader, credentialOtherHeader, credentialURL} {
 		for _, m := range re.FindAllStringSubmatch(cmd, -1) {
 			if slices.ContainsFunc(m[1:], spelledOut) {
 				return true
