@@ -37,6 +37,27 @@ const soon = async (name, ok, detail = () => "", ms = 3000) => {
   while (!ok() && Date.now() < end) await sleep(50);
   check(name, ok(), detail());
 };
+// still waits until the element find gives keeps its place for three looks in a row and
+// is what the page has at its middle, and gives that point, for a real mouse event: one
+// sent where a fixed pause after scrolling had measured it hit whatever the settling
+// view had put there by then. find is asked again each time, as a redraw replaces it.
+const still = async (what, find, ms = 5000) => {
+  let last = "";
+  let same = 0;
+  return until(`${what} to hold still`, () => {
+    const el = find();
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const at = `${r.left},${r.top},${r.width},${r.height}`;
+    same = at === last ? same + 1 : 0;
+    last = at;
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    return same >= 2 && el.contains(document.elementFromPoint(x, y)) && [x, y];
+  }, ms);
+};
+// What the page has at x, y, for a check's detail.
+const atPoint = (x, y) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 100) ?? "nothing";
 const all = (sel, root = document) => [...root.querySelectorAll(sel)];
 const withText = (sel, text, root = document) => all(sel, root).find((e) => e.textContent.includes(text));
 // Icon-only controls are found by their accessible name, as VoiceOver finds them (GUI-041).

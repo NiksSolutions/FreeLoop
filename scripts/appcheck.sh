@@ -87,14 +87,24 @@ OUT=${APPCHECK_OUT:-$ROOT/bin/appcheck}
 rm -rf "$OUT"
 mkdir -p "$OUT/shots"
 export APPCHECK_SHOTS="$OUT/shots"
+# What the check is doing, for a run that stops before a check failed.
+stage="building the app"
 cleanup() {
+  code=$?
   [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
   cp "$DATA/app.log" "$OUT/app.log" 2>/dev/null || true
   cp "$DATA/app-phone.log" "$OUT/app-phone.log" 2>/dev/null || true
   cp "$DATA/lived-in.log" "$OUT/app-lived-in.log" 2>/dev/null || true
+  # On GitHub's runner the failed checks become the job's annotations, which anyone can
+  # read; its log needs the repository's admin.
+  [ "$code" -eq 0 ] || [ -z "${GITHUB_ACTIONS:-}" ] || "$HERE/appcheck/annotate.sh" "$OUT" "$stage" || true
   rm -rf "$DATA"
 }
-trap cleanup EXIT INT TERM
+# A signal ends the run: cleanup alone, which removes $DATA, let the script go on without
+# it and fail checks that had nothing to read.
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 (cd "$ROOT/frontend" && npm run build >/dev/null 2>&1)
 (cd "$ROOT" && go build -tags server -o "$DATA/freeloop" ./cmd/freeloop) 2>&1 | grep -v -e 'ld: warning' -e '^# ' || true
@@ -108,7 +118,12 @@ start_app() {
   i=0
   until "$APP" sessions >/dev/null 2>&1; do
     i=$((i + 1))
-    [ $i -lt 100 ] || { echo "the app did not start:" >&2; tail -5 "$1" >&2; exit 2; }
+    [ $i -lt 100 ] || {
+      echo "the app did not start:" >&2
+      tail -5 "$1" >&2
+      printf 'FAIL  the app did not start (%s): %s\n' "${1##*/}" "$(tail -1 "$1")" >> "$OUT/results-start.txt"
+      exit 2
+    }
     sleep 0.2
   done
 }
@@ -121,6 +136,7 @@ restart_app() {
   pid=
   start_app "$1"
 }
+stage="setting up the sessions"
 start_app "$DATA/app.log"
 
 # One on Demo small, whose model takes an effort, for the session's Settings tab
@@ -225,28 +241,30 @@ status=0
 # headCommit is the commit this checkout is at, which the served build says it is from.
 { echo "const headCommit = \"$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)\";"; cat "$HERE/appcheck/lib.js" "${APPCHECK_SCENARIO:-$HERE/appcheck/scenario.js}"; } > "$DATA/fresh.js"
 [ -z "${APPCHECK_SLOW:-}" ] || export APPCHECK_DEADLINE="${APPCHECK_DEADLINE:-1200}"
+stage="running the desktop pass"
 ${APPCHECK_SLOW:+taskpolicy -c background} "$DATA/drive" "http://localhost:$PORT/" "$DATA/fresh.js" > "$OUT/results.txt" || status=$?
-cat "$OUT/results.txt"
 
 # What the page says it saved has to be in the file.
 if ! grep -q 'allowBypass: true' "$FREELOOP_HOME/config.yaml"; then
-  echo "FAIL  bypass is in config.yaml"
+  echo "FAIL  bypass is in config.yaml" >> "$OUT/results.txt"
   status=1
 else
-  echo "ok    bypass is in config.yaml"
+  echo "ok    bypass is in config.yaml" >> "$OUT/results.txt"
 fi
 # The code's weight left Light reached the file, and the text's, put back to Regular, left it.
 if grep -q 'codeWeight: 300' "$FREELOOP_HOME/config.yaml" && ! grep -q 'textWeight' "$FREELOOP_HOME/config.yaml"; then
-  echo "ok    the fonts' weights are in config.yaml"
+  echo "ok    the fonts' weights are in config.yaml" >> "$OUT/results.txt"
 else
-  echo "FAIL  the fonts' weights are in config.yaml"
+  echo "FAIL  the fonts' weights are in config.yaml" >> "$OUT/results.txt"
   status=1
 fi
+cat "$OUT/results.txt"
 
 # The phone pass (GUI-052, issues 057 and 058): the phone app at an iPhone's width on a
 # session of what is hard to fit on a phone, written behind the app's back, so the app
 # starts again to read it. The page turns the phone server on first.
 echo "-- phone"
+stage="running the phone pass"
 mkdir -p "$DATA/projects/phone"
 git -C "$DATA/projects/phone" init -q
 phone_sid=$("$APP" new "$DATA/projects/phone" -title "Check phone session" -provider demo -model scripted)
@@ -293,6 +311,7 @@ APPCHECK_INIT="$DATA/phone-old-init.js" APPCHECK_WIDTH=390 APPCHECK_HEIGHT=844 A
 cat "$OUT/results-phone.txt"
 
 # The second pass: the same app on a lived-in data folder.
+stage="setting up the lived-in folder"
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 pid=
@@ -316,6 +335,7 @@ pid=
 lived_in_files "$FREELOOP_HOME"
 start_app "$DATA/lived-in.log"
 echo "-- lived-in"
+stage="running the lived-in pass"
 # A slow machine prints the long session's times instead of holding them to a limit.
 { if [ -n "${CI:-}${APPCHECK_SLOW:-}" ]; then echo "const slowMachine = true;"; else echo "const slowMachine = false;"; fi; cat "$HERE/appcheck/lib.js" "$HERE/appcheck/lived-in.js"; } > "$DATA/lived-in.js"
 ${APPCHECK_SLOW:+taskpolicy -c background} "$DATA/drive" "http://localhost:$PORT/" "$DATA/lived-in.js" > "$OUT/results-lived-in.txt" || status=1

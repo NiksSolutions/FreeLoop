@@ -1235,9 +1235,8 @@ await step("a shortcut is recorded after a click on its key", async () => {
   const key = await until("the Larger text key", () => document.querySelector('button[aria-label^="Change Larger text"]'));
   check("larger text is shown as ⌘+", key.textContent === "⌘+", key.textContent);
   key.scrollIntoView({ block: "center" });
-  await sleep(500);
-  const r = key.getBoundingClientRect();
-  await window.webkit.messageHandlers.mouse.postMessage([r.left + r.width / 2, r.top + r.height / 2, 1]);
+  const [x, y] = await still("the Larger text key", () => document.querySelector('button[aria-label^="Change Larger text"]'));
+  await window.webkit.messageHandlers.mouse.postMessage([x, y, 1]);
   await until("waiting for a key", () => key.textContent.includes("Press a key"), 3000).catch(() => null);
   check("the key has the focus after a click", document.activeElement === key, document.activeElement?.outerHTML.slice(0, 80));
   document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "L", metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
@@ -3128,10 +3127,9 @@ await step("an agent's link opens outside the app, however it is activated", asy
   try {
     const before = location.href;
     link.scrollIntoView({ block: "center" });
-    await sleep(200);
-    const at = link.getBoundingClientRect();
-    await window.webkit.messageHandlers.mouse.postMessage([at.left + at.width / 2, at.top + at.height / 2, -2]);
-    await soon("a middle click on it opens it in the browser", () => opened.includes(address), () => opened.join(" "));
+    const [x, y] = await still("the agent's link", () => activePane().querySelector(".md a[href]"));
+    await window.webkit.messageHandlers.mouse.postMessage([x, y, -2]);
+    await soon("a middle click on it opens it in the browser", () => opened.includes(address), () => `opened: ${opened.join(" ") || "nothing"}; at the click: ${atPoint(x, y)}`);
     check("and leaves the app where it is", location.href === before && !!document.querySelector(".sidebar"), location.href);
     const conversation = activePane().querySelector(".conversation").getBoundingClientRect();
     await window.webkit.messageHandlers.drop.postMessage([conversation.left + 40, conversation.top + 40, address]);
