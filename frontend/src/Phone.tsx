@@ -3,6 +3,7 @@ import { EngineService, type Config } from "./api.ts";
 import { settingsSaver } from "./settingsSaver.ts";
 import { copyText } from "./host.ts";
 import { locale, t } from "./i18n.ts";
+import { pairWarning, reachSteps } from "./phoneReach.ts";
 import { os } from "./platform.ts";
 
 // Settings → Phone (GUI-052): turn on the phone server, make it reachable over
@@ -124,21 +125,31 @@ export default function Phone({ config, onError }: Props) {
 
       <div className="card">
         <h3>{t("phone.tailscale.title")}</h3>
+        {tail?.error && <p className="warn-text">{t("phone.tailscale.error", { error: tail.error })}</p>}
         {!tail?.found ? (
-          <p>{t("phone.tailscale.missing")}</p>
+          !tail?.error && <p>{t("phone.tailscale.missing")}</p>
         ) : (
           <>
-            {!tail.running && <p>{t("phone.tailscale.notRunning")}</p>}
-            {tail.running && tail.name && <p>{t("phone.tailscale.name", { name: tail.name })}</p>}
-            {tail.running && !tail.https && <p>{t("phone.tailscale.https")}</p>}
-            <p>{t("phone.tailscale.run")}</p>
-            <pre className="phone-command">{tail.command}</pre>
-            <p className="row">
-              <button onClick={() => copy("serve", tail.command)}>{copied === "serve" ? t("phone.copied") : t("phone.copy")}</button>
-            </p>
-            <p className="muted">{t("phone.tailscale.undo", { command: tail.undo })}</p>
-            {os === "linux" && <p className="muted">{t("phone.tailscale.linux")}</p>}
-            {tail.serving && <p className="muted">{t("phone.tailscale.serving", { port: String(HTTPS_PORT) })}</p>}
+            {/* What is in place and what is missing, so the command's part is plain. */}
+            <ul className="phone-steps">
+              {reachSteps(tail, HTTPS_PORT).map((s, i) => (
+                <li key={i} className={s.ok ? "phone-step-done" : "phone-step-todo"}>
+                  <span className="sr-only">{t(s.ok ? "phone.tailscale.done" : "phone.tailscale.todo")} </span>
+                  {s.text}
+                </li>
+              ))}
+            </ul>
+            {!tail.serving && (
+              <>
+                <p>{t("phone.tailscale.run")}</p>
+                <pre className="phone-command">{tail.command}</pre>
+                <p className="row">
+                  <button onClick={() => copy("serve", tail.command)}>{copied === "serve" ? t("phone.copied") : t("phone.copy")}</button>
+                </p>
+                {os === "linux" && <p className="muted">{t("phone.tailscale.linux")}</p>}
+              </>
+            )}
+            {tail.serving && <p className="muted">{t("phone.tailscale.undo", { command: tail.undo })}</p>}
             <p className="muted">{t("phone.tailscale.certificates")}</p>
             {tail.name && tail.name !== host && (
               <p className="row">
@@ -155,9 +166,18 @@ export default function Phone({ config, onError }: Props) {
       <div className="card">
         <h3>{t("phone.pair.heading")}</h3>
         {!host && <p className="muted">{t("phone.pair.needsHost")}</p>}
+        {pairWarning(tail, host) && <p className="warn-text">{pairWarning(tail, host)}</p>}
         {!pairing ? (
           <p className="row">
-            <button className="primary" disabled={!status?.listening || !host} onClick={() => EngineService.StartPhonePairing().then(refresh).catch(onError)}>
+            <button
+              className="primary"
+              disabled={!status?.listening || !host}
+              onClick={() => {
+                // Tailscale is read again, so the warning above is of now.
+                lookTailscale();
+                EngineService.StartPhonePairing().then(refresh).catch(onError);
+              }}
+            >
               {t("phone.pair.start")}
             </button>
           </p>

@@ -40,3 +40,32 @@ esac
 		t.Errorf("info = %+v", info)
 	}
 }
+
+// GUI-052: the tailnet's port counts as serving the phone only when it reaches this
+// app's phone server. Found on 2026-12-09: the port's number anywhere in tailscale's
+// answer counted, so another program served there, or another server whose address ends
+// in the number, read as the phone being served, and the page never said that nothing
+// was.
+func TestServedOnTheTailnetMeansThisApp(t *testing.T) {
+	for _, c := range []struct {
+		name, status string
+		ours         bool
+		other        string
+	}{
+		{"this app", `{"TCP":{"8443":{"HTTPS":true}},"Web":{"mac.tail1.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:34217"}}}}}`, true, ""},
+		{"this app as localhost", `{"Web":{"mac.tail1.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://localhost:34217"}}}}}`, true, ""},
+		{"nothing", `{}`, false, ""},
+		{"another program on the port", `{"Web":{"mac.tail1.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"}}}}}`, false, "http://127.0.0.1:3000"},
+		{"this app on another port only", `{"Web":{"mac.tail1.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:34217"}}}}}`, false, ""},
+		{"a target that ends in the port's number", `{"Web":{"mac.tail1.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8443"}}}}}`, false, ""},
+		{"another computer's port", `{"Web":{"mac.tail1.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://192.168.1.5:34217"}}}}}`, false, "http://192.168.1.5:34217"},
+		{"this app under a path only", `{"Web":{"mac.tail1.ts.net:8443":{"Handlers":{"/app":{"Proxy":"http://127.0.0.1:34217"}}}}}`, false, "http://127.0.0.1:34217"},
+		{"a folder", `{"Web":{"mac.tail1.ts.net:8443":{"Handlers":{"/":{"Path":"/srv/site"}}}}}`, false, "/srv/site"},
+		{"a forwarded TCP port", `{"TCP":{"8443":{"TCPForward":"127.0.0.1:5432"}}}`, false, "tcp://127.0.0.1:5432"},
+		{"not JSON", `No serve config`, false, ""},
+	} {
+		if ours, other := servedOn(c.status, PhoneHTTPSPort, 34217); ours != c.ours || other != c.other {
+			t.Errorf("%s: served = %v, %q; want %v, %q", c.name, ours, other, c.ours, c.other)
+		}
+	}
+}

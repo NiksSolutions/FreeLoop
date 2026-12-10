@@ -14,8 +14,8 @@ Nachrichten und Entscheidungen vom Telefon sagen das in der Sitzung, mit dem Nam
 
 1. Unter **Einstellungen → Telefon** **Dem Telefon antworten** einschalten. Freeloop antwortet dann nur auf einem Port dieses Computers und läuft weiter, wenn das Fenster geschlossen wird.
 2. Tailscale auf diesem Computer und dem Telefon installieren, beide mit demselben Konto anmelden und in der Tailscale-Verwaltung HTTPS-Zertifikate einschalten.
-3. Den Befehl, den die Seite zeigt, einmal in einem Terminal ausführen. Er stellt Freeloop nur im eigenen Tailnet bereit. Die Seite zeigt auch, wie man ihn beendet.
-4. **Telefon koppeln…** wählen, den angezeigten QR-Code mit der Kamera des Telefons scannen (oder die Adresse daneben auf dem Telefon öffnen) und auf dem Computer bestätigen. Danach auf dem Telefon einen Passkey hinzufügen, wenn es fragt: Anfragen beantworten und Nachrichten senden brauchen ihn.
+3. Den Befehl, den die Seite zeigt, einmal in einem Terminal ausführen. Er stellt Freeloop nur im eigenen Tailnet bereit. Die Seite hakt ab, was steht (verbunden, HTTPS-Zertifikate, bereitgestellt), und sagt, was fehlt; ist Freeloop bereitgestellt, zeigt sie, wie man es beendet.
+4. **Telefon koppeln…** wählen, den angezeigten QR-Code mit der Kamera des Telefons scannen (oder die Adresse daneben auf dem Telefon öffnen) und auf dem Computer bestätigen. Warnt die Seite, dass unter der Adresse noch nichts bereitgestellt wird, zuerst Schritt 3 ausführen: Vorher kann das Telefon sie nicht öffnen. Danach auf dem Telefon einen Passkey hinzufügen, wenn es fragt: Anfragen beantworten und Nachrichten senden brauchen ihn.
 
 ![Einstellungen → Telefon](phone)
 

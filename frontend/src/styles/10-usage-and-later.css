@@ -1485,6 +1485,41 @@
   overflow-wrap: anywhere;
 }
 
+/* What is in place for the phone to reach this computer, and what is missing. */
+.phone-steps {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.phone-steps li {
+  position: relative;
+  padding-left: 22px;
+}
+
+.phone-steps li::before {
+  position: absolute;
+  left: 0;
+  font-weight: var(--weight-strong);
+}
+
+.phone-step-done::before {
+  content: "✓";
+  color: var(--ok);
+}
+
+.phone-step-todo::before {
+  content: "✗";
+  color: var(--warn);
+}
+
+.phone-step-todo {
+  color: var(--warn);
+}
+
 .phone-confirm {
   padding: 10px 12px;
   border: 1px solid var(--accent);

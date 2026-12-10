@@ -14,8 +14,8 @@ Berichten en beslissingen vanaf de telefoon zeggen dat in de sessie, met de naam
 
 1. Onder **Instellingen → Telefoon** **De telefoon antwoorden** aanzetten. Freeloop antwoordt dan alleen op een poort van deze computer en blijft draaien als het venster sluit.
 2. Tailscale installeren op deze computer en de telefoon, beide aanmelden met hetzelfde account en in het beheer van Tailscale HTTPS-certificaten aanzetten.
-3. De opdracht die de pagina toont één keer in een terminal uitvoeren. Die biedt Freeloop alleen aan op het eigen tailnet. De pagina toont ook hoe je hem stopt.
-4. **Telefoon koppelen…** kiezen, de getoonde QR-code met de camera van de telefoon scannen (of het adres ernaast op de telefoon openen) en op de computer bevestigen. Daarna op de telefoon een passkey toevoegen als die erom vraagt: verzoeken beantwoorden en berichten versturen hebben er een nodig.
+3. De opdracht die de pagina toont één keer in een terminal uitvoeren. Die biedt Freeloop alleen aan op het eigen tailnet. De pagina vinkt af wat er staat (verbonden, HTTPS-certificaten, aangeboden) en zegt wat ontbreekt; wordt Freeloop aangeboden, dan toont ze hoe je dat stopt.
+4. **Telefoon koppelen…** kiezen, de getoonde QR-code met de camera van de telefoon scannen (of het adres ernaast op de telefoon openen) en op de computer bevestigen. Waarschuwt de pagina dat onder het adres nog niets wordt aangeboden, voer dan eerst stap 3 uit: tot dan kan de telefoon het niet openen. Daarna op de telefoon een passkey toevoegen als die erom vraagt: verzoeken beantwoorden en berichten versturen hebben er een nodig.
 
 ![Instellingen → Telefoon](phone)
 

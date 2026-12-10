@@ -1,9 +1,14 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"net"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,11 +40,15 @@ type TailscaleInfo struct {
 	Name string `json:"name"`
 	// HTTPS says the tailnet has HTTPS certificates turned on.
 	HTTPS bool `json:"https"`
-	// Serving says something is already served on the port the command would use.
-	Serving bool   `json:"serving"`
-	Command string `json:"command"`
-	Undo    string `json:"undo"`
-	Error   string `json:"error,omitempty"`
+	// Serving says the tailnet's port reaches this app's phone server, so a paired
+	// phone's address answers.
+	Serving bool `json:"serving"`
+	// ServedElse is what the tailnet's port serves when that is something else, which
+	// the command would replace.
+	ServedElse string `json:"servedElse,omitempty"`
+	Command    string `json:"command"`
+	Undo       string `json:"undo"`
+	Error      string `json:"error,omitempty"`
 }
 
 // PhoneHTTPSPort is the tailnet port the command serves the phone server on: not
@@ -107,7 +116,64 @@ func tailscaleAt(ctx context.Context, env environment.Environment, program strin
 	info.Name = strings.TrimSuffix(st.Self.DNSName, ".")
 	info.HTTPS = len(st.CertDomains) > 0
 	if out, ok := run("serve", "status", "--json"); ok {
-		info.Serving = strings.Contains(out, ":"+strconv.Itoa(PhoneHTTPSPort)+`"`)
+		info.Serving, info.ServedElse = servedOn(out, PhoneHTTPSPort, port)
 	}
 	return info
+}
+
+// servedOn reads tailscale serve status --json for what the tailnet's httpsPort serves:
+// whether that is the server on this computer's port, and else what it is, "" for
+// nothing. The port's number somewhere in the answer says neither: another server's
+// address may end in it, and what is served there may be another program's.
+func servedOn(status string, httpsPort, port int) (ours bool, other string) {
+	var st struct {
+		TCP map[string]struct {
+			TCPForward string
+		}
+		Web map[string]struct {
+			Handlers map[string]struct {
+				Proxy, Path, Text string
+			}
+		}
+	}
+	if json.Unmarshal([]byte(status), &st) != nil {
+		return false, ""
+	}
+	suffix := ":" + strconv.Itoa(httpsPort)
+	for _, host := range slices.Sorted(maps.Keys(st.Web)) {
+		if !strings.HasSuffix(host, suffix) {
+			continue
+		}
+		handlers := st.Web[host].Handlers
+		for _, mount := range slices.Sorted(maps.Keys(handlers)) {
+			h := handlers[mount]
+			if mount == "/" && loopbackAt(h.Proxy, port) {
+				return true, ""
+			}
+			what := cmp.Or(h.Proxy, h.Path)
+			if what == "" && h.Text != "" {
+				what = "a text"
+			}
+			if other == "" || mount == "/" {
+				other = what
+			}
+		}
+	}
+	if other == "" {
+		if fwd := st.TCP[strconv.Itoa(httpsPort)].TCPForward; fwd != "" {
+			other = "tcp://" + fwd
+		}
+	}
+	return false, other
+}
+
+// loopbackAt reports a proxy target that is this computer's own port.
+func loopbackAt(target string, port int) bool {
+	u, err := url.Parse(target)
+	if err != nil || u.Port() != strconv.Itoa(port) {
+		return false
+	}
+	host := u.Hostname()
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
