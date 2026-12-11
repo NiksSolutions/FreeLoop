@@ -15,7 +15,8 @@ import { PlanPanel } from "./PlanReview.tsx";
 import { planVersions } from "./planView.ts";
 import FilesPanel from "./FilesPanel.tsx";
 import { t, type PlainKey } from "./i18n.ts";
-import { NavIcon } from "./icons.tsx";
+import { AllowedIcon, CloseIcon, DiffIcon, FolderIcon, GlobeIcon, NavIcon, PlanIcon, PlusIcon, TerminalIcon } from "./icons.tsx";
+import { Short } from "./ShortTable.tsx";
 import { tNodes } from "./i18nNodes.tsx";
 // xterm.js is large; it loads when a terminal is first shown.
 const TerminalPanel = lazy(() => import("./TerminalPanel.tsx"));
@@ -29,9 +30,39 @@ import { PathText } from "./PathText.tsx";
 
 export type Tab = "approvals" | "plan" | "diff" | "files" | "terminal" | "preview" | "settings";
 
-// A rule's effect, and where a rule applies, as the list in the panel says them.
+// Each tab's icon, which stands alone where the names do not fit.
+const TAB_ICON: Record<Tab, ReactNode> = {
+  approvals: <AllowedIcon />,
+  plan: <PlanIcon />,
+  diff: <DiffIcon />,
+  files: <FolderIcon />,
+  terminal: <TerminalIcon />,
+  preview: <GlobeIcon />,
+  settings: <NavIcon name="general" />,
+};
+
+// fitTabs shows the tabs' names where they fit beside each other, the chosen tab's
+// alone where only that fits, and icons alone in the narrowest panel. The tabs used to
+// wrap onto a second row, which took a line from every view at the panel's usual
+// width. The three are tried in one go, so nothing in between is drawn.
+function fitTabs(list: HTMLElement) {
+  for (const names of ["all", "chosen", "none"]) {
+    list.dataset.names = names;
+    if (list.scrollWidth <= list.clientWidth) return;
+  }
+}
+
+// A rule's effect, as the list in the panel says it.
 const EFFECT: Record<string, PlainKey> = { allow: "panel.rule.allow", deny: "panel.rule.deny" };
-const LISTED_SCOPE: Record<string, PlainKey> = { session: "panel.rules.listed.session", global: "panel.rules.listed.global" };
+// Where a rule comes from, a session's own first: what is nearest to the work in hand
+// is read first, and the rules for every session, often the longest list, last.
+const RULE_GROUPS: { scope: string; title: PlainKey }[] = [
+  { scope: "session", title: "panel.rules.forSession" },
+  { scope: "project", title: "panel.rules.from.project" },
+  { scope: "profile", title: "panel.rules.from.profile" },
+  { scope: "environment", title: "panel.rules.from.environment" },
+  { scope: "global", title: "panel.rules.forAll" },
+];
 
 // How a decision went and who made it, as the engine names them.
 const OUTCOME = {
@@ -113,6 +144,19 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
     setPanelWidth(next);
     setWidth(next);
   };
+  // After every draw, since a badge, the Plan tab or another language changes what
+  // fits, and whenever the strip's width changes.
+  const tablist = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (tablist.current) fitTabs(tablist.current);
+  });
+  useEffect(() => {
+    const list = tablist.current;
+    if (!list) return;
+    const seen = new ResizeObserver(() => fitTabs(list));
+    seen.observe(list);
+    return () => seen.disconnect();
+  }, []);
 
   return (
     <aside ref={panelBox} className={tab === "plan" || tab === "diff" || tab === "files" || tab === "terminal" || tab === "preview" ? "panel panel-wide" : "panel"} aria-label={t("panel.label")}>
@@ -133,6 +177,7 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
       />
       <div className="panel-tabs">
         <div
+          ref={tablist}
           className="panel-tablist"
           role="tablist"
           aria-label={t("panel.tabs")}
@@ -144,37 +189,26 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
             tabs[next].focus();
           }}
         >
-          <TabButton id="approvals" tab={tab} setTab={setTab}>
-            {t("panel.tab.approvals")}
+          <TabButton id="approvals" tab={tab} setTab={setTab} name={t("panel.tab.approvals")}>
             {data.pending.length > 0 && <span className="badge badge-waiting_permission">{data.pending.length}</span>}
           </TabButton>
           {plans.length > 0 && (
-            <TabButton id="plan" tab={tab} setTab={setTab}>
-              {t("panel.tab.plan")}
+            <TabButton id="plan" tab={tab} setTab={setTab} name={t("panel.tab.plan")}>
               {plans.at(-1)?.state === "waiting" && <span className="badge badge-waiting_permission">1</span>}
             </TabButton>
           )}
-          <TabButton id="diff" tab={tab} setTab={setTab}>
-            {t("panel.tab.diff")}
-            {dirty > 0 && <span className="muted"> {dirty}</span>}
+          <TabButton id="diff" tab={tab} setTab={setTab} name={t("panel.tab.diff")}>
+            {dirty > 0 && <span className="tab-count">{dirty}</span>}
           </TabButton>
-          <TabButton id="files" tab={tab} setTab={setTab}>
-            {t("panel.tab.files")}
-          </TabButton>
-          <TabButton id="terminal" tab={tab} setTab={setTab}>
-            {t("panel.tab.terminal")}
-          </TabButton>
-          <TabButton id="preview" tab={tab} setTab={setTab}>
-            {t("panel.tab.preview")}
-          </TabButton>
-          {/* The app's own gear: a word would push the tabs under the close button
-              in a narrow panel, and Einstellungen more than Settings. */}
-          <TabButton id="settings" tab={tab} setTab={setTab} label={t("panel.tab.settings")}>
-            <NavIcon name="general" />
-          </TabButton>
+          <TabButton id="files" tab={tab} setTab={setTab} name={t("panel.tab.files")} />
+          <TabButton id="terminal" tab={tab} setTab={setTab} name={t("panel.tab.terminal")} />
+          <TabButton id="preview" tab={tab} setTab={setTab} name={t("panel.tab.preview")} />
+          {/* The session's own settings, not something it shows: always the app's gear
+              alone, at the strip's end beside the button that hides the panel. */}
+          <TabButton id="settings" tab={tab} setTab={setTab} name={t("panel.tab.settings")} iconOnly />
         </div>
         <button className="panel-close" onClick={onClose} aria-label={t("panel.hide")} title={t("panel.hide")}>
-          ×
+          <CloseIcon />
         </button>
       </div>
       <div className="panel-body" role="tabpanel" id="panel-body" aria-labelledby={`panel-tab-${tab}`}>
@@ -212,7 +246,9 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
   );
 }
 
-function TabButton({ id, tab, setTab, label, children }: { id: Tab; tab: Tab; setTab: (t: Tab) => void; label?: string; children: ReactNode }) {
+// A tab: its icon, its name, and what it counts. The name stays in the page where the
+// strip shows icons alone (fitTabs), out of sight, so the tab is still called by it.
+function TabButton({ id, tab, setTab, name, iconOnly, children }: { id: Tab; tab: Tab; setTab: (t: Tab) => void; name: string; iconOnly?: boolean; children?: ReactNode }) {
   return (
     <button
       role="tab"
@@ -220,19 +256,24 @@ function TabButton({ id, tab, setTab, label, children }: { id: Tab; tab: Tab; se
       aria-selected={tab === id}
       aria-controls={tab === id ? "panel-body" : undefined}
       tabIndex={tab === id ? 0 : -1}
-      className={tab === id ? "tab tab-on" : "tab"}
-      aria-label={label}
-      title={label}
+      className={`tab tab-${id}${tab === id ? " tab-on" : ""}`}
+      aria-label={iconOnly ? name : undefined}
+      title={name}
       onClick={() => setTab(id)}
     >
+      {TAB_ICON[id]}
+      {!iconOnly && <span className="tab-name">{name}</span>}
       {children}
     </button>
   );
 }
 
-// What a session allows and denies without asking, and changing it (SEC-002).
+// What a session allows and denies without asking, and changing it (SEC-002): the
+// rules by where they come from, the session's own first, and a long list opening on
+// its first rows. Where a rule holds is its group's heading, so a row is the rule alone.
 function SessionRules({ session, version, onError }: { session: Session; version: string; onError: (err: unknown) => void }) {
   const [rules, setRules] = useState<Rule[]>([]);
+  const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ effect: "allow", tool: "shell", pattern: "", scope: "session" });
   const load = () =>
     EngineService.ListRules(session.id)
@@ -254,54 +295,97 @@ function SessionRules({ session, version, onError }: { session: Session; version
       .catch(onError);
   };
   const remove = (r: Rule) => (r.scope === "session" ? EngineService.DeleteSessionRule(session.id, r) : EngineService.DeleteRule(r)).then(load).catch(onError);
+  // A scope the list does not know is a group of its own, under the engine's name for it.
+  const known = new Set(RULE_GROUPS.map((g) => g.scope));
+  const groups = [
+    ...RULE_GROUPS.map((g) => ({ scope: g.scope, title: t(g.title) })),
+    ...[...new Set(rules.map((r) => String(r.scope)))].filter((scope) => !known.has(scope)).map((scope) => ({ scope, title: scope })),
+  ]
+    // Deny rules first in each group: they win, and a long group shows only its first rows.
+    .map((g) => ({ ...g, rules: rules.filter((r) => String(r.scope) === g.scope).sort((a, b) => Number(b.effect === "deny") - Number(a.effect === "deny")) }))
+    .filter((g) => g.rules.length > 0);
   return (
     <div data-rules={session.id}>
-      <h3>{t("panel.rules.title")}</h3>
-      <p className="muted">{t("panel.rules.intro")}</p>
+      <div className="panel-heading">
+        <h3>{t("panel.rules.title")}</h3>
+        <button type="button" className="link panel-add" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          <PlusIcon />
+          {t("panel.rules.addOne")}
+        </button>
+      </div>
+      {adding && (
+        <form className="session-rule-form" onSubmit={add}>
+          <p className="muted">{t("panel.rules.intro")}</p>
+          <select value={form.effect} onChange={(e) => setForm({ ...form, effect: e.target.value })} aria-label={t("panel.rules.effect")}>
+            <option value="allow">{t("panel.rules.allow")}</option>
+            <option value="deny">{t("panel.rules.deny")}</option>
+          </select>
+          <select value={form.tool} onChange={(e) => setForm({ ...form, tool: e.target.value })} aria-label={t("hooks.tool")}>
+            {RULE_TOOLS.map((tool) => (
+              <option key={tool} value={tool}>
+                {tool === "*" ? t("panel.rules.anyTool") : tool}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={form.tool === "shell" ? t("hooks.command") : t("panel.rules.path")}
+            placeholder={form.tool === "shell" ? "git *" : "src/**"}
+            value={form.pattern}
+            onChange={(e) => setForm({ ...form, pattern: e.target.value })}
+          />
+          <select value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })} aria-label={t("panel.rules.appliesTo")}>
+            <option value="session">{t("panel.rules.forSession")}</option>
+            <option value="global">{t("panel.rules.forAll")}</option>
+          </select>
+          <button type="submit" disabled={!form.pattern.trim()}>
+            {t("panel.rules.add")}
+          </button>
+        </form>
+      )}
       {rules.length === 0 && <p className="muted">{t("panel.rules.none")}</p>}
-      <ul className="panel-list">
-        {rules.map((r, i) => (
-          // The pattern has the panel's width; where it holds and Remove go under it.
-          <li key={i} className="panel-rule">
-            <span className={`decision decision-${r.effect === "deny" ? "denied" : "allowed"}`}>{EFFECT[r.effect] ? t(EFFECT[r.effect]) : r.effect}</span>
-            <code>{describeRule(r)}</code>
-            <span className="panel-rule-meta">
-              <span className="muted">{LISTED_SCOPE[r.scope] ? t(LISTED_SCOPE[r.scope]) : String(r.scope)}</span>
-              {r.pending && <span className="muted">{t("panel.rules.pending")}</span>}
-              {(r.scope === "session" || r.scope === "global") && (
-                <button className="link" onClick={() => remove(r)} aria-label={t("panel.rules.remove", { rule: describeRule(r) })}>
-                  {t("common.remove")}
-                </button>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <form className="session-rule-form" onSubmit={add}>
-        <select value={form.effect} onChange={(e) => setForm({ ...form, effect: e.target.value })} aria-label={t("panel.rules.effect")}>
-          <option value="allow">{t("panel.rules.allow")}</option>
-          <option value="deny">{t("panel.rules.deny")}</option>
-        </select>
-        <select value={form.tool} onChange={(e) => setForm({ ...form, tool: e.target.value })} aria-label={t("hooks.tool")}>
-          {RULE_TOOLS.map((tool) => (
-            <option key={tool} value={tool}>
-              {tool === "*" ? t("panel.rules.anyTool") : tool}
-            </option>
-          ))}
-        </select>
-        <input
-          aria-label={form.tool === "shell" ? t("hooks.command") : t("panel.rules.path")}
-          placeholder={form.tool === "shell" ? "git *" : "src/**"}
-          value={form.pattern}
-          onChange={(e) => setForm({ ...form, pattern: e.target.value })}
-        />
-        <select value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })} aria-label={t("panel.rules.appliesTo")}>
-          <option value="session">{t("panel.rules.forSession")}</option>
-          <option value="global">{t("panel.rules.forAll")}</option>
-        </select>
-        <button type="submit">{t("panel.rules.add")}</button>
-      </form>
+      {groups.map((g) => (
+        <section key={g.scope} className="panel-rule-group" aria-label={g.title}>
+          <h4>
+            {g.title}
+            <span className="tab-count">{g.rules.length}</span>
+          </h4>
+          <Short rows={g.rules}>
+            {(shown) => (
+              <ul className="panel-list">
+                {shown.map((r, i) => (
+                  <li key={i} className="panel-rule">
+                    <span className={`decision decision-${r.effect === "deny" ? "denied" : "allowed"}`}>{EFFECT[r.effect] ? t(EFFECT[r.effect]) : r.effect}</span>
+                    <code>
+                      <RuleText rule={r} />
+                    </code>
+                    {(r.scope === "session" || r.scope === "global") && (
+                      <button type="button" className="panel-rule-remove" onClick={() => remove(r)} aria-label={t("panel.rules.remove", { rule: describeRule(r) })} title={t("common.remove")}>
+                        <CloseIcon />
+                      </button>
+                    )}
+                    {r.pending && <span className="muted panel-rule-note">{t("panel.rules.pending")}</span>}
+                    {r.credential && <span className="warn-text panel-rule-note">{t("rules.credential")}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Short>
+        </section>
+      ))}
     </div>
+  );
+}
+
+// A rule as the list shows it: its tool, then its command or path, which wraps between
+// its folders and words rather than inside a name.
+function RuleText({ rule }: { rule: Rule }) {
+  const pattern = rule.command || rule.path;
+  if (!pattern) return <>{describeRule(rule)}</>;
+  return (
+    <>
+      <span className="panel-rule-tool">{`${rule.tool}: `}</span>
+      <PathText path={pattern} />
+    </>
   );
 }
 
@@ -331,63 +415,74 @@ function Approvals({
   };
   return (
     <>
-      <h3>{t("panel.approvals.waiting")}</h3>
-      {pending.length === 0 && <p className="muted">{t("panel.approvals.nothing")}</p>}
-      <ul className="panel-list">
-        {pending.map((item) => (
-          <li key={item.toolCallId} className="panel-pending">
-            <button className="link" onClick={() => showTool(item.toolCallId)}>
-              {visibleCommand(item.title)}
-            </button>
-            {item.permission?.command && <code>{visibleCommand(item.permission.command)}</code>}
-            {item.permission?.paths?.map((p) => (
-              <code key={p}>
-                <PathText path={p} />
-              </code>
+      {pending.length === 0 ? (
+        <p className="muted panel-quiet">{t("panel.approvals.nothing")}</p>
+      ) : (
+        <>
+          <h3>{t("panel.approvals.waiting")}</h3>
+          <ul className="panel-list">
+            {pending.map((item) => (
+              <li key={item.toolCallId} className="panel-pending">
+                <button className="link" onClick={() => showTool(item.toolCallId)}>
+                  {visibleCommand(item.title)}
+                </button>
+                {item.permission?.command && <code>{visibleCommand(item.permission.command)}</code>}
+                {item.permission?.paths?.map((p) => (
+                  <code key={p}>
+                    <PathText path={p} />
+                  </code>
+                ))}
+                <div className="row">
+                  {item.permission?.form ? (
+                    <button className="primary" onClick={() => showTool(item.toolCallId)}>
+                      {t("panel.approvals.answer")}
+                    </button>
+                  ) : (
+                    <button className="primary" onClick={() => decide(item, "allow_once")}>
+                      {t("panel.approvals.allowOnce")}
+                    </button>
+                  )}
+                  <button className="danger" onClick={() => decide(item, "reject")}>
+                    {item.permission?.form ? t("panel.approvals.decline") : t("panel.approvals.deny")}
+                  </button>
+                  {!item.permission?.form && <button onClick={() => showTool(item.toolCallId)}>{t("panel.approvals.more")}</button>}
+                </div>
+              </li>
             ))}
-            <div className="row">
-              {item.permission?.form ? (
-                <button className="primary" onClick={() => showTool(item.toolCallId)}>
-                  {t("panel.approvals.answer")}
-                </button>
-              ) : (
-                <button className="primary" onClick={() => decide(item, "allow_once")}>
-                  {t("panel.approvals.allowOnce")}
-                </button>
-              )}
-              <button className="danger" onClick={() => decide(item, "reject")}>
-                {item.permission?.form ? t("panel.approvals.decline") : t("panel.approvals.deny")}
-              </button>
-              {!item.permission?.form && <button onClick={() => showTool(item.toolCallId)}>{t("panel.approvals.more")}</button>}
-            </div>
-          </li>
-        ))}
-      </ul>
-      <SessionRules session={session} version={`${configVersion} ${settings} ${saved}`} onError={onError} />
+          </ul>
+        </>
+      )}
+      {/* What was decided here before the rules: it is this session's own, and the
+          rules for every session can be a long list. */}
       <h3>{t("panel.approvals.decided")}</h3>
       {decided.length === 0 && <p className="muted">{t("panel.approvals.noDecisions")}</p>}
-      <ul className="panel-list">
-        {decided.map((item) => {
-          const d = item.permission!.decided!;
-          return (
-            <li key={item.toolCallId}>
-              <button className="link" onClick={() => showTool(item.toolCallId)}>
-                {item.title}
-              </button>{" "}
-              <span className={`decision decision-${d.outcome}`}>{decisionText(d.outcome, d.actor)}</span>
-              {d.reason && <div className="muted">{d.reason}</div>}
-              {d.persisted && (
-                <div className="muted">
-                  {tNodes("panel.approvals.savedRule", {
-                    rule: <code>{d.persisted.command || d.persisted.path || d.persisted.tool}</code>,
-                    scope: SAVED_SCOPE[d.persisted.scope] ? t(SAVED_SCOPE[d.persisted.scope]) : d.persisted.scope,
-                  })}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <Short rows={decided}>
+        {(shown) => (
+          <ul className="panel-list">
+            {shown.map((item) => {
+              const d = item.permission!.decided!;
+              return (
+                <li key={item.toolCallId} className="panel-decision">
+                  <button type="button" className="panel-jump" title={t("panel.held.show")} onClick={() => showTool(item.toolCallId)}>
+                    {item.title}
+                  </button>
+                  <span className={`decision decision-${d.outcome}`}>{decisionText(d.outcome, d.actor)}</span>
+                  {d.reason && <div className="muted">{d.reason}</div>}
+                  {d.persisted && (
+                    <div className="muted">
+                      {tNodes("panel.approvals.savedRule", {
+                        rule: <code>{d.persisted.command || d.persisted.path || d.persisted.tool}</code>,
+                        scope: SAVED_SCOPE[d.persisted.scope] ? t(SAVED_SCOPE[d.persisted.scope]) : d.persisted.scope,
+                      })}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Short>
+      <SessionRules session={session} version={`${configVersion} ${settings} ${saved}`} onError={onError} />
     </>
   );
 }

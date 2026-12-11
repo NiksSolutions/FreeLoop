@@ -1038,8 +1038,9 @@ await step("the panel's tabs clear its close button", async () => {
   const last = all(".panel-tablist [role=tab]").at(-1);
   const list = document.querySelector(".panel-tablist");
   check("the panel's tabs clear its close button", last.getBoundingClientRect().right <= close.getBoundingClientRect().left + 1 && list.scrollWidth <= list.clientWidth, `the last tab ends at ${Math.round(last.getBoundingClientRect().right)}, the button starts at ${Math.round(close.getBoundingClientRect().left)}`);
-  // At the narrowest the panel goes, the tabs wrap rather than hide: every one is in
-  // sight, inside the strip, and none lies under the close button.
+  // At the narrowest the panel goes, the tabs show their icons alone rather than hide
+  // or wrap: every one is in sight, inside the strip, on the row of the close button
+  // and clear of it.
   const aside = document.querySelector("aside.panel");
   aside.style.setProperty("--panel-width", "260px");
   await sleep(150);
@@ -1051,6 +1052,9 @@ await step("the panel's tabs clear its close button", async () => {
       return r.right > lr.right + 1 || r.left < lr.left - 1 || (r.right > cr.left + 1 && r.top < cr.bottom - 1);
     })
     .map((tab) => tab.getAttribute("aria-label") || tab.textContent);
+  // A second row would start a tab's height lower, not a pixel.
+  const tops = all(".panel-tablist [role=tab]").map((tab) => Math.round(tab.getBoundingClientRect().top));
+  check("at its narrowest, the tabs stay on one row", Math.max(...tops) - Math.min(...tops) < 8, tops.join(", "));
   check("at its narrowest, every tab is in sight", aside.getBoundingClientRect().width <= 262 && hidden.length === 0 && list.scrollWidth <= list.clientWidth, `${Math.round(aside.getBoundingClientRect().width)} px; hidden: ${hidden.join(", ")}`);
   aside.style.removeProperty("--panel-width");
 });
@@ -1798,12 +1802,12 @@ await step("a session's settings change it as the composer does", async () => {
     const shown = await until("the composer's effort", () => inComposer("Effort")?.value === "low", 5000).catch(() => false);
     check("an effort chosen in the tab shows beside the composer", shown, inComposer("Effort")?.value);
   }
-  set(inTab("Permissions"), "accept_edits");
+  set(inTab("Mode"), "accept_edits");
   const mode = await until("the composer's mode", () => inComposer("Permissions")?.value === "accept_edits", 5000).catch(() => false);
   check("a mode chosen in the tab shows beside the composer", mode, inComposer("Permissions")?.value);
   set(inComposer("Permissions"), "ask");
-  const back = await until("the tab's mode", () => inTab("Permissions")?.value === "ask", 5000).catch(() => false);
-  check("and one chosen beside the composer shows in the tab", back, inTab("Permissions")?.value);
+  const back = await until("the tab's mode", () => inTab("Mode")?.value === "ask", 5000).catch(() => false);
+  check("and one chosen beside the composer shows in the tab", back, inTab("Mode")?.value);
   // SEC-022 (issue 094): a path protected from the tab is listed with the user's own,
   // and Remove takes it away; the built-in ones have no Remove.
   const field = document.querySelector('aside.panel input[aria-label="Path to protect"]');

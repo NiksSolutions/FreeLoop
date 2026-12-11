@@ -1278,6 +1278,11 @@ export const en = {
   "panel.rules.forSession": "This session",
   "panel.rules.forAll": "All sessions",
   "panel.rules.add": "Add",
+  // Opens the form that adds a rule, and the groups of rules by where they come from.
+  "panel.rules.addOne": "Add a rule",
+  "panel.rules.from.project": "This project",
+  "panel.rules.from.profile": "The profile",
+  "panel.rules.from.environment": "The environment",
 
   // The Info tab: what the session runs on, and its usage.
   "panel.tab.settings": "Settings",
@@ -1297,7 +1302,7 @@ export const en = {
   "panel.settings.mcpNone": "No MCP servers",
   "panel.settings.skillsNone": "No skills",
   "panel.settings.started": "As the agent started with them; a change reaches it when it starts again.",
-  "panel.settings.change": "Change in Settings",
+  "panel.settings.change": "Change",
   "panel.settings.changeTip": "Opens {page} in Settings",
   "panel.protect.hint": "No tool reads, writes or searches a protected path, in any mode, bypass included, and sandboxed commands cannot reach it.",
   "panel.protect.none": "None of your own.",
@@ -1348,7 +1353,7 @@ export const en = {
   "panel.sessionRules.title": "Rules for this session",
   // Names the permission card's "Allow always" button and its "this session" choice.
   "panel.sessionRules.none": 'None. "Allow always" with "this session" adds one.',
-  "panel.sessionRules.note": "Session rules last as long as the session; global rules are on the Rules page.",
+  "panel.sessionRules.note": "Session rules last as long as the session; global rules are in Settings → Policy.",
 
   // Setting a model's context limit by hand.
   "contextLimit.label": "Context limit of {model}, in tokens",
@@ -1576,6 +1581,8 @@ export const en = {
   // Preview is the macOS app, by its name in the system's language.
   "files.openPreview": "Open in Preview",
   "files.openEditor": "Open in editor",
+  // In a narrow panel, from a file back to the tree.
+  "files.back": "Back to the files",
   "files.show": "How to show the file",
   // Markdown shown formatted, or as its source.
   "files.formatted": "Formatted",

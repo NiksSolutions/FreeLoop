@@ -124,7 +124,8 @@ export interface ModeChoice {
 export function ModeSelect({ mode, canBypass, offersAuto, canAuto, bypassOn, onMode, onRules, named }: ModeChoice & { named?: boolean }) {
   return (
     <label className="session-control" data-mode={mode} title={modeHint(mode)}>
-      <span className={named ? "session-control-name" : "sr-only"}>{t("settings.page.permissions")}</span>
+      {/* Under the Settings tab's heading Permissions it is the mode; beside the composer, Permissions. */}
+      <span className={named ? "session-control-name" : "sr-only"}>{named ? t("rules.check.mode") : t("settings.page.permissions")}</span>
       <select value={mode} onChange={(e) => (e.target.value === RULES ? onRules() : onMode(e.target.value))}>
         {MODES.filter((m) => m.id !== "auto" || offersAuto || mode === "auto").map((m) => {
           const blocked = m.id !== mode && ((m.id === "bypass" && !canBypass) || (m.id === "auto" && !canAuto));
