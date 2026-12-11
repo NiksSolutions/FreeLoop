@@ -21,18 +21,26 @@ const (
 	RunStopped  = "stopped"
 )
 
-// AFK step states: an issue being worked on, being reviewed, waiting for the user's
-// QA, QA'd, or one the run stopped at.
+// AFK step states: an issue being worked on, being reviewed, reviewed and waiting to
+// be brought into the run's branch (a run of several issues at once, WFL-007),
+// waiting for the user's QA, QA'd, or one the run stopped at.
 const (
 	StepWorking   = "working"
 	StepReviewing = "reviewing"
+	StepToMerge   = "to_merge"
 	StepQA        = "qa"
 	StepQADone    = "qa_done"
 	StepFailed    = "failed"
 )
 
+// MergeFastForward says an issue's branch reached the run's branch by a fast-forward,
+// which the engine does by itself (WFL-007).
+const MergeFastForward = "fast-forward"
+
 // AFKRun is one run of a workflow's unattended issues in a project: one fresh
-// session per issue, one at a time, in one worktree of its own (OQ-040).
+// session per issue, one at a time, in one worktree of its own (OQ-040), or, with
+// AtOnce above 1, several at a time, each in a worktree of its own branched from the
+// run's branch and brought into it when reviewed (WFL-007).
 type AFKRun struct {
 	ID          string `json:"id"`
 	WorkflowID  string `json:"workflowId"`
@@ -62,10 +70,14 @@ type AFKRun struct {
 	// when starting it; they become each session's own rules.
 	Allow     []string `json:"allow"`
 	MaxIssues int      `json:"maxIssues"`
-	State     string   `json:"state"`
+	// AtOnce is how many issues the run works on at once; 0 and 1 are one at a time.
+	AtOnce int    `json:"atOnce,omitempty"`
+	State  string `json:"state"`
 	// Reason says why it finished or stopped.
 	Reason string `json:"reason,omitempty"`
-	// Anchor is the run's first session, whose worktree and branch the others share.
+	// Anchor is the run's first session, whose worktree and branch the others share;
+	// for a run of several issues at once, a session of the run's own, made before
+	// any issue, whose worktree and branch the issues' branches are brought into.
 	Anchor   string    `json:"anchor,omitempty"`
 	Worktree string    `json:"worktree,omitempty"`
 	Branch   string    `json:"branch,omitempty"`
@@ -117,14 +129,57 @@ type AFKStep struct {
 	Note     string `json:"note,omitempty"`
 	// Waiting says why its session has not started yet: the queue's reason, such
 	// as an agent's limit, while its task waits.
-	Waiting   string    `json:"waiting,omitempty"`
-	Commit    string    `json:"commit,omitempty"`
+	Waiting string `json:"waiting,omitempty"`
+	Commit  string `json:"commit,omitempty"`
+	// Branch and Worktree are the issue's own, in a run of several issues at once,
+	// and Merge says how the branch reached the run's branch.
+	Branch    string    `json:"branch,omitempty"`
+	Worktree  string    `json:"worktree,omitempty"`
+	Merge     string    `json:"merge,omitempty"`
 	StartedAt time.Time `json:"startedAt"`
 	EndedAt   time.Time `json:"endedAt,omitzero"`
 }
 
 // Active reports a run that may still start or follow a session.
 func (r AFKRun) Active() bool { return r.State == RunRunning || r.State == RunPaused }
+
+// Parallel reports a run that works on several issues at once.
+func (r AFKRun) Parallel() bool { return r.AtOnce > 1 }
+
+// Reviewed is the state of a step whose review is over: waiting for the user's QA,
+// or, in a run of several issues at once, to be brought into the run's branch first.
+func (r AFKRun) Reviewed() string {
+	if r.Parallel() {
+		return StepToMerge
+	}
+	return StepQA
+}
+
+// InProgress reports a step the run is not finished with.
+func (s AFKStep) InProgress() bool {
+	return s.State == StepWorking || s.State == StepReviewing || s.State == StepToMerge
+}
+
+// InProgress counts the steps the run is not finished with.
+func (r AFKRun) InProgress() int {
+	n := 0
+	for _, s := range r.Steps {
+		if s.InProgress() {
+			n++
+		}
+	}
+	return n
+}
+
+// Step is the step in progress for an issue; nil when there is none.
+func (r *AFKRun) Step(issue string) *AFKStep {
+	for i := range r.Steps {
+		if r.Steps[i].Issue == issue && r.Steps[i].InProgress() {
+			return &r.Steps[i]
+		}
+	}
+	return nil
+}
 
 // Current is the step in progress, working or being reviewed; nil when none is.
 func (r *AFKRun) Current() *AFKStep {

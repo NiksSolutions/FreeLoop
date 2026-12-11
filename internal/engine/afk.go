@@ -29,7 +29,8 @@ import (
 // starting it, as each session's own rules (SEC-003); every other request waits in
 // the attention view. An issue is done when its file says so in the worktree, for
 // every agent alike (HRN-001). Then the run commits what is left, has the review
-// profile review it, and lists it as ready for the user's QA.
+// profile review it, and lists it as ready for the user's QA. A run of several issues
+// at once (WFL-007) is in afkparallel.go.
 
 // AFKTag marks the sessions an AFK run starts.
 const AFKTag = "afk"
@@ -129,15 +130,19 @@ type AFKPlan struct {
 	Waiting int           `json:"waiting"`
 	Human   int           `json:"human"`
 	// Problem says why it cannot start; empty when it can.
-	Problem         string       `json:"problem"`
-	ProfileID       string       `json:"profileId"`
-	ReviewProfileID string       `json:"reviewProfileId"`
-	ReviewOff       bool         `json:"reviewOff"`
-	EnvironmentID   string       `json:"environmentId"`
-	EnvironmentNote string       `json:"environmentNote"`
-	Mode            string       `json:"mode"`
-	MaxIssues       int          `json:"maxIssues"`
-	Commands        []AFKCommand `json:"commands"`
+	Problem         string `json:"problem"`
+	ProfileID       string `json:"profileId"`
+	ReviewProfileID string `json:"reviewProfileId"`
+	ReviewOff       bool   `json:"reviewOff"`
+	EnvironmentID   string `json:"environmentId"`
+	EnvironmentNote string `json:"environmentNote"`
+	Mode            string `json:"mode"`
+	MaxIssues       int    `json:"maxIssues"`
+	// AtOnce is how many issues a run works on at once unless told otherwise, and
+	// AtOnceMax the most it can be told: the queue's limit (WFL-007).
+	AtOnce    int          `json:"atOnce"`
+	AtOnceMax int          `json:"atOnceMax"`
+	Commands  []AFKCommand `json:"commands"`
 	// Running is the project's run going on, if any.
 	Running *config.AFKRun `json:"running"`
 	// QueuePaused says the queue is paused, so the run's issues wait until it is
@@ -283,7 +288,8 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 	if err != nil {
 		return AFKPlan{}, err
 	}
-	plan := AFKPlan{ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, WorkflowName: w.Name, Mode: w.AFKMode(), MaxIssues: w.IssueCap(), Commands: []AFKCommand{}, ReviewOff: w.Review.Off}
+	plan := AFKPlan{ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, WorkflowName: w.Name, Mode: w.AFKMode(), MaxIssues: w.IssueCap(), Commands: []AFKCommand{}, ReviewOff: w.Review.Off,
+		AtOnce: 1, AtOnceMax: config.DefaultQueueLimit}
 	if !slices.ContainsFunc(w.Stages, func(s config.WorkflowStage) bool { return s.StageKind() == config.StageAFK }) {
 		plan.Problem = w.Name + " has no AFK stage."
 		return plan, nil
@@ -300,7 +306,7 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 	plan.ReviewProfileID = e.afkProfile(project, cmp.Or(w.Review.Profile, plan.ProfileID))
 	plan.EnvironmentID, plan.EnvironmentNote = e.afkEnvironment(project, w)
 	if q, err := e.Queue(); err == nil {
-		plan.QueuePaused = q.Paused
+		plan.QueuePaused, plan.AtOnceMax = q.Paused, q.RunLimit()
 	}
 	plan.Held = e.limitNote(ctx, project.Root, plan.ProfileID)
 	if r := e.lastRun(project.ID); r != nil && r.Active() {
@@ -433,6 +439,9 @@ type AFKStart struct {
 	// keeps each profile's (WFL-012).
 	Effort       string `json:"effort"`
 	ReviewEffort string `json:"reviewEffort"`
+	// AtOnce is how many issues to work on at once, from 1 to the queue's limit; 0
+	// takes the plan's (WFL-007).
+	AtOnce int `json:"atOnce"`
 	// StartedBy says where it was started, for the record.
 	StartedBy string `json:"startedBy"`
 	// FromSession is the session it was started from, where it was planned (WFL-015).
@@ -467,6 +476,13 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		if !slices.Contains(allow, c) {
 			allow = append(allow, c)
 		}
+	}
+	atOnce := plan.AtOnce
+	if req.AtOnce != 0 {
+		atOnce = req.AtOnce
+	}
+	if atOnce < 1 || atOnce > plan.AtOnceMax {
+		return config.AFKRun{}, fmt.Errorf("a run works on 1 to %d issues at once, the queue's limit, not %d", plan.AtOnceMax, atOnce)
 	}
 	prof := plan.ProfileID
 	if req.ProfileID != "" {
@@ -524,7 +540,7 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		PlanningSession: planning,
 		ID:              fmt.Sprintf("afk_%d", time.Now().UnixNano()), WorkflowID: plan.WorkflowID, ProjectID: project.ID, ProjectRoot: project.Root,
 		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Mode: plan.Mode, Allow: allow,
-		MaxIssues: plan.MaxIssues, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, PlanningUsage: planned, StartedAt: started,
+		MaxIssues: plan.MaxIssues, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, PlanningUsage: planned, StartedAt: started,
 	}
 	w, _ := e.findWorkflow(plan.WorkflowID)
 	run.Backlog = w.BacklogDir()
@@ -572,42 +588,50 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 	// Not between a tick's two saves of a step: a task made after this would stay.
 	e.afkStep.Lock()
 	defer e.afkStep.Unlock()
-	var task, starting string
+	var tasks, starting []string
 	r, err := e.changeRun(id, func(r *config.AFKRun) error {
 		if !r.Active() {
 			return errors.New("the run has ended")
 		}
-		if s := r.Current(); s != nil {
+		// One step for a run of one issue at a time; each in progress otherwise.
+		for i := range r.Steps {
+			s := &r.Steps[i]
+			if !s.InProgress() {
+				continue
+			}
 			note := "the run was stopped before it started"
 			switch {
+			case s.State == config.StepToMerge:
+				note = "the run was stopped before it was brought into the run's branch"
 			case s.State == config.StepReviewing:
 				note = "the run was stopped during its review"
 			case s.SessionID != "":
 				note = "the run was stopped while a session worked on it"
-			default:
-				task = s.TaskID
-				if s.Starting {
-					starting = "AFK " + s.Issue + ": "
-				}
+			case s.TaskID != "":
+				tasks = append(tasks, s.TaskID)
+			case s.Starting:
+				starting = append(starting, "AFK "+s.Issue+": ")
 			}
 			s.State, s.Note, s.EndedAt = config.StepFailed, note, time.Now().UTC()
 		}
 		endRun(r, config.RunStopped, "You stopped it.")
 		return nil
 	})
-	if err == nil && task == "" && starting != "" {
+	if err == nil && len(starting) > 0 {
 		// Saved as starting: its task may have been made before the save of it.
 		if q, qerr := e.Queue(); qerr == nil {
 			for _, t := range q.Tasks {
-				if t.RunID == id && strings.HasPrefix(t.Title, starting) {
-					task = t.ID
+				if t.RunID == id && slices.ContainsFunc(starting, func(p string) bool { return strings.HasPrefix(t.Title, p) }) {
+					tasks = append(tasks, t.ID)
 				}
 			}
 		}
 	}
-	if err == nil && task != "" {
-		_, rerr := e.RemoveTask(task)
-		afkWarn(rerr)
+	if err == nil {
+		for _, task := range tasks {
+			_, rerr := e.RemoveTask(task)
+			afkWarn(rerr)
+		}
 	}
 	return r, err
 }
@@ -629,6 +653,17 @@ func (e *Engine) QADone(ctx context.Context, runID, issue string) error {
 
 func endRun(r *config.AFKRun, state, reason string) {
 	r.State, r.Reason, r.EndedAt = state, reason, time.Now().UTC()
+	if !r.Parallel() {
+		return
+	}
+	// A run of several issues at once ends with others in progress: nothing follows
+	// them any more, so each is open again, with why.
+	for i := range r.Steps {
+		if s := &r.Steps[i]; s.InProgress() {
+			s.State, s.Starting, s.EndedAt = config.StepFailed, false, r.EndedAt
+			s.Note = strings.TrimSpace(s.Note + " The run ended while it was in progress.")
+		}
+	}
 }
 
 // KickRuns has the schedule loop look at the queue and the runs now, rather than at
@@ -671,6 +706,13 @@ func (e *Engine) stepRun(ctx context.Context, id string, now time.Time) {
 	w, werr := e.usableWorkflow(r.WorkflowID)
 	if werr != nil {
 		e.endRunNow(id, config.RunStopped, werr.Error())
+		if r.Parallel() {
+			e.unqueueRun(id)
+		}
+		return
+	}
+	if r.Parallel() {
+		e.stepParallel(ctx, r, w, now)
 		return
 	}
 	cur := r.Current()
@@ -698,10 +740,11 @@ func (e *Engine) endRunNow(id, state, reason string) {
 	afkWarn(err)
 }
 
-// trySetStep changes the run's current step and says whether it was saved.
-func (e *Engine) trySetStep(id string, fn func(r *config.AFKRun, s *config.AFKStep)) error {
+// trySetStep changes the run's step in progress for an issue and says whether it
+// was saved.
+func (e *Engine) trySetStep(id, issue string, fn func(r *config.AFKRun, s *config.AFKStep)) error {
 	_, err := e.changeRun(id, func(r *config.AFKRun) error {
-		if s := r.Current(); s != nil {
+		if s := r.Step(issue); s != nil {
 			fn(r, s)
 		}
 		return nil
@@ -709,10 +752,10 @@ func (e *Engine) trySetStep(id string, fn func(r *config.AFKRun, s *config.AFKSt
 	return err
 }
 
-// setStep changes the run's current step where a save that fails can wait for the
-// next tick, which looks at the step again.
-func (e *Engine) setStep(id string, fn func(r *config.AFKRun, s *config.AFKStep)) {
-	afkWarn(e.trySetStep(id, fn))
+// setStep changes the run's step in progress for an issue where a save that fails
+// can wait for the next tick, which looks at the step again.
+func (e *Engine) setStep(id, issue string, fn func(r *config.AFKRun, s *config.AFKStep)) {
+	afkWarn(e.trySetStep(id, issue, fn))
 }
 
 // recoverStarting settles a step saved as Starting whose task was not recorded: the
@@ -722,13 +765,13 @@ func (e *Engine) recoverStarting(r config.AFKRun, s config.AFKStep, q config.Que
 	prefix := "AFK " + s.Issue + ": "
 	if i := slices.IndexFunc(q.Tasks, func(t config.Task) bool { return t.RunID == r.ID && strings.HasPrefix(t.Title, prefix) }); i >= 0 {
 		task := q.Tasks[i].ID
-		e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) { st.TaskID, st.Starting = task, false })
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.TaskID, st.Starting = task, false })
 		return true
 	}
 	afkWarn(e.changeRunErr(r.ID, func(r *config.AFKRun) error {
-		if n := len(r.Steps); n > 0 && r.Steps[n-1].Starting && r.Steps[n-1].Issue == s.Issue && r.Steps[n-1].TaskID == "" {
-			r.Steps = r.Steps[:n-1]
-		}
+		r.Steps = slices.DeleteFunc(r.Steps, func(st config.AFKStep) bool {
+			return st.Starting && st.State == config.StepWorking && st.Issue == s.Issue && st.TaskID == ""
+		})
 		return nil
 	}))
 	return false
@@ -756,7 +799,7 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 	}
 	i := slices.IndexFunc(q.Tasks, func(t config.Task) bool { return t.ID == s.TaskID })
 	if i < 0 {
-		e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) {
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.State, st.Note, st.EndedAt = config.StepFailed, "its task left the queue", time.Now().UTC()
 			endRun(r, config.RunStopped, fmt.Sprintf("The task for %s was taken off the queue.", s.Issue))
 		})
@@ -770,10 +813,10 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 			waiting = "the queue is paused"
 		}
 		if waiting != s.Waiting {
-			e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = waiting })
+			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = waiting })
 		}
 	} else if s.Waiting != "" {
-		e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = "" })
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = "" })
 	}
 	switch t.State {
 	case config.TaskWaiting:
@@ -787,26 +830,26 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 		}
 		if note := budgetHeld(budgets, r.ProfileID); note != "" {
 			e.RemoveTask(t.ID)
-			e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) {
+			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 				st.State, st.Note, st.EndedAt = config.StepFailed, "not started: "+note, time.Now().UTC()
 				endRun(r, config.RunStopped, "A budget is reached: "+note+".")
 			})
 		}
 	case config.TaskRunning:
 		if t.SessionID != "" && s.SessionID == "" {
-			e.adoptSession(ctx, r.ID, t.SessionID)
+			e.adoptSession(ctx, r.ID, s.Issue, t.SessionID)
 		}
 	case config.TaskFailed:
-		e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) {
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.SessionID = cmp.Or(st.SessionID, t.SessionID)
 			st.State, st.Note, st.EndedAt = config.StepFailed, t.Note, time.Now().UTC()
 			endRun(r, config.RunStopped, fmt.Sprintf("The session for %s failed: %s", s.Issue, cmp.Or(t.Note, "see the session")))
 		})
 	case config.TaskDone:
 		if s.SessionID == "" {
-			e.adoptSession(ctx, r.ID, t.SessionID)
+			e.adoptSession(ctx, r.ID, s.Issue, t.SessionID)
 		}
-		e.finishIssue(ctx, r.ID, t.SessionID, w)
+		e.finishIssue(ctx, r.ID, s.Issue, t.SessionID, w)
 	}
 }
 
@@ -822,16 +865,20 @@ func (e *Engine) planningSession(ctx context.Context, sid, projectID string) str
 	return ""
 }
 
-// adoptSession records the session working on the current issue, and the first
-// one's worktree as the run's.
-func (e *Engine) adoptSession(ctx context.Context, id, sid string) {
+// adoptSession records the session working on an issue, and the first one's worktree
+// as the run's; in a run of several issues at once, where the run has a worktree of
+// its own, the session's worktree and branch as the issue's.
+func (e *Engine) adoptSession(ctx context.Context, id, issue, sid string) {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
 		return
 	}
 	afkWarn(e.changeRunErr(id, func(r *config.AFKRun) error {
-		if s := r.Current(); s != nil {
+		if s := r.Step(issue); s != nil {
 			s.SessionID = sid
+			if r.Parallel() {
+				s.Branch, s.Worktree = ses.OwnBranch(), ses.Worktree
+			}
 		}
 		if r.Anchor == "" && ses.Worktree != "" {
 			r.Anchor, r.Worktree, r.Branch = sid, ses.Worktree, ses.OwnBranch()
@@ -843,19 +890,19 @@ func (e *Engine) adoptSession(ctx context.Context, id, sid string) {
 // finishIssue looks at an issue whose session has ended: done by its file, its
 // leftovers committed, then reviewed. A session that ended without marking it done
 // stops the run: the next issue may depend on it.
-func (e *Engine) finishIssue(ctx context.Context, id, sid string, w config.Workflow) {
+func (e *Engine) finishIssue(ctx context.Context, id, issue, sid string, w config.Workflow) {
 	all, _ := e.runs()
 	i := slices.IndexFunc(all.Runs, func(r config.AFKRun) bool { return r.ID == id })
 	if i < 0 {
 		return
 	}
 	r := all.Runs[i]
-	s := r.Current()
+	s := r.Step(issue)
 	if s == nil {
 		return
 	}
 	stop := func(note, reason string) {
-		e.setStep(id, func(r *config.AFKRun, st *config.AFKStep) {
+		e.setStep(id, issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.State, st.Note, st.EndedAt = config.StepFailed, note, time.Now().UTC()
 			endRun(r, config.RunStopped, reason)
 		})
@@ -892,7 +939,7 @@ func (e *Engine) finishIssue(ctx context.Context, id, sid string, w config.Workf
 	if !w.Review.Off {
 		// The step is saved as reviewing before the review is made, and a save that
 		// fails makes no review: a second one would be a second paid session.
-		if err := e.trySetStep(id, func(r *config.AFKRun, st *config.AFKStep) {
+		if err := e.trySetStep(id, issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.Commit, st.Note, st.State, st.Starting = commit, note, config.StepReviewing, true
 		}); err != nil {
 			stop("its review could not be recorded: "+err.Error(), fmt.Sprintf("The run could not save %s's review step: %v", s.Issue, err))
@@ -901,8 +948,8 @@ func (e *Engine) finishIssue(ctx context.Context, id, sid string, w config.Workf
 		e.startReview(ctx, id, *s, sid, w, env, false)
 		return
 	}
-	e.setStep(id, func(r *config.AFKRun, st *config.AFKStep) {
-		st.Commit, st.Note, st.State, st.EndedAt = commit, note, config.StepQA, time.Now().UTC()
+	e.setStep(id, issue, func(r *config.AFKRun, st *config.AFKStep) {
+		st.Commit, st.Note, st.State, st.EndedAt = commit, note, r.Reviewed(), time.Now().UTC()
 	})
 	e.KickRuns()
 }
@@ -913,7 +960,7 @@ func (e *Engine) startReview(ctx context.Context, id string, s config.AFKStep, s
 	if recovering {
 		for _, c := range e.subagentsOf(ctx, sid) {
 			if c.Title == "Review: "+s.Issue && slices.Contains(c.Tags, ReviewTag) {
-				e.setStep(id, func(r *config.AFKRun, st *config.AFKStep) { st.ReviewID, st.Starting = c.ID, false })
+				e.setStep(id, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.ReviewID, st.Starting = c.ID, false })
 				return
 			}
 		}
@@ -928,12 +975,12 @@ func (e *Engine) startReview(ctx context.Context, id string, s config.AFKStep, s
 	}
 	reviewer, err := e.reviewIssue(ctx, all.Runs[i], s, sid, w, env)
 	if err == nil {
-		e.setStep(id, func(r *config.AFKRun, st *config.AFKStep) { st.ReviewID, st.Starting = reviewer, false })
+		e.setStep(id, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.ReviewID, st.Starting = reviewer, false })
 		return
 	}
-	e.setStep(id, func(r *config.AFKRun, st *config.AFKStep) {
+	e.setStep(id, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 		st.Note = strings.TrimSpace(st.Note + " Not reviewed: " + err.Error())
-		st.State, st.Starting, st.EndedAt = config.StepQA, false, time.Now().UTC()
+		st.State, st.Starting, st.EndedAt = r.Reviewed(), false, time.Now().UTC()
 	})
 	e.KickRuns()
 }
@@ -1055,9 +1102,9 @@ func (e *Engine) followReview(ctx context.Context, r config.AFKRun, s config.AFK
 				return
 			}
 		}
-		e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) {
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.Note = strings.TrimSpace(st.Note + " Not reviewed: its session cannot be read.")
-			st.State, st.Starting, st.EndedAt = config.StepQA, false, time.Now().UTC()
+			st.State, st.Starting, st.EndedAt = r.Reviewed(), false, time.Now().UTC()
 		})
 		return
 	}
@@ -1076,20 +1123,24 @@ func (e *Engine) followReview(ctx context.Context, r config.AFKRun, s config.AFK
 		return
 	}
 	e.stopFinished(s.ReviewID)
-	e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) {
-		st.State, st.EndedAt = config.StepQA, time.Now().UTC()
+	e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+		st.State, st.EndedAt = r.Reviewed(), time.Now().UTC()
 		st.Note = strings.TrimSpace(st.Note + " " + note)
 	})
 	e.KickRuns()
 }
 
-// nextIssue queues the next ready AFK issue, or ends the run.
+// nextIssue queues the next ready AFK issue, or ends the run. A run with issues in
+// progress, as one of several issues at once has, does not end for want of another.
 func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workflow, now time.Time) {
 	end := func(state, reason string) {
 		e.endRunNow(r.ID, state, reason)
 	}
+	busy := r.InProgress() > 0
 	if len(r.Steps) >= r.MaxIssues {
-		end(config.RunFinished, fmt.Sprintf("It did its cap of %d issues.", r.MaxIssues))
+		if !busy {
+			end(config.RunFinished, fmt.Sprintf("It did its cap of %d issues.", r.MaxIssues))
+		}
 		return
 	}
 	project, err := e.store.GetProject(ctx, r.ProjectID)
@@ -1115,6 +1166,9 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		return slices.ContainsFunc(r.Steps, func(s config.AFKStep) bool { return s.Issue == id })
 	}
 	next, ok := backlog.NextAFK(info.Issues, tried)
+	if !ok && busy {
+		return
+	}
 	if !ok {
 		left := 0
 		for _, it := range info.Issues {
@@ -1158,9 +1212,13 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		Mode: r.Mode, EnvironmentID: r.EnvironmentID, Workflow: r.WorkflowID, Allow: slices.Clone(r.Allow), RunID: r.ID, Tags: []string{AFKTag},
 		ModelOption: r.ModelOption, Model: r.Model, EffortOption: r.EffortOption, Effort: r.Effort,
 	}
-	if r.Anchor != "" {
+	switch {
+	case r.Parallel():
+		// A worktree of its own, from the run's branch as it now stands (WFL-007).
+		task.Worktree, task.WorktreeFrom = true, r.Branch
+	case r.Anchor != "":
 		task.ShareWorktreeOf = r.Anchor
-	} else {
+	default:
 		task.Worktree = true
 	}
 	// The step is saved as starting before the task is made: a save that fails
@@ -1174,14 +1232,14 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 	}
 	q, err := e.AddTask(task)
 	if err != nil {
-		e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) {
+		e.setStep(r.ID, next.ID, func(r *config.AFKRun, st *config.AFKStep) {
 			st.State, st.Starting, st.Note, st.EndedAt = config.StepFailed, false, "not queued: "+err.Error(), time.Now().UTC()
 			endRun(r, config.RunStopped, "Its next issue could not be queued: "+err.Error())
 		})
 		return
 	}
 	added := q.Tasks[len(q.Tasks)-1]
-	e.setStep(r.ID, func(r *config.AFKRun, st *config.AFKStep) { st.TaskID, st.Starting = added.ID, false })
+	e.setStep(r.ID, next.ID, func(r *config.AFKRun, st *config.AFKStep) { st.TaskID, st.Starting = added.ID, false })
 }
 
 // sessionRules are a run's commands as a session's allow rules.

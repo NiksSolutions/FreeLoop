@@ -42,6 +42,14 @@ export function planProblem(plan: { problem: string; unmerged?: string }): strin
   return plan.unmerged ? t("afk.dialog.unmerged", { branch: plan.unmerged }) : plan.problem;
 }
 
+// atOnceOf reads the start dialog's "Issues at once" (WFL-007): a whole number from 1
+// to the queue's limit, or undefined when what was typed is not one.
+export function atOnceOf(typed: string, max: number): number | undefined {
+  if (!/^\d+$/.test(typed.trim())) return undefined;
+  const n = Number(typed.trim());
+  return n >= 1 && n <= max ? n : undefined;
+}
+
 // commandOutcome says what a session of the run would meet now.
 export function commandOutcome(c: CommandLike): string {
   switch (c.outcome) {
@@ -78,6 +86,7 @@ export function commandFrom(from: string): string {
 const STEP: Record<string, PlainKey> = {
   working: "afk.step.working",
   reviewing: "afk.step.reviewing",
+  to_merge: "afk.step.toMerge",
   qa: "afk.step.qa",
   qa_done: "afk.step.qaDone",
   failed: "afk.step.failed",
@@ -111,7 +120,7 @@ const LINE = {
 export function runLine(r: RunLike): string {
   const steps = r.steps ?? [];
   const done = steps.filter((s) => s.state === "qa" || s.state === "qa_done").length;
-  const now = steps.find((s) => s.state === "working" || s.state === "reviewing");
+  const now = steps.find((s) => s.state === "working" || s.state === "reviewing" || s.state === "to_merge");
   const line = r.state === "running" || r.state === "paused" || r.state === "finished" ? LINE[r.state] : LINE.stopped;
   const parts = [t(line, { done, count: steps.length })];
   if (now) parts.push(`${now.issue} ${stepLabel(now)}`);

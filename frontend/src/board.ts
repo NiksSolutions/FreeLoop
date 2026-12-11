@@ -60,13 +60,15 @@ export function shortId(id: string): string {
 }
 
 // columnOf is the column an issue is in. A step the run is on decides it, working or
-// reviewing or waiting for the user's QA; otherwise the file does: done, or still open.
+// reviewing, reviewed and waiting to reach the run's branch (WFL-007), or waiting for
+// the user's QA; otherwise the file does: done, or still open.
 // An issue a run stopped at is open again, so it is back in the backlog.
 function columnOf(it: BacklogItem, step: StepLike | undefined): Lane {
   switch (step?.state) {
     case "working":
       return "working";
     case "reviewing":
+    case "to_merge":
     case "qa":
       return "review";
     case "qa_done":

@@ -2376,6 +2376,10 @@ export const en = {
     other: "{count} AFK issues ready, {waiting} waiting on others, {human} for a person.",
   },
   "afk.dialog.oneAtATime": "One fresh session per issue, one at a time, at most {max}.",
+  "afk.dialog.severalAtOnce": "One fresh session per issue, up to {count} at a time, at most {max}.",
+  "afk.dialog.atOnce": "Issues at once",
+  "afk.dialog.atOnceRange": "From 1 to {max}, the queue's limit.",
+  "afk.dialog.atOnceHint": "Each issue works in a worktree of its own and reaches the run's branch once it is done and reviewed. For now a branch that needs a real merge stops the run.",
   // {reason} is the engine's, as given, such as an agent's limit.
   "afk.dialog.held": "Its first issue would wait: {reason}. Pick a profile on another agent to start now.",
   "afk.dialog.queuePaused": "The queue is paused: the run's issues wait until you resume it on the Queue page.",
@@ -2438,6 +2442,7 @@ export const en = {
   // How far the run has got with an issue.
   "afk.step.working": "working",
   "afk.step.reviewing": "in review",
+  "afk.step.toMerge": "waiting to merge",
   "afk.step.qa": "ready for QA",
   "afk.step.qaDone": "QA'd",
   "afk.step.failed": "stopped here",

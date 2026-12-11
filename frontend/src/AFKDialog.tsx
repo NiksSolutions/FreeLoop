@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { EngineService, modeName, type AFKPlan, type AFKRun, type ModelChoice, type Profile, type ProfileEfforts, type ProfileModels } from "./api.ts";
-import { commandFrom, commandOutcome, defaultAllow, planProblem } from "./afk.ts";
+import { atOnceOf, commandFrom, commandOutcome, defaultAllow, planProblem } from "./afk.ts";
 import { fromSetNote, keptEffort, modelOffered } from "./modelChoice.ts";
 import ModelSelect from "./ModelSelect.tsx";
 import { t } from "./i18n.ts";
@@ -35,6 +35,8 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
   // Their efforts, when the model takes one; empty keeps the profile's (WFL-012).
   const [effort, setEffort] = useState("");
   const [reviewEffort, setReviewEffort] = useState("");
+  // How many issues at once, as typed (WFL-007).
+  const [atOnce, setAtOnce] = useState("1");
   const [busy, setBusy] = useState(false);
   // Commands the user types in to allow as well, such as a check the plan missed (WFL-009).
   const [extra, setExtra] = useState<string[]>([]);
@@ -57,6 +59,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
     EngineService.PrepareAFK(root, workflowId ?? "")
       .then((p) => {
         setPlan(p);
+        setAtOnce(String(p.atOnce));
         setAllow(defaultAllow(p.commands ?? []));
         setProfileId(p.profileId);
         setReviewId(p.reviewProfileId);
@@ -72,10 +75,11 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const several = plan ? atOnceOf(atOnce, plan.atOnceMax) : undefined;
   const start = () => {
-    if (!plan) return;
+    if (!plan || !several) return;
     setBusy(true);
-    EngineService.StartAFK({ projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow, extra, startedBy, fromSession: fromSession ?? "" })
+    EngineService.StartAFK({ atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow, extra, startedBy, fromSession: fromSession ?? "" })
       .then(onStarted)
       .catch(onError)
       .finally(() => setBusy(false));
@@ -102,7 +106,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
                 </>
               ) : null}
               <span className="muted">
-                {t("afk.dialog.counts", { count: plan.ready, waiting: plan.waiting, human: plan.human })} {t("afk.dialog.oneAtATime", { max: plan.maxIssues })}
+                {t("afk.dialog.counts", { count: plan.ready, waiting: plan.waiting, human: plan.human })} {(several ?? 1) > 1 ? t("afk.dialog.severalAtOnce", { count: several ?? 1, max: plan.maxIssues }) : t("afk.dialog.oneAtATime", { max: plan.maxIssues })}
               </span>
             </p>
             {plan.problem && (
@@ -191,6 +195,17 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
                 />
               )}
               {!plan.reviewOff && <EffortPicker label={t("afk.dialog.effortReviews")} root={plan.projectRoot} profileId={reviewId} model={reviewModel} value={reviewEffort} onChange={setReviewEffort} onError={onError} />}
+              <label>
+                {t("afk.dialog.atOnce")}
+                <input type="number" min={1} max={plan.atOnceMax} step={1} value={atOnce} aria-invalid={!several} onChange={(e) => setAtOnce(e.target.value)} />
+                {!several ? (
+                  <span className="error-text" role="alert">
+                    {t("afk.dialog.atOnceRange", { max: plan.atOnceMax })}
+                  </span>
+                ) : (
+                  several > 1 && <span className="muted">{t("afk.dialog.atOnceHint")}</span>
+                )}
+              </label>
             </div>
             {(plan.commands ?? []).length > 0 && (
               <fieldset className="afk-commands">
@@ -234,7 +249,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
           </>
         )}
         <p className="row afk-actions">
-          <button className="primary" disabled={!plan || !!plan.problem || busy || Object.values(blocked).some(Boolean)} onClick={start}>
+          <button className="primary" disabled={!plan || !!plan.problem || !several || busy || Object.values(blocked).some(Boolean)} onClick={start}>
             {busy ? t("afk.dialog.starting") : t("afk.dialog.start")}
           </button>
           <button onClick={onClose}>{t("common.cancel")}</button>

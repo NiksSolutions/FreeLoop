@@ -52,6 +52,9 @@ type Task struct {
 	Allow           []string `json:"allow,omitempty"`
 	Tags            []string `json:"tags,omitempty"`
 	ShareWorktreeOf string   `json:"shareWorktreeOf,omitempty"`
+	// WorktreeFrom is the branch the task's own worktree starts from, for a run of
+	// several issues at once (WFL-007); the project's checkout when empty.
+	WorktreeFrom string `json:"worktreeFrom,omitempty"`
 	// ModelOption and Model switch the session's model before its first message,
 	// through the session's own model option, as its model list does: the built-in
 	// agent's provider and model, or an external agent's own choice.

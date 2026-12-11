@@ -1020,6 +1020,9 @@ type CreateSessionRequest struct {
 	// shareWorktree puts the session in an existing session's worktree,
 	// for a profile switch (HRN-012) or a subagent (HRN-014).
 	shareWorktree *session.Session
+	// worktreeFrom is the branch the session's own worktree starts from, for an
+	// issue of a run of several at once (WFL-007); the project's checkout when empty.
+	worktreeFrom string
 	// parent makes the session a subagent of another (HRN-014).
 	parent string
 	// chosenMode says the user chose Mode for this subagent, so bypass holds
@@ -1157,7 +1160,12 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 	if s := req.shareWorktree; s != nil && s.Worktree != "" {
 		root, worktree, worktreeBranch = s.Worktree, s.Worktree, s.OwnBranch()
 	} else if req.Worktree {
-		path, branch, err := e.addWorktree(ctx, project, title, "")
+		start := ""
+		if req.worktreeFrom != "" {
+			// By its full name, so a branch named like an option or a tag is still this one.
+			start = "refs/heads/" + req.worktreeFrom
+		}
+		path, branch, err := e.addWorktree(ctx, project, title, start)
 		if err != nil {
 			return session.Session{}, err
 		}

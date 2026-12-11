@@ -39,6 +39,24 @@ test("an issue goes to the column its file and the run's step for it say", () =>
   assert.deepEqual(ids(cols.done), ["008-qad", "009-done"]);
 });
 
+// WFL-007: a run of several issues at once has several cards in Working, and a reviewed
+// issue stays in In review until it is in the run's branch.
+test("several issues work at once, and a reviewed one waits in In review to merge", () => {
+  const items = [item({ id: "001-a" }), item({ id: "002-b" }), item({ id: "003-c" })];
+  const run = {
+    state: "running",
+    steps: [
+      { issue: "001-a", title: "", state: "to_merge" },
+      { issue: "002-b", title: "", state: "working" },
+      { issue: "003-c", title: "", state: "working" },
+    ],
+  };
+  const cols = placeIssues(items, run);
+  assert.deepEqual(ids(cols.working), ["002-b", "003-c"]);
+  assert.deepEqual(ids(cols.review), ["001-a"]);
+  assert.equal(cols.review[0].review, "reviewing");
+});
+
 test("without a run, the files say it all; an issue the run is working on stays in Working", () => {
   const cols = placeIssues([item({ id: "001-a" }), item({ id: "002-b", state: "done" })], null);
   assert.deepEqual([ids(cols.backlog), ids(cols.working), ids(cols.review), ids(cols.done)], [["001-a"], [], [], ["002-b"]]);

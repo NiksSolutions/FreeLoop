@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandFrom, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
+import { atOnceOf, commandFrom, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a run offers to allow what would ask, never what is denied", () => {
@@ -79,4 +79,22 @@ test("a run's branch not merged yet is said in each language", () => {
   assert.equal(new Set(said).size, 3);
   assert.match(said[0], /^Merge freeloop\/afk-1-abc first/);
   assert.equal(planProblem({ problem: "No AFK issue is ready: each is done, blocked, or for a person.", unmerged: "" }), "No AFK issue is ready: each is done, blocked, or for a person.");
+});
+
+// WFL-007: the start dialog's "Issues at once" is a whole number from 1 to the queue's limit.
+test("issues at once is a whole number from 1 to the queue's limit", () => {
+  assert.equal(atOnceOf("1", 3), 1);
+  assert.equal(atOnceOf(" 3 ", 3), 3);
+  for (const typed of ["", "0", "4", "-1", "1.5", "two", "2e0"]) assert.equal(atOnceOf(typed, 3), undefined, typed);
+});
+
+// WFL-007: a run of several issues at once may have several in progress, and one
+// reviewed and waiting to reach the run's branch.
+test("a reviewed issue of a run of several at once waits to merge", () => {
+  assert.equal(stepLabel({ issue: "x", title: "x", state: "to_merge" }), "waiting to merge");
+  const steps = [
+    { issue: "001-store", title: "Store", state: "to_merge" },
+    { issue: "002-search", title: "Search", state: "working" },
+  ];
+  assert.equal(runLine({ state: "running", steps }), "AFK run going on: 0 of 2 issues done · 001-store waiting to merge");
 });

@@ -1,6 +1,6 @@
 ---
 title: A run works on two issues at once and fast-forwards what it can
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: parallel-afk-runs
@@ -26,3 +26,12 @@ The AFK start dialog has "Issues at once", 1 by default and up to the queue's li
 - Engine tests with the scripted provider and real git in a scratch repository, through `PrepareAFK`, `StartAFK` and the tick. Frontend test for the dialog's number.
 - Everything through the environment layer (ENV-001). The dialog's words in English, German and Dutch.
 - Documents in the same commit: WFL-007 in REQUIREMENTS.md "as built" so far, ROADMAP.md's item 6, and OQ-042 amended as the PRD's decision 14 says, dated 2026-12-11.
+
+## Done
+- The run's own worktree is held by a session of the run's ("AFK run: <project>") that sends no prompt: the project's setup runs for it as for any worktree session, and the run's branch is merged from its Diff tab after QA. Issue 126's merge sessions can share its worktree as a review shares an issue's.
+- An issue counts towards "Issues at once" from its start until it is in the run's branch, so a reviewed issue waiting to merge holds a place.
+- The engine takes 0 as "not given" (one at a time, as a schedule or `/afk` starts it) and refuses a number below 0 or above the queue's limit; the dialog refuses 0 too.
+- Until issue 127, a run that stops marks the other issues in progress as stopped at; sessions already working go on unfollowed, and tasks not started leave the queue.
+- "Issues at once" is after the pickers in the dialog, so the profile is still its first control (the app check's focus step).
+- A file the setup writes into the run's worktree and an issue commits would make the fast-forward fail on an untracked file in the way; the run then stops with git's message. Not handled further here.
+- The help page still says one issue at a time, which holds at the default; it should say more once issue 126 makes a run of several useful.

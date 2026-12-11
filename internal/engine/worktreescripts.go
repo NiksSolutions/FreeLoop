@@ -371,6 +371,27 @@ func (e *Engine) waitSetup(ctx context.Context, sid string) error {
 	return nil
 }
 
+// setupEnded reports whether a session's worktree setup is over, without waiting,
+// and the failure the user has not chosen to ignore, if it ended in one. A session
+// with no setup, or one from before the app last started, is set up.
+func (e *Engine) setupEnded(sid string) (bool, error) {
+	e.setups.mu.Lock()
+	defer e.setups.mu.Unlock()
+	run := e.setups.runs[sid]
+	if run == nil {
+		return true, nil
+	}
+	select {
+	case <-run.done:
+	default:
+		return false, nil
+	}
+	if run.err != nil && !run.skipped {
+		return true, run.err
+	}
+	return true, nil
+}
+
 // RetrySetup runs a worktree session's setup again.
 func (e *Engine) RetrySetup(ctx context.Context, sid string) error {
 	ses, err := e.store.GetSession(ctx, sid)
