@@ -4,11 +4,15 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
@@ -21,22 +25,58 @@ func commitBacklog(t *testing.T, root string) {
 
 var afkAllow = []string{"git add *", "git commit *"}
 
+// independent rewrites the second issue of afkEngine's backlog so that nothing blocks
+// it, with more to say, and commits.
+func independent(t *testing.T, root, first, second string) {
+	t.Helper()
+	writeIssue(t, root, "001-store", "title: Store a draft\nstatus: open\ntype: afk\nprd: drafts")
+	writeIssue(t, root, "002-search", "title: Search drafts\nstatus: open\ntype: afk\nprd: drafts")
+	for id, more := range map[string]string{"001-store": first, "002-search": second} {
+		if more != "" {
+			p := filepath.Join(root, "backlog", "issues", id+".md")
+			b, _ := os.ReadFile(p)
+			os.WriteFile(p, append(b, []byte("\n"+more+"\n")...), 0o644)
+		}
+	}
+	commitBacklog(t, root)
+}
+
+// sessionRulesOf are the rules a session was given, as their events' data.
+func sessionRulesOf(t *testing.T, e *Engine, sid string) string {
+	t.Helper()
+	var rules []string
+	evs, _ := e.store.Events(context.Background(), sid, 0)
+	for _, ev := range evs {
+		if ev.Type == event.SessionRuleChanged {
+			rules = append(rules, string(ev.Data))
+		}
+	}
+	return strings.Join(rules, "\n")
+}
+
+var afkAllowMerge = []string{"git add *", "git commit *", config.MergeCommand}
+
 // WFL-007: a run of two issues at once makes its own worktree first, with the
 // project's setup run in it, and works on two independent issues at the same time,
 // each in a worktree and on a branch of its own. The first to be done and reviewed is
-// fast-forwarded into the run's branch with no session for it and waits for QA; the
-// other, which now needs a merge, stops the run and keeps its branch, worktree and
-// session.
+// fast-forwarded into the run's branch with no session for it; the other, which then
+// needs a merge, gets one merge session, run as an issue's session in the run's
+// worktree. Both end ready for QA on the run's branch.
 func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 	ctx := context.Background()
 	e, root := afkEngine(t)
-	writeIssue(t, root, "002-search", "title: Search drafts\nstatus: open\ntype: afk\nprd: drafts")
-	commitBacklog(t, root)
+	independent(t, root, "", "")
 	marker := filepath.Join(t.TempDir(), "setups")
 	if err := e.SetProjectScripts(ctx, mustProject(t, e, root).ID, config.WorktreeScripts{Setup: `basename "$PWD" >> ` + shPath(marker)}); err != nil {
 		t.Fatal(err)
 	}
-	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow, AtOnce: 2})
+	plan, _ := e.PrepareAFK(ctx, root, "")
+	if !slices.ContainsFunc(plan.Commands, func(c AFKCommand) bool {
+		return c.Command == config.MergeCommand && c.From == "merge" && c.Outcome == "ask"
+	}) {
+		t.Errorf("the plan does not offer %s: %+v", config.MergeCommand, plan.Commands)
+	}
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +84,7 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 		t.Fatalf("at once = %d", run.AtOnce)
 	}
 	run = waitRun(t, e, run.ID)
-	if run.State != config.RunStopped || len(run.Steps) != 2 {
+	if run.State != config.RunFinished || run.Reason != "Every AFK issue is done." || len(run.Steps) != 2 {
 		t.Fatalf("run = %+v", run)
 	}
 	// The run's own worktree, on the run's branch, held by a session that did nothing.
@@ -52,13 +92,14 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 	if err != nil || anchor.Worktree == "" || anchor.Worktree != run.Worktree || anchor.OwnBranch() != run.Branch || run.Branch == "" {
 		t.Fatalf("the run's worktree: %+v %v, run's %s on %s", anchor, err, run.Worktree, run.Branch)
 	}
-	// Set up before any issue's: the first setup to run was the run's worktree's.
+	// Set up before any issue's: the first setup to run was the run's worktree's. A
+	// merge session shares that worktree, so it sets nothing up.
 	b, _ := os.ReadFile(marker)
 	setups := strings.Fields(string(b))
 	if len(setups) != 3 || setups[0] != filepath.Base(run.Worktree) {
 		t.Errorf("setups ran in %v, the run's worktree is %s", setups, run.Worktree)
 	}
-	var merged, stopped *config.AFKStep
+	var forwarded, mergedBy *config.AFKStep
 	sessions := map[string]session.Session{}
 	for i := range run.Steps {
 		s := &run.Steps[i]
@@ -73,14 +114,17 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 		if ses.Worktree == "" || ses.Worktree == run.Worktree || s.Worktree != ses.Worktree || s.Branch != ses.OwnBranch() || s.Branch == run.Branch {
 			t.Errorf("%s works in %s on %s; its step says %s on %s", s.Issue, ses.Worktree, ses.OwnBranch(), s.Worktree, s.Branch)
 		}
-		switch s.State {
-		case config.StepQA:
-			merged = s
-		case config.StepFailed:
-			stopped = s
+		if s.State != config.StepQA {
+			t.Errorf("step %+v", s)
+		}
+		switch s.Merge {
+		case config.MergeFastForward:
+			forwarded = s
+		case config.MergeSession:
+			mergedBy = s
 		}
 	}
-	if merged == nil || stopped == nil {
+	if forwarded == nil || mergedBy == nil {
 		t.Fatalf("steps = %+v", run.Steps)
 	}
 	a, b2 := sessions["001-store"], sessions["002-search"]
@@ -99,39 +143,52 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 			}
 		}
 	}
-	// Fast-forwarded by the engine: the run's branch is at the issue's commit, and no
-	// session but the issues', their reviews and the run's own was made.
-	if merged.Merge != config.MergeFastForward || merged.Commit == "" {
-		t.Errorf("merged step %+v", merged)
+	// The first was fast-forwarded by the engine, with no session for it.
+	if forwarded.MergeID != "" || forwarded.MergeTask != "" || forwarded.Commit == "" {
+		t.Errorf("fast-forwarded step %+v", forwarded)
 	}
-	if head := strings.TrimSpace(gitIn(t, run.Worktree, "rev-parse", "HEAD")); head != merged.Commit {
-		t.Errorf("the run's branch is at %s, the merged issue at %s", head, merged.Commit)
+	// The other by one merge session, run as an issue's: the run's profile, mode,
+	// environment and rules, in the run's worktree, after the issue's review.
+	ms, err := e.store.GetSession(ctx, mergedBy.MergeID)
+	if err != nil {
+		t.Fatalf("the merge session: %v", err)
+	}
+	issue := sessions[mergedBy.Issue]
+	if ms.Worktree != run.Worktree || ms.ProfileID != run.ProfileID || ms.Mode != run.Mode || ms.EnvironmentID != issue.EnvironmentID || !slices.Contains(ms.Tags, MergeTag) || !slices.Contains(ms.Tags, AFKTag) || !strings.HasPrefix(ms.Title, "Merge "+mergedBy.Issue+": ") {
+		t.Errorf("the merge session: %+v", ms)
+	}
+	if ms.ProviderID != issue.ProviderID || ms.Model != issue.Model || ms.Effort != issue.Effort {
+		t.Errorf("the merge session runs on %s %s %s, the issue's on %s %s %s", ms.ProviderID, ms.Model, ms.Effort, issue.ProviderID, issue.Model, issue.Effort)
+	}
+	if rules := sessionRulesOf(t, e, ms.ID); !strings.Contains(rules, config.MergeCommand) || !strings.Contains(rules, "git commit *") {
+		t.Errorf("the merge session's rules:\n%s", rules)
+	}
+	if rev, _ := e.store.GetSession(ctx, mergedBy.ReviewID); !rev.CreatedAt.Before(ms.CreatedAt) {
+		t.Error("the merge session started before the issue's review")
+	}
+	if hasRuntime(e, ms.ID) {
+		t.Error("the merge session keeps its agent after the merge")
+	}
+	all, _ := e.store.ListSessions(ctx)
+	if len(all) != 6 {
+		t.Errorf("%d sessions, want the run's, two issues', two reviews' and one merge's", len(all))
+	}
+	// Both issues are in the run's branch, which the run's worktree is on, clean.
+	for _, s := range run.Steps {
+		if !exists(filepath.Join(run.Worktree, "work", s.Issue+".txt")) {
+			t.Errorf("%s's work is not in the run's worktree", s.Issue)
+		}
+		if out := gitIn(t, run.Worktree, "branch", "--merged", "HEAD", "--format=%(refname:short)"); !strings.Contains(out, s.Branch) {
+			t.Errorf("%s's branch %s is not in the run's branch:\n%s", s.Issue, s.Branch, out)
+		}
 	}
 	if on := strings.TrimSpace(gitIn(t, run.Worktree, "symbolic-ref", "--short", "HEAD")); on != run.Branch {
 		t.Errorf("the run's worktree is on %s", on)
 	}
-	if !exists(filepath.Join(run.Worktree, "work", merged.Issue+".txt")) {
-		t.Errorf("%s's work is not in the run's worktree", merged.Issue)
+	if out := gitIn(t, run.Worktree, "status", "--porcelain", "--untracked-files=no"); strings.TrimSpace(out) != "" {
+		t.Errorf("the run's worktree is left with:\n%s", out)
 	}
-	all, _ := e.store.ListSessions(ctx)
-	if len(all) != 5 {
-		t.Errorf("%d sessions, want the run's, two issues' and two reviews'", len(all))
-	}
-	// The other is done and reviewed on its own branch, which needs a merge.
-	if !strings.Contains(stopped.Note, "needs a merge") || !strings.Contains(run.Reason, stopped.Branch) || !strings.Contains(run.Reason, stopped.Issue) || !strings.Contains(run.Reason, "cannot be fast-forwarded") {
-		t.Errorf("stopped step %+v, run's reason %q", stopped, run.Reason)
-	}
-	kept := sessions[stopped.Issue]
-	if !environment.IsDir(kept.Worktree) || kept.Status == session.StatusArchived {
-		t.Errorf("the stopped issue's session: %+v", kept)
-	}
-	if log := gitIn(t, root, "log", "--format=%s", "-n", "1", "refs/heads/"+stopped.Branch); !strings.Contains(log, stopped.Issue+": done") {
-		t.Errorf("the stopped issue's branch ends at %q", log)
-	}
-	if exists(filepath.Join(run.Worktree, "work", stopped.Issue+".txt")) {
-		t.Errorf("%s reached the run's branch without a merge", stopped.Issue)
-	}
-	// Only the merged one waits for QA, and the user's checkout is untouched.
+	// Both wait for QA, and the user's checkout is untouched.
 	items, _ := e.Attention(ctx)
 	var qa []string
 	for _, it := range items {
@@ -139,11 +196,209 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 			qa = append(qa, it.QA.Issue)
 		}
 	}
-	if strings.Join(qa, ",") != merged.Issue {
-		t.Errorf("ready for QA: %v, merged %s", qa, merged.Issue)
+	slices.Sort(qa)
+	if strings.Join(qa, ",") != "001-store,002-search" {
+		t.Errorf("ready for QA: %v", qa)
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "backlog", "issues", "001-store.md")); !strings.Contains(string(b), "status: open") {
 		t.Error("the run changed the user's checkout")
+	}
+	// WFL-007, the PRD's open question: where the run's sessions are sandboxed, the
+	// merge session merged in the run's worktree under the sandbox.
+	t.Logf("the run's environment: %q; the merge session's: %q", run.EnvironmentID, ms.EnvironmentID)
+}
+
+// WFL-007: two issues that change the same file conflict; the merge session resolves
+// it and commits, and the run counts the merge from git.
+func TestParallelRunMergeSessionResolvesAConflict(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	independent(t, root, scripted.ShareMarker, scripted.ShareMarker)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunFinished || len(run.Steps) != 2 {
+		t.Fatalf("run = %+v", run)
+	}
+	sessionsMerged := 0
+	for _, s := range run.Steps {
+		if s.State != config.StepQA {
+			t.Errorf("step %+v", s)
+		}
+		if s.Merge == config.MergeSession {
+			sessionsMerged++
+		}
+	}
+	if sessionsMerged != 1 {
+		t.Errorf("%d issues were merged by a session: %+v", sessionsMerged, run.Steps)
+	}
+	if b, _ := os.ReadFile(filepath.Join(run.Worktree, "work", "shared.txt")); string(b) != "Merged by a merge session.\n" {
+		t.Errorf("the file both changed: %q", b)
+	}
+	if out := gitIn(t, run.Worktree, "status", "--porcelain", "--untracked-files=no"); strings.TrimSpace(out) != "" {
+		t.Errorf("the run's worktree is left with:\n%s", out)
+	}
+	// A merge commit with both branches behind it.
+	if parents := strings.Fields(gitIn(t, run.Worktree, "log", "-n", "1", "--format=%P")); len(parents) != 2 {
+		t.Errorf("the run's branch ends at a commit with parents %v", parents)
+	}
+}
+
+// WFL-007: a merge session that ends without the issue's branch in the run's branch
+// is a failed merge, whatever it says: the run stops with the reason, and the issue
+// keeps its branch, worktree and session.
+func TestParallelRunStopsAtAMergeNotDone(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	independent(t, root, scripted.LeaveMergeMarker, scripted.LeaveMergeMarker)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunStopped || len(run.Steps) != 2 {
+		t.Fatalf("run = %+v", run)
+	}
+	var stopped *config.AFKStep
+	for i := range run.Steps {
+		if s := &run.Steps[i]; s.State == config.StepFailed {
+			stopped = s
+		} else if s.State != config.StepQA || s.Merge != config.MergeFastForward {
+			t.Errorf("step %+v", s)
+		}
+	}
+	if stopped == nil || stopped.MergeID == "" || stopped.Merge != "" {
+		t.Fatalf("steps = %+v", run.Steps)
+	}
+	if !strings.Contains(stopped.Note, "not merged") || !strings.Contains(stopped.Note, "not in the run's branch") {
+		t.Errorf("the step's note: %q", stopped.Note)
+	}
+	if !strings.Contains(run.Reason, stopped.Issue) || !strings.Contains(run.Reason, stopped.Branch) || !strings.Contains(run.Reason, "The branch is kept") {
+		t.Errorf("the run's reason: %q", run.Reason)
+	}
+	kept, err := e.store.GetSession(ctx, stopped.SessionID)
+	if err != nil || !environment.IsDir(kept.Worktree) || kept.Status == session.StatusArchived {
+		t.Errorf("the stopped issue's session: %+v %v", kept, err)
+	}
+	if log := gitIn(t, root, "log", "--format=%s", "-n", "1", "refs/heads/"+stopped.Branch); !strings.Contains(log, stopped.Issue+": done") {
+		t.Errorf("the stopped issue's branch ends at %q", log)
+	}
+	if exists(filepath.Join(run.Worktree, "work", stopped.Issue+".txt")) {
+		t.Errorf("%s reached the run's branch without a merge", stopped.Issue)
+	}
+	items, _ := e.Attention(ctx)
+	for _, it := range items {
+		if it.QA != nil && it.QA.Issue == stopped.Issue {
+			t.Error("an issue that is not merged waits for QA")
+		}
+	}
+}
+
+// WFL-007: merges go one at a time, in the order the reviews ended: with three
+// independent issues, the second merge session starts when the first's merge counts.
+func TestParallelRunMergesOneAtATime(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	writeIssue(t, root, "003-sort", "title: Sort drafts\nstatus: open\ntype: afk\nprd: drafts")
+	independent(t, root, "", "")
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunFinished || len(run.Steps) != 3 {
+		t.Fatalf("run = %+v", run)
+	}
+	var merges []session.Session
+	for _, s := range run.Steps {
+		if s.State != config.StepQA {
+			t.Errorf("step %+v", s)
+		}
+		if s.Merge == config.MergeSession {
+			ms, err := e.store.GetSession(ctx, s.MergeID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			merges = append(merges, ms)
+		}
+	}
+	if len(merges) != 2 {
+		t.Fatalf("%d merge sessions: %+v", len(merges), run.Steps)
+	}
+	slices.SortFunc(merges, func(a, b session.Session) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	// The second began on the first's merge: its base is the first's merge commit, the
+	// first parent of the commit the run's branch ends at.
+	first := strings.TrimSpace(gitIn(t, run.Worktree, "rev-parse", "HEAD^1"))
+	if merges[1].BaseCommit != first || merges[0].BaseCommit == first {
+		t.Errorf("the second merge began at %s, the first's merge is %s (the first began at %s)", merges[1].BaseCommit, first, merges[0].BaseCommit)
+	}
+	for _, id := range []string{"001-store", "002-search", "003-sort"} {
+		if !exists(filepath.Join(run.Worktree, "work", id+".txt")) {
+			t.Errorf("%s's work is not in the run's worktree", id)
+		}
+	}
+}
+
+// WFL-007: git merge is a session's rule only when the user allowed it when starting
+// the run; otherwise the merge session's request waits for the user, and the issue
+// is merged once they allow it. A run of one issue at a time is given no such rule.
+func TestParallelRunMergeAsksUnlessAllowed(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	independent(t, root, "", "")
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Minute)
+	var asked string
+	for asked == "" {
+		if time.Now().After(deadline) {
+			runs, _ := e.AFKRuns(ctx)
+			t.Fatalf("no request came: %+v", runs[0])
+		}
+		e.KickRuns()
+		for _, p := range e.PendingPermissions() {
+			asked = p.ID
+			cur, _ := e.activeRun(run.ID)
+			var merging *config.AFKStep
+			for i := range cur.Steps {
+				if cur.Steps[i].State == config.StepMerging {
+					merging = &cur.Steps[i]
+				}
+			}
+			if merging == nil || merging.MergeID != p.SessionID {
+				t.Fatalf("%+v asked, and the run's steps are %+v", p, cur.Steps)
+			}
+			if rules := sessionRulesOf(t, e, p.SessionID); strings.Contains(rules, config.MergeCommand) {
+				t.Errorf("the merge session was given a rule the user did not allow:\n%s", rules)
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := e.Decide(DecideRequest{RequestID: asked, OptionID: "allow_once"}); err != nil {
+		t.Fatal(err)
+	}
+	for len(e.PendingPermissions()) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the request is still waiting after it was allowed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunFinished {
+		t.Fatalf("run = %+v", run)
+	}
+	// One at a time merges nothing: the rule is not kept for it, though allowed.
+	e2, root2 := afkEngine(t)
+	serial, err := e2.StartAFK(ctx, AFKStart{ProjectRoot: root2, Allow: afkAllowMerge})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(serial.Allow, config.MergeCommand) {
+		t.Errorf("a run of one issue at a time allows %v", serial.Allow)
 	}
 }
 

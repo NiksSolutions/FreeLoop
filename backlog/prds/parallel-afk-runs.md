@@ -79,4 +79,4 @@ The run's branch is still the one branch that holds the finished work, which the
 
 ## Open questions
 
-- **Does the sandboxed environment let a session merge in the run's worktree?** Issue sessions commit there under the sandbox today, and a merge writes the same places, so it probably does; it was not checked. If it does not, decision 6 needs an addition.
+- **Does Linux's sandbox let a session merge in the run's worktree?** The Mac's does (issue 126, `TestParallelRunMergesInTheSandbox`): the merge session, confined to the run's worktree, merges as an issue's session commits in its own. Under bubblewrap it was not tried; the places written are the same as for a commit there.

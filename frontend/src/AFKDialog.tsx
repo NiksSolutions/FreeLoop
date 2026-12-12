@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { EngineService, modeName, type AFKPlan, type AFKRun, type ModelChoice, type Profile, type ProfileEfforts, type ProfileModels } from "./api.ts";
-import { atOnceOf, commandFrom, commandOutcome, defaultAllow, planProblem } from "./afk.ts";
+import { atOnceOf, commandFrom, commandOutcome, commandsFor, defaultAllow, planProblem } from "./afk.ts";
 import { fromSetNote, keptEffort, modelOffered } from "./modelChoice.ts";
 import ModelSelect from "./ModelSelect.tsx";
 import { t } from "./i18n.ts";
@@ -76,10 +76,12 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const several = plan ? atOnceOf(atOnce, plan.atOnceMax) : undefined;
+  // What a merge session wants is offered, and allowed, only when there will be merges.
+  const offered = commandsFor(plan?.commands ?? [], several ?? 1);
   const start = () => {
     if (!plan || !several) return;
     setBusy(true);
-    EngineService.StartAFK({ atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow, extra, startedBy, fromSession: fromSession ?? "" })
+    EngineService.StartAFK({ atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow: allow.filter((c) => offered.some((o) => o.command === c)), extra, startedBy, fromSession: fromSession ?? "" })
       .then(onStarted)
       .catch(onError)
       .finally(() => setBusy(false));
@@ -207,11 +209,11 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
                 )}
               </label>
             </div>
-            {(plan.commands ?? []).length > 0 && (
+            {offered.length > 0 && (
               <fieldset className="afk-commands">
                 <legend>{t("afk.dialog.allow")}</legend>
                 <p className="muted">{t("afk.dialog.allowHint")}</p>
-                {(plan.commands ?? []).map((c) => (
+                {offered.map((c) => (
                   <label key={c.command} className="row">
                     <input type="checkbox" checked={allow.includes(c.command)} disabled={c.outcome === "denied"} onChange={(e) => toggle(c.command, e.target.checked)} />
                     <code>{c.command}</code>

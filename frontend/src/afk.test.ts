@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atOnceOf, commandFrom, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
+import { atOnceOf, commandFrom, commandsFor, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a run offers to allow what would ask, never what is denied", () => {
@@ -97,4 +97,21 @@ test("a reviewed issue of a run of several at once waits to merge", () => {
     { issue: "002-search", title: "Search", state: "working" },
   ];
   assert.equal(runLine({ state: "running", steps }), "AFK run going on: 0 of 2 issues done · 001-store waiting to merge");
+});
+
+// WFL-007: what a merge session wants is offered only for a run that will merge, and a
+// merge that waits for room or is going on says so.
+test("git merge is offered only for several issues at once", () => {
+  const cmds = [
+    { command: "git commit *", from: "workflow", outcome: "ask" },
+    { command: "git merge *", from: "merge", outcome: "ask" },
+  ];
+  assert.deepEqual(commandsFor(cmds, 1).map((c) => c.command), ["git commit *"]);
+  assert.deepEqual(commandsFor(cmds, 2).map((c) => c.command), ["git commit *", "git merge *"]);
+  assert.deepEqual(defaultAllow(commandsFor(cmds, 2)), ["git commit *", "git merge *"]);
+  assert.equal(commandFrom("merge"), "for merging the issues' branches");
+  assert.equal(stepLabel({ issue: "x", title: "x", state: "merging" }), "merging into the run");
+  assert.equal(stepLabel({ issue: "x", title: "x", state: "merging", waiting: "the queue is paused" }), "waiting to start: the queue is paused");
+  const run = { state: "running", steps: [{ issue: "001-store", title: "Store", state: "merging", waiting: "the queue is paused" }] };
+  assert.equal(waitingStep(run)?.issue, "001-store");
 });

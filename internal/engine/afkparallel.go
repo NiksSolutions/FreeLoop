@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/backlog"
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -22,12 +23,19 @@ import (
 // from its Diff tab after QA, OQ-040). Each unblocked issue, up to the run's number
 // and the room the queue has, works in a fresh worktree branched from the run's
 // branch as it then stands. An issue that is done and reviewed is brought into the
-// run's branch: by a fast-forward here, when the run's branch has not moved since the
-// issue branched off, since that tree is the one its session tested and its review
-// read. Only then does it wait for the user's QA, and only then are the issues it
-// blocked ready, since the next issues are picked from the backlog as the run's
-// branch has it. A branch that needs a merge stops the run until a merge session
-// does it (issue 126).
+// run's branch, one at a time, in the order the reviews ended: by a fast-forward
+// here, when the run's branch has not moved since the issue branched off, since that
+// tree is the one its session tested and its review read; otherwise by a merge
+// session, queued like an issue's and run as one (the run's profile, model, effort,
+// mode, environment and rules) in the run's worktree, which merges, resolves what
+// conflicts, runs the tests and commits (OQ-042). Whether it did is read from git,
+// not from the agent, for every agent alike (HRN-001). Only once in the run's branch
+// does an issue wait for the user's QA, and only then are the issues it blocked
+// ready, since the next issues are picked from the backlog as the run's branch has
+// it.
+
+// MergeTag marks the sessions that merge an issue's branch into a run's branch.
+const MergeTag = "merge"
 
 // stepParallel moves a run of several issues at once on: its worktree first, then
 // each issue in progress, then what is reviewed into the run's branch, then as many
@@ -56,11 +64,13 @@ func (e *Engine) stepParallel(ctx context.Context, r config.AFKRun, w config.Wor
 			e.followIssue(ctx, cur, *s, w, now)
 		case s.State == config.StepReviewing:
 			e.followReview(ctx, cur, *s, w)
+		case s.State == config.StepMerging:
+			e.followMerge(ctx, cur, *s, anchor, w, now)
 		}
 	}
 	// A paused run starts nothing new, an issue or a merge; what is in flight went on.
 	if cur, ok := e.activeRun(r.ID); ok && cur.State == config.RunRunning {
-		e.mergeReviewed(ctx, cur, anchor)
+		e.mergeReviewed(ctx, cur, anchor, w)
 	}
 	for {
 		cur, ok := e.activeRun(r.ID)
@@ -175,12 +185,15 @@ func (e *Engine) runWorktree(ctx context.Context, r config.AFKRun) (session.Sess
 var errNeedsMerge = errors.New("needs a merge")
 
 // mergeReviewed brings the issues that are done and reviewed into the run's branch,
-// one at a time, in the order their reviews ended. One that cannot be fast-forwarded
-// stops the run, and keeps its branch, worktree and session.
-func (e *Engine) mergeReviewed(ctx context.Context, r config.AFKRun, anchor session.Session) {
+// one at a time, in the order their reviews ended: fast-forwarded where that can
+// be, and otherwise handed to a merge session, behind which the rest wait.
+func (e *Engine) mergeReviewed(ctx context.Context, r config.AFKRun, anchor session.Session, w config.Workflow) {
 	var ready []config.AFKStep
 	for _, s := range r.Steps {
-		if s.State == config.StepToMerge {
+		switch s.State {
+		case config.StepMerging:
+			return
+		case config.StepToMerge:
 			ready = append(ready, s)
 		}
 	}
@@ -195,16 +208,21 @@ func (e *Engine) mergeReviewed(ctx context.Context, r config.AFKRun, anchor sess
 	}
 	for _, s := range ready {
 		branch, err := e.fastForward(ctx, env, r, s)
-		if err != nil {
-			note, reason := "it could not be brought into the run's branch: "+err.Error(), fmt.Sprintf("%s could not be brought into the run's branch %s: %v", s.Issue, r.Branch, err)
-			if errors.Is(err, errNeedsMerge) {
-				note = fmt.Sprintf("done and reviewed on %s, which needs a merge into the run's branch", branch)
-				reason = fmt.Sprintf("%s is done and reviewed, but its branch %s cannot be fast-forwarded into the run's branch %s, which has moved since: it needs a merge.", s.Issue, branch, r.Branch)
+		if errors.Is(err, errNeedsMerge) {
+			// The step is saved as merging before its task is made, and a save that
+			// fails makes none: a second merge session would be a second paid one.
+			if err := e.trySetStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+				st.State, st.Starting, st.Branch = config.StepMerging, true, branch
+			}); err != nil {
+				afkWarn(err)
+				return
 			}
-			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
-				st.State, st.Note = config.StepFailed, strings.TrimSpace(st.Note+" "+note)
-				endRun(r, config.RunStopped, reason)
-			})
+			s.Branch = branch
+			e.queueMerge(ctx, r, s, w, env)
+			return
+		}
+		if err != nil {
+			e.failMerge(r, s, "it could not be brought into the run's branch: "+err.Error())
 			return
 		}
 		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
@@ -212,6 +230,138 @@ func (e *Engine) mergeReviewed(ctx context.Context, r config.AFKRun, anchor sess
 		})
 	}
 	e.KickRuns()
+}
+
+// failMerge stops the run at an issue that is done and reviewed and could not be
+// brought into the run's branch; its branch, worktree and session stay.
+func (e *Engine) failMerge(r config.AFKRun, s config.AFKStep, why string) {
+	e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+		st.State, st.Starting, st.Waiting, st.Note = config.StepFailed, false, "", strings.TrimSpace(st.Note+" Done and reviewed, but not merged: "+why+".")
+		endRun(r, config.RunStopped, fmt.Sprintf("%s is done and reviewed, but its branch %s is not in the run's branch %s: %s. The branch is kept.", s.Issue, cmp.Or(st.Branch, "(unknown)"), r.Branch, why))
+	})
+}
+
+// mergeTitle starts the title of an issue's merge task and session.
+func mergeTitle(issue string) string { return "Merge " + issue + ": " }
+
+// queueMerge queues the merge session of a step saved as merging and Starting, and
+// records its task.
+func (e *Engine) queueMerge(ctx context.Context, r config.AFKRun, s config.AFKStep, w config.Workflow, env environment.Environment) {
+	b, _ := env.FS().ReadFile(s.Path)
+	prompt := config.Render(w.MergePrompt(), map[string]string{
+		"backlog": w.BacklogDir(), "issue": s.Path, "issueText": strings.TrimSpace(backlog.Body(b)), "branch": s.Branch, "runBranch": r.Branch,
+	})
+	q, err := e.AddTask(config.Task{
+		Title: mergeTitle(s.Issue) + s.Title, Prompt: strings.TrimSpace(prompt), ProjectRoot: r.ProjectRoot, ProfileID: r.ProfileID,
+		Mode: r.Mode, EnvironmentID: r.EnvironmentID, Workflow: r.WorkflowID, Allow: slices.Clone(r.Allow), RunID: r.ID, Tags: []string{AFKTag, MergeTag},
+		ModelOption: r.ModelOption, Model: r.Model, EffortOption: r.EffortOption, Effort: r.Effort, ShareWorktreeOf: r.Anchor,
+	})
+	if err != nil {
+		e.failMerge(r, s, "its merge could not be queued: "+err.Error())
+		return
+	}
+	task := q.Tasks[len(q.Tasks)-1].ID
+	e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.MergeTask, st.Starting = task, false })
+}
+
+// followMerge follows an issue's merge session through the queue's task. When the
+// session has ended, git says whether the issue is merged: its branch is in the
+// run's branch, no merge is in progress and nothing tracked is uncommitted in the
+// run's worktree. A session that ends without that is a failed merge.
+func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKStep, anchor session.Session, w config.Workflow, now time.Time) {
+	q, err := e.Queue()
+	if err != nil {
+		return
+	}
+	env, err := e.localEnv(anchor.Worktree, nil)
+	if err != nil {
+		e.failMerge(r, s, "the run's worktree cannot be read: "+err.Error())
+		return
+	}
+	if s.Starting {
+		// Saved before its task was made, and the run was cut off since: the task the
+		// queue has for it, or one.
+		if i := slices.IndexFunc(q.Tasks, func(t config.Task) bool { return t.RunID == r.ID && strings.HasPrefix(t.Title, mergeTitle(s.Issue)) }); i >= 0 {
+			task := q.Tasks[i].ID
+			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.MergeTask, st.Starting = task, false })
+		} else {
+			e.queueMerge(ctx, r, s, w, env)
+		}
+		e.KickRuns()
+		return
+	}
+	i := slices.IndexFunc(q.Tasks, func(t config.Task) bool { return t.ID == s.MergeTask })
+	if i < 0 {
+		e.failMerge(r, s, "its merge's task was taken off the queue")
+		return
+	}
+	t := q.Tasks[i]
+	waiting := ""
+	if t.State == config.TaskWaiting {
+		waiting = cmp.Or(t.Note, "waiting for room in the queue")
+		if q.Paused {
+			waiting = "the queue is paused"
+		}
+	}
+	if waiting != s.Waiting || (t.SessionID != "" && s.MergeID == "" && t.State != config.TaskWaiting) {
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+			st.Waiting = waiting
+			if t.State != config.TaskWaiting {
+				st.MergeID = cmp.Or(st.MergeID, t.SessionID)
+			}
+		})
+	}
+	switch t.State {
+	case config.TaskWaiting:
+		// As for an issue: a budget reached stops the run rather than wait for a new
+		// period, and one that cannot be read waits.
+		budgets, err := e.budgetStates(ctx, now)
+		if err != nil {
+			return
+		}
+		if note := budgetHeld(budgets, r.ProfileID); note != "" {
+			e.RemoveTask(t.ID)
+			e.failMerge(r, s, "a budget is reached, "+note)
+		}
+	case config.TaskFailed:
+		e.failMerge(r, s, "its merge session failed: "+cmp.Or(t.Note, "see the session"))
+	case config.TaskDone:
+		e.stopFinished(t.SessionID)
+		if why := merged(ctx, env, r.Branch, s.Branch); why != "" {
+			e.failMerge(r, s, "its merge session ended and "+why)
+			return
+		}
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+			st.State, st.Merge, st.MergeID = config.StepQA, config.MergeSession, cmp.Or(st.MergeID, t.SessionID)
+		})
+		e.KickRuns()
+	}
+}
+
+// merged says why an issue's branch does not count as merged into the run's branch
+// in the run's worktree env; empty when it does.
+func merged(ctx context.Context, env environment.Environment, run, issue string) string {
+	if why := blocked(ctx, env); why != "" {
+		return why
+	}
+	_, code, ok := gitCode(ctx, env, "merge-base", "--is-ancestor", "refs/heads/"+issue, "refs/heads/"+run)
+	switch {
+	case !ok || code > 1:
+		return "git could not compare the branches"
+	case code == 1:
+		return "the branch is not in the run's branch"
+	}
+	if _, ok := git(ctx, env, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"); ok {
+		return "a merge is still in progress in the run's worktree"
+	}
+	out, ok := git(ctx, env, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty")
+	switch {
+	case !ok:
+		return "git could not say what is uncommitted in the run's worktree"
+	case strings.TrimSpace(out) != "":
+		return "the run's worktree has uncommitted changes"
+	}
+	return ""
 }
 
 // fastForward moves the run's branch, in the run's worktree env, forward to an

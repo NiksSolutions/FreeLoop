@@ -38,10 +38,14 @@ export interface IssueCard {
   // The run's step for it, when there is one, and when that began.
   step?: StepLike;
   startedAt?: string;
-  // How many requests its session has waiting for the user, while the run works on it.
+  // How many requests its session has waiting for the user, while the run works on it
+  // or merges it, and that session: the issue's, or its merge session (WFL-007).
   waiting: number;
-  // In review, whether the agent is still reviewing it or it waits for the user's QA.
-  review?: "reviewing" | "qa";
+  asking?: string;
+  // In review, whether the agent is still reviewing it, it waits to be merged into the
+  // run's branch or is being merged (a run of several issues at once, WFL-007), or it
+  // waits for the user's QA.
+  review?: "reviewing" | "to_merge" | "merging" | "qa";
   // Set on an issue a run stopped at, which is back in Backlog: why, as the step or the run
   // says it ("" when neither does). It goes when a newer run starts, which has no such step.
   stopped?: string;
@@ -69,12 +73,18 @@ function columnOf(it: BacklogItem, step: StepLike | undefined): Lane {
       return "working";
     case "reviewing":
     case "to_merge":
+    case "merging":
     case "qa":
       return "review";
     case "qa_done":
       return "done";
   }
   return it.state === "done" ? "done" : "backlog";
+}
+
+// reviewOf is where an issue in In review stands, by its step's state.
+function reviewOf(state: string | undefined): IssueCard["review"] {
+  return state === "qa" || state === "to_merge" || state === "merging" ? state : "reviewing";
 }
 
 // placeIssues sorts a project's issues into the Board's columns, in the order the
@@ -87,6 +97,9 @@ export function placeIssues(items: BacklogItem[] | null | undefined, run: RunLik
   for (const it of items ?? []) {
     const step = latest.get(it.id);
     const column = columnOf(it, step);
+    // The session whose requests are the card's: the one working on the issue, or the
+    // one merging it; not a review's.
+    const asking = column === "working" ? step?.sessionId : step?.state === "merging" ? step.mergeId : undefined;
     out[column].push({
       id: it.id,
       short: shortId(it.id),
@@ -98,10 +111,10 @@ export function placeIssues(items: BacklogItem[] | null | undefined, run: RunLik
       waitsOn: it.waitsOn ?? [],
       step,
       startedAt: step?.startedAt,
-      // Waiting is a mark and not a column: the issue stays where the run has it. Only the
-      // session working on the issue counts, not a review's.
-      waiting: column === "working" && step?.sessionId ? (waiting[step.sessionId] ?? 0) : 0,
-      review: column === "review" ? (step?.state === "qa" ? "qa" : "reviewing") : undefined,
+      // Waiting is a mark and not a column: the issue stays where the run has it.
+      waiting: asking ? (waiting[asking] ?? 0) : 0,
+      asking,
+      review: column === "review" ? reviewOf(step?.state) : undefined,
       stopped: column === "backlog" && step?.state === "failed" ? step.note || run?.reason || "" : undefined,
       endedAt: step?.endedAt,
       note: it.cycle || it.problem ? relationsOf(it) : "",

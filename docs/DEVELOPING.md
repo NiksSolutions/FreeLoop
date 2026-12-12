@@ -334,12 +334,13 @@ afk:
   commands: ["git commit *"]  # shell rule patterns offered to allow up front for the run's sessions
   skill: work-an-issue
   prompt: "Your issue is {{issue}}: {{issueText}} ..."
+  mergePrompt: "Merge {{branch}} into {{runBranch}} ..."  # optional: a merge session's first message (WFL-007); the app's own when left out
 review:
   profile: reviewer           # optional; the run's profile when empty
   focus: "whether it does what {{issue}} asks"
 ```
 
-A stage's prompt may use `{{input}}` (what followed the command), `{{backlog}}`, `{{issues}}` (the backlog's issues with their state) and `{{commits}}` (the last ten); the AFK prompt and the review's focus also `{{issue}}` and `{{issueText}}`. Anything else is refused when the file loads, so a typo shows in Settings and not in a prompt.
+A stage's prompt may use `{{input}}` (what followed the command), `{{backlog}}`, `{{issues}}` (the backlog's issues with their state) and `{{commits}}` (the last ten); the AFK prompt and the review's focus also `{{issue}}` and `{{issueText}}`. A merge prompt may use `{{backlog}}`, `{{issue}}`, `{{issueText}}`, `{{branch}}` (the issue's branch) and `{{runBranch}}`; a run of several issues at once also offers `git merge *` to allow up front, whatever the workflow's commands are. Anything else is refused when the file loads, so a typo shows in Settings and not in a prompt.
 
 A file's workflow is used only after the user approves it on the Settings page (`ApproveWorkflow`, a mark in `workflowApprovals`), and any change to the file ends that, because its stages switch modes and its run asks for commands to be allowed. Only a built-in workflow ships skills (`internal/config/workflowskills/`, embedded); "Install skills" copies them into the app's store with `freeloop:workflows/<id>` as their source (`InstallWorkflowSkills`), never over a skill of the same name from elsewhere or one the user edited. A file's workflow names skills the user installs from the Skills page.
 

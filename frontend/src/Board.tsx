@@ -202,7 +202,7 @@ export default function Board({
                     <ul>
                       {(lane === "done" ? done.shown : cols[lane]).map((card) => (
                         <li key={card.id}>
-                          <Issue card={card} onDetail={() => openDetail(b, card)} onOpen={onOpen} reply={b.run ? qa[`${b.run.id}:${card.id}`]?.reply : undefined} onQADone={b.run && onQADone ? () => onQADone(b.run!.id, card.id) : undefined} request={card.waiting > 0 && card.step?.sessionId ? renderRequest?.(card.step.sessionId) : null} />
+                          <Issue card={card} onDetail={() => openDetail(b, card)} onOpen={onOpen} reply={b.run ? qa[`${b.run.id}:${card.id}`]?.reply : undefined} onQADone={b.run && onQADone ? () => onQADone(b.run!.id, card.id) : undefined} request={card.waiting > 0 && card.asking ? renderRequest?.(card.asking) : null} />
                         </li>
                       ))}
                     </ul>
@@ -231,7 +231,7 @@ export default function Board({
 function Issue({ card, onDetail, onOpen, request, reply, onQADone }: { card: IssueCard; onDetail: () => void; onOpen: (sessionId: string) => void; request?: ReactNode; reply?: string; onQADone?: () => void }) {
   const [id, type, ...more] = cardMeta(card);
   const step = card.step;
-  const waiting = !!step?.waiting && step.state === "working";
+  const waiting = !!step?.waiting && (step.state === "working" || step.state === "merging");
   return (
     <div className={`board-card issue-card backlog-card issue-${card.column} backlog-${card.state}${card.waiting > 0 ? " issue-needs" : ""}${card.review ? ` issue-review-${card.review}` : ""}`} role="group" aria-label={`${id}: ${card.title}`} title={card.hover} onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, select, textarea, form, summary") && onDetail()}>
       <button className="issue-title" onClick={onDetail} aria-haspopup="dialog">
@@ -248,6 +248,8 @@ function Issue({ card, onDetail, onOpen, request, reply, onQADone }: { card: Iss
       </span>
       {card.waiting > 0 && <span className="issue-mark issue-mark-needs">{t("board.waiting")}</span>}
       {card.review === "reviewing" && <span className="issue-mark muted">{t("board.review.agent")}</span>}
+      {card.review === "to_merge" && <span className="issue-mark muted">{t("board.review.toMerge")}</span>}
+      {card.review === "merging" && !waiting && <span className="issue-mark muted">{t("board.review.merging")}</span>}
       {card.review === "qa" && <span className="issue-mark issue-mark-qa">{t("board.review.qa")}</span>}
       {card.review === "qa" && reply && <span className="issue-reply muted">{reply}</span>}
       {card.stopped !== undefined && <span className="issue-mark issue-mark-stopped">{card.stopped ? t("board.stopped", { reason: card.stopped }) : t("board.stoppedHere")}</span>}
@@ -269,6 +271,11 @@ function Issue({ card, onDetail, onOpen, request, reply, onQADone }: { card: Iss
           {card.review && step?.reviewId && (
             <button className="link" onClick={() => onOpen(step.reviewId!)}>
               {t("attention.openReview")}
+            </button>
+          )}
+          {card.review && step?.mergeId && (
+            <button className="link" onClick={() => onOpen(step.mergeId!)}>
+              {t("board.openMerge")}
             </button>
           )}
         </span>

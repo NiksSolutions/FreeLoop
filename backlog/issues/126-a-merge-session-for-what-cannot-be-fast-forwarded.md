@@ -1,6 +1,6 @@
 ---
 title: A merge session merges what cannot be fast-forwarded
-status: open
+status: done
 type: afk
 blockedBy: [125-two-issues-at-once-fast-forwarded]
 prd: parallel-afk-runs
@@ -25,3 +25,13 @@ When a reviewed issue's branch cannot be fast-forwarded, the run starts a merge 
 - The last acceptance line answers the PRD's open question. If the sandbox refuses the merge, stop and write what it refused into the PRD's open questions; do not loosen the sandbox in this issue.
 - The merge session's prompt belongs to the workflow file, beside the AFK prompt, with the built-in workflow giving one.
 - The new marks in English, German and Dutch. Update WFL-007's "as built" and GUI-016's wording for In review.
+
+## Done
+- The merge session is a task of the queue, like an issue's, sharing the worktree of the run's own session: the queue's limit, slots, account limits and budgets hold for it, and its model, effort and rules reach it as an issue's do.
+- "Nothing uncommitted" is read for tracked files: a file the tests leave untracked in the run's worktree does not fail a merge. No merge in progress is read from `MERGE_HEAD`.
+- The sandbox: a merge session merges under the Mac's sandbox (`TestParallelRunMergesInTheSandbox`, on the real Seatbelt). Linux's bubblewrap was not tried; the PRD's open question now asks only that.
+- The prompt is the workflow's `afk.mergePrompt`, or the app's own (`config.DefaultMergePrompt`) when the file has none; the field is left out of a workflow's fingerprint when empty, so workflows approved before keep their approval.
+- `git merge *` is offered by the engine for every run and shown in the dialog only from 2 at once; a run of one at a time is not given the rule even when asked.
+- A paused run starts no new merge; one already going on is followed to its end.
+- A failed merge still stops the run on the spot, the other issues in progress marked as stopped at, until issue 127.
+- The scripted provider plays a merge session (`# Workflow stage: merge`), with `scripted.ShareMarker` for two issues that conflict and `scripted.LeaveMergeMarker` for a merge that is not done; issue 132's app check can use them.

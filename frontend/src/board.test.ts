@@ -54,7 +54,27 @@ test("several issues work at once, and a reviewed one waits in In review to merg
   const cols = placeIssues(items, run);
   assert.deepEqual(ids(cols.working), ["002-b", "003-c"]);
   assert.deepEqual(ids(cols.review), ["001-a"]);
-  assert.equal(cols.review[0].review, "reviewing");
+  assert.equal(cols.review[0].review, "to_merge");
+});
+
+// WFL-007: an issue being merged stays in In review, and when its merge session asks
+// for something the card waits for the user with that session's request.
+test("a merging issue is in In review, and waits for you when its merge session asks", () => {
+  const items = [item({ id: "001-a" }), item({ id: "002-b" }), item({ id: "003-c" })];
+  const run = {
+    state: "running",
+    steps: [
+      { issue: "001-a", title: "", state: "merging", sessionId: "s1", reviewId: "r1", mergeId: "m1" },
+      { issue: "002-b", title: "", state: "merging", sessionId: "s2", reviewId: "r2" },
+      { issue: "003-c", title: "", state: "reviewing", sessionId: "s3", reviewId: "r3" },
+    ],
+  };
+  const cols = placeIssues(items, run, { m1: 1, s1: 2, s2: 1, r3: 1 });
+  assert.deepEqual(ids(cols.review), ["001-a", "002-b", "003-c"]);
+  assert.deepEqual(cols.review.map((c) => c.review), ["merging", "merging", "reviewing"]);
+  // Its merge session's request, not its finished session's, nor a review's.
+  assert.deepEqual(cols.review.map((c) => [c.waiting, c.asking]), [[1, "m1"], [0, undefined], [0, undefined]]);
+  assert.equal(waitingIssues(cols), 1);
 });
 
 test("without a run, the files say it all; an issue the run is working on stays in Working", () => {

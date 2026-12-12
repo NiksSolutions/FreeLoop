@@ -2197,6 +2197,8 @@ export const en = {
   "board.waiting": "Waiting for you",
   "board.waitingCount": { one: "{count} issue waiting for you", other: "{count} issues waiting for you" },
   "board.review.agent": "Agent reviewing",
+  "board.review.toMerge": "Waiting to merge",
+  "board.review.merging": "Merging into the run",
   "board.review.qa": "Ready for your QA",
   "board.stopped": "The run stopped here: {reason}",
   "board.stoppedHere": "The run stopped here",
@@ -2231,6 +2233,7 @@ export const en = {
   // {step} is how far the run got with the issue.
   "board.afkStep": "AFK run: {step}",
   "board.openSession": "Open its session",
+  "board.openMerge": "Open the merge",
   "board.noIssues": "No issues yet",
   "board.archiveTitle":
     "Removes done issues, and PRDs whose issues are all done, from the project in a commit of their own. Git history keeps them.",
@@ -2379,7 +2382,7 @@ export const en = {
   "afk.dialog.severalAtOnce": "One fresh session per issue, up to {count} at a time, at most {max}.",
   "afk.dialog.atOnce": "Issues at once",
   "afk.dialog.atOnceRange": "From 1 to {max}, the queue's limit.",
-  "afk.dialog.atOnceHint": "Each issue works in a worktree of its own and reaches the run's branch once it is done and reviewed. For now a branch that needs a real merge stops the run.",
+  "afk.dialog.atOnceHint": "Each issue works in a worktree of its own and reaches the run's branch once it is done and reviewed: moved forward when nothing else came in between, and otherwise merged by a session that resolves conflicts and runs the tests.",
   // {reason} is the engine's, as given, such as an agent's limit.
   "afk.dialog.held": "Its first issue would wait: {reason}. Pick a profile on another agent to start now.",
   "afk.dialog.queuePaused": "The queue is paused: the run's issues wait until you resume it on the Queue page.",
@@ -2439,10 +2442,12 @@ export const en = {
   "afk.from.project": "the project's checks",
   "afk.from.projectMore": "another of the project's checks",
   "afk.from.workflow": "the workflow",
+  "afk.from.merge": "for merging the issues' branches",
   // How far the run has got with an issue.
   "afk.step.working": "working",
   "afk.step.reviewing": "in review",
   "afk.step.toMerge": "waiting to merge",
+  "afk.step.merging": "merging into the run",
   "afk.step.qa": "ready for QA",
   "afk.step.qaDone": "QA'd",
   "afk.step.failed": "stopped here",

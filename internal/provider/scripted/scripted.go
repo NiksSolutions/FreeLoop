@@ -268,6 +268,43 @@ var issueIn = regexp.MustCompile(`Your issue is (\S+?):`)
 // waits for the user. The sliced demo's first issue says it.
 const askMarker = "Ask which name the work file should have before starting."
 
+// ShareMarker, in an issue's text, makes the AFK session for it write work/shared.txt
+// as well, with the issue's name: two such issues worked on at once conflict there,
+// and the merge session for the second resolves it (WFL-007).
+const ShareMarker = "It keeps its name in work/shared.txt."
+
+// LeaveMergeMarker, in an issue's text, makes the merge session for it end without
+// merging.
+const LeaveMergeMarker = "Leave its merge to a person."
+
+var mergeOf = regexp.MustCompile("Run `git merge --no-edit (\\S+)`")
+
+// mergeStep plays a merge session of a run of several issues at once (WFL-007): it
+// merges the issue's branch, and, for issues that share a file, resolves the
+// conflict there and commits.
+func mergeStep(prompt string, pos int) Step {
+	m := mergeOf.FindStringSubmatch(prompt)
+	if m == nil {
+		return Step{Text: "I cannot tell which branch to merge."}
+	}
+	if strings.Contains(prompt, LeaveMergeMarker) {
+		return Step{Text: "This merge is for a person; I have merged nothing."}
+	}
+	steps := []Step{{Text: "Merging the issue's branch into the run's branch.", Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git merge --no-edit " + m[1]}}}}}
+	if strings.Contains(prompt, ShareMarker) {
+		steps = append(steps,
+			Step{Text: "Both wrote work/shared.txt; it keeps both.", Calls: []Call{{Name: "write_file", Input: map[string]any{"path": "work/shared.txt", "content": "Merged by a merge session.\n"}}}},
+			Step{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git add -A"}}}},
+			Step{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git commit -q --no-edit"}}}},
+		)
+	}
+	steps = append(steps, Step{Text: "Merged " + m[1] + " into the run's branch; nothing is left uncommitted."})
+	if pos < len(steps) {
+		return steps[pos]
+	}
+	return Step{Text: "Done."}
+}
+
 // workflowStep plays the built-in workflow's stages (WFL-002 to WFL-006), recognised by
 // their prompts' first line, so the app check can run the workflow end to end: slicing
 // writes two issues, the second blocked by the first, and commits them; an AFK session
@@ -306,6 +343,9 @@ func workflowStep(msgs []provider.Message) (Step, bool) {
 			return Step{Text: "Done."}, true
 		}
 	}
+	if strings.HasPrefix(prompt, "# Workflow stage: merge") {
+		return mergeStep(prompt, pos), true
+	}
 	if !strings.HasPrefix(prompt, "# Workflow stage: afk") {
 		return Step{}, false
 	}
@@ -323,6 +363,9 @@ func workflowStep(msgs []provider.Message) (Step, bool) {
 		{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git add -A"}}}},
 		{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git commit -q -m '" + id + ": done'"}}}},
 		{Text: "Done: " + id + " is committed and marked done."},
+	}
+	if strings.Contains(prompt, ShareMarker) {
+		steps[0].Calls = append(steps[0].Calls, Call{Name: "write_file", Input: map[string]any{"path": "work/shared.txt", "content": "Kept by " + id + ".\n"}})
 	}
 	if strings.Contains(prompt, askMarker) {
 		steps = append([]Step{{Text: "One question before I start.", Calls: []Call{{Name: "ask_user", Input: map[string]any{"questions": []map[string]any{

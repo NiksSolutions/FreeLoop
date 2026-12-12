@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,5 +128,32 @@ func TestLoadWorkflowsReplacesAndReports(t *testing.T) {
 	b.AFK.Commands = []string{"rm *"}
 	if a.Fingerprint() == b.Fingerprint() {
 		t.Error("a new command kept the fingerprint")
+	}
+}
+
+// WFL-007: a merge session's prompt is the workflow's, or the app's own; it may use
+// the branches' names; and a workflow without one keeps the fingerprint it was
+// approved with before merge prompts existed.
+func TestWorkflowMergePrompt(t *testing.T) {
+	w := BuiltinWorkflows()[0]
+	if w.MergePrompt() != DefaultMergePrompt || checkTemplate("afk.mergePrompt", DefaultMergePrompt, mergePlaceholders) != nil {
+		t.Errorf("the built-in workflow's merge prompt: %q", w.MergePrompt())
+	}
+	got := Render(w.MergePrompt(), map[string]string{"issue": "backlog/issues/002-b.md", "issueText": "Search.", "branch": "freeloop/b", "runBranch": "freeloop/run"})
+	if !strings.Contains(got, "Run `git merge --no-edit freeloop/b`") || !strings.Contains(got, "the run's branch freeloop/run") || strings.Contains(got, "{{") {
+		t.Errorf("rendered:\n%s", got)
+	}
+	b, _ := json.Marshal(w)
+	if strings.Contains(string(b), "mergePrompt") {
+		t.Error("a workflow without a merge prompt names one in what its fingerprint is made of")
+	}
+	before := w.Fingerprint()
+	w.AFK.MergePrompt = "Merge {{branch}} into {{runBranch}} for {{issue}}."
+	if err := w.Validate(); err != nil || w.MergePrompt() != w.AFK.MergePrompt || w.Fingerprint() == before {
+		t.Errorf("a merge prompt of its own: %v, %q", err, w.MergePrompt())
+	}
+	w.AFK.MergePrompt = "Merge {{commits}}."
+	if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "afk.mergePrompt") {
+		t.Errorf("a placeholder a merge has not: %v", err)
 	}
 }

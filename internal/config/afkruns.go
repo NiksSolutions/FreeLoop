@@ -22,12 +22,14 @@ const (
 )
 
 // AFK step states: an issue being worked on, being reviewed, reviewed and waiting to
-// be brought into the run's branch (a run of several issues at once, WFL-007),
-// waiting for the user's QA, QA'd, or one the run stopped at.
+// be brought into the run's branch, being merged into it by a merge session (both
+// in a run of several issues at once, WFL-007), waiting for the user's QA, QA'd, or
+// one the run stopped at.
 const (
 	StepWorking   = "working"
 	StepReviewing = "reviewing"
 	StepToMerge   = "to_merge"
+	StepMerging   = "merging"
 	StepQA        = "qa"
 	StepQADone    = "qa_done"
 	StepFailed    = "failed"
@@ -36,6 +38,9 @@ const (
 // MergeFastForward says an issue's branch reached the run's branch by a fast-forward,
 // which the engine does by itself (WFL-007).
 const MergeFastForward = "fast-forward"
+
+// MergeSession says a merge session merged an issue's branch into the run's branch.
+const MergeSession = "session"
 
 // AFKRun is one run of a workflow's unattended issues in a project: one fresh
 // session per issue, one at a time, in one worktree of its own (OQ-040), or, with
@@ -122,7 +127,8 @@ type AFKStep struct {
 	ReviewID  string `json:"reviewId,omitempty"`
 	State     string `json:"state"`
 	// Starting says the step is recorded and the session it names (the issue's for a
-	// working step, the review's for a reviewing one) may not exist yet: it is saved
+	// working step, the review's for a reviewing one, the merge's task for a merging
+	// one) may not exist yet: it is saved
 	// before the session is made, so a tick that finds it looks for that session
 	// first, and a crash cannot make a second one (WFL-005).
 	Starting bool   `json:"starting,omitempty"`
@@ -133,9 +139,13 @@ type AFKStep struct {
 	Commit  string `json:"commit,omitempty"`
 	// Branch and Worktree are the issue's own, in a run of several issues at once,
 	// and Merge says how the branch reached the run's branch.
-	Branch    string    `json:"branch,omitempty"`
-	Worktree  string    `json:"worktree,omitempty"`
-	Merge     string    `json:"merge,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+	Worktree string `json:"worktree,omitempty"`
+	Merge    string `json:"merge,omitempty"`
+	// MergeTask and MergeID are the queue's task for the issue's merge session and
+	// that session, when the branch could not be fast-forwarded.
+	MergeTask string    `json:"mergeTask,omitempty"`
+	MergeID   string    `json:"mergeId,omitempty"`
 	StartedAt time.Time `json:"startedAt"`
 	EndedAt   time.Time `json:"endedAt,omitzero"`
 }
@@ -157,7 +167,7 @@ func (r AFKRun) Reviewed() string {
 
 // InProgress reports a step the run is not finished with.
 func (s AFKStep) InProgress() bool {
-	return s.State == StepWorking || s.State == StepReviewing || s.State == StepToMerge
+	return s.State == StepWorking || s.State == StepReviewing || s.State == StepToMerge || s.State == StepMerging
 }
 
 // InProgress counts the steps the run is not finished with.

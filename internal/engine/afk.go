@@ -108,7 +108,8 @@ func (e *Engine) lastRun(projectID string) *config.AFKRun {
 type AFKCommand struct {
 	// Command is a shell rule pattern, as "git commit *".
 	Command string `json:"command"`
-	// From is "workflow", "project" or "project-more": the workflow names it, the
+	// From is "workflow", "merge", "project" or "project-more": the workflow names it,
+	// a merge session of a run of several issues at once wants it (WFL-007), the
 	// project's files suggest it as its tests or checks, or as another check
 	// target, which is offered but not ticked.
 	From string `json:"from"`
@@ -366,6 +367,8 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 	for _, c := range w.AFK.Commands {
 		add(c, "workflow")
 	}
+	// What a merge session wants, for a run of several issues at once (WFL-007).
+	add(config.MergeCommand, "merge")
 	for _, c := range projectChecks(env) {
 		add(c, "project")
 	}
@@ -477,12 +480,17 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 			allow = append(allow, c)
 		}
 	}
+	w0, _ := e.findWorkflow(plan.WorkflowID)
 	atOnce := plan.AtOnce
 	if req.AtOnce != 0 {
 		atOnce = req.AtOnce
 	}
 	if atOnce < 1 || atOnce > plan.AtOnceMax {
 		return config.AFKRun{}, fmt.Errorf("a run works on 1 to %d issues at once, the queue's limit, not %d", plan.AtOnceMax, atOnce)
+	}
+	// A run of one issue at a time merges nothing, so nothing is allowed for it.
+	if atOnce == 1 && !slices.Contains(w0.AFK.Commands, config.MergeCommand) {
+		allow = slices.DeleteFunc(allow, func(c string) bool { return c == config.MergeCommand })
 	}
 	prof := plan.ProfileID
 	if req.ProfileID != "" {
@@ -542,8 +550,7 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Mode: plan.Mode, Allow: allow,
 		MaxIssues: plan.MaxIssues, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, PlanningUsage: planned, StartedAt: started,
 	}
-	w, _ := e.findWorkflow(plan.WorkflowID)
-	run.Backlog = w.BacklogDir()
+	run.Backlog = w0.BacklogDir()
 	e.afkMu.Lock()
 	all, err := config.LoadAFKRuns(e.dataDir)
 	if err == nil {
@@ -603,6 +610,15 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 			switch {
 			case s.State == config.StepToMerge:
 				note = "the run was stopped before it was brought into the run's branch"
+			case s.State == config.StepMerging:
+				note = "the run was stopped during its merge"
+				switch {
+				case s.MergeID != "":
+				case s.MergeTask != "":
+					tasks = append(tasks, s.MergeTask)
+				case s.Starting:
+					starting = append(starting, mergeTitle(s.Issue))
+				}
 			case s.State == config.StepReviewing:
 				note = "the run was stopped during its review"
 			case s.SessionID != "":

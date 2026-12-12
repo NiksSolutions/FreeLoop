@@ -101,6 +101,26 @@ type WorkflowAFK struct {
 	Skill    string   `yaml:"skill,omitempty" json:"skill"`
 	// Prompt is each session's first message.
 	Prompt string `yaml:"prompt,omitempty" json:"prompt"`
+	// MergePrompt is a merge session's first message, in a run of several issues at
+	// once (WFL-007); DefaultMergePrompt when empty. Left out of the JSON when empty,
+	// so a workflow approved before it existed keeps its fingerprint.
+	MergePrompt string `yaml:"mergePrompt,omitempty" json:"mergePrompt,omitempty"`
+}
+
+// MergeCommand is the shell rule pattern a merge session wants allowed, offered in
+// the start dialog beside the workflow's commands (WFL-007).
+const MergeCommand = "git merge *"
+
+// DefaultMergePrompt is what a merge session is told unless the workflow says
+// otherwise.
+const DefaultMergePrompt = "# Workflow stage: merge\n\nYou are working unattended in the worktree of an AFK run, on the run's branch {{runBranch}}. Nobody is watching: anything that needs an approval waits until someone answers, so keep to what you need.\n\nThe issue {{issue}} is done and reviewed on the branch {{branch}}, and the run's branch has moved since that branch was made. Bring it into the run's branch:\n\n1. Run `git merge --no-edit {{branch}}`.\n2. If it conflicts, resolve each conflict so that both the issue's change and what the run's branch has gained since hold, then `git add` the files and `git commit --no-edit`.\n3. Run the project's tests and type checks. If the merge broke something, fix it and commit the fix.\n\nLeave nothing uncommitted and no merge in progress. Work on nothing else, and do not change the branch {{branch}}.\n\nThe issue:\n\n{{issueText}}\n"
+
+// MergePrompt is the template of a merge session's first message.
+func (w Workflow) MergePrompt() string {
+	if strings.TrimSpace(w.AFK.MergePrompt) == "" {
+		return DefaultMergePrompt
+	}
+	return w.AFK.MergePrompt
 }
 
 // WorkflowReview is how each finished issue is reviewed (WFL-006).
@@ -119,6 +139,7 @@ type WorkflowReview struct {
 var (
 	stagePlaceholders = []string{"input", "backlog", "issues", "commits"}
 	issuePlaceholders = []string{"input", "backlog", "issues", "commits", "issue", "issueText"}
+	mergePlaceholders = []string{"backlog", "issue", "issueText", "branch", "runBranch"}
 	placeholder       = regexp.MustCompile(`\{\{\s*([^{}]*?)\s*\}\}`)
 )
 
@@ -277,6 +298,9 @@ func (w Workflow) Validate() error {
 		return fmt.Errorf("review.profile: %q is not a profile's ID", w.Review.Profile)
 	}
 	if err := checkTemplate("afk.prompt", a.Prompt, issuePlaceholders); err != nil {
+		return err
+	}
+	if err := checkTemplate("afk.mergePrompt", a.MergePrompt, mergePlaceholders); err != nil {
 		return err
 	}
 	if err := checkTemplate("review.focus", w.Review.Focus, issuePlaceholders); err != nil {

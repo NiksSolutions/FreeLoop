@@ -21,6 +21,9 @@ export interface StepLike {
   startedAt?: string;
   // Its review's session, and what the run says of it (why it stopped there).
   reviewId?: string;
+  // Its merge session, in a run of several issues at once, when its branch could not
+  // be fast-forwarded into the run's branch (WFL-007).
+  mergeId?: string;
   note?: string;
   // When the run finished with the issue (its review ended).
   endedAt?: string;
@@ -71,9 +74,17 @@ export function defaultAllow(cmds: CommandLike[]): string[] {
   return cmds.filter((c) => c.outcome === "ask" && c.from !== "project-more").map((c) => c.command);
 }
 
+// commandsFor are the commands the start dialog offers for a run of so many issues at
+// once: what a merge session wants is offered only when there will be merges (WFL-007).
+export function commandsFor<T extends CommandLike>(cmds: T[], atOnce: number): T[] {
+  return atOnce > 1 ? cmds : cmds.filter((c) => c.from !== "merge");
+}
+
 // commandFrom says where an offered command comes from.
 export function commandFrom(from: string): string {
   switch (from) {
+    case "merge":
+      return t("afk.from.merge");
     case "project":
       return t("afk.from.project");
     case "project-more":
@@ -87,20 +98,21 @@ const STEP: Record<string, PlainKey> = {
   working: "afk.step.working",
   reviewing: "afk.step.reviewing",
   to_merge: "afk.step.toMerge",
+  merging: "afk.step.merging",
   qa: "afk.step.qa",
   qa_done: "afk.step.qaDone",
   failed: "afk.step.failed",
 };
 
 export function stepLabel(s: StepLike): string {
-  if (s.state === "working" && s.waiting) return t("afk.step.waiting", { reason: s.waiting });
+  if ((s.state === "working" || s.state === "merging") && s.waiting) return t("afk.step.waiting", { reason: s.waiting });
   return STEP[s.state] ? t(STEP[s.state]) : s.state;
 }
 
 // waitingStep is the run's issue whose session has not started, if any.
 export function waitingStep(r: RunLike): StepLike | undefined {
   if (r.state !== "running" && r.state !== "paused") return undefined;
-  return (r.steps ?? []).find((s) => s.state === "working" && !!s.waiting);
+  return (r.steps ?? []).find((s) => (s.state === "working" || s.state === "merging") && !!s.waiting);
 }
 
 // issueStep is what the run has done with an issue, for its card on the Board.
@@ -120,7 +132,7 @@ const LINE = {
 export function runLine(r: RunLike): string {
   const steps = r.steps ?? [];
   const done = steps.filter((s) => s.state === "qa" || s.state === "qa_done").length;
-  const now = steps.find((s) => s.state === "working" || s.state === "reviewing" || s.state === "to_merge");
+  const now = steps.find((s) => s.state === "working" || s.state === "reviewing" || s.state === "to_merge" || s.state === "merging");
   const line = r.state === "running" || r.state === "paused" || r.state === "finished" ? LINE[r.state] : LINE.stopped;
   const parts = [t(line, { done, count: steps.length })];
   if (now) parts.push(`${now.issue} ${stepLabel(now)}`);
