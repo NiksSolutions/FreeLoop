@@ -20,6 +20,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
+	"github.com/FinanceNik/Freeloop/internal/store"
 )
 
 // The AFK run (WFL-005, WFL-006): a workflow's unattended issues done one at a time,
@@ -1205,8 +1206,12 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		return
 	}
 	project, err := e.store.GetProject(ctx, r.ProjectID)
-	if err != nil {
+	if errors.Is(err, store.ErrProjectNotFound) {
 		end(config.RunStopped, "Its project is gone.")
+		return
+	}
+	if err != nil {
+		// Not known now, as when the app is closing under the tick: the next reads again.
 		return
 	}
 	root := project.Root

@@ -401,3 +401,30 @@ func TestParallelRunFinishesAMergeLeftInProgress(t *testing.T) {
 		t.Errorf("run = %+v, %d merge tasks", end, len(runTasks(t, e, run.ID, "Merge ")))
 	}
 }
+
+// WFL-005, WFL-007: a tick that cannot read the run's project, as one still going
+// while the app closes cannot, leaves the run as it is; only a project that is not
+// there stops it.
+func TestRunIsNotStoppedByATickWhileTheAppCloses(t *testing.T) {
+	ctx := context.Background()
+	for _, atOnce := range []int{1, 2} {
+		dir, home, mem := t.TempDir(), t.TempDir(), secrets.NewMemory()
+		e, err := Open(Options{DataDir: dir, Secrets: mem, Home: home, WatchInterval: -1, ScheduleInterval: -1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, root := afkProject(t, e)
+		independent(t, root, "", "")
+		run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow, AtOnce: atOnce})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Close(); err != nil {
+			t.Fatal(err)
+		}
+		e.runAFK(ctx, time.Now())
+		if got := runNow(t, e, run.ID); got.State != config.RunRunning {
+			t.Errorf("at once %d: state %q, reason %q", atOnce, got.State, got.Reason)
+		}
+	}
+}

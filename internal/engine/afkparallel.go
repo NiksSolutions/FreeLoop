@@ -184,8 +184,11 @@ func (e *Engine) runWorktree(ctx context.Context, r config.AFKRun) (session.Sess
 		return stop("Its worktree is gone.")
 	default:
 		project, perr := e.store.GetProject(ctx, r.ProjectID)
-		if perr != nil {
+		if errors.Is(perr, store.ErrProjectNotFound) {
 			return stop("Its project is gone.")
+		}
+		if perr != nil {
+			return session.Session{}, false
 		}
 		anchor, err = e.CreateSession(ctx, CreateSessionRequest{Title: "AFK run: " + project.Name, ProjectRoot: project.Root, ProfileID: r.ProfileID, Worktree: true,
 			Mode: r.Mode, EnvironmentID: r.EnvironmentID, Workflow: r.WorkflowID, doing: true, id: r.Anchor})
