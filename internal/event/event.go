@@ -88,6 +88,9 @@ const (
 	SessionImported Type = "session_imported"
 	// StuckDismissed records the user putting away what a stuck event said (HRN-020).
 	StuckDismissed Type = "stuck_dismissed"
+	// Helper records, in the session that started it, a helper session's start and
+	// each state it settled in or left (HRN-023).
+	Helper Type = "helper"
 )
 
 // ACPTypes lists the variants that come from ACP, in schema order.
@@ -102,7 +105,7 @@ var FreeloopTypes = []Type{
 	TurnStarted, TurnEnded, PermissionRequested, PermissionDecided, SessionStatus,
 	GitState, ModelChanged, EnvHealth, HookRan, Error, HistoryMessage, Checkpoint, Rewind, Handoff,
 	PullRequest, TagsChanged, WorktreeSetup, OptimizerChanged, EffortChanged, SessionRuleChanged, SessionImported,
-	LimitUpdate, ModeRefused, Stuck, HandedOff, StuckDismissed, ModelContext, WorkflowChanged, WorkflowStage,
+	LimitUpdate, ModeRefused, Stuck, HandedOff, StuckDismissed, ModelContext, WorkflowChanged, WorkflowStage, Helper,
 }
 
 // AllTypes returns every known variant.
@@ -324,6 +327,14 @@ type HandedOffData struct {
 	ToTitle     string `json:"toTitle"`
 	ProfileName string `json:"profileName"`
 	Reason      string `json:"reason,omitempty"`
+}
+
+// HelperData is the payload of helper: the state a session's helper is in from here
+// on (HRN-023): working, or settled as done, failed, stopped or waiting for the user.
+type HelperData struct {
+	SessionID string `json:"sessionId"`
+	Name      string `json:"name"`
+	State     string `json:"state"`
 }
 
 // StuckDismissedData is the payload of stuck_dismissed: the user put away what the

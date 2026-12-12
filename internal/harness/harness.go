@@ -394,6 +394,15 @@ func ExpandCommand(text string, commands []Command) string {
 // and mode until the user chooses others for it.
 type Subagents interface {
 	Run(ctx context.Context, description, prompt string) (SubagentResult, error)
+	// Start starts a helper on a task and returns at once, the helper working
+	// (HRN-023). Its agent stays when it has answered.
+	Start(ctx context.Context, description, prompt string) (Helper, error)
+	// Wait returns the session's helpers named by their sessions, all of them
+	// for none named, once each has settled, or once one has for any, or at the
+	// timeout as they then are.
+	Wait(ctx context.Context, ids []string, any bool, timeout time.Duration) ([]Helper, error)
+	// List returns the session's helpers as they are, in the order started.
+	List(ctx context.Context) ([]Helper, error)
 	// Choices lists the models and modes the user can give the children, and
 	// what the next one gets.
 	Choices(ctx context.Context) (SubagentChoices, error)
@@ -402,6 +411,30 @@ type Subagents interface {
 	// rule, mode or hook answers (SEC-001).
 	Choose(ctx context.Context, c SubagentChoice) error
 }
+
+// A helper's states: at work, or settled with its turn ended, failed, stopped, or
+// waiting for the user's answer.
+const (
+	HelperWorking = "working"
+	HelperDone    = "done"
+	HelperFailed  = "failed"
+	HelperStopped = "stopped"
+	HelperWaiting = "waiting"
+)
+
+// Helper is a session another session started to work for it (HRN-023), with its
+// last answer once it has settled.
+type Helper struct {
+	SessionID string
+	Name      string
+	State     string
+	Text      string
+	Model     string
+	Mode      permission.Mode
+}
+
+// Settled reports a helper that is not at work.
+func (h Helper) Settled() bool { return h.State != HelperWorking }
 
 // SubagentChoice is a model, and a permission mode, for subagents.
 type SubagentChoice struct {

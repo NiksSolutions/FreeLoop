@@ -115,6 +115,8 @@ type ConfigChange struct {
 type Engine struct {
 	// stuck follows each session for HRN-020.
 	stuck stuckWatch
+	// helpers follows the sessions that sessions started to work for them (HRN-023).
+	helpers helperWatch
 	// queueMu guards queue.json (SES-025); onQueue tells the interface it changed.
 	queueMu sync.Mutex
 	onQueue func()

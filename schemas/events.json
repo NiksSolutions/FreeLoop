@@ -55,7 +55,8 @@
         "stuck_dismissed",
         "model_context",
         "workflow_changed",
-        "workflow_stage"
+        "workflow_stage",
+        "helper"
       ],
       "x-acp-types": [
         "user_message_chunk",
@@ -144,6 +145,10 @@
     {
       "if": { "properties": { "type": { "const": "stuck" } } },
       "then": { "properties": { "data": { "$ref": "#/$defs/stuck" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "helper" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/helper" } } }
     },
     {
       "if": { "properties": { "type": { "const": "handed_off" } } },
@@ -242,6 +247,16 @@
         "toTitle": { "type": "string" },
         "profileName": { "type": "string" },
         "reason": { "type": "string" }
+      }
+    },
+    "helper": {
+      "type": "object",
+      "description": "The state a helper session this session started is in from here on (HRN-023).",
+      "required": ["sessionId", "name", "state"],
+      "properties": {
+        "sessionId": { "type": "string" },
+        "name": { "type": "string" },
+        "state": { "enum": ["working", "done", "failed", "stopped", "waiting"] }
       }
     },
     "stuckDismissed": {

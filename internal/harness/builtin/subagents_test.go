@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
@@ -91,6 +92,13 @@ type noSubagents struct{}
 func (noSubagents) Run(context.Context, string, string) (harness.SubagentResult, error) {
 	return harness.SubagentResult{}, nil
 }
+func (noSubagents) Start(context.Context, string, string) (harness.Helper, error) {
+	return harness.Helper{}, nil
+}
+func (noSubagents) Wait(context.Context, []string, bool, time.Duration) ([]harness.Helper, error) {
+	return nil, nil
+}
+func (noSubagents) List(context.Context) ([]harness.Helper, error) { return nil, nil }
 func (noSubagents) Choices(context.Context) (harness.SubagentChoices, error) {
 	return harness.SubagentChoices{}, nil
 }
@@ -117,6 +125,16 @@ func TestConfigureSubagentsGoesWithTask(t *testing.T) {
 	}
 	if n := offered(harness.Params{Subagents: noSubagents{}}); !has(n, "task") || !has(n, "configure_subagents") {
 		t.Errorf("with subagents: %q", n)
+	}
+	// HRN-023: the helper tools go with task too.
+	if n := offered(harness.Params{}); has(n, "start_helper") || has(n, "wait_helpers") {
+		t.Errorf("without subagents: %q", n)
+	}
+	if n := offered(harness.Params{Subagents: noSubagents{}, Tools: []string{"read_file", "task"}}); !has(n, "start_helper") || !has(n, "wait_helpers") {
+		t.Errorf("a tool set with task: %q", n)
+	}
+	if n := offered(harness.Params{Subagents: noSubagents{}, Tools: []string{"read_file"}}); has(n, "start_helper") || has(n, "wait_helpers") {
+		t.Errorf("a tool set without task: %q", n)
 	}
 	if n := offered(harness.Params{Subagents: noSubagents{}, Tools: []string{"read_file", "task"}}); !has(n, "configure_subagents") {
 		t.Errorf("a tool set with task: %q", n)

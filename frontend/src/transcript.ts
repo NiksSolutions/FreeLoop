@@ -430,8 +430,10 @@ function newFold(): Fold {
   let models = 0;
   let waiting: ToolItem[] = [];
   let waitingDirty = false;
-  let panel: PanelData = { pending: [], decided: [], changes: [], turns: 0 };
+  let panel: PanelData = { pending: [], decided: [], changes: [], helpers: [], turns: 0 };
   let panelDirty = false;
+  // The session's helpers by their sessions, in the order started (HRN-023).
+  const helpers = new Map<string, HelperInfo>();
   let held: Held[] = [];
   let heldDirty = false;
   const edits = (item: ToolItem) => item.status === "completed" && item.content.some((c) => c.type === "diff" && !!c.path);
@@ -708,6 +710,13 @@ function newFold(): Fold {
       case "workflow_stage":
         push({ kind: "stage", key, rev, command: d.command ?? "", title: d.title || `/${d.command ?? ""}` });
         break;
+      case "helper":
+        // The state a helper is in from here on; the panel lists them.
+        if (typeof d.sessionId === "string" && d.sessionId) {
+          helpers.set(d.sessionId, { sessionId: d.sessionId, name: String(d.name ?? ""), state: String(d.state ?? "") });
+          panelDirty = true;
+        }
+        break;
       case "handed_off":
         stuck = null;
         push({
@@ -919,6 +928,7 @@ function newFold(): Fold {
           pending: waiting,
           decided: [...decidedAt].sort((a, b) => b - a).map((i) => items[i] as ToolItem),
           changes: [...changes.values()].sort((a, b) => a.path.localeCompare(b.path)),
+          helpers: [...helpers.values()],
           turns: turnEnds,
         };
         panelDirty = false;
@@ -1083,10 +1093,19 @@ export interface FileChange {
   lastToolCallId: string;
 }
 
+// HelperInfo is a session this one started to work for it, and the state it is in:
+// working, or settled as done, failed, stopped or waiting for the user (HRN-023).
+export interface HelperInfo {
+  sessionId: string;
+  name: string;
+  state: string;
+}
+
 export interface PanelData {
   pending: ToolItem[];
   decided: ToolItem[];
   changes: FileChange[];
+  helpers: HelperInfo[];
   turns: number;
 }
 

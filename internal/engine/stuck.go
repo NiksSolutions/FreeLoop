@@ -77,6 +77,7 @@ func (e *Engine) observe(ev event.Event) {
 	if ev.Type == event.SessionStatus {
 		e.KickRuns()
 	}
+	e.observeHelper(ev)
 	var data map[string]any
 	json.Unmarshal(ev.Data, &data)
 	str := func(k string) string { v, _ := data[k].(string); return v }

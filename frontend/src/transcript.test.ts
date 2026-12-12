@@ -981,3 +981,22 @@ test("a tool call reported again while its request waits leaves no dead waiting 
   assert.equal(later.items.length, 2);
   assert.equal(later.waiting.length, 0);
 });
+
+// HRN-023: the panel lists a session's helpers in the order started, each in the
+// state its last helper event says, and nothing of them shows in the conversation.
+test("helper events fold into the panel's list of helpers", () => {
+  const e = (seq: number, type: string, data: object) => ({ v: 1, seq, ts: "2026-12-12T10:00:00Z", sid: "s", type, data });
+  const v = buildView([
+    e(1, "helper", { sessionId: "h1", name: "Count Go files", state: "working" }),
+    e(2, "helper", { sessionId: "h2", name: "Count tests", state: "working" }),
+    e(3, "helper", { sessionId: "h1", name: "Count Go files", state: "waiting" }),
+    e(4, "helper", { sessionId: "h1", name: "Count Go files", state: "working" }),
+    e(5, "helper", { sessionId: "h2", name: "Count tests", state: "done" }),
+  ]);
+  assert.deepEqual(panelData(v).helpers, [
+    { sessionId: "h1", name: "Count Go files", state: "working" },
+    { sessionId: "h2", name: "Count tests", state: "done" },
+  ]);
+  assert.equal(v.items.length, 0);
+  assert.deepEqual(panelData(buildView([])).helpers, []);
+});

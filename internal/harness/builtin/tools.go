@@ -125,7 +125,7 @@ func decode(input json.RawMessage, v any, required ...string) error {
 }
 
 func tools() []*tool {
-	return []*tool{readFile(), listDir(), globTool(), grepTool(), writeFile(), editFile(), shellTool(), presentPlan(), askUser(), loadSkill(), taskTool(), configureSubagents(), webFetch(), webSearch(), todoWrite()}
+	return []*tool{readFile(), listDir(), globTool(), grepTool(), writeFile(), editFile(), shellTool(), presentPlan(), askUser(), loadSkill(), taskTool(), startHelper(), waitHelpers(), configureSubagents(), webFetch(), webSearch(), todoWrite()}
 }
 
 func readFile() *tool {
@@ -716,7 +716,7 @@ func taskTool() *tool {
 				return nil, errors.New("subagents are not available in this session")
 			}
 			return &call{
-				title: "Subagent: " + in.Description,
+				title: "Helper: " + in.Description,
 				run: func(ctx context.Context, _ permission.Decision) (result, error) {
 					res, err := s.p.Subagents.Run(ctx, in.Description, in.Prompt)
 					if err != nil {
@@ -736,6 +736,124 @@ func taskTool() *tool {
 			}, nil
 		},
 	}
+}
+
+// startHelper starts a helper (HRN-023): a child session as the task tool's, which
+// works in the background while this session goes on. Its answer comes from
+// wait_helpers.
+func startHelper() *tool {
+	return &tool{
+		spec: provider.ToolSpec{
+			Name:        "start_helper",
+			Description: "Start a helper: another agent that works on a self-contained task in the same project folder, with the same tools, while you go on. It returns at once with the helper's ID; call wait_helpers for its answer. Start several for independent tasks, such as surveying separate parts of a codebase, and give helpers that change files separate files, since they share the folder. A helper cannot see this conversation: put everything it needs in the prompt. It runs on your model and asks before edits and commands, unless the user chose otherwise through configure_subagents.",
+			InputSchema: schema([]string{"description", "prompt"}, map[string]any{
+				"description": str("A short name for the helper's task, three to six words."),
+				"prompt":      str("The full instructions for the helper, with every detail it needs."),
+			}),
+		},
+		kind: permission.KindThink, readOnly: true,
+		prepare: func(s *session, input json.RawMessage) (*call, error) {
+			var in struct{ Description, Prompt string }
+			if err := decode(input, &in, "description", "prompt"); err != nil {
+				return nil, err
+			}
+			if s.p.Subagents == nil {
+				return nil, errors.New("helpers are not available in this session")
+			}
+			return &call{
+				title: "Start a helper: " + in.Description,
+				run: func(ctx context.Context, _ permission.Decision) (result, error) {
+					h, err := s.p.Subagents.Start(ctx, in.Description, in.Prompt)
+					if err != nil {
+						return result{}, err
+					}
+					text := fmt.Sprintf("Helper %s started: %s. It works in the background on %s in %s mode; call wait_helpers for its answer.", h.SessionID, h.Name, h.Model, h.Mode)
+					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
+				},
+			}, nil
+		},
+	}
+}
+
+// Waits for helpers: what one takes when the agent names no time, and the most.
+const (
+	helperWait    = 10 * time.Minute
+	helperWaitMax = 30 * time.Minute
+)
+
+// waitHelpers waits for the session's helpers and returns their answers (HRN-023).
+func waitHelpers() *tool {
+	return &tool{
+		spec: provider.ToolSpec{
+			Name:        "wait_helpers",
+			Description: "Wait for helpers you started and get their answers. With no helpers named it waits for all of yours. It returns when every one has settled (done, failed, stopped, or waiting for the user to answer it), or with any set, as soon as one has that you were not yet told of. At the timeout it returns with who is still working: call it again to go on waiting.",
+			InputSchema: schema(nil, map[string]any{
+				"helpers":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The IDs of the helpers to wait for; all of yours when left out."},
+				"any":             map[string]any{"type": "boolean", "description": "Return as soon as one helper has settled, not when all have."},
+				"timeout_seconds": map[string]any{"type": "integer", "description": "How long to wait at most; 600 when left out, 1800 at most."},
+			}),
+		},
+		kind: permission.KindThink, readOnly: true,
+		prepare: func(s *session, input json.RawMessage) (*call, error) {
+			var in struct {
+				Helpers []string
+				Any     bool
+				Timeout int `json:"timeout_seconds"`
+			}
+			if err := decode(input, &in); err != nil {
+				return nil, err
+			}
+			if s.p.Subagents == nil {
+				return nil, errors.New("helpers are not available in this session")
+			}
+			timeout := helperWait
+			if in.Timeout > 0 {
+				timeout = min(time.Duration(in.Timeout)*time.Second, helperWaitMax)
+			}
+			return &call{
+				title: "Wait for helpers",
+				run: func(ctx context.Context, _ permission.Decision) (result, error) {
+					list, err := s.p.Subagents.Wait(ctx, in.Helpers, in.Any, timeout)
+					if err != nil {
+						return result{}, err
+					}
+					if len(list) == 0 {
+						return result{text: "You have no helpers. Start one with start_helper."}, nil
+					}
+					var sb strings.Builder
+					content := []any{}
+					for _, h := range list {
+						answer := strings.TrimSpace(h.Text)
+						switch {
+						case !h.Settled():
+							answer = "Still working."
+						case h.State == harness.HelperWaiting:
+							answer = "Waiting for the user to answer it; it goes on when they have." + after(answer)
+						case answer == "":
+							answer = "It gave no answer."
+						}
+						fmt.Fprintf(&sb, "<helper id=%q name=%q state=%q>\n%s\n</helper>\n", h.SessionID, h.Name, h.State, answer)
+						content = append(content, helperLink(h))
+					}
+					text := strings.TrimSpace(sb.String())
+					return result{text: text, content: append(content, textContent(truncate(text, 4000)))}, nil
+				},
+			}, nil
+		},
+	}
+}
+
+// after is text that follows a sentence, when there is some.
+func after(text string) string {
+	if text == "" {
+		return ""
+	}
+	return " So far: " + text
+}
+
+// helperLink links a tool call's card to a helper's session.
+func helperLink(h harness.Helper) any {
+	return map[string]any{"type": "content", "content": map[string]any{"type": "resource_link", "uri": "freeloop://session/" + h.SessionID, "name": h.Name}}
 }
 
 // skillTag wraps a skill's text in a tag naming it and its folder. The folder is as it

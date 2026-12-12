@@ -298,6 +298,7 @@ const SAME_WORD = {
     "subscriptions.agent",
     "subscriptions.namePlaceholder",
     "subscriptions.times",
+    "panel.tab.helpers",
   ]),
 };
 

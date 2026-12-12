@@ -1637,7 +1637,7 @@ export default function App() {
                               >
                                 <SourceMark source={sourceOf(c)} detail={c.model || undefined} />
                                 <StatusDot status={c.status} />
-                                <span className="session-title">{c.title.replace(/^Subagent: /, "")}</span>
+                                <span className="session-title">{c.title.replace(/^(Helper|Subagent): /, "")}</span>
                               </button>
                             </li>
                           ))}

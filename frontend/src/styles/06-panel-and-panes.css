@@ -556,3 +556,38 @@
 .session-row[data-shown]:not([aria-current]) {
   background: var(--surface);
 }
+
+/* The Helpers tab: the sessions this one started, each with its state (HRN-023). */
+.helper-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.helper-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.helper-row .link {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.helper-state {
+  flex: none;
+  color: var(--muted);
+  font-size: calc(12rem / 14);
+}
+
+.helper-waiting {
+  color: var(--warn);
+}
+
+.helper-failed {
+  color: var(--danger);
+}

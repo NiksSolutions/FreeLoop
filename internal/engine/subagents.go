@@ -1,13 +1,11 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 
-	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
@@ -34,28 +32,8 @@ type sessionSubagents struct {
 
 func (s sessionSubagents) Run(ctx context.Context, description, prompt string) (harness.SubagentResult, error) {
 	e := s.e
-	parent, err := e.store.GetSession(ctx, s.sid)
+	child, err := e.startHelper(ctx, s.sid, description, prompt)
 	if err != nil {
-		return harness.SubagentResult{}, err
-	}
-	next, chosen := e.nextSubagent(parent)
-	if permission.Mode(parent.Mode) == permission.ModePlan {
-		next.Mode = permission.ModePlan
-	}
-	req := CreateSessionRequest{
-		Title: "Subagent: " + strings.TrimSpace(description), ProjectRoot: parent.ProjectRoot, EnvironmentID: parent.EnvironmentID,
-		ProfileID: parent.ProfileID, ProviderID: next.Provider, Model: next.Model, Mode: string(next.Mode), chosenMode: chosen,
-		parent: parent.ID, optimizer: cmp.Or(parent.Optimizer, config.OptimizerOff),
-	}
-	if parent.Worktree != "" {
-		req.shareWorktree = &parent
-	}
-	child, err := e.CreateSession(ctx, req)
-	if err != nil {
-		return harness.SubagentResult{}, err
-	}
-	// The model wrote this text, so its @ words attach nothing.
-	if _, err := e.enqueue(ctx, child.ID, queued{text: prompt, noMentions: true}); err != nil {
 		return harness.SubagentResult{SessionID: child.ID}, err
 	}
 	// The child's runtime, and a container it started, stop until the

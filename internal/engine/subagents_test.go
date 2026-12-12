@@ -82,7 +82,7 @@ func TestSubagents(t *testing.T) {
 		t.Fatalf("no subagent session among %+v", list)
 	}
 	child := list[i]
-	if child.Title != "Subagent: Count Go files" || child.ProjectRoot != parent.ProjectRoot {
+	if child.Title != "Helper: Count Go files" || child.ProjectRoot != parent.ProjectRoot {
 		t.Errorf("child = %+v", child)
 	}
 	if len(d.childSeen) != 1 || slices.ContainsFunc(d.childSeen[0].Tools, func(t provider.ToolSpec) bool { return t.Name == "task" }) {

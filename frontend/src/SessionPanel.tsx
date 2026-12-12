@@ -6,7 +6,8 @@ import { visibleCommand } from "./a11y.ts";
 import { scrollMotion, tabAfterKey } from "./a11y.ts";
 import { describeRule, RULE_TOOLS } from "./Rules.tsx";
 import { EngineService, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
-import { panelData, type SessionView, type ToolItem } from "./transcript.ts";
+import { panelData, type HelperInfo, type SessionView, type ToolItem } from "./transcript.ts";
+import { openSessionEvent } from "./ToolView.tsx";
 import { HOLD_PLACE } from "./scrollPlace.ts";
 import Splitter from "./Splitter.tsx";
 import { clampPanel, PANEL_MIN, panelMax, setPanelWidth } from "./sizes.ts";
@@ -15,7 +16,7 @@ import { PlanPanel } from "./PlanReview.tsx";
 import { planVersions } from "./planView.ts";
 import FilesPanel from "./FilesPanel.tsx";
 import { t, type PlainKey } from "./i18n.ts";
-import { AllowedIcon, CloseIcon, DiffIcon, FolderIcon, GlobeIcon, NavIcon, PlanIcon, PlusIcon, TerminalIcon } from "./icons.tsx";
+import { AllowedIcon, CloseIcon, DiffIcon, FolderIcon, ForkIcon, GlobeIcon, NavIcon, PlanIcon, PlusIcon, TerminalIcon } from "./icons.tsx";
 import { Short } from "./ShortTable.tsx";
 import { tNodes } from "./i18nNodes.tsx";
 // xterm.js is large; it loads when a terminal is first shown.
@@ -28,12 +29,13 @@ import { PathText } from "./PathText.tsx";
 // details. It reads the same
 // folded transcript as the conversation, so it never disagrees with it.
 
-export type Tab = "approvals" | "plan" | "diff" | "files" | "terminal" | "preview" | "settings";
+export type Tab = "approvals" | "plan" | "helpers" | "diff" | "files" | "terminal" | "preview" | "settings";
 
 // Each tab's icon, which stands alone where the names do not fit.
 const TAB_ICON: Record<Tab, ReactNode> = {
   approvals: <AllowedIcon />,
   plan: <PlanIcon />,
+  helpers: <ForkIcon />,
   diff: <DiffIcon />,
   files: <FolderIcon />,
   terminal: <TerminalIcon />,
@@ -127,9 +129,40 @@ export function showTool(toolCallId: string) {
   el.scrollIntoView({ block: "center", behavior: scrollMotion() });
 }
 
+// What the panel says of a helper's state; one it does not know is shown as given.
+const HELPER_STATE: Record<string, PlainKey> = {
+  working: "panel.helpers.working",
+  done: "panel.helpers.done",
+  failed: "panel.helpers.failed",
+  stopped: "panel.helpers.stopped",
+  waiting: "panel.helpers.waiting",
+};
+
+// Helpers is the panel's Helpers tab: the sessions this one started to work for it,
+// in the order started, each with its state and a link to it (HRN-023).
+function Helpers({ helpers }: { helpers: readonly HelperInfo[] }) {
+  return (
+    <>
+      <p className="muted">{t("panel.helpers.intro")}</p>
+      <ul className="helper-list">
+        {helpers.map((h) => (
+          <li key={h.sessionId} className="helper-row">
+            <button className="link" onClick={() => openSessionEvent(h.sessionId)}>
+              {h.name || t("panel.helpers.unnamed")}
+            </button>
+            <span className={`helper-state helper-${h.state}`}>{Object.hasOwn(HELPER_STATE, h.state) ? t(HELPER_STATE[h.state]) : h.state}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export default function SessionPanel({ session, tab, onTab: setTab, view, provider, environment, configVersion, costLabel, names, modes, onOtherModel, canContinue, onContinue, onOpenSettings, onReview, terminalNonce, onClose, onError, onJump }: Props) {
   const data = panelData(view);
   const plans = planVersions(view.items);
+  const waitingHelpers = data.helpers.filter((h) => h.state === "waiting").length;
+  const workingHelpers = data.helpers.filter((h) => h.state === "working").length;
   // Uncommitted files, from the latest git state.
   const dirty = view.git?.repo && view.git.dirty > 0 ? view.git.dirty : 0;
   // The panel's width, dragged by its left edge (GUI-032). Each tab has a usual width.
@@ -197,6 +230,11 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
               {plans.at(-1)?.state === "waiting" && <span className="badge badge-waiting_permission">1</span>}
             </TabButton>
           )}
+          {data.helpers.length > 0 && (
+            <TabButton id="helpers" tab={tab} setTab={setTab} name={t("panel.tab.helpers")}>
+              {waitingHelpers > 0 ? <span className="badge badge-waiting_permission">{waitingHelpers}</span> : workingHelpers > 0 && <span className="tab-count">{workingHelpers}</span>}
+            </TabButton>
+          )}
           <TabButton id="diff" tab={tab} setTab={setTab} name={t("panel.tab.diff")}>
             {dirty > 0 && <span className="tab-count">{dirty}</span>}
           </TabButton>
@@ -214,6 +252,7 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
       <div className="panel-body" role="tabpanel" id="panel-body" aria-labelledby={`panel-tab-${tab}`}>
         {tab === "approvals" && <Approvals session={session} configVersion={configVersion} settings={view.settings} pending={data.pending} decided={data.decided} onError={onError} />}
         {tab === "plan" && <PlanPanel items={view.items} onError={onError} />}
+        {tab === "helpers" && <Helpers helpers={data.helpers} />}
         {tab === "diff" && <DiffPanel session={session} gitKey={JSON.stringify(view.git)} agentEdits={data.changes} onReview={onReview} onError={onError} />}
         {tab === "files" && <FilesPanel session={session} gitKey={JSON.stringify(view.git) + data.changes.length} agentEdits={data.changes} onError={onError} />}
         {tab === "terminal" && (
