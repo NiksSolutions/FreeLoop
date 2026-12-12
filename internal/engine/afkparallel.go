@@ -442,7 +442,7 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 		// is saved as starting again before that session's task is made.
 		if !s.MergeRetried && e.cutOff(ctx, t.SessionID) {
 			if err := e.trySetStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
-				st.MergeRetried, st.Starting, st.MergeTask, st.MergeID = true, true, "", ""
+				st.MergeRetried, st.Starting, st.MergeTask, st.MergeID, st.MergeBefore = true, true, "", "", cmp.Or(t.SessionID, st.MergeID)
 				st.Note = strings.TrimSpace(st.Note + " Its merge session was cut off; another finishes the merge.")
 			}); err != nil {
 				afkWarn(err)

@@ -103,7 +103,7 @@ export default function IssuePanel({
                 </button>
                 <span className="muted">
                   {" · "}
-                  {t(s.kind === "review" ? "board.detail.kind.review" : "board.detail.kind.issue")}
+                  {t(s.kind === "review" ? "board.detail.kind.review" : s.kind === "merge" ? "board.detail.kind.merge" : "board.detail.kind.issue")}
                   {" · "}
                   {stepLabel({ issue: detail.id, title: "", state: s.state })}
                   {" · "}

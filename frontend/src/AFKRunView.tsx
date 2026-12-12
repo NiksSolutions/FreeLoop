@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { EngineService, type AttentionItem, type BacklogInfo } from "./api.ts";
-import { runCostLine, runLine, stepLabel } from "./afk.ts";
+import { mergedHow, runCostLine, runLine, stepLabel } from "./afk.ts";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { useModalFocus } from "./useModalFocus.ts";
@@ -53,14 +53,16 @@ export default function AFKRunView({ backlog, attention, onOpen, onClose, onChan
         {backlog.runCost && runCostLine(backlog.runCost) && <p className="muted afk-run-cost">{runCostLine(backlog.runCost)}</p>}
         <ol className="afk-run-steps">
           {steps.map((s) => {
-            const waiting = s.state === "working" && !!s.waiting;
+            const waiting = (s.state === "working" || s.state === "merging") && !!s.waiting;
             const n = asks(s.sessionId);
+            const merging = asks(s.mergeId);
             return (
               <li key={s.issue} className={`afk-run-step afk-run-step-${s.state}`}>
                 <div className="afk-run-step-head">
                   <strong>{s.title}</strong> <span className="muted">{s.issue}</span>
                 </div>
                 <div className={waiting ? "afk-run-step-state backlog-step-waiting" : "afk-run-step-state"}>{stepLabel(s)}</div>
+                {mergedHow(s) && <div className="muted afk-run-step-merge">{mergedHow(s)}</div>}
                 {s.note && <div className="muted">{s.note}</div>}
                 <div className="row afk-run-step-actions">
                   {n > 0 && (
@@ -76,6 +78,16 @@ export default function AFKRunView({ backlog, attention, onOpen, onClose, onChan
                   {s.reviewId && (
                     <button className="link" onClick={() => onOpen(s.reviewId!)}>
                       {t("afk.run.openReview")}
+                    </button>
+                  )}
+                  {merging > 0 && (
+                    <button className="primary" onClick={() => onOpen(s.mergeId!)}>
+                      {t("afk.run.approvals", { count: merging })}
+                    </button>
+                  )}
+                  {s.mergeId && (
+                    <button className="link" onClick={() => onOpen(s.mergeId!)}>
+                      {t("afk.run.openMerge")}
                     </button>
                   )}
                   {s.state === "qa" && <button onClick={() => act(EngineService.QADone(run.id, s.issue))}>{t("afk.run.qaDone")}</button>}

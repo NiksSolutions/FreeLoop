@@ -152,8 +152,9 @@ type AFKStep struct {
 	MergeID   string `json:"mergeId,omitempty"`
 	// MergeRetried says a second merge session was started for the issue, since the
 	// first was cut off before the merge counted: the app stopped under it, say. There
-	// is no third.
-	MergeRetried bool `json:"mergeRetried,omitempty"`
+	// is no third. MergeBefore is that first one, whose spend is the issue's too.
+	MergeRetried bool   `json:"mergeRetried,omitempty"`
+	MergeBefore  string `json:"mergeBefore,omitempty"`
 	// Archived says the issue's session was archived once its branch was in the
 	// run's branch, which removes its worktree and keeps its branch.
 	Archived  bool      `json:"archived,omitempty"`
@@ -174,6 +175,18 @@ func (r AFKRun) Reviewed() string {
 		return StepToMerge
 	}
 	return StepQA
+}
+
+// Merges are the issue's merge sessions: the one cut off, if one was, then the one
+// that merged it or is merging it.
+func (s AFKStep) Merges() []string {
+	var out []string
+	for _, sid := range []string{s.MergeBefore, s.MergeID} {
+		if sid != "" {
+			out = append(out, sid)
+		}
+	}
+	return out
 }
 
 // InProgress reports a step the run is not finished with.

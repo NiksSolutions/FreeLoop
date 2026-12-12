@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atOnceOf, commandFrom, commandsFor, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
+import { atOnceOf, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a run offers to allow what would ask, never what is denied", () => {
@@ -127,4 +127,25 @@ test("a run winding down says so, and why", () => {
   assert.equal(runLine({ state: "running", winding, steps }), `AFK run going on: 0 of 2 issues done · 002-search in review · Winding down, nothing new starts: ${winding}`);
   const stopped = runLine({ state: "stopped", winding, reason: winding, steps: [steps[0]] });
   assert.ok(stopped.endsWith(winding) && !stopped.includes("Winding down"), stopped);
+});
+
+// WFL-007, WFL-015: the merges are part of the issues' work: said after it, with their
+// model, and not counted again in the total; a run of one issue at a time has none.
+test("a run's cost says how much of the issues' work was merging", () => {
+  const part = (cost: number, model: string) => ({ cost, unpriced: false, models: [{ model }] });
+  const none = { cost: 0, unpriced: false, models: [] };
+  const rc = { planning: none, issues: part(3, "small"), merges: part(1, "small"), reviews: part(2, "big"), total: 5, unpriced: false };
+  assert.equal(runCostLine(rc), "Issues $3.00 on small · of which merging $1.00 on small · Reviews $2.00 on big · total $5.00");
+  assert.equal(runCostLine({ ...rc, merges: none }), "Issues $3.00 on small · Reviews $2.00 on big · total $5.00");
+  // A run recorded by a build before merges were told apart.
+  assert.equal(runCostLine({ planning: none, issues: part(3, "small"), reviews: none, total: 3, unpriced: false }), "Issues $3.00 on small · total $3.00");
+});
+
+// WFL-007: the run view says how each issue reached the run's branch.
+test("an issue says how it reached the run's branch", () => {
+  const step = { issue: "001-a", title: "A", state: "qa" };
+  assert.equal(mergedHow({ ...step, merge: "fast-forward" }), "Moved the run's branch forward: no merge was needed.");
+  assert.equal(mergedHow({ ...step, merge: "session", mergeId: "m1" }), "Merged into the run's branch by a merge session.");
+  assert.equal(mergedHow(step), "");
+  assert.equal(mergedHow({ ...step, state: "merging", mergeId: "m1" }), "");
 });

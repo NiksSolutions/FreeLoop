@@ -190,7 +190,7 @@ func TestRunCostFromUsagePerDayIsTheTranscripts(t *testing.T) {
 		{Issue: "1", SessionID: several, ReviewID: agent, Commit: "a"},
 		{Issue: "2", SessionID: fork, ReviewID: gone, Commit: "b"},
 	}}
-	want := RunCost{RunID: "run", Planning: foldBefore(started, planning), Issues: fold(several, fork), Reviews: fold(agent, gone), PerIssue: []IssueCost{
+	want := RunCost{RunID: "run", Planning: foldBefore(started, planning), Issues: fold(several, fork), Merges: fold(), Reviews: fold(agent, gone), PerIssue: []IssueCost{
 		{CostPart: fold(several, agent), Issue: "1", Commit: "a"},
 		{CostPart: fold(fork, gone), Issue: "2", Commit: "b"},
 	}}
@@ -333,5 +333,54 @@ func TestRunCostCountsAForksCopiedUsageOnce(t *testing.T) {
 	alone := e.runCost(ctx, config.AFKRun{ID: "fork", Steps: []config.AFKStep{{Issue: "2", SessionID: fork.ID}}})
 	if alone.Issues.Cost != 3 || alone.Total != 3 || len(alone.Issues.Models) != 1 || alone.Issues.Models[0].Model != "n" {
 		t.Errorf("with the fork alone: issues %+v, total %v", alone.Issues, alone.Total)
+	}
+}
+
+// WFL-007, WFL-015: a merge session is the issue's work: its spend counts in the run's
+// Issues and in its issue's cost, a merge session cut off before it as well, and
+// Merges says how much of the Issues it was. Nothing is counted twice in the total, and
+// a run of one issue at a time has no merges.
+func TestRunCostCountsMergeSessionsInTheIssuesWork(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	cfg := e.Config()
+	cfg.Prices = []config.Price{{Model: "m", Input: 1}} // a dollar a million tokens
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	spent := func(millions int64) string {
+		t.Helper()
+		ses, err := e.store.CreateSession(ctx, session.Session{Title: "agent", HarnessID: "builtin", ProviderID: "s", Model: "m"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(event.UsageData{InputTokens: millions * 1_000_000, Model: "m"})
+		if _, err := e.store.Append(ctx, ses.ID, event.UsageUpdate, b); err != nil {
+			t.Fatal(err)
+		}
+		return ses.ID
+	}
+	run := config.AFKRun{ID: "afk_1", AtOnce: 2, Steps: []config.AFKStep{
+		{Issue: "001-a", SessionID: spent(1), ReviewID: spent(2), Merge: config.MergeSession, MergeBefore: spent(4), MergeID: spent(8), MergeRetried: true},
+		{Issue: "002-b", SessionID: spent(16), ReviewID: spent(32), Merge: config.MergeFastForward},
+	}}
+	rc := e.runCost(ctx, run)
+	if rc.Issues.Cost != 1+4+8+16 || rc.Merges.Cost != 4+8 || rc.Reviews.Cost != 2+32 || rc.Total != 63 || rc.Unpriced {
+		t.Errorf("issues %v, of which merges %v, reviews %v, total %v", rc.Issues.Cost, rc.Merges.Cost, rc.Reviews.Cost, rc.Total)
+	}
+	if len(rc.Merges.Models) != 1 || rc.Merges.Models[0].Model != "m" {
+		t.Errorf("the merges' models: %+v", rc.Merges.Models)
+	}
+	if len(rc.PerIssue) != 2 || rc.PerIssue[0].Cost != 1+2+4+8 || rc.PerIssue[1].Cost != 16+32 {
+		t.Errorf("per issue: %+v", rc.PerIssue)
+	}
+	if ic := e.issueCost(ctx, run.Steps[0]); ic.Cost != 15 {
+		t.Errorf("the merged issue's own cost: %+v", ic)
+	}
+	// One issue at a time: no merge sessions, so nothing under Merges.
+	run.AtOnce, run.Steps[0].MergeBefore, run.Steps[0].MergeID = 0, "", ""
+	if rc := e.runCost(ctx, run); rc.Merges.Cost != 0 || len(rc.Merges.Models) != 0 || rc.Issues.Cost != 17 {
+		t.Errorf("a run of one at a time: merges %+v, issues %v", rc.Merges, rc.Issues.Cost)
 	}
 }

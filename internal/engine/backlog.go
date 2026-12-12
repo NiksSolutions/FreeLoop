@@ -340,7 +340,8 @@ func (e *Engine) backlogSummary(ctx context.Context, ses session.Session, w conf
 type IssueSession struct {
 	SessionID string `json:"sessionId"`
 	Title     string `json:"title"`
-	// Kind is issue (the session that did the work) or review.
+	// Kind is issue (the session that did the work), review, or merge (a session
+	// that merged its branch into the run's branch, WFL-007).
 	Kind string `json:"kind"`
 	// State is the run's step for it (working, reviewing, qa, qa_done or failed).
 	State     string    `json:"state"`
@@ -362,7 +363,8 @@ type IssueDetail struct {
 	Blocks  []string `json:"blocks"`
 	// Sessions are those of the project's runs for it, the newest first.
 	Sessions []IssueSession `json:"sessions"`
-	// Cost is what the newest run's session and review for it cost (WFL-015).
+	// Cost is what the newest run's session, review and merge sessions for it cost
+	// (WFL-015).
 	Cost *IssueCost `json:"cost"`
 }
 
@@ -427,6 +429,9 @@ func (e *Engine) IssueDetail(ctx context.Context, root, workflowID, issueID stri
 			}
 			add(s.SessionID, "issue")
 			add(s.ReviewID, "review")
+			for _, sid := range s.Merges() {
+				add(sid, "merge")
+			}
 			f.step = s
 			all = append(all, f)
 		}

@@ -18,8 +18,10 @@ import (
 // What a workflow run cost (WFL-015): from the usage each of its sessions recorded,
 // priced as the Usage page prices it, each call at the price of its day. Planning is the session
 // the run was started from, up to the moment it began; Issues and Reviews are the
-// run's sessions. An unpriced model, or an agent that gave no tokens, is said, never
-// counted as nothing.
+// run's sessions. In a run of several issues at once (WFL-007) the merge sessions are
+// the issues' work, so they count in Issues, and Merges says how much of it they
+// were. An unpriced model, or an agent that gave no tokens, is said, never counted
+// as nothing.
 //
 // The Board asks every few seconds, so every part comes from the usage per day and
 // session the store keeps, as the Usage page's do, a deleted session's included, and no
@@ -43,7 +45,8 @@ type CostPart struct {
 	Models   []CostByModel `json:"models"`
 }
 
-// IssueCost is an issue's session and review, with the commit the issue ended at.
+// IssueCost is an issue's session, review and merge sessions, with the commit the
+// issue ended at.
 type IssueCost struct {
 	CostPart
 	Issue  string `json:"issue"`
@@ -52,9 +55,12 @@ type IssueCost struct {
 
 // RunCost is a run's cost, in parts and by issue.
 type RunCost struct {
-	RunID    string      `json:"runId"`
-	Planning CostPart    `json:"planning"`
-	Issues   CostPart    `json:"issues"`
+	RunID    string   `json:"runId"`
+	Planning CostPart `json:"planning"`
+	Issues   CostPart `json:"issues"`
+	// Merges is the part of Issues that was merge sessions; nothing in a run of one
+	// issue at a time.
+	Merges   CostPart    `json:"merges"`
 	Reviews  CostPart    `json:"reviews"`
 	Total    float64     `json:"total"`
 	Unpriced bool        `json:"unpriced"`
@@ -80,24 +86,31 @@ func (e *Engine) runCost(ctx context.Context, r config.AFKRun) RunCost {
 	if r.PlanningSession != "" {
 		out.Planning = e.planningCost(ctx, prices, r)
 	}
-	var issues, reviews []string
+	var issues, reviews, merges []string
 	for _, s := range r.Steps {
-		issues, reviews = append(issues, s.SessionID), append(reviews, s.ReviewID)
+		issues, reviews, merges = append(issues, s.SessionID), append(reviews, s.ReviewID), append(merges, s.Merges()...)
 	}
-	used := e.usedBy(ctx, append(slices.Clone(issues), reviews...))
+	used := e.usedBy(ctx, slices.Concat(issues, reviews, merges))
 	for _, s := range r.Steps {
-		out.PerIssue = append(out.PerIssue, IssueCost{CostPart: used.cost(prices, s.SessionID, s.ReviewID), Issue: s.Issue, Commit: s.Commit})
+		out.PerIssue = append(out.PerIssue, IssueCost{CostPart: used.cost(prices, stepSessions(s)...), Issue: s.Issue, Commit: s.Commit})
 	}
-	out.Issues = used.cost(prices, issues...)
+	out.Issues = used.cost(prices, slices.Concat(issues, merges)...)
+	out.Merges = used.cost(prices, merges...)
 	out.Reviews = used.cost(prices, reviews...)
 	out.Total = out.Planning.Cost + out.Issues.Cost + out.Reviews.Cost
 	out.Unpriced = out.Planning.Unpriced || out.Issues.Unpriced || out.Reviews.Unpriced
 	return out
 }
 
+// stepSessions are the sessions that worked on a step's issue: its own, its review
+// and its merge sessions.
+func stepSessions(s config.AFKStep) []string {
+	return append([]string{s.SessionID, s.ReviewID}, s.Merges()...)
+}
+
 // issueCost is the cost of a run's step for an issue.
 func (e *Engine) issueCost(ctx context.Context, s config.AFKStep) IssueCost {
-	return IssueCost{CostPart: e.sessionCost(ctx, config.EffectivePrices(e.Config()), s.SessionID, s.ReviewID), Issue: s.Issue, Commit: s.Commit}
+	return IssueCost{CostPart: e.sessionCost(ctx, config.EffectivePrices(e.Config()), stepSessions(s)...), Issue: s.Issue, Commit: s.Commit}
 }
 
 // sessionCost prices what the sessions' model calls used, by model.
@@ -294,8 +307,8 @@ func priceCalls(prices []config.Price, calls []usedOn) CostPart {
 // runWork is the run, issue and commit a session worked on.
 type runWork struct{ run, label, issue, commit string }
 
-// runSessions maps the sessions of AFK runs, their issues' and reviews', to what they
-// worked on.
+// runSessions maps the sessions of AFK runs, their issues', reviews' and merges', to
+// what they worked on.
 func (e *Engine) runSessions(ctx context.Context) map[string]runWork {
 	out := map[string]runWork{}
 	all, err := e.runs()
@@ -311,7 +324,7 @@ func (e *Engine) runSessions(ctx context.Context) map[string]runWork {
 	for _, r := range all.Runs {
 		label := fmt.Sprintf("%s · %s", cmp.Or(names[r.ProjectID], filepath.Base(r.ProjectRoot)), r.StartedAt.Local().Format("2006-01-02 15:04"))
 		for _, s := range r.Steps {
-			for _, sid := range []string{s.SessionID, s.ReviewID} {
+			for _, sid := range stepSessions(s) {
 				if sid != "" {
 					out[sid] = runWork{run: r.ID, label: label, issue: s.Issue, commit: s.Commit}
 				}

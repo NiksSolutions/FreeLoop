@@ -24,6 +24,9 @@ export interface StepLike {
   // Its merge session, in a run of several issues at once, when its branch could not
   // be fast-forwarded into the run's branch (WFL-007).
   mergeId?: string;
+  // How its branch reached the run's branch: "fast-forward", by the app itself, or
+  // "session", by its merge session.
+  merge?: string;
   note?: string;
   // When the run finished with the issue (its review ended).
   endedAt?: string;
@@ -112,6 +115,14 @@ export function stepLabel(s: StepLike): string {
   return STEP[s.state] ? t(STEP[s.state]) : s.state;
 }
 
+// mergedHow says how an issue reached the run's branch, in a run of several issues at
+// once; nothing for an issue that has not, and in a run of one issue at a time.
+export function mergedHow(s: StepLike): string {
+  if (s.merge === "fast-forward") return t("afk.run.forwarded");
+  if (s.merge === "session") return t("afk.run.mergedBySession");
+  return "";
+}
+
 // waitingStep is the run's issue whose session has not started, if any.
 export function waitingStep(r: RunLike): StepLike | undefined {
   if (r.state !== "running" && r.state !== "paused") return undefined;
@@ -162,10 +173,12 @@ export function costAmount(p: CostPartLike): string {
 const models = (p: CostPartLike) => [...new Set((p.models ?? []).map((m) => m.model).filter(Boolean))].join(", ");
 
 // runCostLine sums a run's cost up: each part with its models, then the total;
-// nothing before anything was used.
-export function runCostLine(rc: { planning: CostPartLike; issues: CostPartLike; reviews: CostPartLike; total: number; unpriced: boolean }): string {
+// nothing before anything was used. The merges are part of the issues' work, said
+// after it, and not counted again in the total (WFL-007).
+export function runCostLine(rc: { planning: CostPartLike; issues: CostPartLike; merges?: CostPartLike | null; reviews: CostPartLike; total: number; unpriced: boolean }): string {
   const parts: string[] = [];
-  for (const [key, p] of [["afk.cost.planning", rc.planning], ["afk.cost.issues", rc.issues], ["afk.cost.reviews", rc.reviews]] as const) {
+  const none: CostPartLike = { cost: 0, unpriced: false, models: null };
+  for (const [key, p] of [["afk.cost.planning", rc.planning], ["afk.cost.issues", rc.issues], ["afk.cost.merges", rc.merges ?? none], ["afk.cost.reviews", rc.reviews]] as const) {
     if (!(p.models ?? []).length) continue;
     parts.push(models(p) ? t("afk.cost.part", { part: t(key), cost: costAmount(p), models: models(p) }) : t("afk.cost.partNoModel", { part: t(key), cost: costAmount(p) }));
   }

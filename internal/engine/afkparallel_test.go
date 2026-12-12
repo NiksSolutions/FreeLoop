@@ -165,6 +165,31 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 	if rules := sessionRulesOf(t, e, ms.ID); !strings.Contains(rules, config.MergeCommand) || !strings.Contains(rules, "git commit *") {
 		t.Errorf("the merge session's rules:\n%s", rules)
 	}
+	// The Board's panel for each issue lists the sessions that worked on it: the
+	// merge session for the one it merged, none for the one moved forward.
+	for _, s := range []*config.AFKStep{mergedBy, forwarded} {
+		d, err := e.IssueDetail(ctx, root, "", s.Issue)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var kinds []string
+		for _, is := range d.Sessions {
+			kinds = append(kinds, is.Kind)
+			if is.Kind == "merge" && (is.SessionID != s.MergeID || is.Title != ms.Title) {
+				t.Errorf("%s's panel lists the merge session %+v", s.Issue, is)
+			}
+		}
+		want := "issue,review"
+		if s == mergedBy {
+			want = "issue,review,merge"
+		}
+		if strings.Join(kinds, ",") != want {
+			t.Errorf("%s's panel lists %v", s.Issue, kinds)
+		}
+	}
+	if w, ok := e.runSessions(ctx)[ms.ID]; !ok || w.run != run.ID || w.issue != mergedBy.Issue {
+		t.Errorf("the merge session is not counted as the run's work: %+v", w)
+	}
 	if rev, _ := e.store.GetSession(ctx, mergedBy.ReviewID); !rev.CreatedAt.Before(ms.CreatedAt) {
 		t.Error("the merge session started before the issue's review")
 	}
