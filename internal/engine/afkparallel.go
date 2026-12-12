@@ -72,6 +72,10 @@ func (e *Engine) stepParallel(ctx context.Context, r config.AFKRun, w config.Wor
 	if cur, ok := e.activeRun(r.ID); ok && cur.State == config.RunRunning {
 		e.mergeReviewed(ctx, cur, anchor, w)
 	}
+	// Before the run may end on its last issue.
+	if cur, ok := e.activeRun(r.ID); ok {
+		e.archiveMerged(ctx, cur)
+	}
 	for {
 		cur, ok := e.activeRun(r.ID)
 		if !ok || cur.Winding != "" || cur.State != config.RunRunning || cur.InProgress() >= cur.AtOnce {
@@ -213,6 +217,42 @@ func (e *Engine) runWorktree(ctx context.Context, r config.AFKRun) (session.Sess
 		return stop("The setup of the run's worktree failed: " + err.Error())
 	}
 	return anchor, true
+}
+
+// archiveMerged archives the session of each issue that is in the run's branch, and
+// its review with it, through the path archiving takes: its worktree, which holds
+// nothing the run's branch lacks and is stale from then on, is removed, and its
+// branch kept. A worktree that holds something uncommitted stays, and the step says
+// so. An issue that failed or was not merged keeps its session as it is, and so do
+// the run's own session and the merge sessions, in the run's worktree, where a fix
+// after QA belongs.
+func (e *Engine) archiveMerged(ctx context.Context, r config.AFKRun) {
+	for _, s := range r.Steps {
+		if s.Merge == "" || s.Archived || s.SessionID == "" || (s.State != config.StepQA && s.State != config.StepQADone) {
+			continue
+		}
+		note := ""
+		switch err := e.ArchiveSession(ctx, s.SessionID, true); {
+		case errors.Is(err, store.ErrNotFound):
+		case err != nil:
+			// Looked at again on the next tick.
+			afkWarn(fmt.Errorf("archive the session of %s: %w", s.Issue, err))
+			continue
+		default:
+			if ses, err := e.store.GetSession(ctx, s.SessionID); err == nil && ses.Worktree != "" && environment.IsDir(ses.Worktree) {
+				note = "Its worktree was kept, since it holds something uncommitted: " + ses.Worktree + "."
+			}
+		}
+		issue := s.Issue
+		afkWarn(e.changeRunErr(r.ID, func(r *config.AFKRun) error {
+			for i := range r.Steps {
+				if st := &r.Steps[i]; st.Issue == issue && st.Merge != "" {
+					st.Archived, st.Note = true, strings.TrimSpace(st.Note+" "+note)
+				}
+			}
+			return nil
+		}))
+	}
 }
 
 // errNeedsMerge says an issue's branch cannot be fast-forwarded into the run's.

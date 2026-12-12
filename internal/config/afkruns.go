@@ -148,8 +148,11 @@ type AFKStep struct {
 	Merge    string `json:"merge,omitempty"`
 	// MergeTask and MergeID are the queue's task for the issue's merge session and
 	// that session, when the branch could not be fast-forwarded.
-	MergeTask string    `json:"mergeTask,omitempty"`
-	MergeID   string    `json:"mergeId,omitempty"`
+	MergeTask string `json:"mergeTask,omitempty"`
+	MergeID   string `json:"mergeId,omitempty"`
+	// Archived says the issue's session was archived once its branch was in the
+	// run's branch, which removes its worktree and keeps its branch.
+	Archived  bool      `json:"archived,omitempty"`
 	StartedAt time.Time `json:"startedAt"`
 	EndedAt   time.Time `json:"endedAt,omitzero"`
 }

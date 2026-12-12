@@ -14,6 +14,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
+	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
 // afkEngine is an engine whose profile "main" runs on a scripted provider that plays
@@ -148,6 +149,10 @@ func TestAFKRunDoesTheIssuesInOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		worktrees = append(worktrees, ses.Worktree)
+		// WFL-007: only a run of several issues at once archives its issues' sessions.
+		if ses.Status == session.StatusArchived || s.Archived {
+			t.Errorf("%s's session was archived in a run of one issue at a time", s.Issue)
+		}
 		if !slices.Contains(ses.Tags, AFKTag) || ses.Mode != "accept_edits" {
 			t.Errorf("session %s: tags %v, mode %s", ses.ID, ses.Tags, ses.Mode)
 		}

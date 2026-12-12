@@ -190,12 +190,38 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 	if out := gitIn(t, run.Worktree, "status", "--porcelain", "--untracked-files=no"); strings.TrimSpace(out) != "" {
 		t.Errorf("the run's worktree is left with:\n%s", out)
 	}
-	// Both wait for QA, and the user's checkout is untouched.
+	// Once in the run's branch, each issue's session is archived, and its review with
+	// it: the worktree is gone and the branch kept. The run's own session and the
+	// merge session, in the run's worktree, stay.
+	for _, s := range run.Steps {
+		ses, _ := e.store.GetSession(ctx, s.SessionID)
+		rev, _ := e.store.GetSession(ctx, s.ReviewID)
+		if !s.Archived || ses.Status != session.StatusArchived || rev.Status != session.StatusArchived || environment.IsDir(ses.Worktree) {
+			t.Errorf("%s: archived %v, its session %s, its review %s, its worktree there: %v", s.Issue, s.Archived, ses.Status, rev.Status, environment.IsDir(ses.Worktree))
+		}
+		if _, ok := git(ctx, mustEnv(t, e, root), "rev-parse", "--verify", "--quiet", "refs/heads/"+s.Branch); !ok {
+			t.Errorf("%s's branch %s went with its worktree", s.Issue, s.Branch)
+		}
+		// Still there to read, from the Board's panel and the QA entry.
+		if evs, err := e.store.Events(ctx, s.SessionID, 0); err != nil || len(evs) == 0 {
+			t.Errorf("%s's archived session cannot be read: %v", s.Issue, err)
+		}
+	}
+	for _, sid := range []string{run.Anchor, mergedBy.MergeID} {
+		if ses, _ := e.store.GetSession(ctx, sid); ses.Status == session.StatusArchived || !environment.IsDir(ses.Worktree) {
+			t.Errorf("the session %q in the run's worktree: %+v", ses.Title, ses)
+		}
+	}
+	// Both wait for QA, with their reviews' answers, and the user's checkout is
+	// untouched.
 	items, _ := e.Attention(ctx)
 	var qa []string
 	for _, it := range items {
 		if it.QA != nil {
 			qa = append(qa, it.QA.Issue)
+			if !strings.Contains(it.QA.Reply, "found nothing wrong") || it.QA.ReviewID == "" {
+				t.Errorf("%s's QA entry: %+v", it.QA.Issue, it.QA)
+			}
 		}
 	}
 	slices.Sort(qa)
@@ -434,8 +460,8 @@ func TestParallelRunStartsABlockedIssueFromItsBlockersWork(t *testing.T) {
 	if ses.BaseCommit != first.Commit || ses.Worktree == first.Worktree || ses.Worktree == run.Worktree {
 		t.Errorf("002 started at %s in %s; 001 ended at %s in %s", ses.BaseCommit, ses.Worktree, first.Commit, first.Worktree)
 	}
-	if !exists(filepath.Join(ses.Worktree, "work", "001-store.txt")) {
-		t.Error("002's worktree does not have 001's change")
+	if _, ok := git(ctx, mustEnv(t, e, root), "cat-file", "-e", "refs/heads/"+second.Branch+":work/001-store.txt"); !ok {
+		t.Error("002's branch does not have 001's change")
 	}
 	// Not merged, so not unblocking, before its review was there.
 	rev, err := e.store.GetSession(ctx, first.ReviewID)
@@ -800,5 +826,48 @@ func TestParallelRunStopStopsItsSessions(t *testing.T) {
 		if why := e.endedBecause(ctx, sid); !strings.Contains(why, "was stopped") {
 			t.Errorf("the session's turn %s", why)
 		}
+	}
+}
+
+// WFL-007: a merged issue whose worktree holds something uncommitted is archived
+// with its worktree kept, and its step says so; a step that was not merged, as every
+// step of a run of one issue at a time, is not archived.
+func TestParallelRunKeepsAWorktreeWithUncommittedWork(t *testing.T) {
+	ctx := context.Background()
+	e, run := noLoopRun(t)
+	e.moveQueue()
+	root := runNow(t, e, run.ID).ProjectRoot
+	var made []session.Session
+	for _, title := range []string{"merged", "not merged"} {
+		ses, err := e.CreateSession(ctx, CreateSessionRequest{Title: title, ProjectRoot: root, ProfileID: "main", Worktree: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(filepath.Join(ses.Worktree, "left.txt"), []byte("not committed\n"), 0o644)
+		made = append(made, ses)
+	}
+	if _, err := e.changeRun(run.ID, func(r *config.AFKRun) error {
+		r.Steps = []config.AFKStep{
+			{Issue: "001-store", Title: "Store", State: config.StepQA, Merge: config.MergeFastForward, SessionID: made[0].ID},
+			{Issue: "002-search", Title: "Search", State: config.StepQA, SessionID: made[1].ID},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.archiveMerged(ctx, runNow(t, e, run.ID))
+	cur := runNow(t, e, run.ID)
+	merged, _ := e.store.GetSession(ctx, made[0].ID)
+	if s := cur.Steps[0]; !s.Archived || merged.Status != session.StatusArchived || !environment.IsDir(merged.Worktree) || !strings.Contains(s.Note, "worktree was kept") || !strings.Contains(s.Note, merged.Worktree) {
+		t.Errorf("the merged issue: %+v, its session %s", s, merged.Status)
+	}
+	other, _ := e.store.GetSession(ctx, made[1].ID)
+	if s := cur.Steps[1]; s.Archived || other.Status == session.StatusArchived || s.Note != "" {
+		t.Errorf("the issue that was not merged: %+v, its session %s", s, other.Status)
+	}
+	// Once only: a second look changes nothing.
+	e.archiveMerged(ctx, cur)
+	if again := runNow(t, e, run.ID); again.Steps[0].Note != cur.Steps[0].Note {
+		t.Errorf("archived twice: %q", again.Steps[0].Note)
 	}
 }
