@@ -249,6 +249,17 @@ export const InfoIcon = () => (
   </Icon>
 );
 
+// The session panel's tabs (GUI-001), which show their icon alone where their names do
+// not fit, and what its lists and the file viewer do: Lucide's list-checks, diff, folder,
+// plus and chevron-left.
+export const PlanIcon = () => <Icon>{line("m3 17 2 2 4-4", "m3 7 2 2 4-4", "M13 6h8", "M13 12h8", "M13 18h8")}</Icon>;
+export const DiffIcon = () => <Icon>{line("M12 3v14", "M5 10h14", "M5 21h14")}</Icon>;
+export const FolderIcon = () => (
+  <Icon>{line("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z")}</Icon>
+);
+export const PlusIcon = () => <Icon size={13}>{line("M5 12h14", "M12 5v14")}</Icon>;
+export const BackIcon = () => <Icon size={14}>{line("m15 18-6-6 6-6")}</Icon>;
+
 // A git branch, from Lucide's git-branch: marks a session in a repository.
 export const GitBranchIcon = () => (
   <Icon size={12}>

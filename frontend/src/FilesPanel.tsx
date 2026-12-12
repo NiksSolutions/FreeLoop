@@ -5,11 +5,16 @@ import { isMarkdownFile, isPdfFile, relative } from "./paths.ts";
 import { Markdown } from "./Markdown.tsx";
 import PdfView from "./PdfView.tsx";
 import { t } from "./i18n.ts";
+import { BackIcon, ChevronIcon } from "./icons.tsx";
+import { PathEnds } from "./PathText.tsx";
 
 // FilesPanel is the Files tab of the right panel (GUI-013): a read-only
 // tree of the session's folder with the files the agent edited, and those
 // git reports as changed, marked; a file opens in the viewer, or in the
-// user's own editor.
+// user's own editor. A panel too narrow for both shows one at a time, the
+// tree until a file is chosen and then the file with a way back: side by
+// side at the panel's usual width, the tree cut names short and the file
+// showed thirty characters of a line.
 
 interface Props {
   session: Session;
@@ -26,6 +31,8 @@ export default function FilesPanel({ session, gitKey, agentEdits, onError }: Pro
   const opened = (rel: string) => (Object.hasOwn(folders, rel) ? folders[rel] : undefined);
   const [open, setOpen] = useState<Set<string>>(new Set([""]));
   const [view, setView] = useState<FileView | null>(null);
+  // In a narrow panel: the tree, or the file chosen from it.
+  const [listing, setListing] = useState(true);
   const [gitChanged, setGitChanged] = useState<string[]>([]);
 
   const load = (rel: string) =>
@@ -72,6 +79,7 @@ export default function FilesPanel({ session, gitKey, agentEdits, onError }: Pro
       .then((v) => {
         setSource(false);
         setView(v);
+        setListing(false);
       })
       .catch(onError);
 
@@ -87,8 +95,8 @@ export default function FilesPanel({ session, gitKey, agentEdits, onError }: Pro
             aria-expanded={f.isDir ? open.has(f.path) : undefined}
             onClick={() => (f.isDir ? toggle(f.path) : show(f.path))}
           >
-            <span className="file-icon">{f.isDir ? (open.has(f.path) ? "▾" : "▸") : ""}</span>
-            {f.name}
+            <span className="file-icon">{f.isDir && <ChevronIcon />}</span>
+            <span className="file-label">{f.name}</span>
             {mark && (
               <>
                 <span className="file-mark" aria-hidden="true" />
@@ -102,7 +110,7 @@ export default function FilesPanel({ session, gitKey, agentEdits, onError }: Pro
     });
 
   return (
-    <div className="files-panel">
+    <div className="files-panel" data-showing={view && !listing ? "file" : "tree"}>
       <ul className="file-tree" aria-label={t("files.label")}>
         {tree("", 0)}
         {folders[""]?.length === 0 && <li className="muted">{t("files.empty")}</li>}
@@ -111,8 +119,22 @@ export default function FilesPanel({ session, gitKey, agentEdits, onError }: Pro
         {!view && <p className="muted">{t("files.choose")}</p>}
         {view && (
           <>
-            <div className="row file-view-head">
-              <code>{view.path}</code>
+            {/* The file's name and what can be done with it stay in sight while it scrolls. */}
+            <div className="file-view-head">
+              <button type="button" className="file-back" onClick={() => setListing(true)} aria-label={t("files.back")} title={t("files.back")}>
+                <BackIcon />
+              </button>
+              <PathEnds path={view.path} />
+              {isMarkdownFile(view.path) && !view.binary && (
+                <div className="file-view-switch" role="group" aria-label={t("files.show")}>
+                  <button type="button" aria-pressed={!source} onClick={() => setSource(false)}>
+                    {t("files.formatted")}
+                  </button>
+                  <button type="button" aria-pressed={source} onClick={() => setSource(true)}>
+                    {t("files.source")}
+                  </button>
+                </div>
+              )}
               {isPdfFile(view.path) ? (
                 <button className="link" onClick={() => EngineService.OpenPDF(session.id, view.path).catch(onError)}>
                   {t("files.openPreview")}
@@ -123,16 +145,6 @@ export default function FilesPanel({ session, gitKey, agentEdits, onError }: Pro
                 </button>
               )}
             </div>
-            {isMarkdownFile(view.path) && !view.binary && (
-              <div className="file-view-switch" role="group" aria-label={t("files.show")}>
-                <button type="button" aria-pressed={!source} onClick={() => setSource(false)}>
-                  {t("files.formatted")}
-                </button>
-                <button type="button" aria-pressed={source} onClick={() => setSource(true)}>
-                  {t("files.source")}
-                </button>
-              </div>
-            )}
             {isPdfFile(view.path) ? (
               <PdfView sessionId={session.id} path={view.path} />
             ) : view.binary ? (

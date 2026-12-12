@@ -98,13 +98,25 @@
   gap: 2px;
 }
 
-/* File tree and viewer (GUI-013) */
+/* File tree and viewer (GUI-013): side by side in a wide panel. */
 .files-panel {
   display: grid;
-  grid-template-columns: minmax(140px, 2fr) 3fr;
-  gap: 8px;
+  grid-template-columns: minmax(170px, 1fr) minmax(0, 3fr);
+  gap: 12px;
   min-height: 0;
   height: 100%;
+}
+
+/* A panel too narrow for both shows one at a time: the tree, then the chosen file. */
+@container panel (max-width: 600px) {
+  .files-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .files-panel[data-showing="file"] .file-tree,
+  .files-panel[data-showing="tree"] .file-view {
+    display: none;
+  }
 }
 
 .file-tree {
@@ -120,14 +132,11 @@
   align-items: center;
   gap: 4px;
   width: 100%;
-  padding: 2px 6px;
+  padding: 3px 6px;
   text-align: left;
   background: transparent;
   border: none;
   border-radius: var(--r-xs);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .file-row:hover,
@@ -135,10 +144,28 @@
   background: var(--bg-card);
 }
 
+/* The arrow keeps its room beside a long name, which is cut at its end. */
 .file-icon {
-  display: inline-block;
-  width: 1em;
-  color: var(--muted);
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  width: 14px;
+  color: var(--faint);
+}
+
+.file-icon svg {
+  transition: transform 0.12s;
+}
+
+.file-row[aria-expanded="true"] .file-icon svg {
+  transform: rotate(90deg);
+}
+
+.file-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .file-agent {
@@ -163,14 +190,83 @@
   overflow: auto;
 }
 
+/* The file's name and actions stay at the top while the file scrolls under them. */
 .file-view-head {
-  justify-content: space-between;
-  margin-bottom: 4px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 0 6px;
+  background: var(--bg-app);
+}
+
+.file-view-head .path-ends {
+  flex: 1 1 6em;
+}
+
+.file-view-head button.link {
+  flex: none;
+  white-space: nowrap;
+  font-size: calc(12.5rem / 14);
+}
+
+.file-back {
+  flex: none;
+  display: inline-flex;
+  padding: 4px;
+  border: none;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--muted);
+}
+
+.file-back:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Beside the tree there is nothing to go back to. */
+@container panel (min-width: 600.02px) {
+  .file-back {
+    display: none;
+  }
+}
+
+/* A path on one line that keeps its last name: the folders before it are cut. */
+.path-ends {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.path-ends-folders {
+  flex: 0 1 auto;
+  min-width: 1.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.path-ends-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A PDF takes the height, and most of the width from the tree. */
 .files-panel:has(.file-pdf) {
   grid-template-columns: minmax(100px, 1fr) 3fr;
+}
+
+@container panel (max-width: 600px) {
+  .files-panel:has(.file-pdf) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .file-view:has(.file-pdf) {
@@ -190,8 +286,8 @@
 
 .file-view-switch {
   display: inline-flex;
+  flex: none;
   gap: 2px;
-  margin-bottom: 8px;
 }
 
 .file-view-switch button {
@@ -218,7 +314,7 @@
   min-width: 3em;
   margin-right: 10px;
   text-align: right;
-  color: var(--muted);
+  color: var(--faint);
   user-select: none;
 }
 
@@ -275,34 +371,88 @@
   gap: 4px;
 }
 
-/* The integrated terminal (GUI-012). */
+/* The integrated terminal (GUI-012), which takes the panel's height. */
 .terminal-panel {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   height: 100%;
-  min-height: 320px;
+  min-height: 240px;
+  padding-top: 4px;
 }
 
+/* A shell is a pill: its name, and beside it the button that closes it. */
 .terminal-tabs {
-  gap: 10px;
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
-.terminal-tab-on button:first-child {
-  font-weight: var(--weight-strong);
+.terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
 }
 
+.terminal-tab button,
+.terminal-new {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: calc(12.5rem / 14);
+}
+
+.terminal-tab button:first-child {
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px 0 0 999px;
+}
+
+.terminal-tab button:last-child {
+  padding: 4px 7px 4px 3px;
+  border-radius: 0 999px 999px 0;
+  color: var(--faint);
+}
+
+.terminal-tab button:hover:not(:disabled),
+.terminal-new:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+.terminal-tab-on {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.terminal-new {
+  padding: 2px 6px;
+  color: var(--link);
+}
+
+/* Where the shell is, and how the keyboard leaves it. */
 .terminal-where {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: calc(12rem / 14);
+}
+
+.terminal-where > span {
+  flex: none;
   white-space: nowrap;
 }
 
 .terminal-box {
   flex: 1;
-  min-height: 280px;
+  min-height: 200px;
   padding: 4px;
   background: var(--bg-card);
   border: 1px solid var(--border);

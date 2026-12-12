@@ -62,11 +62,13 @@ To bring the work back, commit it, then choose **Merge…** in the Diff tab. Onl
 
 | Tab | Shows |
 | --- | --- |
-| Approvals | What waits for you, the session's rules, what you decided |
+| Approvals | What waits for you, what you decided, and the rules by where they come from |
 | Diff | Changes since the session started; stage, commit, merge |
 | Files | The project, with the agent's changes marked |
 | Terminal | A shell in the session's environment |
 | Preview | Your running app, by port |
-| Info | Model, mode, tokens, cost and what the model sees |
+| Settings (the gear) | What the session runs on, its permissions, folders and tools, tokens, cost and what the model sees |
+
+Where the tabs' names don't fit beside each other, a tab shows its icon alone, and its tooltip says its name. In a narrow panel, **Files** shows the tree or the file you chose; the arrow before the file's name goes back to the tree.
 
 > The Terminal runs as you, with no approvals, and the agent doesn't see what you type there.

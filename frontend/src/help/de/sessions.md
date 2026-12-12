@@ -62,11 +62,13 @@ Um die Arbeit zurückzuholen, sie committen und dann im Tab „Diff“ **Zusamme
 
 | Tab | Zeigt |
 | --- | --- |
-| Freigaben | Was auf eine Antwort wartet, die Regeln der Sitzung, was entschieden wurde |
+| Freigaben | Was auf eine Antwort wartet, was entschieden wurde und die Regeln nach ihrer Herkunft |
 | Diff | Änderungen seit dem Start der Sitzung; stagen, committen, zusammenführen |
 | Dateien | Das Projekt, mit den Änderungen des Agenten markiert |
 | Terminal | Eine Shell in der Umgebung der Sitzung |
 | Vorschau | Die laufende App, nach Port |
-| Info | Modell, Modus, Token, Kosten und was das Modell sieht |
+| Einstellungen (das Zahnrad) | Worauf die Sitzung läuft, ihre Berechtigungen, Ordner und Werkzeuge, Token, Kosten und was das Modell sieht |
+
+Wo die Namen der Tabs nicht nebeneinander passen, zeigt ein Tab nur sein Symbol, und der Tooltip nennt den Namen. In einem schmalen Seitenbereich zeigt **Dateien** den Baum oder die gewählte Datei; der Pfeil vor dem Dateinamen führt zurück zum Baum.
 
 > Das Terminal läuft mit den Rechten des eigenen Benutzerkontos, ohne Freigaben, und der Agent sieht nicht, was dort getippt wird.

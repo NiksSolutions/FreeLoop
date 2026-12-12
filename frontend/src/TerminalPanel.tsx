@@ -8,6 +8,8 @@ import { terminalClipboard } from "./platform.ts";
 import { openURL } from "./host.ts";
 import { safeHref } from "./markdown.ts";
 import { t } from "./i18n.ts";
+import { CloseIcon } from "./icons.tsx";
+import { PathEnds } from "./PathText.tsx";
 
 // TerminalPanel is the Terminal tab of the right panel (GUI-012): shells in
 // the session's environment, a container for a Docker session. The shells
@@ -63,25 +65,26 @@ export default function TerminalPanel({ session, onError }: Props) {
   const shown = terms.find((shell) => shell.id === current);
   return (
     <div className="terminal-panel">
-      <div className="row terminal-tabs" role="group" aria-label={t("terminal.list")}>
+      <div className="terminal-tabs" role="group" aria-label={t("terminal.list")}>
         {terms.map((shell, i) => (
           <span key={shell.id} className={shell.id === current ? "terminal-tab terminal-tab-on" : "terminal-tab"}>
-            <button aria-current={shell.id === current ? "true" : undefined} className="link" onClick={() => setCurrent(shell.id)}>
+            <button aria-current={shell.id === current ? "true" : undefined} onClick={() => setCurrent(shell.id)}>
               {t("terminal.shell", { number: i + 1 })}
             </button>
-            <button className="link" aria-label={t("terminal.close", { number: i + 1 })} title={t("terminal.closeThis")} onClick={() => close(shell.id)}>
-              ×
+            <button aria-label={t("terminal.close", { number: i + 1 })} title={t("terminal.closeThis")} onClick={() => close(shell.id)}>
+              <CloseIcon />
             </button>
           </span>
         ))}
-        <button className="link" onClick={open} title={t("terminal.openAnother")}>
+        <button className="terminal-new" onClick={open} title={t("terminal.openAnother")}>
           {t("terminal.new")}
         </button>
       </div>
       {shown ? (
         <>
           <p className="muted terminal-where">
-            <code>{shown.where}</code> · {t("terminal.leave")}
+            <PathEnds path={shown.where} />
+            <span>{t("terminal.leave")}</span>
           </p>
           <TerminalView key={shown.id} id={shown.id} onError={onError} />
         </>

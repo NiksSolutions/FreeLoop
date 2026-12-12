@@ -25,27 +25,51 @@
   border-radius: var(--r-md);
 }
 
-/* Tabs that do not fit wrap onto a second row rather than run under the close
-   button or out of sight: a badge, a Plan tab or longer words in another language
-   can each take the room the last one needed. */
+/* The tabs stay on one row: an icon and a name each where the names fit, the chosen
+   tab's name alone where only that fits, and icons alone in the narrowest panel
+   (fitTabs in SessionPanel.tsx sets data-names). A second row of tabs took a line
+   from every view at the panel's usual width. */
 .panel-tablist {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex: 1;
+  /* One height for every tab, whatever the size of its icon. */
+  align-items: stretch;
   gap: 2px;
   min-width: 0;
 }
 
 .panel-tabs .tab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: none;
   border-radius: var(--r-sm);
   background: none;
-  padding: 4px 5px;
+  padding: 5px 6px;
   color: var(--muted);
   font-size: calc(12.5rem / 14);
   white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
+}
+
+.panel-tabs .tab svg {
+  flex: none;
+}
+
+/* A name out of sight is still the tab's name to a screen reader, and to its tooltip. */
+.panel-tablist[data-names="chosen"] .tab:not(.tab-on) .tab-name,
+.panel-tablist[data-names="none"] .tab-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The session's settings are not one of its views: the gear sits at the strip's end. */
+.panel-tabs .tab-settings {
+  margin-left: auto;
 }
 
 .panel-tabs .tab:hover {
@@ -61,25 +85,40 @@
 
 .panel-close {
   flex: none;
-  align-self: flex-start;
-  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
   border: none;
   background: none;
-  font-size: 1.15em;
-  line-height: 1;
-  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  padding: 6px;
   color: var(--muted);
 }
 
+.panel-close:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
 .panel-tabs .badge {
-  margin-left: 5px;
   padding: 0 5px;
   line-height: 15px;
 }
 
+/* How many: changed files on the Diff tab, rules in a group. */
+.tab-count {
+  color: var(--faint);
+  font-size: calc(11rem / 14);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The view takes the panel's height, so a terminal or a file fills it, and names the
+   width its views lay themselves out by. */
 .panel-body {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 4px 14px 16px;
+  container: panel / inline-size;
 }
 
 .panel-body h3 {
@@ -87,6 +126,36 @@
   font-weight: var(--weight-strong);
   color: var(--muted);
   margin: 16px 0 8px;
+}
+
+/* A heading with what it offers at the row's end. */
+.panel-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: calc(12rem / 14);
+}
+
+.panel-quiet {
+  margin: 12px 0 0;
+}
+
+/* Adding a rule opens under the heading, with what a rule can and cannot do. */
+.panel-body .session-rule-form {
+  margin: 0 0 10px;
+}
+
+.session-rule-form p {
+  flex-basis: 100%;
+  margin: 0 0 4px;
+  font-size: calc(12rem / 14);
 }
 
 .panel-list {
@@ -100,26 +169,99 @@
 
 .panel-list button.link {
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .panel-list code {
   overflow-wrap: anywhere;
 }
 
+/* In the conversation a decision sits at its card's end; in a list it starts the row. */
+.panel-list .decision {
+  margin-left: 0;
+}
+
+/* What was decided: the call in the text's colour, on two lines at most, since a whole
+   question in the link's colour read as a wall; then how it went. */
+.panel-decision {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.panel-jump {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.panel-jump:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+
+/* The rules, by where they come from. */
+.panel-rule-group h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 12px 0 6px;
+  font-size: calc(12rem / 14);
+  font-weight: var(--weight-text);
+  color: var(--muted);
+}
+
+/* Allow or deny, the rule, and the button that removes it, in columns the whole
+   group shares: the first is as wide as its longest word, which is verbieten in
+   German, and every rule starts at the same place. */
+.panel-rule-group .panel-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  gap: 5px 8px;
+}
+
 .panel-rule {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-column: 1 / -1;
+  /* Without subgrid, each row keeps columns of its own. */
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
   column-gap: 8px;
   row-gap: 2px;
   align-items: baseline;
 }
 
-.panel-rule-meta {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  align-items: baseline;
+.panel-rule-tool {
+  color: var(--muted);
+}
+
+.panel-rule-remove {
+  align-self: start;
+  display: inline-flex;
+  padding: 3px;
+  border: none;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--faint);
+}
+
+.panel-rule-remove:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.panel-rule-note {
+  grid-column: 2 / -1;
   font-size: calc(12rem / 14);
 }
 
@@ -155,20 +297,37 @@
   color: var(--muted);
 }
 
+/* What can be changed is a row like those that only say: its name in the column of
+   names, and beside it a menu that looks like one. Small text over a bare value did
+   not read as something to change. */
 .session-settings-controls {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 6px 0;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 6px;
 }
 
 .session-settings-controls .session-control {
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: 9em minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  white-space: normal;
+}
+
+.session-settings-controls .session-control-name {
+  font-size: inherit;
 }
 
 .session-settings-controls .session-control select {
+  appearance: auto;
+  justify-self: start;
   max-width: 100%;
+  padding: 3px 8px;
+  font-size: inherit;
+  color: var(--text);
+  background: var(--input);
+  border-color: var(--input-border);
 }
 
 /* Protect a path (SEC-022): the path takes the room the rest leaves. */
@@ -200,6 +359,12 @@
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A link at the end of a value's line, such as Change, not on a line of its own. */
+.panel-info dd button.link {
+  margin-left: 6px;
+  font-size: calc(12rem / 14);
 }
 
 /* On narrow windows the panel floats over the conversation. */
