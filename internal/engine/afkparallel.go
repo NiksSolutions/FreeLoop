@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/session"
 	"github.com/FinanceNik/Freeloop/internal/store"
 )
@@ -315,8 +317,32 @@ func (e *Engine) failMerge(r config.AFKRun, s config.AFKStep, why string) {
 	})
 }
 
-// mergeTitle starts the title of an issue's merge task and session.
-func mergeTitle(issue string) string { return "Merge " + issue + ": " }
+// mergeTitle starts the title of an issue's merge task and session; again for the
+// second one, after the first was cut off, so that the two are told apart.
+func mergeTitle(issue string, again bool) string {
+	if again {
+		return "Merge " + issue + " again: "
+	}
+	return "Merge " + issue + ": "
+}
+
+// cutOff reports a session whose last turn was stopped rather than ended by its
+// agent: the app quit or was killed under it, which the next start records as a
+// turn cancelled, or someone stopped it.
+func (e *Engine) cutOff(ctx context.Context, sid string) bool {
+	stop, found := "", false
+	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
+		if ev.Type != event.TurnEnded {
+			return false
+		}
+		var d event.TurnEndedData
+		if json.Unmarshal(ev.Data, &d) == nil {
+			stop, found = d.StopReason, true
+		}
+		return true
+	})
+	return err == nil && found && harness.StopReason(stop) == harness.StopCancelled
+}
 
 // queueMerge queues the merge session of a step saved as merging and Starting, and
 // records its task.
@@ -326,7 +352,7 @@ func (e *Engine) queueMerge(ctx context.Context, r config.AFKRun, s config.AFKSt
 		"backlog": w.BacklogDir(), "issue": s.Path, "issueText": strings.TrimSpace(backlog.Body(b)), "branch": s.Branch, "runBranch": r.Branch,
 	})
 	q, err := e.AddTask(config.Task{
-		Title: mergeTitle(s.Issue) + s.Title, Prompt: strings.TrimSpace(prompt), ProjectRoot: r.ProjectRoot, ProfileID: r.ProfileID,
+		Title: mergeTitle(s.Issue, s.MergeRetried) + s.Title, Prompt: strings.TrimSpace(prompt), ProjectRoot: r.ProjectRoot, ProfileID: r.ProfileID,
 		Mode: r.Mode, EnvironmentID: r.EnvironmentID, Workflow: r.WorkflowID, Allow: slices.Clone(r.Allow), RunID: r.ID, Tags: []string{AFKTag, MergeTag},
 		ModelOption: r.ModelOption, Model: r.Model, EffortOption: r.EffortOption, Effort: r.Effort, ShareWorktreeOf: r.Anchor,
 	})
@@ -341,7 +367,8 @@ func (e *Engine) queueMerge(ctx context.Context, r config.AFKRun, s config.AFKSt
 // followMerge follows an issue's merge session through the queue's task. When the
 // session has ended, git says whether the issue is merged: its branch is in the
 // run's branch, no merge is in progress and nothing tracked is uncommitted in the
-// run's worktree. A session that ends without that is a failed merge.
+// run's worktree. A session that ends without that is a failed merge, unless it was
+// cut off, when one more merge session finishes what it left.
 func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKStep, anchor session.Session, w config.Workflow, now time.Time) {
 	q, err := e.Queue()
 	if err != nil {
@@ -355,7 +382,9 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 	if s.Starting {
 		// Saved before its task was made, and the run was cut off since: the task the
 		// queue has for it, or one.
-		if i := slices.IndexFunc(q.Tasks, func(t config.Task) bool { return t.RunID == r.ID && strings.HasPrefix(t.Title, mergeTitle(s.Issue)) }); i >= 0 {
+		if i := slices.IndexFunc(q.Tasks, func(t config.Task) bool {
+			return t.RunID == r.ID && strings.HasPrefix(t.Title, mergeTitle(s.Issue, s.MergeRetried))
+		}); i >= 0 {
 			task := q.Tasks[i].ID
 			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.MergeTask, st.Starting = task, false })
 		} else {
@@ -397,18 +426,38 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 			e.RemoveTask(t.ID)
 			e.failMerge(r, s, "a budget is reached, "+note)
 		}
-	case config.TaskFailed:
-		e.failMerge(r, s, "its merge session failed: "+cmp.Or(t.Note, "see the session"))
-	case config.TaskDone:
+	case config.TaskFailed, config.TaskDone:
+		// However its session ended, git says whether the issue is merged.
 		e.stopFinished(t.SessionID)
-		if why := merged(ctx, env, r.Branch, s.Branch); why != "" {
-			e.failMerge(r, s, "its merge session ended and "+why)
+		why := merged(ctx, env, r.Branch, s.Branch)
+		if why == "" {
+			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+				st.State, st.Merge, st.MergeID = config.StepQA, config.MergeSession, cmp.Or(st.MergeID, t.SessionID)
+			})
+			e.KickRuns()
 			return
 		}
-		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
-			st.State, st.Merge, st.MergeID = config.StepQA, config.MergeSession, cmp.Or(st.MergeID, t.SessionID)
-		})
-		e.KickRuns()
+		// A merge session cut off, as by the app stopping under it, may have left the
+		// merge half done in the run's worktree: one more finishes it, once. The step
+		// is saved as starting again before that session's task is made.
+		if !s.MergeRetried && e.cutOff(ctx, t.SessionID) {
+			if err := e.trySetStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+				st.MergeRetried, st.Starting, st.MergeTask, st.MergeID = true, true, "", ""
+				st.Note = strings.TrimSpace(st.Note + " Its merge session was cut off; another finishes the merge.")
+			}); err != nil {
+				afkWarn(err)
+				return
+			}
+			s.MergeRetried = true
+			e.queueMerge(ctx, r, s, w, env)
+			e.KickRuns()
+			return
+		}
+		if t.State == config.TaskFailed {
+			e.failMerge(r, s, "its merge session failed ("+cmp.Or(t.Note, "see the session")+") and "+why)
+			return
+		}
+		e.failMerge(r, s, "its merge session ended and "+why)
 	}
 }
 

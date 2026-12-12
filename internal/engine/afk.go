@@ -628,7 +628,7 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 				case s.MergeTask != "":
 					tasks = append(tasks, s.MergeTask)
 				case s.Starting:
-					starting = append(starting, mergeTitle(s.Issue))
+					starting = append(starting, mergeTitle(s.Issue, s.MergeRetried))
 				}
 			case s.State == config.StepReviewing:
 				note = "the run was stopped during its review"
@@ -739,8 +739,13 @@ func (e *Engine) runAFK(ctx context.Context, now time.Time) {
 		return
 	}
 	for _, r := range all.Runs {
-		if r.Active() {
+		switch {
+		case r.Active():
 			e.stepRun(ctx, r.ID, now)
+		case r.Parallel():
+			// A run that ended on the tick its last issue was merged, or whose save
+			// of an archive failed, still has those sessions to archive.
+			e.archiveMerged(ctx, r)
 		}
 	}
 }

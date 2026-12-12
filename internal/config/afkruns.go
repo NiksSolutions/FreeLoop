@@ -150,6 +150,10 @@ type AFKStep struct {
 	// that session, when the branch could not be fast-forwarded.
 	MergeTask string `json:"mergeTask,omitempty"`
 	MergeID   string `json:"mergeId,omitempty"`
+	// MergeRetried says a second merge session was started for the issue, since the
+	// first was cut off before the merge counted: the app stopped under it, say. There
+	// is no third.
+	MergeRetried bool `json:"mergeRetried,omitempty"`
 	// Archived says the issue's session was archived once its branch was in the
 	// run's branch, which removes its worktree and keeps its branch.
 	Archived  bool      `json:"archived,omitempty"`

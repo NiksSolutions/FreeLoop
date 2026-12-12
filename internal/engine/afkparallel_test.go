@@ -651,8 +651,9 @@ func mustEnv(t *testing.T, e *Engine, root string) environment.Environment {
 
 // noLoopRun starts a run of two issues at once in an engine with no schedule loop
 // and a paused queue, so each step is the test's: its two independent issues are
-// queued by the first move and do not start.
-func noLoopRun(t *testing.T) (*Engine, config.AFKRun) {
+// queued by the first move and do not start. more is added to each issue's text, and
+// allow are the commands allowed for the run's sessions.
+func noLoopRun(t *testing.T, more string, allow []string) (*Engine, config.AFKRun) {
 	t.Helper()
 	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1, ScheduleInterval: -1})
 	if err != nil {
@@ -660,11 +661,11 @@ func noLoopRun(t *testing.T) (*Engine, config.AFKRun) {
 	}
 	t.Cleanup(func() { e.Close() })
 	e, root := afkProject(t, e)
-	independent(t, root, "", "")
+	independent(t, root, more, more)
 	if _, err := e.SetQueue(true, 0); err != nil {
 		t.Fatal(err)
 	}
-	run, err := e.StartAFK(context.Background(), AFKStart{ProjectRoot: root, AtOnce: 2})
+	run, err := e.StartAFK(context.Background(), AFKStart{ProjectRoot: root, AtOnce: 2, Allow: allow})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -687,7 +688,7 @@ func runNow(t *testing.T, e *Engine, id string) config.AFKRun {
 // started are not started, and with nothing in flight it stops, saying which budget.
 func TestParallelRunWindsDownAtAReachedBudget(t *testing.T) {
 	ctx := context.Background()
-	e, run := noLoopRun(t)
+	e, run := noLoopRun(t, "", nil)
 	e.moveQueue()
 	if cur := runNow(t, e, run.ID); len(cur.Steps) != 2 || cur.Worktree == "" {
 		t.Fatalf("after the first move: %+v", cur)
@@ -723,7 +724,7 @@ func TestParallelRunWindsDownAtAReachedBudget(t *testing.T) {
 // taken back, not started.
 func TestParallelRunPausedStartsNothing(t *testing.T) {
 	ctx := context.Background()
-	e, run := noLoopRun(t)
+	e, run := noLoopRun(t, "", nil)
 	if _, err := e.PauseAFK(ctx, run.ID, true); err != nil {
 		t.Fatal(err)
 	}
@@ -834,7 +835,7 @@ func TestParallelRunStopStopsItsSessions(t *testing.T) {
 // step of a run of one issue at a time, is not archived.
 func TestParallelRunKeepsAWorktreeWithUncommittedWork(t *testing.T) {
 	ctx := context.Background()
-	e, run := noLoopRun(t)
+	e, run := noLoopRun(t, "", nil)
 	e.moveQueue()
 	root := runNow(t, e, run.ID).ProjectRoot
 	var made []session.Session

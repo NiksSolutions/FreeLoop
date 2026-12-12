@@ -1,6 +1,6 @@
 ---
 title: A parallel run goes on after the app was stopped
-status: open
+status: done
 type: afk
 blockedBy: [126-a-merge-session-for-what-cannot-be-fast-forwarded]
 prd: parallel-afk-runs
@@ -20,3 +20,10 @@ An app stopped or crashed in the middle of a parallel run goes on from what its 
 ## Notes
 - The serial run's pattern (`afk_starting_test.go`, `recoverStarting`): save the intent before the act, and read the truth back from the queue, the store and git.
 - NFR-REL-005 holds as it is: sessions are in the crash ledger already.
+
+## Done
+- New here: one more merge session after one cut off ("Merge <issue> again", told to finish a merge in progress), a merge counted from git however its session ended (a merge session that ended in an error counted as failed before, merged or not), and an archive done on a later tick, for an ended run too. The rest held already and is now tested.
+- "Cut off" is a merge session whose last turn ended as cancelled. The next start records that for a turn the app stopped or was killed under; a turn the user stopped is the same, so stopping a merge session by hand also gets one more. Once only: the step keeps that it was retried.
+- The restart is tested by closing an engine in order while a merge session waits for an approval and opening another on the same data folder. A killed process was not tried; the next start's recovery ends its open turn as cancelled, which is the state the test reaches.
+- The merge left in progress is made by hand in the test: a real conflict in the run's worktree, the earlier session recorded as cut off.
+- The app's own prompt for a merge now says to finish a merge in progress rather than start another; a workflow file with a merge prompt of its own should say so too.
