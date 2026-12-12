@@ -70,6 +70,9 @@ func TestWorkflowValidation(t *testing.T) {
 		{"auto", "name: x\nstages:\n  - command: go\n    title: Go\n    mode: auto\n    prompt: x\n", "never turns asking off"},
 		{"afk bypass", ok + "afk:\n  mode: bypass\n", "afk.mode"},
 		{"afk plan", ok + "afk:\n  mode: plan\n", "afk.mode"},
+		{"none at once", ok + "afk:\n  atOnce: 0\n", "afk.atOnce"},
+		{"fewer than none at once", ok + "afk:\n  atOnce: -2\n", "afk.atOnce"},
+		{"words at once", ok + "afk:\n  atOnce: two\n", "line 7"},
 		{"twice", "name: x\nstages:\n  - {command: go, title: Go, prompt: x}\n  - {command: go, title: Again, prompt: y}\n", "used twice"},
 		{"reserved", "name: x\nstages:\n  - {command: plan, title: Plan, prompt: x}\n", "app's own"},
 		{"placeholder", "name: x\nstages:\n  - {command: go, title: Go, prompt: \"{{secret}}\"}\n", "{{secret}} is not a placeholder"},
@@ -155,5 +158,29 @@ func TestWorkflowMergePrompt(t *testing.T) {
 	w.AFK.MergePrompt = "Merge {{commits}}."
 	if err := w.Validate(); err == nil || !strings.Contains(err.Error(), "afk.mergePrompt") {
 		t.Errorf("a placeholder a merge has not: %v", err)
+	}
+}
+
+// WFL-007: a workflow may say how many issues its run works on at once; one unless it
+// does, which is what a workflow approved before the setting existed still is, with
+// the fingerprint it was approved with; a number is part of what is approved.
+func TestWorkflowIssuesAtOnce(t *testing.T) {
+	ok := "name: Mine\nstages:\n  - command: go\n    title: Go\n    prompt: \"Do {{input}}\"\n"
+	plain, err := ParseWorkflow("mine", []byte(ok))
+	if err != nil || plain.IssuesAtOnce() != 1 {
+		t.Fatalf("without the setting: %d at once, %v", plain.IssuesAtOnce(), err)
+	}
+	if b, _ := json.Marshal(plain); strings.Contains(string(b), "atOnce") {
+		t.Error("a workflow without the setting names it in what its fingerprint is made of")
+	}
+	two, err := ParseWorkflow("mine", []byte(ok+"afk:\n  atOnce: 2\n"))
+	if err != nil || two.IssuesAtOnce() != 2 {
+		t.Fatalf("with atOnce: 2: %d at once, %v", two.IssuesAtOnce(), err)
+	}
+	if two.Fingerprint() == plain.Fingerprint() {
+		t.Error("how many at once is not part of the fingerprint")
+	}
+	if w := BuiltinWorkflows()[0]; w.IssuesAtOnce() != 1 {
+		t.Errorf("the built-in workflow works on %d at once", w.IssuesAtOnce())
 	}
 }

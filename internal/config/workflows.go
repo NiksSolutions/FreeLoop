@@ -95,6 +95,11 @@ type WorkflowAFK struct {
 	Sandbox bool `yaml:"sandbox,omitempty" json:"sandbox"`
 	// MaxIssues caps the issues of one run; DefaultMaxIssues when 0.
 	MaxIssues int `yaml:"maxIssues,omitempty" json:"maxIssues"`
+	// AtOnce is how many issues a run works on at once unless told otherwise when it
+	// is started (WFL-007): 1 when left out, and never more than the queue's limit.
+	// Left out of the JSON when it is, so a workflow approved before it existed keeps
+	// its fingerprint.
+	AtOnce *int `yaml:"atOnce,omitempty" json:"atOnce,omitempty"`
 	// Commands are shell rule patterns the run will want allowed, such as
 	// "git commit *", offered for the user to allow up front.
 	Commands []string `yaml:"commands,omitempty" json:"commands"`
@@ -190,6 +195,14 @@ func (w Workflow) IssueCap() int {
 		return DefaultMaxIssues
 	}
 	return w.AFK.MaxIssues
+}
+
+// IssuesAtOnce is how many issues an AFK run works on at once unless told otherwise.
+func (w Workflow) IssuesAtOnce() int {
+	if w.AFK.AtOnce == nil {
+		return 1
+	}
+	return *w.AFK.AtOnce
 }
 
 // AFKMode is the mode the AFK run's sessions start in.
@@ -288,6 +301,8 @@ func (w Workflow) Validate() error {
 		return fmt.Errorf("afk.mode: %q must be ask or accept_edits; an unattended run never turns asking off", a.Mode)
 	case a.MaxIssues < 0 || a.MaxIssues > 100:
 		return fmt.Errorf("afk.maxIssues: %d must be between 1 and 100", a.MaxIssues)
+	case a.AtOnce != nil && (*a.AtOnce < 1 || *a.AtOnce > 100):
+		return fmt.Errorf("afk.atOnce: %d must be between 1 and 100; a run works on no more at once than the queue's limit", *a.AtOnce)
 	case a.Profile != "" && !idPattern.MatchString(a.Profile):
 		return fmt.Errorf("afk.profile: %q is not a profile's ID", a.Profile)
 	case a.Skill != "" && !skillName.MatchString(a.Skill):

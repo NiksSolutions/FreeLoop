@@ -2360,6 +2360,15 @@ export const en = {
     one: "One fresh session per unblocked AFK issue, one at a time, in a worktree of the run's own, in {mode} mode, sandboxed where your system offers it, at most {count} issue a run.",
     other: "One fresh session per unblocked AFK issue, one at a time, in a worktree of the run's own, in {mode} mode, sandboxed where your system offers it, at most {count} issues a run.",
   },
+  // {atOnce} is how many issues a run works on at once; {count} the most it takes on.
+  "workflows.afk.planSeveral": {
+    one: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, at most {count} issue a run.",
+    other: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, at most {count} issues a run.",
+  },
+  "workflows.afk.planSeveralSandboxed": {
+    one: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, sandboxed where your system offers it, at most {count} issue a run.",
+    other: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, sandboxed where your system offers it, at most {count} issues a run.",
+  },
   "workflows.afk.review": "Each finished issue is reviewed by a second agent before it waits for your QA.",
   "workflows.afk.noReview": "Finished issues are not reviewed.",
   // {commands} are the commands, as code, joined by commas.
@@ -2384,6 +2393,7 @@ export const en = {
   "afk.dialog.atOnce": "Issues at once",
   "afk.dialog.atOnceRange": "From 1 to {max}, the queue's limit.",
   "afk.dialog.atOnceHint": "Each issue works in a worktree of its own and reaches the run's branch once it is done and reviewed: moved forward when nothing else came in between, and otherwise merged by a session that resolves conflicts and runs the tests.",
+  "afk.dialog.atOnceCapped": "The workflow asks for {asked} at once; the queue's limit is {max}.",
   // {reason} is the engine's, as given, such as an agent's limit.
   "afk.dialog.held": "Its first issue would wait: {reason}. Pick a profile on another agent to start now.",
   "afk.dialog.queuePaused": "The queue is paused: the run's issues wait until you resume it on the Queue page.",

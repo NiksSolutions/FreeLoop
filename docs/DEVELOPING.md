@@ -331,6 +331,7 @@ afk:
   mode: accept_edits          # ask or accept_edits
   sandbox: true               # the sandboxed environment where there is one
   maxIssues: 10
+  atOnce: 2                   # optional: issues a run works on at once unless told otherwise (WFL-007); 1 when left out, never more than the queue's limit
   commands: ["git commit *"]  # shell rule patterns offered to allow up front for the run's sessions
   skill: work-an-issue
   prompt: "Your issue is {{issue}}: {{issueText}} ..."

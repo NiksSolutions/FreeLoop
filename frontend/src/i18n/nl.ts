@@ -2109,6 +2109,14 @@ export const nl = translationOf<typeof en>()({
     one: "Eén nieuwe sessie per niet-geblokkeerd AFK-issue, één tegelijk, in een eigen worktree van de run, in de modus ‘{mode}’, in een sandbox waar het systeem die biedt, hoogstens {count} issue per run.",
     other: "Eén nieuwe sessie per niet-geblokkeerd AFK-issue, één tegelijk, in een eigen worktree van de run, in de modus ‘{mode}’, in een sandbox waar het systeem die biedt, hoogstens {count} issues per run.",
   },
+  "workflows.afk.planSeveral": {
+    one: "Eén nieuwe sessie per niet-geblokkeerd AFK-issue, tot {atOnce} tegelijk, tenzij bij het starten anders gekozen, elk in een eigen worktree, in de modus ‘{mode}’, hoogstens {count} issue per run.",
+    other: "Eén nieuwe sessie per niet-geblokkeerd AFK-issue, tot {atOnce} tegelijk, tenzij bij het starten anders gekozen, elk in een eigen worktree, in de modus ‘{mode}’, hoogstens {count} issues per run.",
+  },
+  "workflows.afk.planSeveralSandboxed": {
+    one: "Eén nieuwe sessie per niet-geblokkeerd AFK-issue, tot {atOnce} tegelijk, tenzij bij het starten anders gekozen, elk in een eigen worktree, in de modus ‘{mode}’, in een sandbox waar het systeem die biedt, hoogstens {count} issue per run.",
+    other: "Eén nieuwe sessie per niet-geblokkeerd AFK-issue, tot {atOnce} tegelijk, tenzij bij het starten anders gekozen, elk in een eigen worktree, in de modus ‘{mode}’, in een sandbox waar het systeem die biedt, hoogstens {count} issues per run.",
+  },
   "workflows.afk.review": "Elk afgerond issue krijgt een review door een tweede agent voordat het op QA wacht.",
   "workflows.afk.noReview": "Afgeronde issues krijgen geen review.",
   "workflows.afk.commands": "Naast de tests en typecontroles van het project wil de run deze opdrachten, die bij het starten voor de run kunnen worden toegestaan: {commands}.",
@@ -2128,6 +2136,7 @@ export const nl = translationOf<typeof en>()({
   "afk.dialog.atOnce": "Issues tegelijk",
   "afk.dialog.atOnceRange": "Van 1 tot {max}, de limiet van de wachtrij.",
   "afk.dialog.atOnceHint": "Elk issue werkt in een eigen worktree en komt in de branch van de run zodra het klaar en beoordeeld is: vooruitgezet als er niets tussen kwam, en anders samengevoegd door een sessie die conflicten oplost en de tests draait.",
+  "afk.dialog.atOnceCapped": "De werkstroom vraagt {asked} tegelijk; de limiet van de wachtrij is {max}.",
   "afk.dialog.held": "Het eerste issue zou wachten: {reason}. Om nu te starten een profiel met een andere agent kiezen.",
   "afk.dialog.queuePaused": "De wachtrij is gepauzeerd: de issues van de run wachten tot die op de pagina ‘Wachtrij’ wordt hervat.",
   "afk.dialog.unmerged": "Eerst {branch} na de QA samenvoegen of verwijderen: een nieuwe run begint bij de hoofdcheckout, waar de issues van de vorige run nog open staan, en zou ze opnieuw doen.",

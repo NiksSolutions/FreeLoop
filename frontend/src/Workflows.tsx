@@ -168,7 +168,9 @@ export default function Workflows({ config, version, onSaved, onError }: Props) 
             <>
               <h4>{t("workflows.afkRun")}</h4>
               <p className="muted">
-                {t(w.afk.sandbox ? "workflows.afk.planSandboxed" : "workflows.afk.plan", { mode: modeName(w.afk.mode || "accept_edits"), count: w.afk.maxIssues || 10 })}{" "}
+                {(w.afk.atOnce ?? 1) > 1
+                  ? t(w.afk.sandbox ? "workflows.afk.planSeveralSandboxed" : "workflows.afk.planSeveral", { mode: modeName(w.afk.mode || "accept_edits"), count: w.afk.maxIssues || 10, atOnce: w.afk.atOnce ?? 1 })
+                  : t(w.afk.sandbox ? "workflows.afk.planSandboxed" : "workflows.afk.plan", { mode: modeName(w.afk.mode || "accept_edits"), count: w.afk.maxIssues || 10 })}{" "}
                 {w.review.off ? t("workflows.afk.noReview") : t("workflows.afk.review")}
               </p>
               {(w.afk.commands ?? []).length > 0 && (

@@ -897,3 +897,76 @@ func TestParallelRunKeepsAWorktreeWithUncommittedWork(t *testing.T) {
 		t.Errorf("archived twice: %q", again.Steps[0].Note)
 	}
 }
+
+// afkWorkflowFile saves a workflow file with an AFK stage and the settings given
+// under afk, and approves it.
+func afkWorkflowFile(t *testing.T, e *Engine, id, name, afk string) {
+	t.Helper()
+	dir := filepath.Join(e.dataDir, config.WorkflowsDir)
+	os.MkdirAll(dir, 0o700)
+	w := config.BuiltinWorkflows()[0]
+	body := "name: " + name + "\nstages:\n  - {command: afk, title: Run, kind: afk}\nafk:\n" + afk + "  commands: [\"git add *\", \"git commit *\"]\n  prompt: |\n" + indent(w.AFK.Prompt) + "review:\n  off: true\n"
+	if err := os.WriteFile(filepath.Join(dir, id+".yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.loadWorkflows()
+	for _, s := range e.ListWorkflows(context.Background()) {
+		if s.ID == id {
+			if _, err := e.ApproveWorkflow(context.Background(), id, s.Fingerprint); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatalf("the workflow %s was not loaded", id)
+}
+
+// WFL-007: a workflow file says how many issues its run works on at once. The start
+// dialog opens with that number, and a run started without one, as a schedule or /afk
+// starts it, works on that many. A number above the queue's limit is brought down to
+// it, and the plan says what the workflow asked for.
+func TestParallelRunTakesTheWorkflowsNumber(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	independent(t, root, "", "")
+	afkWorkflowFile(t, e, "pair", "Two at once", "  atOnce: 2\n")
+	plan, err := e.PrepareAFK(ctx, root, "pair")
+	if err != nil || plan.Problem != "" || plan.AtOnce != 2 || plan.AtOnceWorkflow != 2 {
+		t.Fatalf("plan = %+v, %v", plan, err)
+	}
+	// One left out, and the built-in workflow, are one at a time.
+	if plan, _ := e.PrepareAFK(ctx, root, ""); plan.AtOnce != 1 || plan.AtOnceWorkflow != 1 {
+		t.Errorf("the built-in workflow: %d at once", plan.AtOnce)
+	}
+	// Above the queue's limit, it is the limit.
+	afkWorkflowFile(t, e, "many", "Five at once", "  atOnce: 5\n")
+	if plan, _ := e.PrepareAFK(ctx, root, "many"); plan.AtOnce != config.DefaultQueueLimit || plan.AtOnceWorkflow != 5 || plan.AtOnceMax != config.DefaultQueueLimit {
+		t.Errorf("five at once under a queue of %d: %d at once, the workflow's %d", config.DefaultQueueLimit, plan.AtOnce, plan.AtOnceWorkflow)
+	}
+	// Started with no number, as schedules.go's run and /afk start it.
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, WorkflowID: "pair", Allow: afkAllowMerge, StartedBy: "schedule"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.AtOnce != 2 {
+		t.Fatalf("the run works on %d at once", run.AtOnce)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunFinished || len(run.Steps) != 2 {
+		t.Fatalf("run = %+v", run)
+	}
+	// Two at once: the second to finish needed a merge, which one at a time never does.
+	if !slices.ContainsFunc(run.Steps, func(s config.AFKStep) bool { return s.Merge == config.MergeSession }) {
+		t.Errorf("no issue was merged by a merge session: %+v", run.Steps)
+	}
+	// A number given when starting wins over the workflow's.
+	e2, root2 := afkEngine(t)
+	afkWorkflowFile(t, e2, "pair", "Two at once", "  atOnce: 2\n")
+	if _, err := e2.SetQueue(true, 0); err != nil {
+		t.Fatal(err)
+	}
+	one, err := e2.StartAFK(ctx, AFKStart{ProjectRoot: root2, WorkflowID: "pair", AtOnce: 1})
+	if err != nil || one.AtOnce != 1 {
+		t.Errorf("told one at a time: %+v %v", one, err)
+	}
+}

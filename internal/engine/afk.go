@@ -139,11 +139,13 @@ type AFKPlan struct {
 	EnvironmentNote string `json:"environmentNote"`
 	Mode            string `json:"mode"`
 	MaxIssues       int    `json:"maxIssues"`
-	// AtOnce is how many issues a run works on at once unless told otherwise, and
-	// AtOnceMax the most it can be told: the queue's limit (WFL-007).
-	AtOnce    int          `json:"atOnce"`
-	AtOnceMax int          `json:"atOnceMax"`
-	Commands  []AFKCommand `json:"commands"`
+	// AtOnce is how many issues a run works on at once unless told otherwise: the
+	// workflow's number (AtOnceWorkflow, 1 unless its file says more), brought down
+	// to AtOnceMax, the most a run can be told: the queue's limit (WFL-007).
+	AtOnce         int          `json:"atOnce"`
+	AtOnceMax      int          `json:"atOnceMax"`
+	AtOnceWorkflow int          `json:"atOnceWorkflow"`
+	Commands       []AFKCommand `json:"commands"`
 	// Running is the project's run going on, if any.
 	Running *config.AFKRun `json:"running"`
 	// QueuePaused says the queue is paused, so the run's issues wait until it is
@@ -290,7 +292,7 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 		return AFKPlan{}, err
 	}
 	plan := AFKPlan{ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, WorkflowName: w.Name, Mode: w.AFKMode(), MaxIssues: w.IssueCap(), Commands: []AFKCommand{}, ReviewOff: w.Review.Off,
-		AtOnce: 1, AtOnceMax: config.DefaultQueueLimit}
+		AtOnce: 1, AtOnceMax: config.DefaultQueueLimit, AtOnceWorkflow: w.IssuesAtOnce()}
 	if !slices.ContainsFunc(w.Stages, func(s config.WorkflowStage) bool { return s.StageKind() == config.StageAFK }) {
 		plan.Problem = w.Name + " has no AFK stage."
 		return plan, nil
@@ -309,6 +311,7 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 	if q, err := e.Queue(); err == nil {
 		plan.QueuePaused, plan.AtOnceMax = q.Paused, q.RunLimit()
 	}
+	plan.AtOnce = min(plan.AtOnceWorkflow, plan.AtOnceMax)
 	plan.Held = e.limitNote(ctx, project.Root, plan.ProfileID)
 	if r := e.lastRun(project.ID); r != nil && r.Active() {
 		plan.Running = r

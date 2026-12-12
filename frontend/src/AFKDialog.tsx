@@ -207,6 +207,11 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
                 ) : (
                   several > 1 && <span className="muted">{t("afk.dialog.atOnceHint")}</span>
                 )}
+                {plan.atOnceWorkflow > plan.atOnceMax && (
+                  <span className="muted" role="status">
+                    {t("afk.dialog.atOnceCapped", { asked: plan.atOnceWorkflow, max: plan.atOnceMax })}
+                  </span>
+                )}
               </label>
             </div>
             {offered.length > 0 && (

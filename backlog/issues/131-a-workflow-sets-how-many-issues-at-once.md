@@ -1,6 +1,6 @@
 ---
 title: A workflow file sets how many issues at once
-status: open
+status: done
 type: afk
 blockedBy: [125-two-issues-at-once-fast-forwarded]
 prd: parallel-afk-runs
@@ -18,3 +18,9 @@ A workflow file may name how many issues its AFK run works on at once. The start
 
 ## Notes
 - PRD decision 1. The Workflows page shows the number with the workflow's other AFK settings. Update WFL-001's format in the documents.
+
+## Done
+- The setting is `afk.atOnce`. It is left out of a workflow's fingerprint when the file has none, so files approved before keep their approval; with a number it is part of what is approved.
+- Left out is one at a time; `atOnce: 0` is refused, as a negative number is, and a word fails with the file's line.
+- A run started with no number takes the workflow's, which is how a schedule and `/afk` start one (`schedules.go` passes none). The test starts such a run directly; it does not wait for a schedule to fire.
+- The plan carries the workflow's number beside the one it opens with, so the dialog can say when the queue's limit brought it down. That note and the Workflows page's "up to N at a time" have no test of their own beyond the type check.

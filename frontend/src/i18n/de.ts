@@ -2116,6 +2116,14 @@ export const de = translationOf<typeof en>()({
     one: "Eine neue Sitzung je nicht blockiertem AFK-Issue, eine nach der anderen, in einem eigenen Worktree des Laufs, im Modus „{mode}“, in einer Sandbox, wo das System eine bietet, höchstens {count} Issue pro Lauf.",
     other: "Eine neue Sitzung je nicht blockiertem AFK-Issue, eine nach der anderen, in einem eigenen Worktree des Laufs, im Modus „{mode}“, in einer Sandbox, wo das System eine bietet, höchstens {count} Issues pro Lauf.",
   },
+  "workflows.afk.planSeveral": {
+    one: "Eine neue Sitzung je nicht blockiertem AFK-Issue, bis zu {atOnce} gleichzeitig, sofern beim Start nichts anderes gewählt wird, jede in einem eigenen Worktree, im Modus „{mode}“, höchstens {count} Issue pro Lauf.",
+    other: "Eine neue Sitzung je nicht blockiertem AFK-Issue, bis zu {atOnce} gleichzeitig, sofern beim Start nichts anderes gewählt wird, jede in einem eigenen Worktree, im Modus „{mode}“, höchstens {count} Issues pro Lauf.",
+  },
+  "workflows.afk.planSeveralSandboxed": {
+    one: "Eine neue Sitzung je nicht blockiertem AFK-Issue, bis zu {atOnce} gleichzeitig, sofern beim Start nichts anderes gewählt wird, jede in einem eigenen Worktree, im Modus „{mode}“, in einer Sandbox, wo das System eine bietet, höchstens {count} Issue pro Lauf.",
+    other: "Eine neue Sitzung je nicht blockiertem AFK-Issue, bis zu {atOnce} gleichzeitig, sofern beim Start nichts anderes gewählt wird, jede in einem eigenen Worktree, im Modus „{mode}“, in einer Sandbox, wo das System eine bietet, höchstens {count} Issues pro Lauf.",
+  },
   "workflows.afk.review": "Jedes fertige Issue bekommt ein Review durch einen zweiten Agenten, bevor es auf die QA wartet.",
   "workflows.afk.noReview": "Fertige Issues bekommen kein Review.",
   "workflows.afk.commands": "Neben den Tests und Typprüfungen des Projekts wird er diese Befehle brauchen, die sich beim Start für den Lauf erlauben lassen: {commands}.",
@@ -2135,6 +2143,7 @@ export const de = translationOf<typeof en>()({
   "afk.dialog.atOnce": "Issues gleichzeitig",
   "afk.dialog.atOnceRange": "Von 1 bis {max}, dem Limit der Warteschlange.",
   "afk.dialog.atOnceHint": "Jedes Issue arbeitet in einem eigenen Worktree und kommt in den Branch des Laufs, sobald es erledigt und geprüft ist: vorgerückt, wenn nichts dazwischenkam, sonst zusammengeführt von einer Sitzung, die Konflikte auflöst und die Tests ausführt.",
+  "afk.dialog.atOnceCapped": "Der Arbeitsablauf sieht {asked} gleichzeitig vor; das Limit der Warteschlange ist {max}.",
   "afk.dialog.held": "Das erste Issue würde warten: {reason}. Für einen sofortigen Start ein Profil mit einem anderen Agenten wählen.",
   "afk.dialog.queuePaused": "Die Warteschlange ist pausiert: Die Issues des Laufs warten, bis sie auf der Seite „Warteschlange“ fortgesetzt wird.",
   "afk.dialog.unmerged": "Zuerst {branch} nach der QA zusammenführen oder löschen: Ein neuer Lauf beginnt beim Haupt-Checkout, in dem die Issues des letzten Laufs noch offen sind, und würde sie noch einmal erledigen.",
