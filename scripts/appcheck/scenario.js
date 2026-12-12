@@ -3139,6 +3139,27 @@ await step("a run works on two issues at once and merges them", async () => {
   check("QA done moves both to Done", column(card("008")) === "Done" && column(card("009")) === "Done");
 });
 
+// GUI-005, HRN-018: the Diff tab with changed files in a trusted project. It failed to
+// draw there (React's error 440; seen in 1.0.4): the review by a second agent read the
+// session's profile inside a state update, which React runs while it draws. No step
+// opened the Diff tab on changed files, so nothing saw it.
+await step("the Diff tab draws a trusted project's changed files", async () => {
+  openSession("Check pile");
+  await until("the conversation", () => /Check pile/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane().querySelector(".conversation"), 8000);
+  await turn("Check pile");
+  const panelButton = named(".session-actions button", "Panel", activePane());
+  if (panelButton.getAttribute("aria-pressed") !== "true") panelButton.click();
+  (await until("the Diff tab", () => document.querySelector("#panel-tab-diff"), 8000)).click();
+  // The profiles for a second agent's review arrive after the files: wait for them, or
+  // for the pane to fail.
+  await until("the diff with its review, or a failure", () => document.querySelector(".pane-failed") ?? (document.querySelector(".diff-files li") && document.querySelector(".agent-review select option")), 20000).catch(() => null);
+  await sleep(500);
+  const failed = document.querySelector(".pane-failed");
+  check("the Diff tab lists the changed files", !failed && all(".diff-files li").length > 0, failed?.textContent.slice(0, 300) ?? document.querySelector("#panel-body")?.textContent.slice(0, 200));
+  check("and offers a second agent's review, with a profile chosen", !failed && !!document.querySelector(".agent-review select")?.value, failed?.textContent.slice(0, 120) ?? document.querySelector(".agent-review")?.textContent.slice(0, 160));
+  withText(".panel-tabs [role=tab]", "Approvals")?.click();
+});
+
 // However short the window, only the parts scroll, never the page: text for screen
 // readers below a scrolled list once stretched it.
 await step("the page itself never scrolls", async () => {

@@ -28,9 +28,12 @@ export default function AgentReview({ session, gitKey, onMessage, onError }: { s
     Promise.resolve(EngineService.ListProfiles())
       .then((list) => {
         const all = list ?? [];
+        // Read here and not in the update below: React runs that while it draws, where
+        // an effect's event may not be called, and the pane failed (React's error 440).
+        const own = ownProfile();
         setProfiles(all);
         // Another profile than the session's is the point of a second opinion.
-        setProfileId((id) => id || all.find((p) => p.id !== ownProfile())?.id || all[0]?.id || "");
+        setProfileId((id) => id || all.find((p) => p.id !== own)?.id || all[0]?.id || "");
       })
       .catch(failed);
   }, [session.id, gitKey]);
