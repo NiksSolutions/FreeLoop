@@ -172,7 +172,10 @@ printf '{"v":1,"seq":'$seq',"ts":"2026-01-01T00:00:00Z","sid":"%s","type":"agent
 restart_app "$DATA/app-boom.log"
 
 # A project with seven finished issues, for the Board's Done column, its cap and the
-# filter between projects (GUI-016); the check trusts it from its session.
+# filter between projects (GUI-016); the check trusts it from its session. And two open
+# ones that do not depend on each other, for a run of two issues at once (WFL-007); each
+# has the demo's agent ask a question before it starts, and before its merge, so the
+# check sees both wait at the same time and a merge wait.
 mkdir -p "$DATA/projects/pile/backlog/issues"
 git -C "$DATA/projects/pile" init -q
 for n in 1 2 3 4 5 6 7; do
@@ -181,6 +184,12 @@ done
 # One carries markup that must not run, as the viewer's Markdown file does: an issue's text is
 # an agent's, so it reaches the panel through the Markdown renderer.
 printf '\n<img src=x onerror="window.pwned=1">\n' >> "$DATA/projects/pile/backlog/issues/001-finished-1.md"
+for half in 008-left 009-right; do
+  printf -- '---\ntitle: The %s half\nstatus: open\ntype: afk\nblockedBy: []\n---\n\n## What\nThe %s half, end to end.\n\nAsk which name the work file should have before starting.\n' "${half#*-}" "${half#*-}" > "$DATA/projects/pile/backlog/issues/$half.md"
+done
+# The run's agents and the app commit there, whatever this Mac's own git identity.
+git -C "$DATA/projects/pile" config user.name check
+git -C "$DATA/projects/pile" config user.email check@example.com
 git -C "$DATA/projects/pile" add .
 git -C "$DATA/projects/pile" -c user.name=check -c user.email=check@example.com commit -q -m "Seven finished issues"
 "$APP" new "$DATA/projects/pile" -title "Check pile" -provider demo -model scripted -mode ask >/dev/null
@@ -256,6 +265,22 @@ if grep -q 'codeWeight: 300' "$FREELOOP_HOME/config.yaml" && ! grep -q 'textWeig
   echo "ok    the fonts' weights are in config.yaml" >> "$OUT/results.txt"
 else
   echo "FAIL  the fonts' weights are in config.yaml" >> "$OUT/results.txt"
+  status=1
+fi
+# WFL-007: the run of two issues at once left one branch with both issues' commits, and
+# of the worktrees only the run's own beside the project's checkout.
+run_branch=$(git -C "$DATA/projects/pile" for-each-ref --format='%(refname:short)' 'refs/heads/freeloop/afk-run-*' | head -1)
+run_log=$([ -z "$run_branch" ] || git -C "$DATA/projects/pile" log --format=%s "$run_branch")
+if printf '%s\n' "$run_log" | grep -q '^008-left: done$' && printf '%s\n' "$run_log" | grep -q '^009-right: done$'; then
+  echo "ok    the run of two at once has both issues' commits on its branch" >> "$OUT/results.txt"
+else
+  echo "FAIL  the run of two at once has both issues' commits on its branch: ${run_branch:-no branch}: $(printf '%s' "$run_log" | tr '\n' '|')" >> "$OUT/results.txt"
+  status=1
+fi
+if [ "$(git -C "$DATA/projects/pile" worktree list | wc -l | tr -d ' ')" = 2 ] && [ "$(git -C "$DATA/projects/pile" for-each-ref 'refs/heads/freeloop/afk-00*' | wc -l | tr -d ' ')" = 2 ]; then
+  echo "ok    its merged issues' worktrees are gone and their branches kept" >> "$OUT/results.txt"
+else
+  echo "FAIL  its merged issues' worktrees are gone and their branches kept: $(git -C "$DATA/projects/pile" worktree list | tr '\n' '|') $(git -C "$DATA/projects/pile" for-each-ref --format='%(refname:short)' refs/heads/freeloop | tr '\n' '|')" >> "$OUT/results.txt"
   status=1
 fi
 cat "$OUT/results.txt"

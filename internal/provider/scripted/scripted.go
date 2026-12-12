@@ -290,7 +290,15 @@ func mergeStep(prompt string, pos int) Step {
 	if strings.Contains(prompt, LeaveMergeMarker) {
 		return Step{Text: "This merge is for a person; I have merged nothing."}
 	}
-	steps := []Step{{Text: "Merging the issue's branch into the run's branch.", Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git merge --no-edit " + m[1]}}}}}
+	steps := []Step{}
+	// An issue whose session asks before it starts has a merge that asks too, so the
+	// app check sees a merge wait for the user on the issue's card.
+	if strings.Contains(prompt, askMarker) {
+		steps = append(steps, Step{Text: "One question before I merge.", Calls: []Call{{Name: "ask_user", Input: map[string]any{"questions": []map[string]any{
+			{"question": "Merge it into the run's branch now?", "header": "Merge", "options": []map[string]any{{"label": "Merge it"}, {"label": "Not yet"}}},
+		}}}}})
+	}
+	steps = append(steps, Step{Text: "Merging the issue's branch into the run's branch.", Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git merge --no-edit " + m[1]}}}})
 	if strings.Contains(prompt, ShareMarker) {
 		steps = append(steps,
 			Step{Text: "Both wrote work/shared.txt; it keeps both.", Calls: []Call{{Name: "write_file", Input: map[string]any{"path": "work/shared.txt", "content": "Merged by a merge session.\n"}}}},

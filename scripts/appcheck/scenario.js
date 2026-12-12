@@ -3018,7 +3018,7 @@ await step("the Board's rows collapse, a filter picks a project, and Done is cap
   // A row collapses: its columns go, its header and counts stay, and it stays so.
   named("button", "Collapse pile", rowOf("pile")).click();
   await until("the row folded", () => all(".board-col", rowOf("pile")).length === 0, 4000);
-  check("a collapsed row keeps its header and counts", !!rowOf("pile").querySelector(".board-lane-title strong") && rowOf("pile").textContent.includes("0 open") && !!named("button", "Expand pile", rowOf("pile")), rowOf("pile").textContent.slice(0, 80));
+  check("a collapsed row keeps its header and counts", !!rowOf("pile").querySelector(".board-lane-title strong") && rowOf("pile").textContent.includes("2 open") && !!named("button", "Expand pile", rowOf("pile")), rowOf("pile").textContent.slice(0, 80));
   check("the other row is not folded", all(".board-col", rowOf("workflow")).length === 4);
   check("the choice is kept in the browser's storage", (() => { try { return JSON.parse(localStorage.getItem("freeloop:board-collapsed") ?? "[]").length === 1; } catch { return false; } })(), localStorage.getItem("freeloop:board-collapsed"));
   named(".footer-links button", "Queue").click();
@@ -3039,6 +3039,100 @@ await step("the Board's rows collapse, a filter picks a project, and Done is cap
   named("button", "Expand pile", rowOf("pile")).click();
   await until("the row open", () => all(".board-col", rowOf("pile")).length === 4, 4000);
   check("an expanded row has its columns again", all(".board-col", rowOf("pile")).length === 4);
+});
+
+// WFL-007: a run of two issues at once, in the real app with its sandbox. The check's
+// other project has two open issues that do not depend on each other: both are worked
+// on at the same time, each in a worktree of its own; the first to be reviewed moves
+// the run's branch forward, the second is merged into it by a merge session; both end
+// ready for QA, their sessions archived.
+await step("a run works on two issues at once and merges them", async () => {
+  const setSelect = (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  named(".footer-links button", "Board").click();
+  const row = () => document.querySelector('.board-lane[aria-label="Backlog of pile"]');
+  await until("the project's row", () => row() && all(".board-col", row()).length === 4, 15000);
+  const card = (n) => all(".backlog-card", row() ?? document).find((c) => c.getAttribute("aria-label")?.startsWith(`${n}:`));
+  const column = (c) => c?.closest(".board-col")?.getAttribute("aria-label");
+  const mark = (c) => all(".issue-mark", c ?? document).map((m) => m.textContent).join("|");
+  check("both open issues are in Backlog, neither waiting on the other", column(card("008")) === "Backlog" && column(card("009")) === "Backlog" && !card("009").textContent.includes("after"), `${column(card("008"))}, ${column(card("009"))}`);
+
+  withText("button", "Run AFK issues…", row()).click();
+  const dialog = await until("the run's dialog", () => document.querySelector(".afk-dialog"), 8000);
+  await until("the plan", () => dialog.textContent.includes("First:"), 8000);
+  for (const label of ["Profile for the issues", "Profile for the reviews"]) {
+    const select = all("label", dialog).find((l) => l.textContent.startsWith(label))?.querySelector("select");
+    if (select) setSelect(select, "afk-demo");
+  }
+  const atOnce = () => all("label", dialog).find((l) => l.textContent.startsWith("Issues at once"))?.querySelector("input");
+  const commands = () => all(".afk-commands label", dialog).map((l) => l.textContent);
+  check("a run does one issue at a time unless told otherwise", atOnce()?.value === "1" && dialog.textContent.includes("one at a time"), atOnce()?.value);
+  check("and is offered nothing for merging", !commands().some((c) => c.includes("git merge *")), commands().join(" | ").slice(0, 200));
+  const setAtOnce = async (value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(atOnce(), value);
+    atOnce().dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(100);
+  };
+  const start = () => withText("button", "Start the run", dialog);
+  await setAtOnce("9");
+  check("a number above the queue's limit is refused, and the run cannot start", start().disabled && /From 1 to \d+, the queue's limit\./.test(dialog.textContent), dialog.querySelector('[role="alert"]')?.textContent);
+  await setAtOnce("2");
+  const merge = await until("git merge offered", () => all(".afk-commands label", dialog).find((l) => l.textContent.includes("git merge *")), 4000).catch(() => null);
+  check("two at once says so and how the issues come together", dialog.textContent.includes("up to 2 at a time") && dialog.textContent.includes("worktree of its own"), dialog.textContent.slice(0, 300));
+  // In the sandbox a command inside the worktree runs unasked, so it may need no allowing.
+  check("and offers git merge to allow up front, or says it is allowed already", !!merge && merge.textContent.includes("for merging the issues' branches") && (merge.querySelector("input").checked || merge.textContent.includes("already allowed")), merge?.textContent);
+  (await until("Start", () => !start().disabled && start(), 8000)).click();
+  await until("the dialog closed", () => !document.querySelector(".afk-dialog"), 8000);
+
+  // Both are worked on at the same time: each session asks its question (its issue says
+  // to), so both cards wait for the user in Working, and are answered there.
+  const both = () => [card("008"), card("009")];
+  const state = () => both().map((c) => `${c?.getAttribute("aria-label")?.slice(0, 3)} ${column(c)} ${mark(c)}`).join("; ") + ` · ${row()?.querySelector(".backlog-run-line")?.textContent}`;
+  await until("both issues waiting for the user", () => both().every((c) => c?.classList.contains("issue-needs")), 90000).catch((e) => { throw new Error(`${e.message}: ${state()}`); });
+  check("both issues are in Working at the same time", both().every((c) => column(c) === "Working" && c.textContent.includes("Waiting for you")), state());
+  check("the Board counts both as waiting for the user", document.querySelector(".board-waiting")?.textContent === "2 issues waiting for you", document.querySelector(".board-waiting")?.textContent);
+  for (const n of ["008", "009"]) {
+    withText("button", "Skip", card(n)).click();
+    await until(`${n} answered`, () => !card(n)?.classList.contains("issue-needs"), 30000);
+  }
+  // The first to be reviewed moves the run's branch forward; the other is merged by a
+  // merge session, which asks its question too: the card waits in In review, merging.
+  const merging = await until("a merge waiting for the user", () => both().find((c) => column(c) === "In review" && c.classList.contains("issue-needs")), 120000).catch((e) => { throw new Error(`${e.message}: ${state()}`); });
+  check("an issue being merged is in In review and says so", mark(merging).includes("Merging into the run"), mark(merging));
+  check("its merge session's request is on its card, with a way to the merge", mark(merging).includes("Waiting for you") && !!withText("button", "Skip", merging) && !!withText("button", "Open the merge", merging), merging.textContent.slice(0, 200));
+  const other = both().find((c) => c !== merging);
+  check("the other, moved forward with no merge, is ready for QA or on its way", column(other) === "In review" && !withText("button", "Open the merge", other), `${column(other)} ${mark(other)}`);
+  withText("button", "Skip", merging).click();
+  await until("both issues ready for QA", () => both().every((c) => c?.querySelector(".issue-mark-qa")), 120000).catch((e) => { throw new Error(`${e.message}: ${state()}`); });
+  check("both end in In review, ready for your QA", both().every((c) => column(c) === "In review" && c.querySelector(".issue-mark-qa").textContent === "Ready for your QA"), state());
+  const merged = [card("008"), card("009")].filter((c) => withText("button", "Open the merge", c));
+  check("the one a merge session merged opens its merge", merged.length === 1, `${merged.length} cards with a merge`);
+  const line = await until("the run to finish", () => {
+    const l = row()?.querySelector(".backlog-run-line")?.textContent;
+    return l && !l.includes("going on") && l;
+  }, 60000);
+  check("the run did both issues", line.startsWith("AFK run finished: 2 of 2 issues done"), line);
+
+  // Their sessions are archived, so off the sidebar; the run's own and the merge's stay.
+  const rows = () => all(".session-row").map((r) => r.textContent);
+  await until("the sidebar", () => rows().some((r) => r.includes("AFK run: pile")), 8000).catch(() => {});
+  check("the merged issues' sessions are archived, off the sidebar", !rows().some((r) => /AFK 00[89]/.test(r)), rows().filter((r) => /AFK|Merge/.test(r)).map((r) => r.slice(0, 40)).join(" | "));
+  check("the run's own session and the merge session stay", rows().some((r) => r.includes("AFK run: pile")) && rows().some((r) => /Merge 00[89]/.test(r)), rows().filter((r) => /AFK|Merge/.test(r)).map((r) => r.slice(0, 40)).join(" | "));
+  // An archived session still opens from its card, to read.
+  withText("button", "Open its session", card("008")).click();
+  const opened = await until("the archived session", () => /AFK 008/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane(), 8000).catch(() => null);
+  check("a card opens its archived session", !!opened && opened.textContent.includes("Started by an AFK run"), activePane().querySelector(".session-titleline h2")?.textContent);
+
+  // QA done on both, so nothing of this run is left in Needs attention for what follows.
+  named(".footer-links button", "Board").click();
+  await until("the Board again", () => card("008") && card("009"), 8000);
+  for (const n of ["008", "009"]) {
+    withText("button", "QA done", card(n)).click();
+    await until(`${n} in Done`, () => column(card(n)) === "Done", 15000);
+  }
+  check("QA done moves both to Done", column(card("008")) === "Done" && column(card("009")) === "Done");
 });
 
 // However short the window, only the parts scroll, never the page: text for screen
