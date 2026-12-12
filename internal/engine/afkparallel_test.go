@@ -335,8 +335,10 @@ func TestParallelRunStopsAtAMergeNotDone(t *testing.T) {
 	if err != nil || !environment.IsDir(kept.Worktree) || kept.Status == session.StatusArchived {
 		t.Errorf("the stopped issue's session: %+v %v", kept, err)
 	}
-	if log := gitIn(t, root, "log", "--format=%s", "-n", "1", "refs/heads/"+stopped.Branch); !strings.Contains(log, stopped.Issue+": done") {
-		t.Errorf("the stopped issue's branch ends at %q", log)
+	// Its session's commit is on the branch; on Windows the run's own commit of what
+	// the session left follows it, so it is looked for and not taken as the last.
+	if log := gitIn(t, root, "log", "--format=%s", "-n", "3", "refs/heads/"+stopped.Branch); !strings.Contains(log, stopped.Issue+": done") {
+		t.Errorf("the stopped issue's branch has %q", log)
 	}
 	if exists(filepath.Join(run.Worktree, "work", stopped.Issue+".txt")) {
 		t.Errorf("%s reached the run's branch without a merge", stopped.Issue)
@@ -494,8 +496,9 @@ func TestParallelRunStartsABlockedIssueFromItsBlockersWork(t *testing.T) {
 		t.Errorf("002 started before 001's review: %v", err)
 	}
 	// Both are on the run's branch, in order.
-	log := gitIn(t, run.Worktree, "log", "--format=%s", "-n", "2")
-	if !strings.HasPrefix(log, "002-search: done\n001-store: done") {
+	// (A commit by the run of what a session left may stand between them, as on Windows.)
+	log := gitIn(t, run.Worktree, "log", "--format=%s", "-n", "4")
+	if later, earlier := strings.Index(log, "002-search: done"), strings.Index(log, "001-store: done"); later < 0 || earlier < later {
 		t.Errorf("the run's branch:\n%s", log)
 	}
 }
