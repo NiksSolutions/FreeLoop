@@ -1,6 +1,6 @@
 ---
 title: A failure winds a parallel run down
-status: open
+status: done
 type: afk
 blockedBy: [126-a-merge-session-for-what-cannot-be-fast-forwarded]
 prd: parallel-afk-runs
@@ -23,3 +23,11 @@ In a parallel run, a failed issue, a failed merge or a reached budget no longer 
 - PRD decisions 9 and 10. A serial run (1 at once) stops as it does today.
 - The failed issue's card is back in Backlog with "The run stopped here", as today; with several failures each failed card has it.
 - Update WFL-007's "as built" and WFL-005's stop conditions where they differ for a parallel run.
+
+## Done
+- The run's record keeps why it winds down (`winding`), the first reason only; with nothing left in progress the run stops with it.
+- An issue queued whose session had not started when the run began to wind down is taken back, its task off the queue: it is not a step the run stopped at.
+- A failed merge leaves the run's worktree as its session left it. If that is a merge half done, the merges after it fail on it and keep their branches too; the engine does not undo it, since unmerged work stays as it is (PRD, decision 9).
+- Stop: a run of several issues at once stops the turns of its sessions. A run of one issue at a time is as it was, its working session going on until its turn ends, unfollowed; the PRD's "as in a serial run" was wrong about that, and the serial run was not changed.
+- The reached-budget test has no session in flight (the queue is paused in it): it shows the run winding down and stopping with the budget named. That spend that cannot be read holds the run without stopping it is `nextIssue`'s code for both kinds of run, tested for one issue at a time (`TestAFKRunHoldsWhenBudgetSpendCannotBeRead`).
+- A failed merge followed by a merge that succeeds is not tested: which issue finishes first is not the test's to choose.

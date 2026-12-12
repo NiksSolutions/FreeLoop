@@ -74,7 +74,7 @@ func (e *Engine) stepParallel(ctx context.Context, r config.AFKRun, w config.Wor
 	}
 	for {
 		cur, ok := e.activeRun(r.ID)
-		if !ok || cur.State != config.RunRunning || cur.InProgress() >= cur.AtOnce {
+		if !ok || cur.Winding != "" || cur.State != config.RunRunning || cur.InProgress() >= cur.AtOnce {
 			break
 		}
 		e.nextIssue(ctx, cur, w, now)
@@ -82,8 +82,42 @@ func (e *Engine) stepParallel(ctx context.Context, r config.AFKRun, w config.Wor
 			break
 		}
 	}
+	if cur, ok := e.activeRun(r.ID); ok && cur.Winding != "" {
+		e.windDown(cur)
+	}
 	if _, ok := e.activeRun(r.ID); !ok {
 		e.unqueueRun(r.ID)
+	}
+}
+
+// windDown moves a run that met a failure towards its end: an issue whose session
+// has not started is taken back, so nothing new starts; the issues in flight go on,
+// are reviewed and merged as usual; and with none left the run stops with the reason
+// it is winding down for.
+func (e *Engine) windDown(r config.AFKRun) {
+	if q, err := e.Queue(); err == nil {
+		for _, s := range r.Steps {
+			if s.State != config.StepWorking || s.SessionID != "" || s.Starting {
+				continue
+			}
+			if !slices.ContainsFunc(q.Tasks, func(t config.Task) bool { return t.ID == s.TaskID && t.State == config.TaskWaiting }) {
+				continue
+			}
+			if _, err := e.RemoveTask(s.TaskID); err != nil {
+				afkWarn(err)
+				continue
+			}
+			issue := s.Issue
+			afkWarn(e.changeRunErr(r.ID, func(r *config.AFKRun) error {
+				r.Steps = slices.DeleteFunc(r.Steps, func(st config.AFKStep) bool {
+					return st.Issue == issue && st.State == config.StepWorking && st.SessionID == ""
+				})
+				return nil
+			}))
+		}
+	}
+	if cur, ok := e.activeRun(r.ID); ok && cur.InProgress() == 0 {
+		e.endRunNow(r.ID, config.RunStopped, cur.Winding)
 	}
 }
 
@@ -232,12 +266,12 @@ func (e *Engine) mergeReviewed(ctx context.Context, r config.AFKRun, anchor sess
 	e.KickRuns()
 }
 
-// failMerge stops the run at an issue that is done and reviewed and could not be
-// brought into the run's branch; its branch, worktree and session stay.
+// failMerge has the run wind down at an issue that is done and reviewed and could
+// not be brought into the run's branch; its branch, worktree and session stay.
 func (e *Engine) failMerge(r config.AFKRun, s config.AFKStep, why string) {
 	e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 		st.State, st.Starting, st.Waiting, st.Note = config.StepFailed, false, "", strings.TrimSpace(st.Note+" Done and reviewed, but not merged: "+why+".")
-		endRun(r, config.RunStopped, fmt.Sprintf("%s is done and reviewed, but its branch %s is not in the run's branch %s: %s. The branch is kept.", s.Issue, cmp.Or(st.Branch, "(unknown)"), r.Branch, why))
+		failRun(r, fmt.Sprintf("%s is done and reviewed, but its branch %s is not in the run's branch %s: %s. The branch is kept.", s.Issue, cmp.Or(st.Branch, "(unknown)"), r.Branch, why))
 	})
 }
 

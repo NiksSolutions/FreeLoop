@@ -2472,6 +2472,7 @@ export const en = {
   "afk.line.paused": { one: "AFK run paused: {done} of {count} issue done", other: "AFK run paused: {done} of {count} issues done" },
   "afk.line.finished": { one: "AFK run finished: {done} of {count} issue done", other: "AFK run finished: {done} of {count} issues done" },
   "afk.line.stopped": { one: "AFK run stopped: {done} of {count} issue done", other: "AFK run stopped: {done} of {count} issues done" },
+  "afk.line.winding": "Winding down, nothing new starts: {reason}",
 
   // The Queue page (Queue.tsx, queue.ts).
   "queue.intro":

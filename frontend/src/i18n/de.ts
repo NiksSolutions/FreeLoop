@@ -2211,6 +2211,7 @@ export const de = translationOf<typeof en>()({
   "afk.line.paused": { one: "AFK-Lauf pausiert: {done} von {count} Issue erledigt", other: "AFK-Lauf pausiert: {done} von {count} Issues erledigt" },
   "afk.line.finished": { one: "AFK-Lauf beendet: {done} von {count} Issue erledigt", other: "AFK-Lauf beendet: {done} von {count} Issues erledigt" },
   "afk.line.stopped": { one: "AFK-Lauf gestoppt: {done} von {count} Issue erledigt", other: "AFK-Lauf gestoppt: {done} von {count} Issues erledigt" },
+  "afk.line.winding": "Läuft aus, nichts Neues startet: {reason}",
 
   "queue.intro":
     "Aufgaben starten als Sitzungen, sobald Platz ist: unter dem Limit unten, und wenn ihr Agent nicht nahe an seinem Kontolimit ist, auf dessen Zurücksetzung sie sonst warten. Jede läuft als gewöhnliche Sitzung und fragt wie üblich bei jedem Werkzeugaufruf.",

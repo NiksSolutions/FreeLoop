@@ -12,7 +12,9 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
+	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
@@ -519,5 +521,284 @@ func TestParallelRunCapCountsIssuesStarted(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(run.Worktree, "backlog", "issues", "004-share.md")); !strings.Contains(string(b), "status: open") {
 		t.Error("a fourth issue was done")
+	}
+}
+
+// WFL-007: a failed issue winds a run of several at once down. Nothing new starts,
+// also with an issue ready and a place free; the issue in flight finishes, is
+// reviewed and merged; then the run stops with the failed issue's reason.
+func TestParallelRunWindsDownAfterAFailedIssue(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	writeIssue(t, root, "003-sort", "title: Sort drafts\nstatus: open\ntype: afk\nprd: drafts")
+	independent(t, root, "", "")
+	// The scripted agent marks an issue done by changing "status: open"; this one says
+	// todo, which is open too, so its session ends without marking it.
+	writeIssue(t, root, "001-store", "title: Store a draft\nstatus: todo\ntype: afk\nprd: drafts")
+	commitBacklog(t, root)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunStopped || !strings.Contains(run.Reason, "001-store's session ended without marking it done") || run.Winding != run.Reason {
+		t.Fatalf("run = %+v", run)
+	}
+	if len(run.Steps) != 2 {
+		t.Fatalf("a third issue was started after the failure: %+v", run.Steps)
+	}
+	for _, s := range run.Steps {
+		switch s.Issue {
+		case "001-store":
+			if s.State != config.StepFailed {
+				t.Errorf("the failed issue: %+v", s)
+			}
+		case "002-search":
+			// It went on after the failure, to its review and into the run's branch.
+			if s.State != config.StepQA || s.Merge != config.MergeFastForward || s.ReviewID == "" {
+				t.Errorf("the issue in flight: %+v", s)
+			}
+		default:
+			t.Errorf("step %+v", s)
+		}
+	}
+	if !exists(filepath.Join(run.Worktree, "work", "002-search.txt")) {
+		t.Error("the issue in flight is not in the run's branch")
+	}
+	if q, _ := e.Queue(); slices.ContainsFunc(q.Tasks, func(task config.Task) bool { return task.RunID == run.ID && task.State == config.TaskWaiting }) {
+		t.Errorf("a task of the run still waits: %+v", q.Tasks)
+	}
+}
+
+// WFL-007: a failed merge winds the run down as a failed issue does, and a second
+// failure while it winds down does not replace the first reason. Each failed issue
+// keeps its branch.
+func TestParallelRunKeepsItsFirstReason(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	writeIssue(t, root, "003-sort", "title: Sort drafts\nstatus: open\ntype: afk\nprd: drafts\n---\n\n"+scripted.LeaveMergeMarker)
+	independent(t, root, scripted.LeaveMergeMarker, scripted.LeaveMergeMarker)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunStopped || len(run.Steps) != 3 {
+		t.Fatalf("run = %+v", run)
+	}
+	var failed []config.AFKStep
+	for _, s := range run.Steps {
+		switch {
+		case s.State == config.StepFailed && s.MergeID != "":
+			failed = append(failed, s)
+			if _, ok := git(ctx, mustEnv(t, e, root), "rev-parse", "--verify", "--quiet", "refs/heads/"+s.Branch); !ok {
+				t.Errorf("%s's branch %s is gone", s.Issue, s.Branch)
+			}
+		case s.State != config.StepQA || s.Merge != config.MergeFastForward:
+			t.Errorf("step %+v", s)
+		}
+	}
+	if len(failed) != 2 {
+		t.Fatalf("steps = %+v", run.Steps)
+	}
+	// The first merge to fail is the one whose session came first.
+	first, second := failed[0], failed[1]
+	a, _ := e.store.GetSession(ctx, first.MergeID)
+	b, _ := e.store.GetSession(ctx, second.MergeID)
+	if b.CreatedAt.Before(a.CreatedAt) {
+		first, second = second, first
+	}
+	if !strings.Contains(run.Reason, first.Issue+" is done and reviewed") || strings.Contains(run.Reason, second.Issue) {
+		t.Errorf("the run's reason %q; %s failed first, then %s", run.Reason, first.Issue, second.Issue)
+	}
+}
+
+// mustEnv is an environment at a folder, for the app's own git.
+func mustEnv(t *testing.T, e *Engine, root string) environment.Environment {
+	t.Helper()
+	env, err := e.localEnv(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return env
+}
+
+// noLoopRun starts a run of two issues at once in an engine with no schedule loop
+// and a paused queue, so each step is the test's: its two independent issues are
+// queued by the first move and do not start.
+func noLoopRun(t *testing.T) (*Engine, config.AFKRun) {
+	t.Helper()
+	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1, ScheduleInterval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.Close() })
+	e, root := afkProject(t, e)
+	independent(t, root, "", "")
+	if _, err := e.SetQueue(true, 0); err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.StartAFK(context.Background(), AFKStart{ProjectRoot: root, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, run
+}
+
+func runNow(t *testing.T, e *Engine, id string) config.AFKRun {
+	t.Helper()
+	runs, _ := e.AFKRuns(context.Background())
+	for _, r := range runs {
+		if r.ID == id {
+			return r
+		}
+	}
+	t.Fatal("the run is gone")
+	return config.AFKRun{}
+}
+
+// WFL-007, PRV-017: a reached budget winds the run down: its issues that have not
+// started are not started, and with nothing in flight it stops, saying which budget.
+func TestParallelRunWindsDownAtAReachedBudget(t *testing.T) {
+	ctx := context.Background()
+	e, run := noLoopRun(t)
+	e.moveQueue()
+	if cur := runNow(t, e, run.ID); len(cur.Steps) != 2 || cur.Worktree == "" {
+		t.Fatalf("after the first move: %+v", cur)
+	}
+	cfg := e.Config()
+	cfg.Prices = []config.Price{{Model: "m", Input: 1_000_000}} // a dollar a token
+	cfg.Budgets = []config.Budget{{Period: config.BudgetDay, Amount: 10}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.store.CreateSession(ctx, session.Session{Title: "a", HarnessID: "builtin", ProviderID: "s", Model: "m", ProfileID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.emit(ses.ID, event.UsageUpdate, event.UsageData{InputTokens: 11, Model: "m"})
+	e.moveQueue()
+	cur := runNow(t, e, run.ID)
+	if cur.State != config.RunStopped || !strings.Contains(cur.Reason, "A budget is reached") || cur.Winding != cur.Reason {
+		t.Fatalf("run = %+v", cur)
+	}
+	for _, s := range cur.Steps {
+		if s.State != config.StepFailed || !strings.Contains(s.Note, "not started") || s.SessionID != "" {
+			t.Errorf("step %+v", s)
+		}
+	}
+	if q, _ := e.Queue(); slices.ContainsFunc(q.Tasks, func(task config.Task) bool { return task.RunID == run.ID }) {
+		t.Errorf("the run's tasks are still queued: %+v", q.Tasks)
+	}
+}
+
+// WFL-007: a paused run starts no new issue and no new merge, and resuming picks up
+// where it was. An issue whose session has not started when the run winds down is
+// taken back, not started.
+func TestParallelRunPausedStartsNothing(t *testing.T) {
+	ctx := context.Background()
+	e, run := noLoopRun(t)
+	if _, err := e.PauseAFK(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	e.moveQueue()
+	if cur := runNow(t, e, run.ID); len(cur.Steps) != 0 || cur.State != config.RunPaused {
+		t.Fatalf("a paused run started issues: %+v", cur)
+	}
+	if _, err := e.PauseAFK(ctx, run.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	e.moveQueue()
+	if cur := runNow(t, e, run.ID); len(cur.Steps) != 2 {
+		t.Fatalf("resumed, it started %d issues", len(cur.Steps))
+	}
+	// As if the first were done and reviewed, on a branch that is not there.
+	if _, err := e.PauseAFK(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.changeRun(run.ID, func(r *config.AFKRun) error {
+		r.Steps[0].State, r.Steps[0].SessionID, r.Steps[0].Branch, r.Steps[0].EndedAt = config.StepToMerge, "ses_issue", "freeloop/gone", time.Now().UTC()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.moveQueue()
+	if cur := runNow(t, e, run.ID); cur.Steps[0].State != config.StepToMerge || cur.Winding != "" {
+		t.Fatalf("a paused run merged: %+v", cur)
+	}
+	if _, err := e.PauseAFK(ctx, run.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	e.moveQueue()
+	cur := runNow(t, e, run.ID)
+	if cur.State != config.RunStopped || !strings.Contains(cur.Reason, "freeloop/gone") {
+		t.Fatalf("run = %+v", cur)
+	}
+	// The other issue never started: it is not a step the run stopped at, and its
+	// task is off the queue.
+	if len(cur.Steps) != 1 || cur.Steps[0].State != config.StepFailed {
+		t.Errorf("steps = %+v", cur.Steps)
+	}
+	if q, _ := e.Queue(); slices.ContainsFunc(q.Tasks, func(task config.Task) bool { return task.RunID == run.ID }) {
+		t.Errorf("the run's tasks are still queued: %+v", q.Tasks)
+	}
+}
+
+// WFL-007: stopping a run of several issues at once ends it on the spot and stops
+// the turn of every session of it that is going on.
+func TestParallelRunStopStopsItsSessions(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	// Each session asks the user something first, and waits there.
+	const ask = "Ask which name the work file should have before starting."
+	independent(t, root, ask, ask)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Minute)
+	waitingFor := func() []string {
+		var out []string
+		for _, s := range runNow(t, e, run.ID).Steps {
+			if slices.ContainsFunc(e.PendingPermissions(), func(p permission.Request) bool { return s.SessionID != "" && p.SessionID == s.SessionID }) {
+				out = append(out, s.SessionID)
+			}
+		}
+		return out
+	}
+	for len(waitingFor()) != 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the two sessions are not both waiting: %+v", runNow(t, e, run.ID))
+		}
+		e.KickRuns()
+		time.Sleep(20 * time.Millisecond)
+	}
+	sids := waitingFor()
+	stopped, err := e.StopAFK(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopped.State != config.RunStopped || stopped.Reason != "You stopped it." {
+		t.Fatalf("run = %+v", stopped)
+	}
+	for _, s := range stopped.Steps {
+		if s.State != config.StepFailed || !strings.Contains(s.Note, "the run was stopped") {
+			t.Errorf("step %+v", s)
+		}
+	}
+	for _, sid := range sids {
+		for {
+			ses, _ := e.store.GetSession(ctx, sid)
+			if ses.Status == session.StatusIdle || ses.Status == session.StatusError {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the session %s is still %s after the run was stopped", sid, ses.Status)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if why := e.endedBecause(ctx, sid); !strings.Contains(why, "was stopped") {
+			t.Errorf("the session's turn %s", why)
+		}
 	}
 }

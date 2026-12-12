@@ -2204,6 +2204,7 @@ export const nl = translationOf<typeof en>()({
   "afk.line.paused": { one: "AFK-run gepauzeerd: {done} van {count} issue klaar", other: "AFK-run gepauzeerd: {done} van {count} issues klaar" },
   "afk.line.finished": { one: "AFK-run voltooid: {done} van {count} issue klaar", other: "AFK-run voltooid: {done} van {count} issues klaar" },
   "afk.line.stopped": { one: "AFK-run gestopt: {done} van {count} issue klaar", other: "AFK-run gestopt: {done} van {count} issues klaar" },
+  "afk.line.winding": "Loopt af, er start niets nieuws: {reason}",
 
   "queue.intro":
     "Taken starten als sessies zodra er ruimte is: onder de limiet hieronder, en als hun agent niet dicht bij zijn accountlimiet zit, op het herstel waarvan ze anders wachten. Elke taak draait als een gewone sessie en vraagt zoals gewoonlijk bij elke tool-aanroep.",

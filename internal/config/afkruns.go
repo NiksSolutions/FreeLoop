@@ -80,6 +80,10 @@ type AFKRun struct {
 	State  string `json:"state"`
 	// Reason says why it finished or stopped.
 	Reason string `json:"reason,omitempty"`
+	// Winding says why a run of several issues at once is winding down: after a
+	// failure it starts nothing new, lets the issues in flight finish, be reviewed
+	// and merged, and then stops with this reason (WFL-007).
+	Winding string `json:"winding,omitempty"`
 	// Anchor is the run's first session, whose worktree and branch the others share;
 	// for a run of several issues at once, a session of the run's own, made before
 	// any issue, whose worktree and branch the issues' branches are brought into.

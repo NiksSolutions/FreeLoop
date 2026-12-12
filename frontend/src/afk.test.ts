@@ -115,3 +115,16 @@ test("git merge is offered only for several issues at once", () => {
   const run = { state: "running", steps: [{ issue: "001-store", title: "Store", state: "merging", waiting: "the queue is paused" }] };
   assert.equal(waitingStep(run)?.issue, "001-store");
 });
+
+// WFL-007: a run of several issues at once that met a failure says it is winding
+// down and why, while what is in flight goes on; once stopped, its reason says it.
+test("a run winding down says so, and why", () => {
+  const winding = "001-store's session ended without marking it done; see the session for more.";
+  const steps = [
+    { issue: "001-store", title: "Store", state: "failed" },
+    { issue: "002-search", title: "Search", state: "reviewing" },
+  ];
+  assert.equal(runLine({ state: "running", winding, steps }), `AFK run going on: 0 of 2 issues done · 002-search in review · Winding down, nothing new starts: ${winding}`);
+  const stopped = runLine({ state: "stopped", winding, reason: winding, steps: [steps[0]] });
+  assert.ok(stopped.endsWith(winding) && !stopped.includes("Winding down"), stopped);
+});

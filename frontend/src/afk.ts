@@ -32,6 +32,9 @@ export interface StepLike {
 export interface RunLike {
   state: string;
   reason?: string;
+  // Why a run of several issues at once is winding down: it starts nothing new, and
+  // stops with this once what is in flight has finished and merged (WFL-007).
+  winding?: string;
   steps: StepLike[] | null;
   branch?: string;
   // The model its issues run on, named for a person, and their effort (WFL-014).
@@ -136,6 +139,7 @@ export function runLine(r: RunLike): string {
   const line = r.state === "running" || r.state === "paused" || r.state === "finished" ? LINE[r.state] : LINE.stopped;
   const parts = [t(line, { done, count: steps.length })];
   if (now) parts.push(`${now.issue} ${stepLabel(now)}`);
+  if (r.winding && (r.state === "running" || r.state === "paused")) parts.push(t("afk.line.winding", { reason: r.winding }));
   if (r.reason && r.state !== "running") parts.push(r.reason);
   if (r.modelLabel) parts.push(t("afk.line.issuesOn", { model: [r.modelLabel, r.effort].filter(Boolean).join(" · ") }));
   return parts.join(" · ");

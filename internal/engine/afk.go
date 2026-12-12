@@ -590,15 +590,26 @@ func (e *Engine) PauseAFK(ctx context.Context, id string, paused bool) (config.A
 
 // StopAFK ends a run: a queued issue that has not started is taken off the queue,
 // and a session already working goes on until its turn ends, unfollowed. Either way
-// the issue is open again, with why, since nothing follows it any more.
+// the issue is open again, with why, since nothing follows it any more. A run of
+// several issues at once stops the turns of its sessions as well: the issues', their
+// reviews' and a merge's (WFL-007).
 func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) {
 	// Not between a tick's two saves of a step: a task made after this would stay.
 	e.afkStep.Lock()
 	defer e.afkStep.Unlock()
-	var tasks, starting []string
+	var tasks, starting, working []string
 	r, err := e.changeRun(id, func(r *config.AFKRun) error {
 		if !r.Active() {
 			return errors.New("the run has ended")
+		}
+		if r.Parallel() {
+			// Its sessions' turns are stopped too: with several going on, none is left
+			// to work unfollowed.
+			for _, s := range r.Steps {
+				if s.InProgress() {
+					working = append(working, s.SessionID, s.ReviewID, s.MergeID)
+				}
+			}
 		}
 		// One step for a run of one issue at a time; each in progress otherwise.
 		for i := range r.Steps {
@@ -649,6 +660,13 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 			afkWarn(rerr)
 		}
 	}
+	if err == nil {
+		for _, sid := range working {
+			if sid != "" {
+				e.stopTurn(sid, "The AFK run was stopped.")
+			}
+		}
+	}
 	return r, err
 }
 
@@ -665,6 +683,25 @@ func (e *Engine) QADone(ctx context.Context, runID, issue string) error {
 		return errors.New("that issue is not waiting for QA")
 	})
 	return err
+}
+
+// failRun stops a run at a failure. A run of several issues at once winds down
+// instead: it keeps the first reason, starts nothing new, and stops with that reason
+// once the issues in flight have finished and been merged (WFL-007).
+func failRun(r *config.AFKRun, reason string) {
+	if !r.Parallel() {
+		endRun(r, config.RunStopped, reason)
+		return
+	}
+	if r.Winding == "" {
+		r.Winding = reason
+	}
+}
+
+// failRunNow is failRun where the run is not being changed already; a save that
+// fails is logged, and the next tick meets the failure again.
+func (e *Engine) failRunNow(id, reason string) {
+	afkWarn(e.changeRunErr(id, func(r *config.AFKRun) error { failRun(r, reason); return nil }))
 }
 
 func endRun(r *config.AFKRun, state, reason string) {
@@ -817,7 +854,7 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 	if i < 0 {
 		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.State, st.Note, st.EndedAt = config.StepFailed, "its task left the queue", time.Now().UTC()
-			endRun(r, config.RunStopped, fmt.Sprintf("The task for %s was taken off the queue.", s.Issue))
+			failRun(r, fmt.Sprintf("The task for %s was taken off the queue.", s.Issue))
 		})
 		return
 	}
@@ -848,7 +885,7 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 			e.RemoveTask(t.ID)
 			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 				st.State, st.Note, st.EndedAt = config.StepFailed, "not started: "+note, time.Now().UTC()
-				endRun(r, config.RunStopped, "A budget is reached: "+note+".")
+				failRun(r, "A budget is reached: "+note+".")
 			})
 		}
 	case config.TaskRunning:
@@ -859,7 +896,7 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.SessionID = cmp.Or(st.SessionID, t.SessionID)
 			st.State, st.Note, st.EndedAt = config.StepFailed, t.Note, time.Now().UTC()
-			endRun(r, config.RunStopped, fmt.Sprintf("The session for %s failed: %s", s.Issue, cmp.Or(t.Note, "see the session")))
+			failRun(r, fmt.Sprintf("The session for %s failed: %s", s.Issue, cmp.Or(t.Note, "see the session")))
 		})
 	case config.TaskDone:
 		if s.SessionID == "" {
@@ -920,7 +957,7 @@ func (e *Engine) finishIssue(ctx context.Context, id, issue, sid string, w confi
 	stop := func(note, reason string) {
 		e.setStep(id, issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.State, st.Note, st.EndedAt = config.StepFailed, note, time.Now().UTC()
-			endRun(r, config.RunStopped, reason)
+			failRun(r, reason)
 		})
 	}
 	ses, err := e.store.GetSession(ctx, sid)
@@ -1209,7 +1246,7 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		return
 	}
 	if note := budgetHeld(budgets, r.ProfileID); note != "" {
-		end(config.RunStopped, "A budget is reached: "+note+".")
+		e.failRunNow(r.ID, "A budget is reached: "+note+".")
 		return
 	}
 	env, err := e.localEnv(root, nil)
@@ -1243,14 +1280,14 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		r.Steps = append(r.Steps, config.AFKStep{Issue: next.ID, Path: next.Path, Title: next.Title, State: config.StepWorking, Starting: true, StartedAt: now.UTC()})
 		return nil
 	}); err != nil {
-		end(config.RunStopped, "Its next issue could not be recorded, so it was not started: "+err.Error())
+		e.failRunNow(r.ID, "Its next issue could not be recorded, so it was not started: "+err.Error())
 		return
 	}
 	q, err := e.AddTask(task)
 	if err != nil {
 		e.setStep(r.ID, next.ID, func(r *config.AFKRun, st *config.AFKStep) {
 			st.State, st.Starting, st.Note, st.EndedAt = config.StepFailed, false, "not queued: "+err.Error(), time.Now().UTC()
-			endRun(r, config.RunStopped, "Its next issue could not be queued: "+err.Error())
+			failRun(r, "Its next issue could not be queued: "+err.Error())
 		})
 		return
 	}
