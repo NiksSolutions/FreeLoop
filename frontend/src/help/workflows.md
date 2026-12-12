@@ -57,7 +57,7 @@ In **In review**, an issue is **Agent reviewing** while the second agent reads i
 **Run AFK issues…** on the Board, `/afk`, or **Run AFK issues: <project>** in the palette opens the run's dialog. It shows the first issue, the profiles for the issues and their reviews, and the commands the run will want: its own git commands and your project's tests and checks.
 
 - **Allow for this run's sessions** lets those commands run without asking, for the run's sessions only. Anything else still asks, and waits in **Needs attention** until you answer.
-- The run does one issue at a time, each in a fresh session, in a git worktree and branch of its own. Your checkout stays as it is.
+- The run does one issue at a time, each in a fresh session, in a git worktree and branch of its own. Your checkout stays as it is. It can also do several at once; see below.
 - An issue is done when its file says `status: done`. Then the run commits what's left and a second agent reviews it, before the next issue starts.
 - It stops when no AFK issue is ready, at its cap, when a budget is reached, or when a session ends without marking its issue done. **Pause** and **Stop** are on the Board.
 
@@ -65,10 +65,22 @@ In **In review**, an issue is **Agent reviewing** while the second agent reads i
 
 A schedule can start a run overnight: in **Settings → Schedules**, choose **An AFK run of the backlog** under **It starts**.
 
+### Several issues at once
+
+Set **Issues at once** in the run's dialog above 1, up to the queue's limit, and the run works on that many unblocked issues side by side.
+
+- Each issue gets a fresh worktree and branch of its own, started from the run's branch. The run's branch belongs to a session named **AFK run: <project>**, which does no work itself.
+- When an issue is done and reviewed, it joins the run's branch. If nothing else came in between, the app moves the branch forward. Otherwise a merge session merges it, resolves conflicts and runs the tests; the card says **Waiting to merge**, then **Merging into the run**.
+- Only then is the issue **Ready for your QA**, and only then do the issues it blocked start. Its session is archived, which removes its worktree and keeps its branch.
+- The dialog offers `git merge *` to allow with the other commands. Without it, the merge session asks and waits on the issue's card.
+- After a failure the run winds down: it starts nothing new, lets the issues under way finish and merge, then stops and says why. **Stop** ends it at once, and its sessions with it.
+
+> Several at once costs more than one at a time: each worktree runs your project's setup, and each merge is a session. The run's cost says how much of it was merging.
+
 ## QA what it did
 
-Each finished issue waits in **Needs attention** as **Ready for QA**, with the review's answer. Try the change, then click **QA done**. When the run's issues pass, merge its branch from the Diff tab of one of its sessions.
+Each finished issue waits in **Needs attention** as **Ready for QA**, with the review's answer. Try the change, then click **QA done**. When the run's issues pass, merge its branch from the Diff tab of one of its sessions; for a run of several issues at once, that is the session named **AFK run: <project>**.
 
 ## Add your own
 
-Put a file in the `workflows` folder of the data folder. It runs only after you click **Approve** on the Workflows page, and any change to the file needs approving again. A workflow can never turn asking off.
+Put a file in the `workflows` folder of the data folder. It runs only after you click **Approve** on the Workflows page, and any change to the file needs approving again. A workflow can never turn asking off. `atOnce` under `afk` sets how many issues its run works on at once.

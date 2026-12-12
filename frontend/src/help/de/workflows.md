@@ -57,7 +57,7 @@ In **In Prüfung** steht ein Issue auf **Agent prüft**, solange der zweite Agen
 **AFK-Issues ausführen…** auf dem Board, `/afk` oder **AFK-Issues ausführen: <Projekt>** in der Palette öffnet den Dialog für den Lauf. Er zeigt das erste Issue, die Profile für die Issues und ihre Reviews und die Befehle, die der Lauf brauchen wird: seine eigenen Git-Befehle und die Tests und Prüfungen des Projekts.
 
 - **Für die Sitzungen dieses Laufs erlauben** lässt diese Befehle ohne Rückfrage laufen, nur in den Sitzungen des Laufs. Alles andere fragt weiterhin und wartet in **Braucht Aufmerksamkeit** auf eine Antwort.
-- Der Lauf bearbeitet ein Issue nach dem anderen, jedes in einer neuen Sitzung, in einem eigenen Git-Worktree und Branch. Der eigene Checkout bleibt, wie er ist.
+- Der Lauf bearbeitet ein Issue nach dem anderen, jedes in einer neuen Sitzung, in einem eigenen Git-Worktree und Branch. Der eigene Checkout bleibt, wie er ist. Er kann auch mehrere gleichzeitig bearbeiten; siehe unten.
 - Ein Issue ist erledigt, wenn seine Datei `status: done` sagt. Dann committet der Lauf, was übrig ist, und ein zweiter Agent prüft es, bevor das nächste Issue beginnt.
 - Er hält an, wenn kein AFK-Issue bereit ist, bei seiner Obergrenze, wenn ein Budget erreicht ist oder wenn eine Sitzung endet, ohne ihr Issue als erledigt zu markieren. **Pausieren** und **Stoppen** sind auf dem Board.
 
@@ -65,10 +65,22 @@ In **In Prüfung** steht ein Issue auf **Agent prüft**, solange der zweite Agen
 
 Ein Zeitplan kann einen Lauf über Nacht starten: Unter **Einstellungen → Zeitpläne** bei **Startet** die Option **Einen AFK-Lauf des Backlogs** wählen.
 
+### Mehrere Issues gleichzeitig
+
+Steht **Issues gleichzeitig** im Dialog des Laufs über 1, höchstens beim Limit der Warteschlange, bearbeitet der Lauf so viele nicht blockierte Issues nebeneinander.
+
+- Jedes Issue bekommt einen neuen eigenen Worktree und Branch, ausgehend vom Branch des Laufs. Der Branch des Laufs gehört zu einer Sitzung namens **AFK run: <Projekt>**, die selbst nichts bearbeitet.
+- Ist ein Issue erledigt und geprüft, kommt es in den Branch des Laufs. Kam nichts dazwischen, rückt die App den Branch vor. Sonst führt eine Merge-Sitzung es zusammen, löst Konflikte auf und führt die Tests aus; die Karte sagt **Wartet auf den Merge**, dann **Wird in den Lauf zusammengeführt**.
+- Erst dann ist das Issue **Bereit für die QA**, und erst dann starten die Issues, die es blockiert hat. Seine Sitzung wird archiviert; das entfernt ihren Worktree und behält ihren Branch.
+- Der Dialog bietet `git merge *` mit den anderen Befehlen zum Erlauben an. Ohne das fragt die Merge-Sitzung und wartet auf der Karte des Issues.
+- Nach einem Fehler läuft der Lauf aus: Er startet nichts Neues, lässt die laufenden Issues fertig werden und zusammenführen, hält dann an und sagt, warum. **Stoppen** beendet ihn sofort, samt seinen Sitzungen.
+
+> Mehrere gleichzeitig kosten mehr als eines nach dem anderen: Jeder Worktree führt die Einrichtung des Projekts aus, und jeder Merge ist eine Sitzung. Die Kosten des Laufs sagen, wie viel davon Zusammenführen war.
+
 ## Das Ergebnis per QA prüfen
 
-Jedes fertige Issue wartet in **Braucht Aufmerksamkeit** als **Bereit für QA**, mit der Antwort aus dem Review. Die Änderung ausprobieren, dann auf **QA erledigt** klicken. Bestehen die Issues des Laufs, seinen Branch im Tab „Diff“ einer seiner Sitzungen zusammenführen.
+Jedes fertige Issue wartet in **Braucht Aufmerksamkeit** als **Bereit für QA**, mit der Antwort aus dem Review. Die Änderung ausprobieren, dann auf **QA erledigt** klicken. Bestehen die Issues des Laufs, seinen Branch im Tab „Diff“ einer seiner Sitzungen zusammenführen; bei einem Lauf mit mehreren Issues gleichzeitig ist das die Sitzung namens **AFK run: <Projekt>**.
 
 ## Eigene hinzufügen
 
-Eine Datei in den Ordner `workflows` des Datenordners legen. Sie läuft erst, nachdem sie auf der Seite Arbeitsabläufe mit **Freigeben** freigegeben ist, und jede Änderung an der Datei braucht eine neue Freigabe. Ein Arbeitsablauf kann das Fragen nie abschalten.
+Eine Datei in den Ordner `workflows` des Datenordners legen. Sie läuft erst, nachdem sie auf der Seite Arbeitsabläufe mit **Freigeben** freigegeben ist, und jede Änderung an der Datei braucht eine neue Freigabe. Ein Arbeitsablauf kann das Fragen nie abschalten. `atOnce` unter `afk` legt fest, an wie vielen Issues sein Lauf gleichzeitig arbeitet.

@@ -57,7 +57,7 @@ In **In beoordeling** staat een issue op **Agent beoordeelt** zolang de tweede a
 **AFK-issues uitvoeren…** op het Bord, `/afk` of **AFK-issues uitvoeren: <project>** in het palet opent het dialoogvenster van de run. Dat toont het eerste issue, de profielen voor de issues en hun reviews, en de opdrachten die de run nodig zal hebben: de eigen Git-opdrachten en de tests en controles van het project.
 
 - **Toestaan voor de sessies van deze run** laat die opdrachten zonder vragen draaien, alleen in de sessies van de run. Al het andere vraagt nog steeds en wacht in **Vraagt aandacht** op een antwoord.
-- De run doet één issue tegelijk, elk in een nieuwe sessie, in een eigen Git-worktree en branch. De eigen checkout blijft zoals hij is.
+- De run doet één issue tegelijk, elk in een nieuwe sessie, in een eigen Git-worktree en branch. De eigen checkout blijft zoals hij is. Hij kan er ook meerdere tegelijk doen; zie hieronder.
 - Een issue is klaar als het bestand `status: done` zegt. Dan commit de run wat er over is en beoordeelt een tweede agent het, voordat het volgende issue begint.
 - De run stopt als er geen AFK-issue gereed is, bij het maximum, als een budget is bereikt of als een sessie eindigt zonder haar issue als klaar te markeren. **Pauzeren** en **Stoppen** staan op het Bord.
 
@@ -65,10 +65,22 @@ In **In beoordeling** staat een issue op **Agent beoordeelt** zolang de tweede a
 
 Een planning kan 's nachts een run starten: in **Instellingen → Planningen** onder **Start** voor **Een AFK-run van de backlog** kiezen.
 
+### Meerdere issues tegelijk
+
+Staat **Issues tegelijk** in het dialoogvenster van de run boven 1, hoogstens op de limiet van de wachtrij, dan werkt de run aan zoveel niet-geblokkeerde issues naast elkaar.
+
+- Elk issue krijgt een nieuwe eigen worktree en branch, vertrokken vanaf de branch van de run. De branch van de run hoort bij een sessie met de naam **AFK run: <project>**, die zelf geen werk doet.
+- Is een issue klaar en beoordeeld, dan komt het in de branch van de run. Kwam er niets tussen, dan zet de app de branch vooruit. Anders voegt een merge-sessie het samen, lost conflicten op en draait de tests; de kaart zegt **Wacht op de merge**, daarna **Wordt samengevoegd in de run**.
+- Pas dan is het issue **Klaar voor QA**, en pas dan starten de issues die het blokkeerde. De sessie wordt gearchiveerd; dat verwijdert haar worktree en behoudt haar branch.
+- Het dialoogvenster biedt `git merge *` aan om toe te staan, bij de andere opdrachten. Zonder dat vraagt de merge-sessie en wacht ze op de kaart van het issue.
+- Na een fout loopt de run af: hij start niets nieuws, laat de lopende issues afmaken en samenvoegen, stopt dan en zegt waarom. **Stoppen** beëindigt hem meteen, met zijn sessies.
+
+> Meerdere tegelijk kost meer dan één tegelijk: elke worktree draait de setup van het project, en elke merge is een sessie. De kosten van de run zeggen hoeveel daarvan samenvoegen was.
+
 ## Het werk QA'en
 
-Elk afgerond issue wacht in **Vraagt aandacht** als **Klaar voor QA**, met het antwoord van de review. De wijziging uitproberen en dan op **QA klaar** klikken. Slagen de issues van de run, dan de branch samenvoegen vanuit het tabblad Diff van een van de sessies.
+Elk afgerond issue wacht in **Vraagt aandacht** als **Klaar voor QA**, met het antwoord van de review. De wijziging uitproberen en dan op **QA klaar** klikken. Slagen de issues van de run, dan de branch samenvoegen vanuit het tabblad Diff van een van de sessies; bij een run met meerdere issues tegelijk is dat de sessie met de naam **AFK run: <project>**.
 
 ## Eigen werkstromen toevoegen
 
-Een bestand in de map `workflows` van de gegevensmap zetten. Het draait pas nadat het op de pagina Werkstromen met **Goedkeuren** is goedgekeurd, en elke wijziging van het bestand moet opnieuw worden goedgekeurd. Een werkstroom kan het vragen nooit uitzetten.
+Een bestand in de map `workflows` van de gegevensmap zetten. Het draait pas nadat het op de pagina Werkstromen met **Goedkeuren** is goedgekeurd, en elke wijziging van het bestand moet opnieuw worden goedgekeurd. Een werkstroom kan het vragen nooit uitzetten. `atOnce` onder `afk` bepaalt aan hoeveel issues de run tegelijk werkt.
