@@ -196,6 +196,38 @@ func helperEvents(t *testing.T, e *Engine, sid string) []event.HelperData {
 	return out
 }
 
+// recorded waits until the parent's transcript has recorded helper sid's states as
+// want, its told entries left out, and returns whether it has told the last one; the
+// events are written by a goroutine of their own, a moment after the state changed.
+// For sid empty, every helper's states, in order.
+func recorded(t *testing.T, e *Engine, parent, sid string, want []string) bool {
+	t.Helper()
+	var states []string
+	told := false
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		states, told = nil, false
+		for _, d := range helperEvents(t, e, parent) {
+			if sid != "" && d.SessionID != sid {
+				continue
+			}
+			if d.Told {
+				told = len(states) > 0 && d.State == states[len(states)-1]
+				continue
+			}
+			states, told = append(states, d.State), false
+		}
+		if slices.Equal(states, want) || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !slices.Equal(states, want) {
+		t.Errorf("recorded as %q, not %q", states, want)
+	}
+	return told
+}
+
 // until waits for ok.
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
@@ -260,23 +292,14 @@ func TestHelpersWorkAtTheSameTime(t *testing.T) {
 		if !running {
 			t.Errorf("%s: its agent was stopped when it answered", h.Title)
 		}
-		var states []string
-		told := false
-		for _, d := range helperEvents(t, e, parent.ID) {
-			if d.SessionID == h.ID && d.Told {
-				// The wait gave the parent its answer (issue 139).
-				told = d.State == harness.HelperDone
-				continue
-			}
-			if d.SessionID == h.ID {
-				states = append(states, d.State)
-				if d.Name != strings.TrimPrefix(h.Title, "Helper: ") {
-					t.Errorf("name = %q", d.Name)
-				}
-			}
+		// The wait gave the parent its answer (issue 139).
+		if told := recorded(t, e, parent.ID, h.ID, []string{harness.HelperWorking, harness.HelperDone}); !told {
+			t.Errorf("%s: the answer is not recorded as told", h.Title)
 		}
-		if !slices.Equal(states, []string{harness.HelperWorking, harness.HelperDone}) || !told {
-			t.Errorf("%s: recorded as %q, told %v", h.Title, states, told)
+		for _, d := range helperEvents(t, e, parent.ID) {
+			if d.SessionID == h.ID && d.Name != strings.TrimPrefix(h.Title, "Helper: ") {
+				t.Errorf("name = %q", d.Name)
+			}
 		}
 	}
 }
@@ -368,16 +391,7 @@ func TestHelperWaitingForTheUserHasSettled(t *testing.T) {
 		got, _ := sub.Wait(ctx, nil, false, time.Second)
 		return len(got) == 1 && got[0].State == harness.HelperDone && got[0].Text == "Written."
 	})
-	var states []string
-	for _, d := range helperEvents(t, e, parent.ID) {
-		// What was told is recorded again with told set (issue 139).
-		if !d.Told {
-			states = append(states, d.State)
-		}
-	}
-	if !slices.Equal(states, []string{harness.HelperWorking, harness.HelperWaiting, harness.HelperWorking, harness.HelperDone}) {
-		t.Errorf("recorded as %q", states)
-	}
+	recorded(t, e, parent.ID, "", []string{harness.HelperWorking, harness.HelperWaiting, harness.HelperWorking, harness.HelperDone})
 }
 
 // HRN-023: stopping the parent's turn while it waits ends the wait and leaves the
@@ -438,16 +452,7 @@ func TestHelperFollowUp(t *testing.T) {
 	if n := len(e.subagentsOf(ctx, parent.ID)); n != 1 {
 		t.Errorf("%d helper sessions", n)
 	}
-	var states []string
-	for _, d := range helperEvents(t, e, parent.ID) {
-		// What was told is recorded again with told set (issue 139).
-		if !d.Told {
-			states = append(states, d.State)
-		}
-	}
-	if !slices.Equal(states, []string{harness.HelperWorking, harness.HelperDone, harness.HelperWorking, harness.HelperDone}) {
-		t.Errorf("recorded as %q", states)
-	}
+	recorded(t, e, parent.ID, "", []string{harness.HelperWorking, harness.HelperDone, harness.HelperWorking, harness.HelperDone})
 }
 
 // HRN-023: a follow-up to a helper whose turn runs waits for that turn's end, and a
@@ -1051,9 +1056,8 @@ func TestAHelperReportsToAnIdleParent(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0], "Count Go files") || !strings.Contains(got[0], "done") || !strings.Contains(got[0], "Answer to: Count the Go files.") {
 		t.Errorf("reports = %q", got)
 	}
-	last := helperEvents(t, e, parent.ID)
-	if d := last[len(last)-1]; d.State != harness.HelperDone || !d.Told {
-		t.Errorf("the last helper event: %+v", d)
+	if !recorded(t, e, parent.ID, "", []string{harness.HelperWorking, harness.HelperDone}) {
+		t.Error("the report is not recorded as told")
 	}
 }
 
