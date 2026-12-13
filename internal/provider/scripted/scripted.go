@@ -126,6 +126,9 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	if s, ok := workflowStep(req.Messages); ok {
 		step = s
 	}
+	if s, ok := helperStep(req.Messages); ok {
+		step = s
+	}
 	input := inputTokens(req.Messages)
 	turn := len(p.Requests())
 
@@ -273,6 +276,37 @@ const askMarker = "Ask which name the work file should have before starting."
 // and the merge session for the second resolves it (WFL-007).
 const ShareMarker = "It keeps its name in work/shared.txt."
 
+// HelperMarker, in an issue's text, makes the AFK session for it start a helper
+// first (HRN-023), told to ask the user before it looks around, so the run waits for a
+// helper that is not done.
+const HelperMarker = "A helper looks around first."
+
+// HelperPrompt starts a prompt the scripted agent answers as a helper: it looks around,
+// and with HelperAskFirst in the prompt it asks the user first, in a form, which asks
+// in every mode.
+const (
+	HelperPrompt   = "# Helper:"
+	HelperAskFirst = "Ask first."
+)
+
+// helperStep plays a helper's session (HRN-023).
+func helperStep(msgs []provider.Message) (Step, bool) {
+	prompt, pos := lastPrompt(msgs)
+	if !strings.HasPrefix(prompt, HelperPrompt) {
+		return Step{}, false
+	}
+	steps := []Step{{Text: "Looked around: nothing needs changing."}}
+	if strings.Contains(prompt, HelperAskFirst) {
+		steps = append([]Step{{Text: "One question first.", Calls: []Call{{Name: "ask_user", Input: map[string]any{"questions": []map[string]any{
+			{"question": "Look around now?", "header": "Helper", "options": []map[string]any{{"label": "Look around"}, {"label": "Not now"}}},
+		}}}}}}, steps...)
+	}
+	if pos < len(steps) {
+		return steps[pos], true
+	}
+	return Step{Text: "Done."}, true
+}
+
 // LeaveMergeMarker, in an issue's text, makes the merge session for it end without
 // merging.
 const LeaveMergeMarker = "Leave its merge to a person."
@@ -379,6 +413,11 @@ func workflowStep(msgs []provider.Message) (Step, bool) {
 		steps = append([]Step{{Text: "One question before I start.", Calls: []Call{{Name: "ask_user", Input: map[string]any{"questions": []map[string]any{
 			{"question": "Which name should the work file have?", "header": "Name", "options": []map[string]any{{"label": "By the issue"}, {"label": "Plain"}}},
 		}}}}}}, steps...)
+	}
+	if strings.Contains(prompt, HelperMarker) {
+		steps = append([]Step{{Text: "A helper looks around first.", Calls: []Call{{Name: "start_helper", Input: map[string]any{
+			"description": "Look around", "prompt": HelperPrompt + " " + HelperAskFirst + " Then look around " + id + ".",
+		}}}}}, steps...)
 	}
 	if pos < len(steps) {
 		return steps[pos], true

@@ -87,12 +87,18 @@ func (e *Engine) runCost(ctx context.Context, r config.AFKRun) RunCost {
 		out.Planning = e.planningCost(ctx, prices, r)
 	}
 	var issues, reviews, merges []string
+	helpers := e.helpersBy(ctx)
 	for _, s := range r.Steps {
 		issues, reviews, merges = append(issues, s.SessionID), append(reviews, s.ReviewID), append(merges, s.Merges()...)
+		// An issue's helpers worked on it (HRN-023), and a merge session's on its merge.
+		issues = append(issues, helpers[s.SessionID]...)
+		for _, m := range s.Merges() {
+			merges = append(merges, helpers[m]...)
+		}
 	}
 	used := e.usedBy(ctx, slices.Concat(issues, reviews, merges))
 	for _, s := range r.Steps {
-		out.PerIssue = append(out.PerIssue, IssueCost{CostPart: used.cost(prices, stepSessions(s)...), Issue: s.Issue, Commit: s.Commit})
+		out.PerIssue = append(out.PerIssue, IssueCost{CostPart: used.cost(prices, stepSessionsWith(s, helpers)...), Issue: s.Issue, Commit: s.Commit})
 	}
 	out.Issues = used.cost(prices, slices.Concat(issues, merges)...)
 	out.Merges = used.cost(prices, merges...)
@@ -108,9 +114,19 @@ func stepSessions(s config.AFKStep) []string {
 	return append([]string{s.SessionID, s.ReviewID}, s.Merges()...)
 }
 
+// stepSessionsWith is stepSessions with the helpers of the issue's session and its
+// merge sessions (HRN-023), from helpers by the session they work for.
+func stepSessionsWith(s config.AFKStep, helpers map[string][]string) []string {
+	out := stepSessions(s)
+	for _, sid := range append([]string{s.SessionID}, s.Merges()...) {
+		out = append(out, helpers[sid]...)
+	}
+	return out
+}
+
 // issueCost is the cost of a run's step for an issue.
 func (e *Engine) issueCost(ctx context.Context, s config.AFKStep) IssueCost {
-	return IssueCost{CostPart: e.sessionCost(ctx, config.EffectivePrices(e.Config()), stepSessions(s)...), Issue: s.Issue, Commit: s.Commit}
+	return IssueCost{CostPart: e.sessionCost(ctx, config.EffectivePrices(e.Config()), stepSessionsWith(s, e.helpersBy(ctx))...), Issue: s.Issue, Commit: s.Commit}
 }
 
 // sessionCost prices what the sessions' model calls used, by model.
@@ -321,10 +337,11 @@ func (e *Engine) runSessions(ctx context.Context) map[string]runWork {
 			names[p.ID] = p.Name
 		}
 	}
+	helpers := e.helpersBy(ctx)
 	for _, r := range all.Runs {
 		label := fmt.Sprintf("%s · %s", cmp.Or(names[r.ProjectID], filepath.Base(r.ProjectRoot)), r.StartedAt.Local().Format("2006-01-02 15:04"))
 		for _, s := range r.Steps {
-			for _, sid := range stepSessions(s) {
+			for _, sid := range stepSessionsWith(s, helpers) {
 				if sid != "" {
 					out[sid] = runWork{run: r.ID, label: label, issue: s.Issue, commit: s.Commit}
 				}

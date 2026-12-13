@@ -250,7 +250,8 @@ func (e *Engine) notifyQueue(q config.Queue) {
 }
 
 // taskState is what a started task's session says about it: running until a turn has
-// ended with the session idle, done then or once archived, failed in error.
+// ended with the session idle and none of its helpers unfinished (HRN-023), done then
+// or once archived, failed in error.
 func (e *Engine) taskState(ctx context.Context, sid string) string {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
@@ -267,7 +268,10 @@ func (e *Engine) taskState(ctx context.Context, sid string) string {
 			ended = ev.Type == event.TurnEnded
 			return ended
 		})
-		if err == nil && ended {
+		// A turn queued or starting, as a helper's report is, is still to come. The
+		// helpers are read first: a report is queued before they stop counting, so
+		// the turn is seen running after (HRN-023).
+		if err == nil && ended && !e.helpersPending(ctx, sid) && !e.turnRunning(sid) {
 			return config.TaskDone
 		}
 	}

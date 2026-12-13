@@ -601,10 +601,17 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 	// Not between a tick's two saves of a step: a task made after this would stay.
 	e.afkStep.Lock()
 	defer e.afkStep.Unlock()
-	var tasks, starting, working []string
+	var tasks, starting, working, helped []string
 	r, err := e.changeRun(id, func(r *config.AFKRun) error {
 		if !r.Active() {
 			return errors.New("the run has ended")
+		}
+		// The helpers of its sessions stop with it, in a run of one issue at a time
+		// too (HRN-023): what they cost is the run's.
+		for _, s := range r.Steps {
+			if s.InProgress() {
+				helped = append(helped, s.SessionID, s.MergeID)
+			}
 		}
 		if r.Parallel() {
 			// Its sessions' turns are stopped too: with several going on, none is left
@@ -670,6 +677,7 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 				e.stopTurn(sid, "The AFK run was stopped.")
 			}
 		}
+		e.stopHelpersOf(ctx, helped...)
 	}
 	return r, err
 }

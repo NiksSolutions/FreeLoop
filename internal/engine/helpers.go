@@ -45,6 +45,9 @@ type helperWatch struct {
 	// out are the events to record, in order, and sending says one goroutine is at it.
 	out     []helperOut
 	sending bool
+	// reporting counts, by session, the reports being made ready for it, from the
+	// first state marked told until its turn is queued (helpersPending).
+	reporting map[string]int
 }
 
 type helperTrack struct {
@@ -760,6 +763,18 @@ func (e *Engine) reportHelpers(ctx context.Context, parent string) {
 	var working []string
 	w := &e.helpers
 	w.mu.Lock()
+	// Until its turn is queued the parent counts as having helpers not done with.
+	if w.reporting == nil {
+		w.reporting = map[string]int{}
+	}
+	w.reporting[parent]++
+	defer func() {
+		w.mu.Lock()
+		if w.reporting[parent]--; w.reporting[parent] <= 0 {
+			delete(w.reporting, parent)
+		}
+		w.mu.Unlock()
+	}()
 	for _, h := range all {
 		if !h.Settled() {
 			working = append(working, h.Name)
@@ -981,4 +996,64 @@ func (e *Engine) HelperProfiles(ctx context.Context, sid string) ([]harness.Help
 	}
 	defer cancel()
 	return s.Profiles(ctx), nil
+}
+
+// helpersPending reports a helper of session sid that is not done with: one that works
+// or waits for the user, or one whose state the session was not told yet, which a
+// report turn is about to bring it (HRN-023). A queued task or an AFK issue is not
+// done while it has one.
+func (e *Engine) helpersPending(ctx context.Context, sid string) bool {
+	if !e.helpers.hasHelpers(sid) {
+		return false
+	}
+	for _, h := range e.helpersOf(ctx, sid) {
+		if h.State == harness.HelperWorking || h.State == harness.HelperWaiting {
+			return true
+		}
+		e.helpers.mu.Lock()
+		t := e.helpers.of[h.SessionID]
+		untold := t != nil && !t.told
+		e.helpers.mu.Unlock()
+		if untold {
+			return true
+		}
+	}
+	// Read last: a report counts itself before it marks a helper told, and stops
+	// counting once the session's turn is queued, so a helper seen told above is
+	// either still being reported or its turn is already running.
+	e.helpers.mu.Lock()
+	defer e.helpers.mu.Unlock()
+	return e.helpers.reporting[sid] > 0
+}
+
+// helpersBy are the helpers of every session, by the session they work for.
+func (e *Engine) helpersBy(ctx context.Context) map[string][]string {
+	out := map[string][]string{}
+	list, err := e.store.ListSessions(ctx)
+	if err != nil {
+		return out
+	}
+	for _, s := range list {
+		if isHelper(s) {
+			out[s.ParentID] = append(out[s.ParentID], s.ID)
+		}
+	}
+	return out
+}
+
+// stopHelpersOf stops the working helpers of the sessions given, as stopping an AFK
+// run does with its sessions' (HRN-023).
+func (e *Engine) stopHelpersOf(ctx context.Context, sids ...string) {
+	by := e.helpersBy(ctx)
+	for _, sid := range sids {
+		for _, h := range by[sid] {
+			e.helpers.mu.Lock()
+			if t := e.helpers.of[h]; t != nil {
+				t.sent = 0
+			}
+			e.helpers.mu.Unlock()
+			e.stopTurn(h, "Stopped with the AFK run of the session that started this helper.")
+			e.broker.CancelSession(h, "the AFK run was stopped")
+		}
+	}
 }

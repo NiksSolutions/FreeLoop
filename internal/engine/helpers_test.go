@@ -16,6 +16,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider"
+	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -1237,4 +1238,174 @@ func TestAProfileTurnsHelpersOff(t *testing.T) {
 	if _, err := e.StartHelper(ctx, ses.ID, harness.HelperRequest{Description: "A", Prompt: "B"}); err == nil || !strings.Contains(err.Error(), "turns helpers off") {
 		t.Errorf("a start through the socket: %v", err)
 	}
+}
+
+// HRN-023: a queued task whose session's turn ends with a helper working is still
+// running; it is done once the helper has settled and the turn that reports it has
+// ended.
+func TestAQueuedTaskWaitsForItsHelpers(t *testing.T) {
+	ctx := context.Background()
+	e, root := queueEngine(t)
+	l := &lead{gate: make(chan struct{}), steps: [][]provider.Part{
+		{call("s1", "start_helper", map[string]any{"description": "Look", "prompt": "Look around."})},
+	}}
+	e.mu.Lock()
+	e.providers.built["lead"] = &configuredProvider{cfg: config.Provider{ID: "lead", Name: "lead", Type: "scripted"}, p: l}
+	e.mu.Unlock()
+	if _, err := e.SaveProfile(config.Profile{ID: "lead", Name: "Lead", Provider: "lead", Model: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.AddRule(permission.Rule{Effect: permission.Allow, Tool: permission.HelperTool + ":*"}); err != nil {
+		t.Fatal(err)
+	}
+	q, err := e.AddTask(config.Task{Prompt: "Go.", ProjectRoot: root, ProfileID: "lead"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := q.Tasks[len(q.Tasks)-1]
+	state := func() (string, string) {
+		e.runQueue(ctx, time.Now())
+		q, _ := e.Queue()
+		for _, x := range q.Tasks {
+			if x.ID == task.ID {
+				return x.State, x.SessionID
+			}
+		}
+		return "", ""
+	}
+	var sid string
+	until(t, "the task's turn to end with its helper working", func() bool {
+		_, sid = state()
+		if sid == "" {
+			return false
+		}
+		list, _ := (sessionSubagents{e: e, sid: sid}).List(ctx)
+		return len(list) == 1 && list[0].State == harness.HelperWorking && !e.turnRunning(sid)
+	})
+	time.Sleep(200 * time.Millisecond)
+	if s, _ := state(); s != config.TaskRunning {
+		t.Fatalf("with its helper working the task is %s", s)
+	}
+	close(l.gate)
+	until(t, "the task to be done", func() bool { s, _ := state(); return s == config.TaskDone })
+	if got := reports(t, e, sid); len(got) != 1 {
+		evs, _ := e.Events(ctx, sid, 0, 0)
+		var seen []string
+		for _, ev := range evs {
+			seen = append(seen, fmt.Sprintf("%s %.90s", ev.Type, ev.Data))
+		}
+		t.Errorf("the task was done with %d reports:\n%s", len(got), strings.Join(seen, "\n"))
+	}
+}
+
+// HRN-023: an AFK run does not review an issue while the helper its session started
+// is not done, here waiting for the user; once it is, the run goes on, and the run's
+// cost counts the helper with the issue.
+func TestAnAFKRunWaitsForAnIssuesHelper(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkProject(t, openTest(t, t.TempDir()))
+	defer e.Close()
+	independent(t, root, scripted.HelperMarker, "")
+	if err := e.AddRule(permission.Rule{Effect: permission.Allow, Tool: permission.HelperTool + ":*"}); err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The helper asks the user; the issue's session ends its turn meanwhile.
+	var asked permission.Request
+	until(t, "the helper's question", func() bool {
+		e.KickRuns()
+		for _, p := range e.PendingPermissions() {
+			if ses, err := e.store.GetSession(ctx, p.SessionID); err == nil && ses.ParentID != "" {
+				asked = p
+				return true
+			}
+		}
+		return false
+	})
+	issue := runNow(t, e, run.ID).Steps[0]
+	until(t, "the issue's turn to end", func() bool { e.KickRuns(); return issue.SessionID != "" && !e.turnRunning(issue.SessionID) })
+	time.Sleep(300 * time.Millisecond)
+	for i := 0; i < 5; i++ {
+		e.KickRuns()
+		time.Sleep(50 * time.Millisecond)
+	}
+	if s := runNow(t, e, run.ID).Steps[0]; s.State != config.StepWorking || s.ReviewID != "" {
+		t.Fatalf("with its helper waiting the issue is %s, reviewed by %q", s.State, s.ReviewID)
+	}
+	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "decline"}); err != nil {
+		t.Fatal(err)
+	}
+	// The answer is taken a moment later; waitRun fails on a request still listed.
+	until(t, "the answer to be taken", func() bool { return len(e.PendingPermissions()) == 0 })
+	done := waitRun(t, e, run.ID)
+	if done.State != config.RunFinished || done.Steps[0].State != config.StepQA || done.Steps[0].ReviewID == "" {
+		t.Fatalf("the run: %+v", done)
+	}
+	helpers := e.subagentsOf(ctx, done.Steps[0].SessionID)
+	var helper string
+	for _, h := range helpers {
+		if isHelper(h) {
+			helper = h.ID
+		}
+	}
+	if helper == "" {
+		t.Fatal("no helper")
+	}
+	e.emit(helper, event.UsageUpdate, event.UsageData{InputTokens: 1_000_000, Model: "pricey"})
+	cfg := e.Config()
+	cfg.Prices = []config.Price{{Model: "pricey", Input: 7}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	cost, err := e.RunCost(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(cost.PerIssue, func(c IssueCost) bool { return c.Issue == done.Steps[0].Issue })
+	if cost.Issues.Cost < 7 || i < 0 || cost.PerIssue[i].Cost < 7 {
+		t.Errorf("the helper's 7 dollars are not in the issue's cost: %+v", cost)
+	}
+	if w, ok := e.runSessions(ctx)[helper]; !ok || w.issue != done.Steps[0].Issue {
+		t.Errorf("the helper is not the run's: %+v, %v", w, ok)
+	}
+}
+
+// HRN-023: stopping a run stops its sessions' helpers.
+func TestStoppingARunStopsItsHelpers(t *testing.T) {
+	ctx := context.Background()
+	e, root := afkProject(t, openTest(t, t.TempDir()))
+	defer e.Close()
+	independent(t, root, scripted.HelperMarker, "")
+	if err := e.AddRule(permission.Rule{Effect: permission.Allow, Tool: permission.HelperTool + ":*"}); err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var helper string
+	until(t, "the helper's question", func() bool {
+		e.KickRuns()
+		for _, p := range e.PendingPermissions() {
+			if ses, err := e.store.GetSession(ctx, p.SessionID); err == nil && ses.ParentID != "" {
+				helper = ses.ID
+				return true
+			}
+		}
+		return false
+	})
+	if _, err := e.StopAFK(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the helper to stop", func() bool {
+		for _, p := range e.PendingPermissions() {
+			if p.SessionID == helper {
+				return false
+			}
+		}
+		return !e.turnRunning(helper)
+	})
 }
