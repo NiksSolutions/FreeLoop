@@ -205,7 +205,9 @@ func TestAnExternalAgentStartsAHelper(t *testing.T) {
 	if !strings.Contains(saw, "hello from the helper") || !strings.Contains(saw, `state=\"done\"`) {
 		t.Errorf("the parent's transcript:\n%s", saw)
 	}
-	if !strings.Contains(saw, "mcp: "+harness.HelperServer+"="+exe) {
+	// The transcript is JSON, which doubles a Windows path's backslashes.
+	quoted, _ := json.Marshal(exe)
+	if !strings.Contains(saw, "mcp: "+harness.HelperServer+"="+strings.Trim(string(quoted), `"`)) {
 		t.Errorf("the parent's agent was not given the app's server:\n%s", saw)
 	}
 	if n := strings.Count(saw, `"type":"`+string(event.PermissionRequested)+`"`); n != 1 {
