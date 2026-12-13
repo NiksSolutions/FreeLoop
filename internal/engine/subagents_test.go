@@ -73,6 +73,7 @@ func TestSubagents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	allowHelpers(t, e, parent.ID)
 	e.Prompt(ctx, parent.ID, "How many Go files are there?")
 	waitIdle(t, ch, parent.ID)
 
@@ -121,6 +122,7 @@ func TestSubagentsGoWithTheirSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	allowHelpers(t, e, parent.ID)
 	e.Prompt(ctx, parent.ID, "How many Go files are there?")
 	waitIdle(t, ch, parent.ID)
 	children := e.subagentsOf(ctx, parent.ID)
@@ -243,6 +245,7 @@ func runPicker(t *testing.T, p *picker, mode string, bypass bool, answer func(su
 	if err != nil {
 		t.Fatal(err)
 	}
+	allowHelpers(t, e, parent.ID)
 	if err := e.SetMode(ctx, parent.ID, mode); err != nil {
 		t.Fatal(err)
 	}
@@ -361,5 +364,34 @@ func TestSubagentsOfAPlanOnlyRead(t *testing.T) {
 	_, _, child := runPicker(t, &picker{propose: map[string]string{"mode": "accept_edits"}}, "plan", false, sendDefaults)
 	if child.Mode != "plan" {
 		t.Errorf("a subagent of a planning session is in %s mode", child.Mode)
+	}
+}
+
+// HRN-023: the task tool's start asks as start_helper's does, on its tool card.
+func TestTaskAsks(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	d := &delegator{}
+	e.mu.Lock()
+	e.providers.built["d"] = &configuredProvider{cfg: config.Provider{ID: "d", Name: "d", Type: "scripted"}, p: d}
+	e.mu.Unlock()
+	parent, err := e.CreateSession(ctx, CreateSessionRequest{Title: "Lead", ProjectRoot: t.TempDir(), ProviderID: "d", Model: "m", Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, parent.ID, "How many Go files are there?")
+	asked := helperAsked(t, e, parent.ID)
+	if asked.ToolCallID != "t1" {
+		t.Errorf("asked %+v", asked)
+	}
+	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_once"}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ch, parent.ID)
+	if len(d.childSeen) != 1 {
+		t.Errorf("the subagent ran %d times", len(d.childSeen))
 	}
 }

@@ -98,6 +98,24 @@ test("a request a failed guard hook put to the user says so", () => {
   assert.match(hookFailedText(a.permission.hookFailed), /guard hook did not answer: the pre_tool_use hook "guard" timed out after 1 s\./);
 });
 
+// HRN-023: the agent's start_helper call is allowed as a think call, then the app asks
+// whether the helper may start, on the same card, which waits again, in the panel too,
+// and says which agent and model the helper would get.
+test("a helper's start asks on the call's card and says what the helper would be", () => {
+  const v = buildView([
+    at(1, "tool_call", { toolCallId: "s1", title: "Start a helper: Review", kind: "think", status: "pending", tool: "start_helper" }),
+    at(2, "permission_decided", { requestId: "r0", toolCallId: "s1", outcome: "allowed", actor: "policy" }),
+    at(3, "tool_call_update", { toolCallId: "s1", status: "in_progress" }),
+    at(4, "permission_requested", { requestId: "r1", toolCallId: "s1", tool: "helper:codex", detail: "A helper on Codex, gpt-5, in ask mode, told: Review the diff.", options: [{ optionId: "allow_once", name: "Allow once", kind: "allow_once" }] }),
+  ]);
+  assert.equal(v.items.length, 1);
+  const card = v.items[0] as any;
+  assert.equal(card.permission.requestId, "r1");
+  assert.equal(card.permission.decided, undefined);
+  assert.equal(card.permission.detail, "A helper on Codex, gpt-5, in ask mode, told: Review the diff.");
+  assert.deepEqual(panelData(v).pending.map((i) => i.toolCallId), ["s1"]);
+});
+
 test("a request says beforehand when Allow always would save no rule", () => {
   const v = buildView([
     at(1, "tool_call", { toolCallId: "c1", title: "mysql", kind: "execute", status: "pending" }),

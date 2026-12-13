@@ -693,9 +693,10 @@ func askUser() *tool {
 // taskTool hands a self-contained task to a subagent (HRN-014): a child
 // session with the same folder and profile, on the model and mode the user
 // chose for subagents, else the session's own, whose own tool calls go
-// through the permission broker like any session's. The tool itself does
-// nothing but start it, so it needs no approval; the result is the child's
-// final reply, and its transcript stays open to the user.
+// through the permission broker like any session's. The tool itself is a
+// think call; the child's start is asked by the engine, on this call's card,
+// as any helper's is (HRN-023). The result is the child's final reply, and its
+// transcript stays open to the user.
 func taskTool() *tool {
 	return &tool{
 		spec: provider.ToolSpec{

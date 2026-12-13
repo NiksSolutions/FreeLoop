@@ -363,6 +363,9 @@ func (e *Engine) startHelper(ctx context.Context, parentID, description, prompt 
 		next.Mode = permission.ModePlan
 	}
 	name := strings.TrimSpace(description)
+	if err := e.askToStartHelper(ctx, parent, name, prompt, next); err != nil {
+		return session.Session{}, err
+	}
 	req := CreateSessionRequest{
 		Title: HelperTitle + name, ProjectRoot: parent.ProjectRoot, EnvironmentID: parent.EnvironmentID,
 		ProfileID: parent.ProfileID, ProviderID: next.Provider, Model: next.Model, Mode: string(next.Mode), chosenMode: chosen,
@@ -382,6 +385,46 @@ func (e *Engine) startHelper(ctx context.Context, parentID, description, prompt 
 		return child, err
 	}
 	return child, nil
+}
+
+// askToStartHelper puts a helper's start to the broker, on the parent's session and
+// on the tool call that asked for it, if there is one, so every harness asks the same
+// way (HRN-023, SEC-003). It returns why the helper may not start.
+func (e *Engine) askToStartHelper(ctx context.Context, parent session.Session, name, prompt string, next harness.SubagentChoice) error {
+	profileID := cmp.Or(parent.ProfileID, config.DefaultProfileID)
+	profileName := profileID
+	if p, err := e.profile(profileID); err == nil && p.Name != "" {
+		profileName = p.Name
+	}
+	toolCall := harness.ToolCall(ctx)
+	if toolCall == "" {
+		toolCall = fmt.Sprintf("helper-%d", time.Now().UnixNano())
+	}
+	input, _ := json.Marshal(map[string]string{"description": name, "prompt": prompt, "profile": profileID, "model": next.Model, "mode": string(next.Mode)})
+	model := next.Model
+	if model == "" {
+		model = "its profile's model"
+	}
+	d := e.broker.Request(ctx, permission.Context{Mode: permission.Mode(parent.Mode), Root: cmp.Or(parent.Worktree, parent.ProjectRoot)}, permission.Request{
+		SessionID: parent.ID, ToolCallID: toolCall, Tool: permission.HelperToolFor(profileID), Kind: permission.KindOther,
+		Title:  "Start a helper: " + name,
+		Detail: fmt.Sprintf("A helper on %s, %s, in %s mode, told: %s", profileName, model, next.Mode, truncate(strings.TrimSpace(prompt), 2000)),
+		Input:  input,
+	})
+	switch d.Outcome {
+	case permission.Allowed:
+		return nil
+	case permission.Cancelled:
+		return errors.New("the helper's start was cancelled before it was answered")
+	}
+	msg := "Starting the helper was denied"
+	if d.Actor != permission.ActorUser {
+		msg += " (" + string(d.Actor) + ")"
+	}
+	if d.Reason != "" {
+		msg += ": " + d.Reason
+	}
+	return errors.New(msg + ". Do not start it again; go on without it or ask the user.")
 }
 
 // Start starts a helper in the background.

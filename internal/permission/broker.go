@@ -99,6 +99,20 @@ var DefaultOptions = []Option{
 	{ID: "reject_once", Name: "Deny", Kind: "reject_once"},
 }
 
+// HelperTool names, with the helper's profile after a colon, the request to start a
+// helper session (HRN-023), which the engine makes for every harness: a rule for
+// "helper:*" covers every helper, one for "helper:codex" helpers on that profile.
+const HelperTool = "helper"
+
+// HelperToolFor is the tool a request to start a helper on profile names.
+func HelperToolFor(profile string) string { return HelperTool + ":" + profile }
+
+// startsHelper reports a request to start a helper: one the engine makes, never an
+// agent, whose tools are named for their kind or prefixed.
+func (r Request) startsHelper() bool {
+	return r.Kind == KindOther && strings.HasPrefix(r.Tool, HelperTool+":")
+}
+
 // Request is one tool call asking to run.
 type Request struct {
 	ID         string          `json:"requestId"`
@@ -136,7 +150,10 @@ type Request struct {
 	// window can say it before the user chooses: NoRuleCall when one rule cannot cover
 	// the call, NoRuleCredential when its command carries a password or a token, which
 	// holds for a rule everywhere only (RuleFor).
-	NoRule  string    `json:"noRule,omitempty"`
+	NoRule string `json:"noRule,omitempty"`
+	// Detail says what the request asks beyond its call's card: for a helper's start,
+	// the agent, model and mode it would get and what it is told (HRN-023).
+	Detail  string    `json:"detail,omitempty"`
 	Options []Option  `json:"options"`
 	Created time.Time `json:"createdAt"`
 	// Form is set when the request asks the user for input rather than
@@ -543,6 +560,8 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 		case req.Kind == KindSwitchMode:
 			return Decision{}, false
 		case req.Kind.reads() || req.Kind == KindThink:
+		case req.startsHelper():
+			// It changes nothing itself, and its helper only reads (HRN-023).
 		case req.Kind == KindExecute && req.Contained == ContainedReadOnly && hidden:
 			return Decision{}, false
 		case req.Kind == KindExecute && req.Contained == ContainedReadOnly:

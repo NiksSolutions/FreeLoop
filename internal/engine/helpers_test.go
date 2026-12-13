@@ -14,6 +14,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -107,17 +108,54 @@ func call(id, name string, input map[string]any) provider.Part {
 	return provider.Part{Type: provider.PartToolUse, ToolCallID: id, ToolName: name, Input: in}
 }
 
-// leadSession is a session on l in a fresh project.
+// leadSession is a session on l in a fresh project, allowed to start helpers.
 func leadSession(t *testing.T, e *Engine, l *lead) session.Session {
+	t.Helper()
+	parent := askingLeadSession(t, e, l, "")
+	allowHelpers(t, e, parent.ID)
+	return parent
+}
+
+// askingLeadSession is a session on l in a fresh project, in mode, whose helpers ask.
+// Its agent is started, as it is when it asks for a helper: the broker runs a
+// session's hooks before it allows anything, and without the agent it cannot.
+func askingLeadSession(t *testing.T, e *Engine, l *lead, mode string) session.Session {
 	t.Helper()
 	e.mu.Lock()
 	e.providers.built["lead"] = &configuredProvider{cfg: config.Provider{ID: "lead", Name: "lead", Type: "scripted"}, p: l}
 	e.mu.Unlock()
-	parent, err := e.CreateSession(context.Background(), CreateSessionRequest{Title: "Lead", ProjectRoot: t.TempDir(), ProviderID: "lead", Model: "m"})
+	parent, err := e.CreateSession(context.Background(), CreateSessionRequest{Title: "Lead", ProjectRoot: t.TempDir(), ProviderID: "lead", Model: "m", Mode: mode})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.runtimeFor(context.Background(), parent.ID); err != nil {
+		t.Fatal(err)
+	}
 	return parent
+}
+
+// allowHelpers lets a session start helpers without asking.
+func allowHelpers(t *testing.T, e *Engine, sid string) {
+	t.Helper()
+	if err := e.AddSessionRule(sid, permission.Rule{Effect: permission.Allow, Tool: permission.HelperTool + ":*", Scope: permission.ScopeSession}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// helperAsked waits for a request to start a helper in session sid.
+func helperAsked(t *testing.T, e *Engine, sid string) permission.Request {
+	t.Helper()
+	var asked permission.Request
+	until(t, "a helper's start to ask", func() bool {
+		for _, p := range e.PendingPermissions() {
+			if p.SessionID == sid && strings.HasPrefix(p.Tool, permission.HelperTool+":") {
+				asked = p
+				return true
+			}
+		}
+		return false
+	})
+	return asked
 }
 
 // helperEvents are the helper events of a session's transcript.
@@ -522,5 +560,159 @@ func TestHelperToolsFollowUpAndStop(t *testing.T) {
 	}
 	if n := len(e.subagentsOf(ctx, parent.ID)); n != 1 {
 		t.Errorf("%d helper sessions", n)
+	}
+}
+
+// HRN-023: in ask mode starting a helper asks, on the parent's session and on the
+// agent's own tool card, saying which model and mode the helper would get; the
+// helper exists only once allowed. The request is in Needs attention like any.
+func TestStartingAHelperAsks(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	l := &lead{steps: [][]provider.Part{{call("s1", "start_helper", map[string]any{"description": "Count Go files", "prompt": "Count the Go files."})}}}
+	parent := askingLeadSession(t, e, l, "ask")
+	e.Prompt(ctx, parent.ID, "Go.")
+	asked := helperAsked(t, e, parent.ID)
+	if asked.ToolCallID != "s1" || asked.Kind != permission.KindOther || !strings.Contains(asked.Detail, "m") || !strings.Contains(asked.Detail, "ask mode") || !strings.Contains(asked.Detail, "Count the Go files.") {
+		t.Errorf("asked %+v", asked)
+	}
+	if n := len(e.subagentsOf(ctx, parent.ID)); n != 0 {
+		t.Fatalf("%d helpers before it was allowed", n)
+	}
+	items, err := e.Attention(ctx)
+	if err != nil || !slices.ContainsFunc(items, func(a AttentionItem) bool {
+		return a.Session.ID == parent.ID && slices.ContainsFunc(a.Requests, func(r permission.Request) bool { return r.ID == asked.ID })
+	}) {
+		t.Errorf("Needs attention: %+v, %v", items, err)
+	}
+	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_once"}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ch, parent.ID)
+	if n := len(e.subagentsOf(ctx, parent.ID)); n != 1 {
+		t.Errorf("%d helpers once allowed", n)
+	}
+}
+
+// HRN-023: allowed for the session, a second start does not ask.
+func TestAHelperAllowedForTheSession(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	l := &lead{steps: [][]provider.Part{
+		{call("s1", "start_helper", map[string]any{"description": "A", "prompt": "First."})},
+		{call("s2", "start_helper", map[string]any{"description": "B", "prompt": "Second."})},
+	}}
+	parent := askingLeadSession(t, e, l, "ask")
+	e.Prompt(ctx, parent.ID, "Go.")
+	asked := helperAsked(t, e, parent.ID)
+	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_always", Scope: string(permission.ScopeSession)}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ch, parent.ID)
+	if n := len(e.subagentsOf(ctx, parent.ID)); n != 2 {
+		t.Errorf("%d helpers", n)
+	}
+	evs, _ := e.Events(ctx, parent.ID, 0, 0)
+	n := 0
+	for _, ev := range evs {
+		if ev.Type == event.PermissionRequested && strings.Contains(string(ev.Data), `"tool":"helper:`) {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+}
+
+// HRN-023: denied, no helper exists and the agent is told so, with the user's reason.
+func TestADeniedHelper(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	l := &lead{steps: [][]provider.Part{{call("s1", "start_helper", map[string]any{"description": "A", "prompt": "First."})}}}
+	parent := askingLeadSession(t, e, l, "ask")
+	e.Prompt(ctx, parent.ID, "Go.")
+	asked := helperAsked(t, e, parent.ID)
+	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "reject_once", Reason: "not now"}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ch, parent.ID)
+	if n := len(e.subagentsOf(ctx, parent.ID)); n != 0 {
+		t.Errorf("%d helpers", n)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	// The model's last call saw the tool's result.
+	evs, _ := e.Events(ctx, parent.ID, 0, 0)
+	all, _ := json.Marshal(evs)
+	if !strings.Contains(string(all), "denied") || !strings.Contains(string(all), "not now") {
+		t.Errorf("the agent was not told: %s", all)
+	}
+}
+
+// HRN-023: a deny rule for helpers refuses a start without asking, in every mode.
+func TestADenyRuleRefusesHelpers(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	if err := e.AddRule(permission.Rule{Effect: permission.Deny, Tool: permission.HelperTool + ":*"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := e.Config()
+	cfg.Permissions.AllowBypass = true
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"ask", "accept_edits", "plan", "bypass"} {
+		parent := askingLeadSession(t, e, &lead{}, "ask")
+		if _, err := e.SetProjectTrust(ctx, parent.ProjectRoot, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.SetMode(ctx, parent.ID, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (sessionSubagents{e: e, sid: parent.ID}).Start(ctx, "A", "First."); err == nil || !strings.Contains(err.Error(), "denied") {
+			t.Errorf("%s: %v", mode, err)
+		}
+		if n := len(e.subagentsOf(ctx, parent.ID)); n != 0 {
+			t.Errorf("%s: %d helpers", mode, n)
+		}
+		if p := e.PendingPermissions(); len(p) != 0 {
+			t.Errorf("%s: asked %+v", mode, p)
+		}
+	}
+}
+
+// HRN-023: a planning parent's start asks, and its helper only reads.
+func TestAPlanningParentsHelperAsksAndOnlyReads(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	parent := askingLeadSession(t, e, &lead{}, "plan")
+	sub := sessionSubagents{e: e, sid: parent.ID}
+	type started struct {
+		h   harness.Helper
+		err error
+	}
+	done := make(chan started, 1)
+	go func() {
+		h, err := sub.Start(ctx, "Survey", "Look around.")
+		done <- started{h, err}
+	}()
+	asked := helperAsked(t, e, parent.ID)
+	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_once"}); err != nil {
+		t.Fatal(err)
+	}
+	s := <-done
+	if s.err != nil || s.h.Mode != permission.ModePlan {
+		t.Fatalf("started %+v, %v", s.h, s.err)
 	}
 }

@@ -633,3 +633,9 @@ button.ghost[aria-pressed="true"] {
   margin-right: auto;
   box-sizing: border-box;
 }
+
+/* What a request asks beyond its call's card, such as a helper's agent and model. */
+.approval-detail {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

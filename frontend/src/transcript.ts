@@ -126,6 +126,9 @@ export interface PermissionState {
   hookFailed?: string;
   // Why "Allow always" would save no rule for this call (noRuleNote).
   noRule?: string;
+  // What the request asks beyond the call's card: a helper's agent, model and mode
+  // and what it is told (HRN-023).
+  detail?: string;
   // An MCP server's request for input (MCP-008), asked as a form.
   form?: { server: string; message: string; schema?: unknown; url?: string };
   decided?: {
@@ -636,6 +639,7 @@ function newFold(): Fold {
           paths: d.paths ?? undefined,
           hookFailed: d.hookFailed || undefined,
           noRule: d.noRule || undefined,
+          detail: d.detail || undefined,
           form: d.form ?? undefined,
         };
         if (item) {

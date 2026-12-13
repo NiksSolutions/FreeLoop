@@ -228,6 +228,7 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
           {waiting && plan === null && (
             <div className="approval" role="group" aria-label={form ? t("tool.formAsks", { server: form.server }) : t("tool.approveCall")} data-request={requestId} ref={box}>
               {form && <McpFormView form={form} state={mcpForm} />}
+              {item.permission?.detail && <p className="approval-detail">{item.permission.detail}</p>}
               {item.permission?.command && (
                 <p>{tNodes("tool.runCommand", { command: <code>{item.permission.command}</code> })}</p>
               )}

@@ -80,3 +80,41 @@ func TestExplainNamesWhatItOverruled(t *testing.T) {
 		t.Errorf("Explain recorded %v or queued %d", rec.events, len(b.Pending()))
 	}
 }
+
+// HRN-023: starting a helper asks in every mode but bypass, plan mode included, since
+// it changes nothing itself; a rule names it by the helper's profile, and a deny rule
+// holds in bypass too.
+func TestStartingAHelperIsAsked(t *testing.T) {
+	b, _, _, root := setup(t)
+	start := Request{SessionID: "s", Tool: HelperToolFor("codex"), Kind: KindOther, Title: "Start a helper: review"}
+	other := Request{SessionID: "s", Tool: "acp:other", Kind: KindOther, Title: "Something"}
+	denyAll := Rule{Effect: Deny, Tool: HelperTool + ":*", Scope: ScopeGlobal}
+	allowCodex := Rule{Effect: Allow, Tool: HelperToolFor("codex"), Scope: ScopeSession}
+	allowLocal := Rule{Effect: Allow, Tool: HelperToolFor("local"), Scope: ScopeSession}
+	for _, c := range []struct {
+		name  string
+		mode  Mode
+		rules []Rule
+		req   Request
+		want  string
+	}{
+		{"ask", ModeAsk, nil, start, Ask},
+		{"accept edits", ModeAcceptEdits, nil, start, Ask},
+		{"auto", ModeAuto, nil, start, Ask},
+		{"plan", ModePlan, nil, start, Ask},
+		{"bypass", ModeBypass, nil, start, "allowed"},
+		{"deny rule in bypass", ModeBypass, []Rule{denyAll}, start, "denied"},
+		{"deny rule in plan", ModePlan, []Rule{denyAll}, start, "denied"},
+		{"its profile allowed", ModeAsk, []Rule{allowCodex}, start, "allowed"},
+		{"its profile allowed, planning", ModePlan, []Rule{allowCodex}, start, "allowed"},
+		{"another profile allowed", ModeAsk, []Rule{allowLocal}, start, Ask},
+		{"anything else in plan", ModePlan, nil, other, "denied"},
+	} {
+		if v := b.Explain(Context{Mode: c.mode, Root: root}, c.req, c.rules, nil); v.Outcome != c.want {
+			t.Errorf("%s: %s by %s (%s)", c.name, v.Outcome, v.Actor, v.Reason)
+		}
+	}
+	if r, ok := RuleFor(start, root, ScopeSession); !ok || r.Tool != "helper:codex" || r.Command != "" || r.Path != "" {
+		t.Errorf("allow always saves %+v, %v", r, ok)
+	}
+}
