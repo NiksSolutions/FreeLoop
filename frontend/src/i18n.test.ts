@@ -299,6 +299,7 @@ const SAME_WORD = {
     "subscriptions.namePlaceholder",
     "subscriptions.times",
     "panel.tab.helpers",
+    "settings.helpers.title",
   ]),
 };
 

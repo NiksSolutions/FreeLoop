@@ -888,3 +888,96 @@ func TestTheUsersChoiceForHelpersHoldsOnTheParentsProfile(t *testing.T) {
 		t.Errorf("another profile: on %s in %s mode", h.Model, h.Mode)
 	}
 }
+
+// HRN-023: no more of a session's helpers work at once than sessions.helpersAtOnce;
+// a start over it is refused before anything is asked, saying the cap and who works,
+// and accepted once one has settled. A value below 1 is not saved.
+func TestACapOnHelpersAtOnce(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	cfg := e.Config()
+	two := 2
+	cfg.Sessions.HelpersAtOnce = &two
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	l := &lead{gate: make(chan struct{})}
+	defer close(l.gate)
+	parent := leadSession(t, e, l)
+	sub := sessionSubagents{e: e, sid: parent.ID}
+	for _, name := range []string{"Alpha", "Beta"} {
+		if _, err := sub.Start(ctx, harness.HelperRequest{Description: name, Prompt: "Hello."}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	until(t, "two helpers at work", func() bool { l.mu.Lock(); defer l.mu.Unlock(); return l.working == 2 })
+	// No rule allows it now: a start that asked would wait for an answer.
+	if err := e.DeleteSessionRule(parent.ID, permission.Rule{Effect: permission.Allow, Tool: permission.HelperTool + ":*", Scope: permission.ScopeSession}); err != nil {
+		t.Fatal(err)
+	}
+	refused := make(chan error, 1)
+	go func() {
+		_, err := sub.Start(ctx, harness.HelperRequest{Description: "Gamma", Prompt: "Hello."})
+		refused <- err
+	}()
+	select {
+	case err := <-refused:
+		if err == nil || !strings.Contains(err.Error(), "2") || !strings.Contains(err.Error(), "Alpha") || !strings.Contains(err.Error(), "Beta") {
+			t.Errorf("over the cap: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("a start over the cap asked: %+v", e.PendingPermissions())
+	}
+	if n := len(e.subagentsOf(ctx, parent.ID)); n != 2 {
+		t.Errorf("%d helpers", n)
+	}
+	allowHelpers(t, e, parent.ID)
+	l.gate <- struct{}{}
+	until(t, "a helper to settle", func() bool {
+		list, _ := sub.List(ctx)
+		return slices.ContainsFunc(list, func(h harness.Helper) bool { return h.Settled() })
+	})
+	if _, err := sub.Start(ctx, harness.HelperRequest{Description: "Gamma", Prompt: "Hello."}); err != nil {
+		t.Errorf("with one settled: %v", err)
+	}
+
+	zero := 0
+	cfg = e.Config()
+	cfg.Sessions.HelpersAtOnce = &zero
+	if _, err := e.SaveSettings(cfg); err == nil {
+		t.Error("a cap of 0 was saved")
+	}
+}
+
+// HRN-023: a start whose profile a budget holds is refused with the budget's reason,
+// before anything is asked.
+func TestABudgetHoldsAHelper(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	parent := askingLeadSession(t, e, &lead{}, "ask")
+	cfg := e.Config()
+	cfg.Prices = []config.Price{{Model: "m", Input: 1_000_000}}
+	cfg.Budgets = []config.Budget{{Period: config.BudgetDay, Amount: 1, ProfileID: parent.ProfileID}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	e.emit(parent.ID, event.UsageUpdate, event.UsageData{InputTokens: 2, Model: "m"})
+	refused := make(chan error, 1)
+	go func() {
+		_, err := (sessionSubagents{e: e, sid: parent.ID}).Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Hello."})
+		refused <- err
+	}()
+	select {
+	case err := <-refused:
+		if err == nil || !strings.Contains(err.Error(), "is reached") {
+			t.Errorf("under a reached budget: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("a start under a reached budget asked: %+v", e.PendingPermissions())
+	}
+	if n := len(e.subagentsOf(ctx, parent.ID)); n != 0 {
+		t.Errorf("%d helpers", n)
+	}
+}

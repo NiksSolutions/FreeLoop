@@ -128,6 +128,10 @@ export const nl = translationOf<typeof en>()({
   "settings.idle.never": "Nooit",
   "settings.idle.note":
     "Een sessie zonder lopende beurt, zonder wachtende goedkeuring, zonder wachtend bericht en zonder open terminal geeft na deze tijd het proces of de container van haar agent vrij. Het volgende bericht start hem weer, met het gesprek zoals het was. Een bestand kan in sessions.idleStop elke tijd vanaf een minuut instellen.",
+  "settings.helpers.title": "Helpers",
+  "settings.helpers.label": "Helpers die tegelijk werken, per sessie",
+  "settings.helpers.note":
+    "De agent van een sessie kan helpers starten: andere sessies die in haar map voor haar werken. Niet meer dan dit aantal helpers van een sessie werkt tegelijk; een start daarboven wordt geweigerd, en de agent hoort waarom. Elke start wordt eerst gevraagd, tenzij een regel hem toestaat.",
   "settings.updates.title": "Nieuwe versies",
   "settings.updates.daily": "Eén keer per dag op een nieuwere versie controleren",
   "settings.updates.note":

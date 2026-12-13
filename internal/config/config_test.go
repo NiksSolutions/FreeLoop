@@ -205,3 +205,27 @@ func TestUnreadableAtStartupUsesTheLastGoodCopy(t *testing.T) {
 		t.Errorf("issue = %q", issues[0].Message)
 	}
 }
+
+// HRN-023: sessions.helpersAtOnce is how many of a session's helpers work at once, 4
+// unless set; below 1 or above 20 is a problem, and the default holds.
+func TestHelpersAtOnceSetting(t *testing.T) {
+	for _, c := range []struct {
+		file string
+		want int
+		bad  bool
+	}{
+		{"version: 1\n", DefaultHelpersAtOnce, false},
+		{"version: 1\nsessions:\n  helpersAtOnce: 2\n", 2, false},
+		{"version: 1\nsessions:\n  helpersAtOnce: 0\n", DefaultHelpersAtOnce, true},
+		{"version: 1\nsessions:\n  helpersAtOnce: -3\n", DefaultHelpersAtOnce, true},
+		{"version: 1\nsessions:\n  helpersAtOnce: 21\n", DefaultHelpersAtOnce, true},
+	} {
+		cfg, issues, err := Load(write(t, c.file))
+		if err != nil || (len(issues) != 0) != c.bad || (c.bad && issues[0].Field != "sessions.helpersAtOnce") {
+			t.Fatalf("%q: issues = %v, err = %v", c.file, issues, err)
+		}
+		if got := cfg.Sessions.HelpersAtOnceLimit(); got != c.want {
+			t.Errorf("%q: %d at once", c.file, got)
+		}
+	}
+}

@@ -128,6 +128,10 @@ export const en = {
   "settings.idle.never": "Never",
   "settings.idle.note":
     "A session with no turn running, no approval waiting, no queued message and no open terminal gives up its agent's process or container after this time. Your next message starts it again with the conversation as it was. A file can set any time of a minute or more in sessions.idleStop.",
+  "settings.helpers.title": "Helpers",
+  "settings.helpers.label": "Helpers working at once, per session",
+  "settings.helpers.note":
+    "A session's agent can start helpers: other sessions that work for it in its folder. No more than this many of a session's helpers work at once; a start over it is refused, and the agent is told why. Each start is asked first unless a rule allows it.",
   "settings.updates.title": "Updates",
   "settings.updates.daily": "Check for a newer version once a day",
   "settings.updates.note":

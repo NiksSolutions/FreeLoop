@@ -1575,6 +1575,27 @@ await step("a problem report says what an issue needs", async () => {
   await sleep(100);
 });
 
+await step("Settings caps how many of a session's helpers work at once", async () => {
+  // HRN-023: sessions.helpersAtOnce, 4 until set, which saves itself as the page's
+  // other settings do; appcheck.sh finds the 3 in config.yaml.
+  const setInput = (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  document.querySelector(".settings-link").click();
+  (await until("the Network page", () => withText(".settings-nav button", "Network"))).click();
+  const field = await until("the helpers' cap", () => withText("label", "Helpers working at once")?.querySelector("input"));
+  check("the helpers' cap shows 4 until set", field.value === "4", field.value);
+  setInput(field, "3");
+  try {
+    const saved = await until("saved", () => withText(".settings-page .ok", "Saved"), 8000).catch(() => false);
+    check("the helpers' cap saves itself", !!saved && !document.querySelector(".settings-save") && field.value === "3", saved ? `${field.value}, Save offered` : "not saved");
+  } finally {
+    document.querySelector(".settings-nav .settings-back").click();
+    await sleep(100);
+  }
+});
+
 await step("a budget shows on the usage page", async () => {
   // PRV-017: set beside the prices, shown with what this period spent.
   const setInput = (el, value) => {

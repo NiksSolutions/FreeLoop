@@ -117,6 +117,23 @@ type Sessions struct {
 	// message or open terminal keeps its agent's process or container: a
 	// duration such as "30m" or "2h", or "never". Empty is 30 minutes.
 	IdleStop string `yaml:"idleStop,omitempty" json:"idleStop"`
+	// HelpersAtOnce is how many of a session's helpers may work at once (HRN-023),
+	// 1 to MaxHelpersAtOnce; DefaultHelpersAtOnce when not set.
+	HelpersAtOnce *int `yaml:"helpersAtOnce,omitempty" json:"helpersAtOnce,omitempty"`
+}
+
+// DefaultHelpersAtOnce and MaxHelpersAtOnce bound sessions.helpersAtOnce.
+const (
+	DefaultHelpersAtOnce = 4
+	MaxHelpersAtOnce     = 20
+)
+
+// HelpersAtOnceLimit is how many of a session's helpers may work at once.
+func (s Sessions) HelpersAtOnceLimit() int {
+	if s.HelpersAtOnce == nil || *s.HelpersAtOnce < 1 || *s.HelpersAtOnce > MaxHelpersAtOnce {
+		return DefaultHelpersAtOnce
+	}
+	return *s.HelpersAtOnce
 }
 
 // IdleStopAfter returns how long a session may sit idle before its agent is
@@ -369,6 +386,10 @@ func (c *Config) Validate() []Issue {
 			issues = append(issues, Issue{Field: "sessions.idleStop", Message: fmt.Sprintf("%q is not \"never\" or a time of at least a minute such as 30m", v)})
 			c.Sessions.IdleStop = ""
 		}
+	}
+	if n := c.Sessions.HelpersAtOnce; n != nil && (*n < 1 || *n > MaxHelpersAtOnce) {
+		issues = append(issues, Issue{Field: "sessions.helpersAtOnce", Message: fmt.Sprintf("%d is outside 1 to %d", *n, MaxHelpersAtOnce)})
+		c.Sessions.HelpersAtOnce = nil
 	}
 	if err := CheckAddress("the registry address", c.MCP.RegistryURL); err != nil {
 		issues = append(issues, Issue{Field: "mcp.registryURL", Message: err.Error() + "; it is not used"})

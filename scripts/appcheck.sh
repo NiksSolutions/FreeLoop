@@ -260,6 +260,12 @@ if ! grep -q 'allowBypass: true' "$FREELOOP_HOME/config.yaml"; then
 else
   echo "ok    bypass is in config.yaml" >> "$OUT/results.txt"
 fi
+# The helpers' cap set in Settings reached the file (HRN-023).
+if grep -q 'helpersAtOnce: 3' "$FREELOOP_HOME/config.yaml"; then
+  echo "ok    the helpers' cap is in config.yaml" >> "$OUT/results.txt"
+else
+  echo "FAIL  the helpers' cap is in config.yaml" >> "$OUT/results.txt"
+fi
 # The code's weight left Light reached the file, and the text's, put back to Regular, left it.
 if grep -q 'codeWeight: 300' "$FREELOOP_HOME/config.yaml" && ! grep -q 'textWeight' "$FREELOOP_HOME/config.yaml"; then
   echo "ok    the fonts' weights are in config.yaml" >> "$OUT/results.txt"

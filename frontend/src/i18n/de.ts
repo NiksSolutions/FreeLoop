@@ -129,6 +129,10 @@ export const de = translationOf<typeof en>()({
   "settings.idle.never": "Nie",
   "settings.idle.note":
     "Eine Sitzung ohne laufenden Durchgang, ohne wartende Freigabe, ohne wartende Nachricht und ohne offenes Terminal gibt nach dieser Zeit den Prozess oder Container ihres Agenten frei. Die nächste Nachricht startet ihn wieder, mit dem Gespräch wie zuvor. Eine Datei kann in sessions.idleStop jede Zeit ab einer Minute setzen.",
+  "settings.helpers.title": "Helfer",
+  "settings.helpers.label": "Gleichzeitig arbeitende Helfer je Sitzung",
+  "settings.helpers.note":
+    "Der Agent einer Sitzung kann Helfer starten: andere Sitzungen, die in ihrem Ordner für sie arbeiten. Höchstens so viele Helfer einer Sitzung arbeiten gleichzeitig; ein Start darüber wird abgelehnt, und der Agent erfährt warum. Jeder Start wird zuerst erfragt, sofern keine Regel ihn erlaubt.",
   "settings.updates.title": "Aktualisierungen",
   "settings.updates.daily": "Einmal täglich nach einer neueren Version suchen",
   "settings.updates.note":

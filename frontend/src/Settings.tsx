@@ -675,6 +675,20 @@ export default function Settings({ page, config, providers, harnesses, environme
         </label>
         <p className="muted">{t("settings.idle.note")}</p>
 
+        <h3>{t("settings.helpers.title")}</h3>
+        <label>
+          {t("settings.helpers.label")}
+          {/* 4 when not set, config.DefaultHelpersAtOnce; 1 to 20, as the engine checks (HRN-023). */}
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={form.sessions?.helpersAtOnce ?? 4}
+            onChange={(e) => setForm({ ...form, sessions: { ...form.sessions, helpersAtOnce: e.target.value === "" ? null : Number(e.target.value) } })}
+          />
+        </label>
+        <p className="muted">{t("settings.helpers.note")}</p>
+
         <h3>{t("settings.updates.title")}</h3>
         <label className="row">
           <input

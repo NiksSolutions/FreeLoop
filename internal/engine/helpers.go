@@ -389,6 +389,10 @@ func (e *Engine) startHelper(ctx context.Context, parentID string, hr harness.He
 		model = e.profileModel(prof)
 	}
 	req.Mode, req.chosenMode = string(mode), chosen && mode == next.Mode
+	// Before the user is asked: a start that may not happen asks nothing.
+	if err := e.helperRoom(ctx, parent.ID, profileID); err != nil {
+		return session.Session{}, err
+	}
 	if err := e.askToStartHelper(ctx, parent, prof, name, hr.Prompt, model, mode); err != nil {
 		return session.Session{}, err
 	}
@@ -415,6 +419,30 @@ func (e *Engine) startHelper(ctx context.Context, parentID string, hr harness.He
 		return child, err
 	}
 	return child, nil
+}
+
+// helperRoom says why session parent may not start a helper on profile now: as many
+// of its helpers work as sessions.helpersAtOnce lets, or a budget holds the profile.
+// Helpers count against no queue's limit (the PRD's decision 16).
+func (e *Engine) helperRoom(ctx context.Context, parent, profileID string) error {
+	limit := e.Config().Sessions.HelpersAtOnceLimit()
+	var working []string
+	for _, h := range e.helpersOf(ctx, parent) {
+		if h.State == harness.HelperWorking {
+			working = append(working, fmt.Sprintf("%s (%s)", h.Name, h.SessionID))
+		}
+	}
+	if len(working) >= limit {
+		return fmt.Errorf("%d of your helpers are working, the most at once (sessions.helpersAtOnce): %s. Wait for one with wait_helpers, or stop one, before starting another", len(working), strings.Join(working, ", "))
+	}
+	budgets, unread := e.budgetStates(ctx, time.Now())
+	if unread != nil && budgetCovers(e.Config().Budgets, profileID) {
+		return errors.New("a budget covers this helper's profile and what was spent cannot be read now, so no helper starts on it; try again later")
+	}
+	if held := budgetHeld(budgets, profileID); held != "" {
+		return fmt.Errorf("no helper starts on profile %s: %s", profileID, held)
+	}
+	return nil
 }
 
 // modeLooseness orders the modes from the one that lets least through.
