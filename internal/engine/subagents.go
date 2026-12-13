@@ -57,6 +57,11 @@ func (s sessionSubagents) Run(ctx context.Context, description, prompt string) (
 			}
 		}
 	}
+	// The parent has its answer from the tool: nothing to report.
+	e.helpers.mu.Lock()
+	e.helpers.markTold(child.ID)
+	e.helpers.mu.Unlock()
+	e.sendHelperEvents()
 	events, err := e.store.Events(ctx, child.ID, 0)
 	if err != nil {
 		return harness.SubagentResult{SessionID: child.ID}, err

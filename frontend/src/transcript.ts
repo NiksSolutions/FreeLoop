@@ -717,7 +717,7 @@ function newFold(): Fold {
       case "helper":
         // The state a helper is in from here on; the panel lists them.
         if (typeof d.sessionId === "string" && d.sessionId) {
-          helpers.set(d.sessionId, { sessionId: d.sessionId, name: String(d.name ?? ""), state: String(d.state ?? "") });
+          helpers.set(d.sessionId, { sessionId: d.sessionId, name: String(d.name ?? ""), state: String(d.state ?? ""), told: d.told === true });
           panelDirty = true;
         }
         break;
@@ -1098,11 +1098,14 @@ export interface FileChange {
 }
 
 // HelperInfo is a session this one started to work for it, and the state it is in:
-// working, or settled as done, failed, stopped or waiting for the user (HRN-023).
+// working, or settled as done, failed, stopped or waiting for the user, and whether
+// this one has heard of it (HRN-023).
 export interface HelperInfo {
   sessionId: string;
   name: string;
   state: string;
+  // The session was given this state: a wait returned it, or the app reported it.
+  told: boolean;
 }
 
 export interface PanelData {

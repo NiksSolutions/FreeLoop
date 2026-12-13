@@ -1012,8 +1012,8 @@ test("helper events fold into the panel's list of helpers", () => {
     e(5, "helper", { sessionId: "h2", name: "Count tests", state: "done" }),
   ]);
   assert.deepEqual(panelData(v).helpers, [
-    { sessionId: "h1", name: "Count Go files", state: "working" },
-    { sessionId: "h2", name: "Count tests", state: "done" },
+    { sessionId: "h1", name: "Count Go files", state: "working", told: false },
+    { sessionId: "h2", name: "Count tests", state: "done", told: false },
   ]);
   assert.equal(v.items.length, 0);
   assert.deepEqual(panelData(buildView([])).helpers, []);
@@ -1023,5 +1023,22 @@ test("helper events fold into the panel's list of helpers", () => {
     e(2, "helper", { sessionId: "h1", name: "A", state: "done" }),
     e(3, "helper", { sessionId: "h1", name: "A", state: "working" }),
   ]);
-  assert.deepEqual(panelData(again).helpers, [{ sessionId: "h1", name: "A", state: "working" }]);
+  assert.deepEqual(panelData(again).helpers, [{ sessionId: "h1", name: "A", state: "working", told: false }]);
+  // HRN-023: whether the session has heard of a helper's state, which a new state ends.
+  const told = buildView([
+    e(1, "helper", { sessionId: "h1", name: "A", state: "working" }),
+    e(2, "helper", { sessionId: "h1", name: "A", state: "done" }),
+    e(3, "helper", { sessionId: "h1", name: "A", state: "done", told: true }),
+  ]);
+  assert.deepEqual(panelData(told).helpers, [{ sessionId: "h1", name: "A", state: "done", told: true }]);
+  const later = buildView([e(1, "helper", { sessionId: "h1", name: "A", state: "done", told: true }), e(2, "helper", { sessionId: "h1", name: "A", state: "working" })]);
+  assert.equal(panelData(later).helpers[0].told, false);
+});
+
+// HRN-023: the app's report of a session's helpers is a message of the session's own,
+// marked as the app's.
+test("the report of a session's helpers is marked as the app's", () => {
+  const e = (seq: number, type: string, data: object) => ({ v: 1, seq, ts: "2026-12-13T10:00:00Z", sid: "s", type, data });
+  const v = buildView([e(1, "user_message_chunk", { content: { type: "text", text: "Freeloop reports on helpers you started" }, via: "helpers" })]);
+  assert.equal((v.items[0] as any).via, "helpers");
 });

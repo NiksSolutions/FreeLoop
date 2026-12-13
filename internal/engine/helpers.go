@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"sync"
@@ -48,8 +49,8 @@ type helperWatch struct {
 
 type helperTrack struct {
 	parent, name, state string
-	// returned says a wait gave this settled state to the agent.
-	returned bool
+	// told says the parent was given this state: a wait returned it, or a report did.
+	told bool
 	// sent counts the follow-ups sent whose turns have not begun: a turn that ends
 	// with one still to come leaves the helper working.
 	sent int
@@ -77,13 +78,48 @@ func (w *helperWatch) set(sid, state string) bool {
 	if t == nil || t.state == state {
 		return false
 	}
-	t.state, t.returned = state, false
+	t.state, t.told = state, false
 	w.out = append(w.out, helperOut{parent: t.parent, data: event.HelperData{SessionID: sid, Name: t.name, State: state}})
 	if w.wake != nil {
 		close(w.wake)
 		w.wake = nil
 	}
 	return true
+}
+
+// markTold records that the parent was given a settled helper's state, once. It
+// reports false for a helper not followed, working, or told already. Called with
+// w.mu held.
+func (w *helperWatch) markTold(sid string) bool {
+	t := w.of[sid]
+	if t == nil || t.told || t.state == harness.HelperWorking {
+		return false
+	}
+	t.told = true
+	w.out = append(w.out, helperOut{parent: t.parent, data: event.HelperData{SessionID: sid, Name: t.name, State: t.state, Told: true}})
+	return true
+}
+
+// parentOf is the session a followed helper works for; empty when sid is none.
+func (w *helperWatch) parentOf(sid string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if t := w.of[sid]; t != nil {
+		return t.parent
+	}
+	return ""
+}
+
+// hasHelpers reports whether a followed helper works for session sid.
+func (w *helperWatch) hasHelpers(sid string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, t := range w.of {
+		if t.parent == sid {
+			return true
+		}
+	}
+	return false
 }
 
 // followHelper starts following a helper, in a state; none leaves its state as it is.
@@ -159,9 +195,16 @@ func (e *Engine) observeHelper(ev event.Event) {
 		return
 	}
 	w := &e.helpers
+	// A parent's turn ending: it says which helpers still work, and hears of those
+	// that settled meanwhile.
+	if ev.Type == event.TurnEnded && w.hasHelpers(ev.SID) {
+		parent := ev.SID
+		e.goSafely("reporting helpers", func() { e.afterParentTurn(parent) })
+	}
 	w.mu.Lock()
 	t, known := w.of[ev.SID]
 	none := w.not[ev.SID]
+	settled := false
 	if known {
 		switch {
 		case ev.Type == event.TurnStarted && t.sent > 0:
@@ -175,13 +218,17 @@ func (e *Engine) observeHelper(ev event.Event) {
 		}
 		// A turn that ended stays ended whatever its session's status says after.
 		if ev.Type != event.SessionStatus || !settledState(t.state) || state == harness.HelperFailed {
-			w.set(ev.SID, state)
+			settled = w.set(ev.SID, state) && state != harness.HelperWorking
 		}
 	}
 	w.mu.Unlock()
 	switch {
 	case known:
 		e.sendHelperEvents()
+		if settled {
+			parent := t.parent
+			e.goSafely("reporting helpers", func() { e.reportHelpers(context.Background(), parent) })
+		}
 	case !none && ev.Type == event.TurnStarted:
 		// A helper from before the app started, working again: followed from here.
 		sid := ev.SID
@@ -416,6 +463,11 @@ func (e *Engine) startHelper(ctx context.Context, parentID string, hr harness.He
 	// The model wrote this text, so its @ words attach nothing.
 	if _, err := e.enqueue(ctx, child.ID, queued{text: hr.Prompt, noMentions: true}); err != nil {
 		e.followHelper(child.ID, parent.ID, name, harness.HelperFailed)
+		// The agent hears of it from the start itself.
+		e.helpers.mu.Lock()
+		e.helpers.markTold(child.ID)
+		e.helpers.mu.Unlock()
+		e.sendHelperEvents()
 		return child, err
 	}
 	return child, nil
@@ -644,7 +696,7 @@ func (s sessionSubagents) Wait(ctx context.Context, ids []string, any bool, time
 		for _, h := range list {
 			if !h.Settled() {
 				working++
-			} else if t := e.helpers.of[h.SessionID]; t == nil || !t.returned {
+			} else if t := e.helpers.of[h.SessionID]; t == nil || !t.told {
 				fresh++
 			}
 		}
@@ -674,12 +726,171 @@ func (s sessionSubagents) Wait(ctx context.Context, ids []string, any bool, time
 		for i, h := range list {
 			if h.Settled() {
 				if t := e.helpers.of[h.SessionID]; t != nil && t.state == h.State {
-					t.returned = true
+					e.helpers.markTold(h.SessionID)
 				}
 				list[i].Text = answers[h.SessionID]
 			}
 		}
 		e.helpers.mu.Unlock()
+		e.sendHelperEvents()
 		return list, nil
+	}
+}
+
+// HelpersVia marks the message the app sends a session to report its helpers.
+const HelpersVia = "helpers"
+
+// reportHelpers sends an idle session one message with its helpers that settled and
+// it was not told of (HRN-023). A session whose turn runs is told by its next wait, or
+// after the turn (afterParentTurn). Each state is marked told before it is sent, so it
+// is sent once at most, also when two calls meet.
+func (e *Engine) reportHelpers(ctx context.Context, parent string) {
+	e.mu.Lock()
+	closing := e.closing
+	e.mu.Unlock()
+	if closing || e.turnRunning(parent) {
+		return
+	}
+	ses, err := e.store.GetSession(ctx, parent)
+	if err != nil || ses.Status == session.StatusArchived {
+		return
+	}
+	all := e.helpersOf(ctx, parent)
+	var news []harness.Helper
+	var working []string
+	w := &e.helpers
+	w.mu.Lock()
+	for _, h := range all {
+		if !h.Settled() {
+			working = append(working, h.Name)
+			continue
+		}
+		if t := w.of[h.SessionID]; t != nil && t.state == h.State && w.markTold(h.SessionID) {
+			news = append(news, h)
+		}
+	}
+	w.mu.Unlock()
+	e.sendHelperEvents()
+	if len(news) == 0 {
+		return
+	}
+	var sb strings.Builder
+	sb.WriteString("Freeloop reports on helpers you started; this message is not from the user.\n")
+	for _, h := range news {
+		answer := ""
+		if events, err := e.store.Events(ctx, h.SessionID, 0); err == nil {
+			answer = truncate(lastReply(events), helperAnswerMax)
+		}
+		switch h.State {
+		case harness.HelperWaiting:
+			answer = "It waits for the user to answer it, and goes on when they have." + after(answer)
+		case harness.HelperStopped:
+			answer = "It was stopped before it finished." + after(answer)
+		case harness.HelperFailed:
+			answer = "It failed." + after(answer)
+		case harness.HelperDone:
+			if answer == "" {
+				answer = "It gave no answer."
+			}
+		}
+		fmt.Fprintf(&sb, "<helper id=%q name=%q state=%q>\n%s\n</helper>\n", h.SessionID, h.Name, h.State, answer)
+	}
+	if len(working) > 0 {
+		fmt.Fprintf(&sb, "Still working: %s. They are reported the same way when they finish, unless you wait for them with wait_helpers.\n", strings.Join(working, ", "))
+	}
+	sb.WriteString("Go on with your task with what they found.")
+	if _, err := e.enqueue(ctx, parent, queued{text: sb.String(), noMentions: true, via: HelpersVia}); err != nil {
+		log.Printf("engine: report helpers to %s: %v", parent, err)
+	}
+}
+
+// after is text that follows a sentence, when there is some.
+func after(text string) string {
+	if text = strings.TrimSpace(text); text == "" {
+		return ""
+	}
+	return " So far: " + text
+}
+
+// afterParentTurn follows a session's turn that ended while it has helpers: once the
+// turn is over, it says which helpers still work, and reports those that settled.
+func (e *Engine) afterParentTurn(parent string) {
+	ctx := context.Background()
+	// The turn's end is saved before its runtime takes the next prompt or stops.
+	deadline := time.Now().Add(10 * time.Second)
+	for e.turnRunning(parent) {
+		if time.Now().After(deadline) {
+			// Another turn runs: its own end comes here again.
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	e.mu.Lock()
+	closing := e.closing
+	e.mu.Unlock()
+	if closing {
+		return
+	}
+	var working []string
+	for _, h := range e.helpersOf(ctx, parent) {
+		if h.State == harness.HelperWorking {
+			working = append(working, h.Name)
+		}
+	}
+	if len(working) > 0 {
+		e.emit(parent, event.Notice, event.NoticeData{Message: fmt.Sprintf("Helpers still working: %s. Each one's answer comes to this session as a message of its own when it is done, unless a wait takes it first.", strings.Join(working, ", "))})
+	}
+	e.reportHelpers(ctx, parent)
+}
+
+// restoreHelpers follows again, once the app has started, the helpers the sessions'
+// transcripts recorded: a state that changed while the app was closed (a turn the
+// app stopped under, say) is recorded, and what a parent was not told is reported.
+func (e *Engine) restoreHelpers(ctx context.Context) {
+	list, err := e.store.ListSessions(ctx)
+	if err != nil {
+		return
+	}
+	children := map[string][]session.Session{}
+	for _, s := range list {
+		if isHelper(s) && s.Status != session.StatusArchived {
+			children[s.ParentID] = append(children[s.ParentID], s)
+		}
+	}
+	w := &e.helpers
+	for parent, kids := range children {
+		// What the parent's transcript last recorded of each helper.
+		recorded := map[string]event.HelperData{}
+		events, err := e.store.Events(ctx, parent, 0)
+		if err != nil {
+			continue
+		}
+		for _, ev := range events {
+			if ev.Type == event.Helper {
+				var d event.HelperData
+				if json.Unmarshal(ev.Data, &d) == nil {
+					recorded[d.SessionID] = d
+				}
+			}
+		}
+		for _, k := range kids {
+			r, ok := recorded[k.ID]
+			if !ok {
+				// A subagent from before helpers were recorded: nothing to tell.
+				continue
+			}
+			actual := e.helperStateStored(ctx, k)
+			w.mu.Lock()
+			if w.of == nil {
+				w.of = map[string]*helperTrack{}
+			}
+			if w.of[k.ID] == nil {
+				w.of[k.ID] = &helperTrack{parent: parent, name: r.Name, state: r.State, told: r.Told}
+				w.set(k.ID, actual)
+			}
+			w.mu.Unlock()
+		}
+		e.sendHelperEvents()
+		e.reportHelpers(ctx, parent)
 	}
 }

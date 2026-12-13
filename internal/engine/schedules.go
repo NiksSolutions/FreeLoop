@@ -196,6 +196,8 @@ func (e *Engine) scheduleLoop(interval time.Duration) {
 	defer e.scheduling.Done()
 	t := time.NewTicker(interval)
 	defer t.Stop()
+	// Helpers whose news the app was closed on (HRN-023).
+	e.safely("following helpers", func() { e.restoreHelpers(e.scheduleCtx) })
 	for {
 		// A first check right away runs what was missed while closed. Each step on its
 		// own (NFR-REL-007): one that keeps failing leaves the others, and the loop.

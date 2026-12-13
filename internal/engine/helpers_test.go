@@ -16,6 +16,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider"
+	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
@@ -36,6 +37,8 @@ type lead struct {
 	helpers []provider.ChatRequest
 	// seen are the requests made as the parent.
 	seen []provider.ChatRequest
+	// hold makes the parent's call of that number, from 0, wait for its channel.
+	hold map[int]chan struct{}
 }
 
 func (l *lead) ID() string                                               { return "lead" }
@@ -83,7 +86,15 @@ func (l *lead) Stream(ctx context.Context, req provider.ChatRequest) (<-chan pro
 		at := l.at
 		l.at++
 		l.seen = append(l.seen, req)
+		wait := l.hold[at]
 		l.mu.Unlock()
+		if wait != nil {
+			select {
+			case <-wait:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
 		if at < len(l.steps) {
 			msg.Parts = slices.Clone(l.steps[at])
 			if m := startedRE.FindStringSubmatch(fmt.Sprint(req.Messages)); m != nil {
@@ -250,7 +261,13 @@ func TestHelpersWorkAtTheSameTime(t *testing.T) {
 			t.Errorf("%s: its agent was stopped when it answered", h.Title)
 		}
 		var states []string
+		told := false
 		for _, d := range helperEvents(t, e, parent.ID) {
+			if d.SessionID == h.ID && d.Told {
+				// The wait gave the parent its answer (issue 139).
+				told = d.State == harness.HelperDone
+				continue
+			}
 			if d.SessionID == h.ID {
 				states = append(states, d.State)
 				if d.Name != strings.TrimPrefix(h.Title, "Helper: ") {
@@ -258,8 +275,8 @@ func TestHelpersWorkAtTheSameTime(t *testing.T) {
 				}
 			}
 		}
-		if !slices.Equal(states, []string{harness.HelperWorking, harness.HelperDone}) {
-			t.Errorf("%s: recorded as %q", h.Title, states)
+		if !slices.Equal(states, []string{harness.HelperWorking, harness.HelperDone}) || !told {
+			t.Errorf("%s: recorded as %q, told %v", h.Title, states, told)
 		}
 	}
 }
@@ -353,7 +370,10 @@ func TestHelperWaitingForTheUserHasSettled(t *testing.T) {
 	})
 	var states []string
 	for _, d := range helperEvents(t, e, parent.ID) {
-		states = append(states, d.State)
+		// What was told is recorded again with told set (issue 139).
+		if !d.Told {
+			states = append(states, d.State)
+		}
 	}
 	if !slices.Equal(states, []string{harness.HelperWorking, harness.HelperWaiting, harness.HelperWorking, harness.HelperDone}) {
 		t.Errorf("recorded as %q", states)
@@ -420,7 +440,10 @@ func TestHelperFollowUp(t *testing.T) {
 	}
 	var states []string
 	for _, d := range helperEvents(t, e, parent.ID) {
-		states = append(states, d.State)
+		// What was told is recorded again with told set (issue 139).
+		if !d.Told {
+			states = append(states, d.State)
+		}
 	}
 	if !slices.Equal(states, []string{harness.HelperWorking, harness.HelperDone, harness.HelperWorking, harness.HelperDone}) {
 		t.Errorf("recorded as %q", states)
@@ -979,5 +1002,167 @@ func TestABudgetHoldsAHelper(t *testing.T) {
 	}
 	if n := len(e.subagentsOf(ctx, parent.ID)); n != 0 {
 		t.Errorf("%d helpers", n)
+	}
+}
+
+// reports are the messages the app sent a session to report its helpers.
+func reports(t *testing.T, e *Engine, sid string) []string {
+	t.Helper()
+	evs, err := e.Events(context.Background(), sid, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, ev := range evs {
+		if ev.Type != event.UserMessageChunk {
+			continue
+		}
+		var c event.MessageChunk
+		if json.Unmarshal(ev.Data, &c) == nil && c.Via == HelpersVia {
+			out = append(out, c.Content.Text)
+		}
+	}
+	return out
+}
+
+// HRN-023: a parent whose turn ends with a helper working says so; when the helper
+// settles with the parent idle, the parent gets one turn with its name, state and
+// answer, and the panel's list marks the answer as given.
+func TestAHelperReportsToAnIdleParent(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	l := &lead{gate: make(chan struct{}), steps: [][]provider.Part{
+		{call("s1", "start_helper", map[string]any{"description": "Count Go files", "prompt": "Count the Go files."})},
+	}}
+	parent := leadSession(t, e, l)
+	e.Prompt(ctx, parent.ID, "Go.")
+	waitIdle(t, ch, parent.ID)
+	// Said once the turn is over, just after its end is recorded.
+	until(t, "a notice naming the helper still working", func() bool {
+		return slices.ContainsFunc(noticesOf(t, e, parent.ID), func(m string) bool { return strings.Contains(m, "Count Go files") })
+	})
+	close(l.gate)
+	until(t, "the report's turn", func() bool { return len(reports(t, e, parent.ID)) == 1 && !e.turnRunning(parent.ID) })
+	time.Sleep(300 * time.Millisecond)
+	got := reports(t, e, parent.ID)
+	if len(got) != 1 || !strings.Contains(got[0], "Count Go files") || !strings.Contains(got[0], "done") || !strings.Contains(got[0], "Answer to: Count the Go files.") {
+		t.Errorf("reports = %q", got)
+	}
+	last := helperEvents(t, e, parent.ID)
+	if d := last[len(last)-1]; d.State != harness.HelperDone || !d.Told {
+		t.Errorf("the last helper event: %+v", d)
+	}
+}
+
+// HRN-023: a helper that settles while its parent's turn runs is not reported then;
+// the parent's wait takes it, and nothing follows. Without a wait, the report follows
+// the turn as a turn of its own.
+func TestAHelperSettlingInAParentsTurn(t *testing.T) {
+	for _, waits := range []bool{true, false} {
+		ctx := context.Background()
+		e := openTest(t, t.TempDir())
+		ch, cancel := e.Subscribe()
+		hold := make(chan struct{})
+		steps := [][]provider.Part{{call("s1", "start_helper", map[string]any{"description": "A", "prompt": "First."})}}
+		if waits {
+			steps = append(steps, []provider.Part{call("w1", "wait_helpers", map[string]any{})})
+		}
+		l := &lead{steps: steps, hold: map[int]chan struct{}{1: hold}}
+		parent := leadSession(t, e, l)
+		e.Prompt(ctx, parent.ID, "Go.")
+		// The parent's second call waits while the helper answers.
+		until(t, "the helper's answer", func() bool {
+			list, _ := (sessionSubagents{e: e, sid: parent.ID}).List(ctx)
+			return len(list) == 1 && list[0].State == harness.HelperDone
+		})
+		time.Sleep(200 * time.Millisecond)
+		if got := reports(t, e, parent.ID); len(got) != 0 {
+			t.Errorf("waits %v: reported during the turn: %q", waits, got)
+		}
+		close(hold)
+		waitIdle(t, ch, parent.ID)
+		want := 1
+		if waits {
+			want = 0
+		}
+		until(t, "the parent idle", func() bool { return !e.turnRunning(parent.ID) })
+		time.Sleep(500 * time.Millisecond)
+		until(t, "the parent idle", func() bool { return !e.turnRunning(parent.ID) })
+		if got := reports(t, e, parent.ID); len(got) != want {
+			t.Errorf("waits %v: %d reports: %q", waits, len(got), got)
+		}
+		cancel()
+		e.Close()
+	}
+}
+
+// HRN-023: a helper waiting for the user is reported as waiting, once; answered, its
+// end is reported as well.
+func TestAHelperWaitingForTheUserIsReportedOnce(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	parent := leadSession(t, e, &lead{})
+	sub := sessionSubagents{e: e, sid: parent.ID}
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "Write", Prompt: "Write a file."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the report that it waits", func() bool { return len(reports(t, e, parent.ID)) == 1 && !e.turnRunning(parent.ID) })
+	time.Sleep(300 * time.Millisecond)
+	if got := reports(t, e, parent.ID); len(got) != 1 || !strings.Contains(got[0], "waiting") {
+		t.Fatalf("reports = %q", got)
+	}
+	for _, p := range e.PendingPermissions() {
+		if p.SessionID == h.SessionID {
+			if err := e.Decide(DecideRequest{RequestID: p.ID, OptionID: "allow_once"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	until(t, "the report that it is done", func() bool { return len(reports(t, e, parent.ID)) == 2 && !e.turnRunning(parent.ID) })
+	time.Sleep(300 * time.Millisecond)
+	if got := reports(t, e, parent.ID); len(got) != 2 || !strings.Contains(got[1], "Written.") {
+		t.Errorf("reports = %q", got)
+	}
+}
+
+// HRN-023: the app stopped under a working helper: started again, the parent is told
+// once that the helper stopped.
+func TestAHelperCutOffIsReportedOnceAfterARestart(t *testing.T) {
+	ctx := context.Background()
+	dir, home, mem := t.TempDir(), t.TempDir(), secrets.NewMemory()
+	e, err := Open(Options{DataDir: dir, Secrets: mem, Home: home, WatchInterval: -1, ScheduleInterval: -1, Dev: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &lead{gate: make(chan struct{})}
+	parent := leadSession(t, e, l)
+	if _, err := (sessionSubagents{e: e, sid: parent.ID}).Start(ctx, harness.HelperRequest{Description: "Slow", Prompt: "Take your time."}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the helper at work", func() bool { l.mu.Lock(); defer l.mu.Unlock(); return l.working == 1 })
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	e2, err := Open(Options{DataDir: dir, Secrets: mem, Home: home, WatchInterval: -1, ScheduleInterval: -1, Dev: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e2.Close()
+	l2 := &lead{}
+	e2.mu.Lock()
+	e2.providers.built["lead"] = &configuredProvider{cfg: config.Provider{ID: "lead", Name: "lead", Type: "scripted"}, p: l2}
+	e2.mu.Unlock()
+	e2.restoreHelpers(ctx)
+	e2.restoreHelpers(ctx)
+	until(t, "the report", func() bool { return len(reports(t, e2, parent.ID)) == 1 && !e2.turnRunning(parent.ID) })
+	time.Sleep(300 * time.Millisecond)
+	if got := reports(t, e2, parent.ID); len(got) != 1 || !strings.Contains(got[0], "stopped") {
+		t.Errorf("reports = %q", got)
 	}
 }

@@ -330,11 +330,15 @@ type HandedOffData struct {
 }
 
 // HelperData is the payload of helper: the state a session's helper is in from here
-// on (HRN-023): working, or settled as done, failed, stopped or waiting for the user.
+// on (HRN-023): working, or settled as done, failed, stopped or waiting for the user,
+// and whether the session was told of it.
 type HelperData struct {
 	SessionID string `json:"sessionId"`
 	Name      string `json:"name"`
 	State     string `json:"state"`
+	// Told says the session was given this state: a wait returned it, or the app
+	// reported it as a turn of the session's own.
+	Told bool `json:"told,omitempty"`
 }
 
 // StuckDismissedData is the payload of stuck_dismissed: the user put away what the

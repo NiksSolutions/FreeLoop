@@ -999,6 +999,7 @@ export const en = {
   // Headings for screen readers over each message: the user's and the agent's.
   "session.item.you": "You",
   "session.item.fromPhone": "From the phone ({name})",
+  "session.item.fromHelpers": "Sent by Freeloop: what this session's helpers did",
   "session.item.agent": "Agent",
   "session.item.attachedFiles": "Attached files",
   "session.item.attachedTip": "Attached to this message",
@@ -1230,6 +1231,8 @@ export const en = {
   "panel.helpers.stopped": "Stopped",
   "panel.helpers.waiting": "Waiting for you",
   "panel.helpers.unnamed": "A helper",
+  "panel.helpers.told": "the agent has it",
+  "panel.helpers.untold": "not yet with the agent",
   "panel.tab.diff": "Diff",
   "panel.tab.files": "Files",
   "panel.tab.terminal": "Terminal",

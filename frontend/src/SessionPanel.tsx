@@ -150,7 +150,10 @@ function Helpers({ helpers }: { helpers: readonly HelperInfo[] }) {
             <button className="link" onClick={() => openSessionEvent(h.sessionId)}>
               {h.name || t("panel.helpers.unnamed")}
             </button>
-            <span className={`helper-state helper-${h.state}`}>{Object.hasOwn(HELPER_STATE, h.state) ? t(HELPER_STATE[h.state]) : h.state}</span>
+            <span className={`helper-state helper-${h.state}`}>
+              {Object.hasOwn(HELPER_STATE, h.state) ? t(HELPER_STATE[h.state]) : h.state}
+              {h.state !== "working" && ` · ${t(h.told ? "panel.helpers.told" : "panel.helpers.untold")}`}
+            </span>
           </li>
         ))}
       </ul>

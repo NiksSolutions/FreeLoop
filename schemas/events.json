@@ -256,7 +256,8 @@
       "properties": {
         "sessionId": { "type": "string" },
         "name": { "type": "string" },
-        "state": { "enum": ["working", "done", "failed", "stopped", "waiting"] }
+        "state": { "enum": ["working", "done", "failed", "stopped", "waiting"] },
+        "told": { "type": "boolean", "description": "The session was given this state: a wait returned it, or the app reported it in a message of its own." }
       }
     },
     "stuckDismissed": {
@@ -363,7 +364,7 @@
       "required": ["content"],
       "properties": {
         "content": { "$ref": "#/$defs/contentBlock" },
-        "via": { "type": "string", "description": "Where the user sent the message from, when not this computer's window: phone:<device> (GUI-052)." }
+        "via": { "type": "string", "description": "Where the message came from, when not this computer's window: phone:<device> (GUI-052), or helpers for the app's report of a session's helpers (HRN-023)." }
       }
     },
     "sessionStatus": {
