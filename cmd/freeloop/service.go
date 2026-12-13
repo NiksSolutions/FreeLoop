@@ -228,6 +228,11 @@ func (s *EngineService) Attention(ctx context.Context) ([]engine.AttentionItem, 
 	return s.eng.Attention(ctx)
 }
 
+// HelpersCost prices a session's helpers, for its cost line (HRN-023).
+func (s *EngineService) HelpersCost(ctx context.Context, sessionID string) (engine.HelpersCost, error) {
+	return s.eng.HelpersCost(ctx, sessionID)
+}
+
 func (s *EngineService) DismissError(ctx context.Context, sessionID string) error {
 	return s.eng.DismissError(ctx, sessionID)
 }

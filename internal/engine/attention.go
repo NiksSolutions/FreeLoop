@@ -24,6 +24,14 @@ type AttentionItem struct {
 	Stuck *event.StuckData `json:"stuck,omitempty"`
 	// QA is an issue an AFK run finished, waiting for the user's QA (WFL-006).
 	QA *QAItem `json:"qa,omitempty"`
+	// Parent is the session a helper works for (HRN-023), which its card names.
+	Parent *ParentRef `json:"parent,omitempty"`
+}
+
+// ParentRef names the session a helper works for.
+type ParentRef struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 // Attention lists every session that needs the user, across projects,
@@ -47,6 +55,10 @@ func (e *Engine) Attention(ctx context.Context) ([]AttentionItem, error) {
 		r.Title, r.Command, r.Input = e.redactText(r.Title), e.redactText(r.Command), e.redact(r.Input)
 		pending[r.SessionID] = append(pending[r.SessionID], r)
 	}
+	titles := map[string]string{}
+	for _, ses := range list {
+		titles[ses.ID] = ses.Title
+	}
 	out := []AttentionItem{}
 	for _, ses := range list {
 		reqs := pending[ses.ID]
@@ -60,6 +72,9 @@ func (e *Engine) Attention(ctx context.Context) ([]AttentionItem, error) {
 		}
 		if ses.Status == session.StatusError {
 			it.Error = e.lastError(ctx, ses.ID)
+		}
+		if isHelper(ses) {
+			it.Parent = &ParentRef{ID: ses.ParentID, Title: titles[ses.ParentID]}
 		}
 		out = append(out, it)
 	}

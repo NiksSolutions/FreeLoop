@@ -26,7 +26,7 @@ import (
 // the first helper started; as a helper (offered no helper
 // tools) it answers with its own prompt, once gate lets it, and counts those at work;
 // told to write a file, it writes one first, which asks, and told to run echo, it runs
-// it in the shell.
+// it in the shell, and told to ask, it asks the user a question in a form.
 type lead struct {
 	steps [][]provider.Part
 	gate  chan struct{}
@@ -78,6 +78,9 @@ func (l *lead) Stream(ctx context.Context, req provider.ChatRequest) (<-chan pro
 			stop = provider.StopToolUse
 		case last.Text == "Run echo.":
 			msg.Parts = []provider.Part{call("e1", "shell", map[string]any{"command": "echo hi"})}
+			stop = provider.StopToolUse
+		case last.Text == "Ask me.":
+			msg.Parts = []provider.Part{call("q1", "ask_user", map[string]any{"questions": []map[string]any{{"question": "Which?", "header": "Pick", "options": []map[string]any{{"label": "A"}, {"label": "B"}}}}})}
 			stop = provider.StopToolUse
 		default:
 			msg.Parts = []provider.Part{{Type: provider.PartText, Text: "Answer to: " + last.Text}}
@@ -1408,4 +1411,61 @@ func TestStoppingARunStopsItsHelpers(t *testing.T) {
 		}
 		return !e.turnRunning(helper)
 	})
+}
+
+// HRN-023: a helper's request in Needs attention, a question in a form included,
+// names the session it works for; the session's helpers' cost is priced apart, for
+// its cost line.
+func TestAHelpersRequestNamesItsParent(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	parent := leadSession(t, e, &lead{})
+	sub := sessionSubagents{e: e, sid: parent.ID}
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "Write", Prompt: "Write a file."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sub.Wait(ctx, nil, false, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	items, err := e.Attention(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(items, func(a AttentionItem) bool { return a.Session.ID == h.SessionID })
+	if i < 0 || items[i].Parent == nil || items[i].Parent.ID != parent.ID || items[i].Parent.Title != "Lead" {
+		t.Fatalf("Needs attention: %+v", items)
+	}
+	if j := slices.IndexFunc(items, func(a AttentionItem) bool { return a.Session.ID == parent.ID }); j >= 0 && items[j].Parent != nil {
+		t.Errorf("the parent is named a helper: %+v", items[j])
+	}
+
+	// A question in a form, as ask_user puts one.
+	asker := leadSession(t, e, &lead{})
+	q, err := (sessionSubagents{e: e, sid: asker.ID}).Start(ctx, harness.HelperRequest{Description: "Ask", Prompt: "Ask me."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the form", func() bool {
+		items, _ := e.Attention(ctx)
+		return slices.ContainsFunc(items, func(a AttentionItem) bool {
+			return a.Session.ID == q.SessionID && len(a.Requests) == 1 && a.Requests[0].Form != nil && a.Parent != nil && a.Parent.ID == asker.ID
+		})
+	})
+
+	// The helpers' cost, priced apart from the session's own.
+	e.emit(h.SessionID, event.UsageUpdate, event.UsageData{InputTokens: 1_000_000, Model: "pricey"})
+	cfg := e.Config()
+	cfg.Prices = []config.Price{{Model: "pricey", Input: 3}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	cost, err := e.HelpersCost(ctx, parent.ID)
+	if err != nil || cost.Helpers != 1 || cost.Cost < 3 {
+		t.Errorf("helpers' cost = %+v, %v", cost, err)
+	}
+	if none, err := e.HelpersCost(ctx, asker.ID); err != nil || none.Helpers != 1 || none.Cost != 0 {
+		t.Errorf("a helper with no use: %+v, %v", none, err)
+	}
 }

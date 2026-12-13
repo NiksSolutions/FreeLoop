@@ -122,3 +122,14 @@ for (const groupBy of ["project", "date"] as const) {
     assert.ok(reads.n < 30 * n, `${reads.n} reads of ${n} sessions in a frame`);
   });
 }
+
+// HRN-023: a session's row says when one of its helpers waits for the user.
+test("a session's row knows a helper of it waits for the user", () => {
+  const v = sidebarView(
+    [ses("lead"), ses("h1", { status: "running", parentId: "lead" }), ses("h2", { status: "waiting_permission", parentId: "lead" }), ses("other"), ses("h3", { status: "idle", parentId: "other" })],
+    choices(),
+  );
+  assert.equal(v.helperWaiting("lead"), true);
+  assert.equal(v.helperWaiting("other"), false);
+  assert.equal(v.helperWaiting("none"), false);
+});

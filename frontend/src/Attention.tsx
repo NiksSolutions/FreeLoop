@@ -100,6 +100,14 @@ export default function Attention({ items, onOpen, onContinued, onChanged, onErr
             <div>
               <span className="muted attention-project">{it.projectName || basename(it.session.projectRoot)}</span>
               <h3>{it.session.title}</h3>
+              {it.parent && (
+                <p className="muted attention-parent">
+                  {t("attention.helperOf")}{" "}
+                  <button className="link" onClick={() => onOpen(it.parent!.id)}>
+                    {it.parent.title}
+                  </button>
+                </p>
+              )}
             </div>
             <button onClick={() => onOpen(it.session.id)}>{t("attention.openSession")}</button>
           </header>

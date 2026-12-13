@@ -1613,6 +1613,7 @@ export default function App() {
                           <SourceMark source={sourceOf(s)} detail={s.model || undefined} />
                           <StatusDot status={s.status} />
                           {unreadIds.has(s.id) && <span className="unread-dot" role="img" aria-label={t("status.unread")} title={t("sidebar.row.unreadTitle")} />}
+                          {view.helperWaiting(s.id) && <span className="helper-waiting-dot" role="img" aria-label={t("sidebar.row.helperWaiting")} title={t("sidebar.row.helperWaiting")} />}
                           <span className="session-title">{s.title}</span>
                           {s.branch && <GitMark branch={s.branch} />}
                           {contextHigh(activities[s.id]?.context) && (

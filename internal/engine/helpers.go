@@ -1057,3 +1057,22 @@ func (e *Engine) stopHelpersOf(ctx context.Context, sids ...string) {
 		}
 	}
 }
+
+// HelpersCost is what a session's helpers cost, priced as a run's parts are: the sum,
+// whether some of it has no price, and how many helpers it counts (HRN-023).
+type HelpersCost struct {
+	Cost     float64 `json:"cost"`
+	Unpriced bool    `json:"unpriced"`
+	Helpers  int     `json:"helpers"`
+}
+
+// HelpersCost prices the helpers of session sid, for its cost line, which counts the
+// session's own calls from its transcript.
+func (e *Engine) HelpersCost(ctx context.Context, sid string) (HelpersCost, error) {
+	ids := e.helpersBy(ctx)[sid]
+	if len(ids) == 0 {
+		return HelpersCost{}, nil
+	}
+	part := e.sessionCost(ctx, config.EffectivePrices(e.Config()), ids...)
+	return HelpersCost{Cost: part.Cost, Unpriced: part.Unpriced, Helpers: len(ids)}, nil
+}

@@ -52,7 +52,7 @@ import DictateButton from "./Dictation.tsx";
 import { insertDictation } from "./voice.ts";
 import type { PaletteItem } from "./palette.ts";
 import { holdsPlace, readerScrolling, scrollsByKey, scrollsUpByKey, settledPlace } from "./scrollPlace.ts";
-import { costText, estimate, formatCost, tallyCalls, type CostTally, type PriceEntry } from "./cost.ts";
+import { costText, estimate, formatCost, tallyCalls, withHelpers, type CostTally, type HelpersCostInfo, type PriceEntry } from "./cost.ts";
 import { trustLines, trustStep } from "./trust.ts";
 import { locale, t } from "./i18n.ts";
 import { rewindCheck } from "./rewind.ts";
@@ -947,7 +947,22 @@ export default function SessionView({ session, transcript, focus, prices, onFork
 
   // The folders a command's leading `cd` adds nothing for (quietCommand).
   const roots = useMemo(() => [session.projectRoot, session.worktree].filter(Boolean) as string[], [session.projectRoot, session.worktree]);
-  const costLabel = partial ? t("session.earlier.counting") : costText(costs.session, costs.calls, view.measured);
+  // What the session's helpers cost, priced by the engine from their own transcripts,
+  // read again when one of them changes state (HRN-023).
+  const helperKey = view.panel.helpers.map((h) => h.sessionId + ":" + h.state).join(",");
+  const [helpersCost, setHelpersCost] = useState<{ sid: string; cost: HelpersCostInfo } | null>(null);
+  useEffect(() => {
+    if (!helperKey) return;
+    let live = true;
+    EngineService.HelpersCost(session.id)
+      .then((cost) => live && setHelpersCost({ sid: session.id, cost }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [session.id, helperKey, prices]);
+  const ownCost = partial ? t("session.earlier.counting") : costText(costs.session, costs.calls, view.measured);
+  const costLabel = !partial && helperKey && helpersCost?.sid === session.id ? withHelpers(ownCost, costs.session, costs.calls, helpersCost.cost) : ownCost;
 
   // Everything this view shows a control for, for the palette (GUI-014).
   const showPanel = (tab: PanelTab) => {

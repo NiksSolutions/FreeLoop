@@ -703,7 +703,8 @@ A session's agent starts helpers that work for it in the background, steers them
 6. **A helper reports to an idle parent.** *Built 2026-12-13 (issue 139).* What no wait took comes to the parent as one message of its own, once, also after a restart; a turn that ends with helpers working says so.
 7. **External agents start helpers.** *Built 2026-12-13 (issue 140).* The app's own MCP server, `freeloop_helpers`, over the socket's `helpers.*` methods; tested end to end with the reference agent asking as Claude Code's adapter does. Not tried with a real agent; Gemini CLI, OpenCode and Copilot ask twice for a helper.
 8. **Runs and the queue count helpers.** *Built 2026-12-13 (issue 141).* A task, and so an AFK issue, waits for its session's helpers and their report; a run's cost has them with the issue; Stop stops them.
-9. **Not built yet:** Needs attention and the cost (142), the app check and the help (143). Not tried with real agents (144).
+9. **Helpers in Needs attention and in the cost.** *Built 2026-12-13 (issue 142).* A helper's card names its parent; the parent's row shows a helper waiting for you; the cost line counts the helpers.
+10. **Not built yet:** the app check and the help (143). Not tried with real agents (144).
 
 ## Later (unscheduled)
 

@@ -537,6 +537,7 @@ export const en = {
   "sidebar.row.click.mac": "⌘-click",
   "sidebar.row.click.other": "Ctrl+click",
   "sidebar.row.unreadTitle": "Finished while you were away",
+  "sidebar.row.helperWaiting": "A helper waits for you",
   "sidebar.row.subagents": "Helpers of {title}",
   "sidebar.empty.none": "No sessions yet.",
   "sidebar.empty.noMatch": "No sessions match.",
@@ -825,6 +826,8 @@ export const en = {
   "cost.fromTurns": "{cost}, from the agent's turn totals",
   // {text} is the cost so far, as above.
   "cost.unreported": { one: "{text}; {count} turn not reported", other: "{text}; {count} turns not reported" },
+  // {total} is the session's cost with its helpers', {part} the helpers' part (HRN-023).
+  "cost.withHelpers": { one: "{total} with {count} helper ({part})", other: "{total} with {count} helpers ({part})" },
 
   // The context meter's tooltip (contextMeter.ts). "Context limit" and "Settings" name a
   // field and a tab of the right panel.
@@ -1231,6 +1234,7 @@ export const en = {
   "panel.helpers.stopped": "Stopped",
   "panel.helpers.waiting": "Waiting for you",
   "panel.helpers.unnamed": "A helper",
+  "panel.helpers.answer": "Answer",
   "panel.helpers.told": "the agent has it",
   "panel.helpers.untold": "not yet with the agent",
   "panel.tab.diff": "Diff",
@@ -2292,6 +2296,8 @@ export const en = {
   "attention.qaLabel": "Ready for QA: {title}",
   "attention.qaBadge": "Ready for QA",
   "attention.openSession": "Open session",
+  // Before a link to the session a helper works for (HRN-023).
+  "attention.helperOf": "A helper of",
   // {path} is the issue's file.
   "attention.qaDone": "{path}, done by an AFK run. Try it, then merge the branch from the Diff tab when the run's issues pass.",
   "attention.qaDoneOnBranch":

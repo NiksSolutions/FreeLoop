@@ -319,6 +319,20 @@
   vertical-align: middle;
 }
 
+/* A session one of whose helpers waits for the user (HRN-023): a ring in the colour
+   of what waits, beside its own status. */
+.helper-waiting-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border: 2px solid var(--warn);
+  border-radius: 50%;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
 /* The request the approval keys act on (GUI-002). */
 .attention-current {
   outline: 2px solid var(--accent);

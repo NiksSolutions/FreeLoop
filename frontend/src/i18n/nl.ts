@@ -516,6 +516,7 @@ export const nl = translationOf<typeof en>()({
   "sidebar.row.click.mac": "⌘-klik",
   "sidebar.row.click.other": "Ctrl+klik",
   "sidebar.row.unreadTitle": "Afgerond tijdens afwezigheid",
+  "sidebar.row.helperWaiting": "Een helper wacht op een antwoord",
   "sidebar.row.subagents": "Helpers van {title}",
   "sidebar.empty.none": "Nog geen sessies.",
   "sidebar.empty.noMatch": "Geen sessies gevonden.",
@@ -775,6 +776,8 @@ export const nl = translationOf<typeof en>()({
   "cost.noPrice": "geen prijs ingesteld",
   "cost.fromTurns": "{cost}, uit de beurttotalen van de agent",
   "cost.unreported": { one: "{text}; {count} beurt niet gemeld", other: "{text}; {count} beurten niet gemeld" },
+  // {total} is the session's cost with its helpers', {part} the helpers' part (HRN-023).
+  "cost.withHelpers": { one: "{total} met {count} helper ({part})", other: "{total} met {count} helpers ({part})" },
 
   "context.title": "Context: {tokens} van {window} tokens. Elk bericht stuurt dit opnieuw mee, dus een vollere context verbruikt de limieten sneller.",
   "context.titleNoLimit":
@@ -1116,6 +1119,7 @@ export const nl = translationOf<typeof en>()({
   "panel.helpers.stopped": "Gestopt",
   "panel.helpers.waiting": "Wacht op een antwoord",
   "panel.helpers.unnamed": "Een helper",
+  "panel.helpers.answer": "Antwoorden",
   "panel.helpers.told": "bij de agent",
   "panel.helpers.untold": "nog niet bij de agent",
   "panel.tab.diff": "Diff",
@@ -2050,6 +2054,8 @@ export const nl = translationOf<typeof en>()({
   "attention.qaLabel": "Klaar voor QA: {title}",
   "attention.qaBadge": "Klaar voor QA",
   "attention.openSession": "Sessie openen",
+  // Before a link to the session a helper works for (HRN-023).
+  "attention.helperOf": "Een helper van",
   "attention.qaDone":
     "{path}, afgerond door een AFK-run. Uitproberen en de branch daarna samenvoegen op het tabblad Diff zodra de issues van de run slagen.",
   "attention.qaDoneOnBranch":

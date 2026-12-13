@@ -33,6 +33,8 @@ export interface SidebarView {
   isCollapsed: (key: string) => boolean;
   // A session's subagents (HRN-014), in the list's order.
   subagents: (id: string) => readonly Session[];
+  // Whether a helper of the session waits for the user (HRN-023).
+  helperWaiting: (id: string) => boolean;
   project: (id: string) => ProjectInfo | undefined;
   // What the sidebar shows, top to bottom: the sessions of the groups not collapsed,
   // and each one's place in it, from 0.
@@ -85,6 +87,7 @@ export function sidebarView(sessions: readonly Session[], c: SidebarChoices): Si
     groups,
     isCollapsed,
     subagents: (id) => children.get(id) ?? NONE,
+    helperWaiting: (id) => (children.get(id) ?? NONE).some((c) => c.status === "waiting_permission" || c.status === "waiting_input"),
     project: (id) => projects.get(id),
     shown,
     places: new Map(shown.map((s, i) => [s.id, i])),

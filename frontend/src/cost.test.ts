@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { costText, estimate, findPrice, formatCost, globMatch, tallyCalls, type ModelCall, type PriceEntry } from "./cost.ts";
+import { costText, estimate, findPrice, formatCost, globMatch, tallyCalls, withHelpers, type ModelCall, type PriceEntry } from "./cost.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("globMatch follows path.Match", () => {
@@ -144,4 +144,14 @@ test("a session's cost is said in the language set", () => {
   assert.equal(costText({ cost: 0.5, unpriced: 0 }, 2, { turns: 0, unreported: 1 }), "≈ $\u00a00,50; 1 beurt niet gemeld");
   setLanguage("en");
   assert.equal(costText({ cost: 0.5, unpriced: 0 }, 2, { turns: 0, unreported: 3 }), "≈ $0.50; 3 turns not reported");
+});
+
+// HRN-023: the session's cost line includes its helpers' and says so.
+test("a session's cost line includes its helpers'", () => {
+  const none = { turns: 0, unreported: 0 };
+  setLanguage("en");
+  assert.equal(withHelpers("≈ $0.50", { cost: 0.5, unpriced: 0 }, 2, { cost: 0, unpriced: false, helpers: 0 }), "≈ $0.50");
+  assert.equal(withHelpers("≈ $0.50", { cost: 0.5, unpriced: 0 }, 2, { cost: 0.25, unpriced: false, helpers: 2 }), "≈ $0.75 with 2 helpers (≈ $0.25)");
+  assert.equal(withHelpers("≈ $0.50", { cost: 0.5, unpriced: 0 }, 2, { cost: 0.25, unpriced: true, helpers: 1 }), "≈ $0.75+ with 1 helper (≈ $0.25+)");
+  assert.equal(withHelpers(costText({ cost: 0, unpriced: 0 }, 0, none), { cost: 0, unpriced: 0 }, 0, { cost: 0.1, unpriced: false, helpers: 1 }), "≈ $0.10 with 1 helper (≈ $0.10)");
 });

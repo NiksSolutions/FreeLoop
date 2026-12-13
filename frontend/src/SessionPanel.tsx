@@ -154,6 +154,11 @@ function Helpers({ helpers }: { helpers: readonly HelperInfo[] }) {
               {Object.hasOwn(HELPER_STATE, h.state) ? t(HELPER_STATE[h.state]) : h.state}
               {h.state !== "working" && ` · ${t(h.told ? "panel.helpers.told" : "panel.helpers.untold")}`}
             </span>
+            {h.state === "waiting" && (
+              <button className="link" onClick={() => openSessionEvent(h.sessionId)}>
+                {t("panel.helpers.answer")}
+              </button>
+            )}
           </li>
         ))}
       </ul>

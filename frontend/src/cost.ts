@@ -184,6 +184,24 @@ export function formatCost(n: number): string {
 // costText is a session's estimated cost in words (PRV-008): what the price table
 // makes of its calls, and how the agent counted them, so a missing count never reads
 // as nothing spent.
+// HelpersCostInfo is what a session's helpers cost, as the engine prices it (HRN-023).
+export interface HelpersCostInfo {
+  cost: number;
+  unpriced: boolean;
+  helpers: number;
+}
+
+// withHelpers is a session's cost line with its helpers' included, and saying so: the
+// sum, then how many helpers and their part. Without helpers it is the line as it was.
+export function withHelpers(text: string, own: Estimate, calls: number, h: HelpersCostInfo): string {
+  if (h.helpers === 0) return text;
+  const more = (unpriced: boolean) => (unpriced ? "+" : "");
+  const ownCost = calls > 0 ? own.cost : 0;
+  const total = `≈ ${formatCost(ownCost + h.cost)}${more(h.unpriced || own.unpriced > 0)}`;
+  const part = `≈ ${formatCost(h.cost)}${more(h.unpriced)}`;
+  return t("cost.withHelpers", { total, part, count: h.helpers });
+}
+
 export function costText(e: Estimate, calls: number, measured: { turns: number; unreported: number }): string {
   if (calls === 0) return t(measured.unreported > 0 ? "cost.notReported" : "cost.noneYet");
   let text = e.unpriced === calls ? t("cost.noPrice") : `≈ ${formatCost(e.cost)}${e.unpriced ? "+" : ""}`;

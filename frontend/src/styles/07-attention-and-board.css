@@ -733,6 +733,12 @@ button.issue-title:hover {
   font-size: 0.85em;
 }
 
+/* The session a helper works for (HRN-023). */
+.attention-parent {
+  margin: 2px 0 0;
+  font-size: 0.85em;
+}
+
 .attention-request {
   display: flex;
   flex-direction: column;
