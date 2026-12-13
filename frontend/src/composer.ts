@@ -53,3 +53,34 @@ export function tabAction(o: Offer): TabAction {
   if (o.mention !== null) return o.mention > 0 ? "mention" : "move";
   return o.rest ? "suggestion" : "move";
 }
+
+// A list item's start: its indent, then a dash, star or plus, or a number with a dot
+// or bracket, and a checkbox if it has one.
+const LIST_ITEM = /^(\s*)(?:([-*+])|(\d{1,9})([.)]))( +)(\[[ xX]\] +)?/;
+
+// What a new line in a list changes: the text from `from` to `to` becomes `insert`,
+// and the caret goes after it.
+export interface ListEdit {
+  from: number;
+  to: number;
+  insert: string;
+}
+
+// continueList is what a new line does at the end of a list item, as in a Markdown
+// editor: the next line starts with the same marker, a number one higher and a
+// checkbox unticked. A new line on an item still empty ends the list instead, taking
+// the marker away. Null where the caret's line is no list item, where the caret is
+// inside the marker, or with text selected: the box makes its own new line there.
+export function continueList(text: string, start: number, end: number): ListEdit | null {
+  if (start !== end) return null;
+  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  const nextBreak = text.indexOf("\n", start);
+  const lineEnd = nextBreak < 0 ? text.length : nextBreak;
+  const m = LIST_ITEM.exec(text.slice(lineStart, lineEnd));
+  if (!m) return null;
+  const [marker, indent, bullet, number, closer, space, box] = m;
+  if (start < lineStart + marker.length) return null;
+  if (lineStart + marker.length === lineEnd) return { from: lineStart, to: lineEnd, insert: "" };
+  const next = bullet ?? `${Number(number) + 1}${closer}`;
+  return { from: start, to: start, insert: `\n${indent}${next}${space}${box ? "[ ] " : ""}` };
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { placeholder, resourceNote, tabAction } from "./composer.ts";
+import { continueList, placeholder, resourceNote, tabAction } from "./composer.ts";
 import { setLanguage } from "./i18n.ts";
 
 // MCP-007: the plug is always there, so its picker says why it lists no resource.
@@ -58,4 +58,28 @@ test("Tab takes what the box offers, and moves on only when it offers nothing", 
   assert.equal(tabAction({ ...none, mention: 0 }), "move");
   // Shift+Tab always goes back.
   assert.equal(tabAction({ ...none, shift: true, rest: "x", mention: 2 }), "move");
+});
+
+test("a new line in a list starts the next item", () => {
+  assert.deepEqual(continueList("- one", 5, 5), { from: 5, to: 5, insert: "\n- " });
+  assert.deepEqual(continueList("intro\n  * one", 13, 13), { from: 13, to: 13, insert: "\n  * " });
+  assert.deepEqual(continueList("1. one", 6, 6), { from: 6, to: 6, insert: "\n2. " });
+  assert.deepEqual(continueList("9) one\nafter", 6, 6), { from: 6, to: 6, insert: "\n10) " });
+  assert.deepEqual(continueList("- [x] done", 10, 10), { from: 10, to: 10, insert: "\n- [ ] " });
+  // In the middle of an item, the rest moves to the new one.
+  assert.deepEqual(continueList("- one two", 5, 5), { from: 5, to: 5, insert: "\n- " });
+});
+
+test("a new line on an empty list item ends the list", () => {
+  assert.deepEqual(continueList("- one\n- ", 8, 8), { from: 6, to: 8, insert: "" });
+  assert.deepEqual(continueList("1. one\n2. \nafter", 10, 10), { from: 7, to: 10, insert: "" });
+});
+
+test("a new line outside a list is the box's own", () => {
+  assert.equal(continueList("plain text", 10, 10), null);
+  assert.equal(continueList("-not a list", 11, 11), null);
+  assert.equal(continueList("2026. was a year", 3, 3), null);
+  assert.equal(continueList("- one", 1, 1), null);
+  assert.equal(continueList("- one", 2, 5), null);
+  assert.equal(continueList("- one\nplain", 11, 11), null);
 });

@@ -164,6 +164,22 @@
 .banner.stuck-banner {
   position: relative;
   padding-right: 40px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+/* The text keeps a width it can be read at: in a narrow pane the controls go under it
+   rather than squeeze it to a letter a line. */
+.banner.stuck-banner > span {
+  flex: 1 1 16rem;
+  min-width: min(100%, 12rem);
+}
+
+.banner.stuck-banner > button.primary,
+.banner.stuck-banner > select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .banner.stuck-banner > .stuck-dismiss {
@@ -1613,4 +1629,78 @@
 }
 .limits-compact .limit-forecast {
   font-size: 0.8em;
+}
+
+/* The queue (SES-025): what is running, the form for a task, and the tasks, a row each. */
+.queue-bar {
+  margin: 16px 0;
+}
+.queue-form {
+  padding: 18px 20px;
+  margin-bottom: 20px;
+}
+.queue-form h3 {
+  margin: 0 0 12px;
+}
+.queue-form textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 12px;
+  resize: vertical;
+}
+.queue-form select {
+  min-width: 0;
+  max-width: 100%;
+}
+.queue-form button[type="submit"] {
+  margin-left: auto;
+}
+.queue-table th,
+.queue-table td {
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+.queue-table thead th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+/* A task's name is its row's heading, read as text: it wraps, and starts at the left. */
+.queue-table tbody th {
+  color: var(--text);
+  font-weight: var(--weight-text);
+  line-height: 1.4;
+}
+.queue-table tbody th button.link {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.queue-table tbody th .muted {
+  margin-top: 2px;
+  font-size: calc(12rem / 14);
+}
+.queue-table tbody tr:last-child th {
+  border-bottom: none;
+}
+.queue-table td {
+  white-space: nowrap;
+}
+.queue-table .queue-project {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.queue-state-failed {
+  color: var(--danger);
+}
+.queue-state-running {
+  color: var(--ok);
+}
+.queue-actions {
+  width: 1%;
+}
+.queue-actions .row {
+  justify-content: flex-end;
+  gap: 4px;
 }

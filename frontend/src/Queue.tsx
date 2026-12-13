@@ -43,7 +43,7 @@ export default function Queue({ projects, profiles, onOpen, onError }: { project
     <section className="page">
       <h2>{t("app.queue")}</h2>
       <p className="muted">{t("queue.intro")}</p>
-      <div className="row">
+      <div className="row wrap queue-bar">
         <span role="status">{queueSummary(queue.tasks, queue.paused, limit)}</span>
         <button onClick={() => EngineService.SetQueue(!queue.paused, queue.limit).then(take).catch(onError)}>{queue.paused ? t("queue.resume") : t("queue.pause")}</button>
         <label className="row">
@@ -58,10 +58,10 @@ export default function Queue({ projects, profiles, onOpen, onError }: { project
           />
         </label>
       </div>
-      <form className="card" onSubmit={add}>
+      <form className="card queue-form" onSubmit={add}>
         <h3>{t("queue.addTitle")}</h3>
         <textarea aria-label={t("queue.task")} placeholder={t("queue.taskPlaceholder")} value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} />
-        <div className="row">
+        <div className="row wrap">
           <select aria-label={t("queue.project")} value={root} onChange={(e) => setRoot(e.target.value)}>
             {projects.map((p) => (
               <option key={p.id} value={p.root}>
@@ -112,18 +112,22 @@ export default function Queue({ projects, profiles, onOpen, onError }: { project
                   )}
                   {task.note && <div className="muted">{task.note}</div>}
                 </th>
-                <td>{basename(task.projectRoot)}</td>
-                <td>{TASK_STATE_LABEL[task.state] ? t(TASK_STATE_LABEL[task.state]) : task.state}</td>
-                <td className="row">
-                  <button className="icon-button" title={t("queue.moveUp")} aria-label={t("queue.moveUpNamed", { title: task.title })} disabled={!canMove(queue.tasks, i, -1)} onClick={() => EngineService.MoveTask(task.id, -1).then(take).catch(onError)}>
-                    <UpIcon />
-                  </button>
-                  <button className="icon-button" title={t("queue.moveDown")} aria-label={t("queue.moveDownNamed", { title: task.title })} disabled={!canMove(queue.tasks, i, 1)} onClick={() => EngineService.MoveTask(task.id, 1).then(take).catch(onError)}>
-                    <DownIcon />
-                  </button>
-                  <button aria-label={t("queue.removeNamed", { title: task.title })} onClick={() => EngineService.RemoveTask(task.id).then(take).catch(onError)}>
-                    {t("common.remove")}
-                  </button>
+                <td className="queue-project" title={task.projectRoot}>
+                  {basename(task.projectRoot)}
+                </td>
+                <td className={`queue-state queue-state-${task.state}`}>{TASK_STATE_LABEL[task.state] ? t(TASK_STATE_LABEL[task.state]) : task.state}</td>
+                <td className="queue-actions">
+                  <div className="row">
+                    <button className="icon-button" title={t("queue.moveUp")} aria-label={t("queue.moveUpNamed", { title: task.title })} disabled={!canMove(queue.tasks, i, -1)} onClick={() => EngineService.MoveTask(task.id, -1).then(take).catch(onError)}>
+                      <UpIcon />
+                    </button>
+                    <button className="icon-button" title={t("queue.moveDown")} aria-label={t("queue.moveDownNamed", { title: task.title })} disabled={!canMove(queue.tasks, i, 1)} onClick={() => EngineService.MoveTask(task.id, 1).then(take).catch(onError)}>
+                      <DownIcon />
+                    </button>
+                    <button aria-label={t("queue.removeNamed", { title: task.title })} onClick={() => EngineService.RemoveTask(task.id).then(take).catch(onError)}>
+                      {t("common.remove")}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

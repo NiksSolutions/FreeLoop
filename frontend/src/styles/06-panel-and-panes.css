@@ -125,7 +125,7 @@
   font-size: calc(12rem / 14);
   font-weight: var(--weight-strong);
   color: var(--muted);
-  margin: 16px 0 8px;
+  margin: 20px 0 8px;
 }
 
 /* A heading with what it offers at the row's end. */
@@ -187,7 +187,46 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
+  gap: 4px;
+}
+
+/* Lists of what was decided and of rules are one box each, a row per entry with a
+   line between them, so an entry's lines read as one thing. */
+.panel-list.panel-rows {
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.panel-rows > li {
+  padding: 9px 12px;
+}
+
+.panel-rows > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* How a call went, in one small line under it: who decided, then why. */
+.panel-decision-how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  max-width: 100%;
+  font-size: calc(11.5rem / 14);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.panel-decision-how .decision {
+  font-size: inherit;
+  font-weight: var(--weight-medium);
+}
+
+.panel-body .usage-more {
+  margin: 8px 0 0;
+  font-size: calc(12rem / 14);
 }
 
 .panel-jump {
@@ -203,6 +242,8 @@
   color: var(--text);
   text-align: left;
   overflow-wrap: anywhere;
+  font-size: calc(13rem / 14);
+  line-height: 1.4;
 }
 
 .panel-jump:hover:not(:disabled) {
@@ -216,7 +257,7 @@
   align-items: baseline;
   gap: 6px;
   margin: 12px 0 6px;
-  font-size: calc(12rem / 14);
+  font-size: calc(11.5rem / 14);
   font-weight: var(--weight-text);
   color: var(--muted);
 }
@@ -227,7 +268,7 @@
 .panel-rule-group .panel-list {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) auto;
-  gap: 5px 8px;
+  gap: 0 8px;
 }
 
 .panel-rule {
@@ -239,6 +280,12 @@
   column-gap: 8px;
   row-gap: 2px;
   align-items: baseline;
+  font-size: calc(12.5rem / 14);
+}
+
+.panel-rule .decision {
+  font-size: inherit;
+  font-weight: var(--weight-medium);
 }
 
 .panel-rule-tool {

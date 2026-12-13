@@ -390,7 +390,7 @@ function SessionRules({ session, version, onError }: { session: Session; version
           </h4>
           <Short rows={g.rules}>
             {(shown) => (
-              <ul className="panel-list">
+              <ul className="panel-list panel-rows">
                 {shown.map((r, i) => (
                   <li key={i} className="panel-rule">
                     <span className={`decision decision-${r.effect === "deny" ? "denied" : "allowed"}`}>{EFFECT[r.effect] ? t(EFFECT[r.effect]) : r.effect}</span>
@@ -497,7 +497,7 @@ function Approvals({
       {decided.length === 0 && <p className="muted">{t("panel.approvals.noDecisions")}</p>}
       <Short rows={decided}>
         {(shown) => (
-          <ul className="panel-list">
+          <ul className="panel-list panel-rows">
             {shown.map((item) => {
               const d = item.permission!.decided!;
               return (
@@ -505,16 +505,18 @@ function Approvals({
                   <button type="button" className="panel-jump" title={t("panel.held.show")} onClick={() => showTool(item.toolCallId)}>
                     {item.title}
                   </button>
-                  <span className={`decision decision-${d.outcome}`}>{decisionText(d.outcome, d.actor)}</span>
-                  {d.reason && <div className="muted">{d.reason}</div>}
-                  {d.persisted && (
-                    <div className="muted">
-                      {tNodes("panel.approvals.savedRule", {
-                        rule: <code>{d.persisted.command || d.persisted.path || d.persisted.tool}</code>,
-                        scope: SAVED_SCOPE[d.persisted.scope] ? t(SAVED_SCOPE[d.persisted.scope]) : d.persisted.scope,
-                      })}
-                    </div>
-                  )}
+                  <div className="panel-decision-how">
+                    <span className={`decision decision-${d.outcome}`}>{decisionText(d.outcome, d.actor)}</span>
+                    {d.reason && <span className="muted">{d.reason}</span>}
+                    {d.persisted && (
+                      <span className="muted">
+                        {tNodes("panel.approvals.savedRule", {
+                          rule: <code>{d.persisted.command || d.persisted.path || d.persisted.tool}</code>,
+                          scope: SAVED_SCOPE[d.persisted.scope] ? t(SAVED_SCOPE[d.persisted.scope]) : d.persisted.scope,
+                        })}
+                      </span>
+                    )}
+                  </div>
                 </li>
               );
             })}

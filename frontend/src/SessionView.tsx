@@ -28,7 +28,7 @@ import {
 } from "./transcript.ts";
 import { heardChange, pickLabel } from "./a11y.ts";
 import { useDismiss, useDismissOpen } from "./useDismiss.ts";
-import { placeholder, resourceNote, tabAction } from "./composer.ts";
+import { continueList, placeholder, resourceNote, tabAction } from "./composer.ts";
 import { openSessionEvent } from "./ToolView.tsx";
 import { firstApproval, noteApprovalTarget, revealApproval, useApprovalPlace } from "./approvalSight.ts";
 import { ItemView, TodoList } from "./TranscriptItem.tsx";
@@ -826,6 +826,24 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     // ⌘↩ (Ctrl+Enter outside a Mac) answers a waiting approval (see shortcuts.ts)
     // instead of sending.
     if (primaryKey(e) && approvalWaiting) return;
+    // ⇧↩ in a list starts its next item, or ends the list on an item left empty
+    // (continueList). The change goes in as typing does, so undo takes it back.
+    if (e.key === "Enter" && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const el = e.currentTarget;
+      const edit = continueList(el.value, el.selectionStart, el.selectionEnd);
+      if (!edit) return;
+      e.preventDefault();
+      el.setSelectionRange(edit.from, edit.to);
+      if (!(edit.insert ? document.execCommand("insertText", false, edit.insert) : document.execCommand("delete"))) {
+        const text = el.value.slice(0, edit.from) + edit.insert + el.value.slice(edit.to);
+        const at = edit.from + edit.insert.length;
+        setDraft(text);
+        recall.current = null;
+        setCaretAtEnd(at === text.length);
+        setCaretTo({ text, at });
+      }
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       send();
