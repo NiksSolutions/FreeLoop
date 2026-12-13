@@ -393,7 +393,7 @@ func (e *Engine) InstallSkills(ctx context.Context, src string, names []string) 
 		}
 		prov := config.SkillProvenance{Source: b.cand.Source, ImportedAt: time.Now().UTC(), Digest: digest(b.files)}
 		if b.git != nil {
-			prov.Source, prov.Ref, prov.Commit = b.git.URL, b.git.Ref, b.git.Commit
+			prov.Source, prov.Ref, prov.Commit, prov.Dir = b.git.URL, b.git.Ref, b.git.Commit, b.git.Dir
 		}
 		if err := config.InstallSkill(e.dataDir, b.cand.Name, b.files, prov); err != nil {
 			return done, err

@@ -17,7 +17,7 @@ The agent sees only each enabled skill's name and description, and loads the ful
 Installing copies a skill into the store and leaves the source alone:
 
 - **Install from a folder…** or drop a skill folder or `.zip` on the drop zone.
-- Paste a folder path, a `.zip` path or a git URL and click **Preview**. Add `#branch`, `#tag` or `#commit` to pin a git URL.
+- Paste a folder path, a `.zip` path or a git URL and click **Preview**. Add `#branch`, `#tag` or `#commit` to pin a git URL. The address of a skill's folder or `SKILL.md` on GitHub or GitLab, copied from the browser, works too; for any other repository, `#branch:folder` names a folder inside it.
 - **Import from Claude Code** reads `~/.claude/skills`. Nothing is written back.
 
 Every route shows a preview first, with each skill marked new, up to date, changed or cannot load. Tick the ones you want and click the install button.

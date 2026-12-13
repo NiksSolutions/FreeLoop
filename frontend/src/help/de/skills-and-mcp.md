@@ -17,7 +17,7 @@ Der Agent sieht von jeder eingeschalteten Fähigkeit nur Name und Beschreibung u
 Beim Installieren wird eine Fähigkeit in den Speicher kopiert; die Quelle bleibt unverändert:
 
 - **Aus einem Ordner installieren…** oder einen Fähigkeitsordner oder eine `.zip` auf die Ablagefläche ziehen.
-- Einen Ordnerpfad, einen `.zip`-Pfad oder eine Git-URL einfügen und **Vorschau** wählen. Mit `#branch`, `#tag` oder `#commit` lässt sich eine Git-URL festlegen.
+- Einen Ordnerpfad, einen `.zip`-Pfad oder eine Git-URL einfügen und **Vorschau** wählen. Mit `#branch`, `#tag` oder `#commit` lässt sich eine Git-URL festlegen. Die Adresse des Ordners oder der `SKILL.md` einer Fähigkeit auf GitHub oder GitLab, aus dem Browser kopiert, geht ebenfalls; bei jedem anderen Repository benennt `#branch:folder` einen Ordner darin.
 - **Aus Claude Code importieren** liest `~/.claude/skills`. Dorthin wird nichts zurückgeschrieben.
 
 Jeder Weg zeigt zuerst eine Vorschau, in der jede Fähigkeit als neu, aktuell, geändert oder nicht ladbar markiert ist. Die gewünschten ankreuzen und die Schaltfläche zum Installieren wählen.

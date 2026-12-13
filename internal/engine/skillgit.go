@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	neturl "net/url"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,27 +26,63 @@ import (
 // maxSkillDiff caps the text diff a preview shows.
 const maxSkillDiff = 32 << 10
 
-// gitSource is a skill repository and the ref and commit it was read at.
+// gitSource is a skill repository, the ref and commit it was read at, and the
+// folder in it the skills are read from, when that is not its top.
 type gitSource struct {
-	URL, Ref, Commit string
+	URL, Ref, Commit, Dir string
 }
 
-// parseGitSource recognises a git URL, with an optional #ref.
+// parseGitSource recognises a git URL, with an optional #ref or #ref:folder (git's
+// own way of naming a path at a commit), and the address of a folder or file as
+// GitHub and GitLab show it in a browser, which is what a reader of a skill copies.
 func parseGitSource(src string) (gitSource, bool) {
-	url, ref, _ := strings.Cut(strings.TrimSpace(src), "#")
+	url, frag, _ := strings.Cut(strings.TrimSpace(src), "#")
+	ref, dir, _ := strings.Cut(frag, ":")
 	for _, p := range []string{"https://", "http://", "ssh://", "git://", "file://", "git@"} {
 		if strings.HasPrefix(url, p) {
+			g := gitSource{URL: url}
 			// A token in the address would be written beside the skill, where a
 			// sandboxed command can read it. Git's own credentials handle sign-in.
 			if p == "https://" || p == "http://" {
-				if u, err := neturl.Parse(url); err != nil || u.User != nil {
+				u, err := neturl.Parse(url)
+				if err != nil || u.User != nil {
 					return gitSource{}, false
 				}
+				g = webSource(u)
 			}
-			return gitSource{URL: url, Ref: ref}, true
+			g.Ref = cmp.Or(ref, g.Ref)
+			if dir != "" {
+				g.Dir = dir
+			}
+			if g.Dir = strings.Trim(path.Clean("/"+g.Dir), "/"); g.Dir == "." {
+				g.Dir = ""
+			}
+			return g, true
 		}
 	}
 	return gitSource{}, false
+}
+
+// webSource takes a page's address apart: github.com/owner/repo/tree/ref/folder and
+// its blob/ref/file, and GitLab's the same after /-/. The ref is taken to be one
+// word, so a branch with a slash in its name needs the #ref:folder form. Any other
+// address is the repository's own.
+func webSource(u *neturl.URL) gitSource {
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	at := -1
+	if strings.EqualFold(u.Host, "github.com") || strings.EqualFold(u.Host, "www.github.com") {
+		at = 2
+	} else if i := slices.Index(parts, "-"); i >= 2 {
+		parts, at = slices.Delete(parts, i, i+1), i
+	}
+	if at < 2 || len(parts) < at+2 || (parts[at] != "tree" && parts[at] != "blob") {
+		return gitSource{URL: strings.TrimRight(u.Scheme+"://"+u.Host+u.Path, "/")}
+	}
+	dir := path.Join(parts[at+2:]...)
+	if parts[at] == "blob" {
+		dir = path.Dir(dir)
+	}
+	return gitSource{URL: u.Scheme + "://" + u.Host + "/" + path.Join(parts[:at]...), Ref: parts[at+1], Dir: dir}
 }
 
 // gitProtocols are the transports a skill repository may use; no others,
@@ -83,15 +121,35 @@ func (e *Engine) readGit(g gitSource) ([]bundle, error) {
 	if _, err := gitOK(ctx, env, "-C", dir, "reset", "--quiet", "--hard", g.Commit); err != nil {
 		return nil, fmt.Errorf("check out %s: %w", g.Commit, err)
 	}
-	files := map[string][]byte{}
 	ro, err := readOnlyEnv(dir)
 	if err != nil {
 		return nil, err
 	}
-	if err := collect(ro.FS(), ".", files); err != nil {
-		return nil, err
+	read := func(folder string) ([]bundle, error) {
+		files := map[string][]byte{}
+		if err := collect(ro.FS(), cmp.Or(folder, "."), files); err != nil {
+			if folder != "" {
+				return nil, fmt.Errorf("the repository has no folder %s at %s", folder, ref)
+			}
+			return nil, err
+		}
+		if folder == "" {
+			return group(files, g.URL)
+		}
+		// As group reads them: named from the folder, not from the repository's top.
+		inside := make(map[string][]byte, len(files))
+		for p, b := range files {
+			inside[strings.TrimPrefix(p, folder+"/")] = b
+		}
+		return group(inside, folder)
 	}
-	bundles, err := group(files, g.URL)
+	bundles, err := read(g.Dir)
+	if err != nil && g.Dir == "" {
+		// Many repositories keep their skills in a folder named skills.
+		if inSkills, err2 := read("skills"); err2 == nil {
+			bundles, err, g.Dir = inSkills, nil, "skills"
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +172,7 @@ func (e *Engine) installedFromGit(name string) (gitSource, error) {
 	if !ok || prov.Commit == "" {
 		return gitSource{}, fmt.Errorf("%s was not installed from a git repository", name)
 	}
-	return gitSource{URL: prov.Source, Ref: prov.Ref, Commit: prov.Commit}, nil
+	return gitSource{URL: prov.Source, Ref: prov.Ref, Commit: prov.Commit, Dir: prov.Dir}, nil
 }
 
 // CheckSkillUpdate reads a git-installed skill's ref again and compares it
@@ -159,6 +217,9 @@ func (e *Engine) RollbackSkill(name string) error {
 }
 
 func gitSourceString(g gitSource) string {
+	if g.Dir != "" {
+		return g.URL + "#" + g.Ref + ":" + g.Dir
+	}
 	if g.Ref == "" {
 		return g.URL
 	}

@@ -28,9 +28,11 @@ type SkillProvenance struct {
 	Digest string `yaml:"digest" json:"digest"`
 	// Ref and Commit are set for a skill installed from a git repository
 	// (Source is its URL): the ref asked for and the commit it was pinned
-	// to (SKL-006).
+	// to (SKL-006), and Dir the folder in it the skill was read from, when
+	// that is not the repository's top.
 	Ref    string `yaml:"ref,omitempty" json:"ref"`
 	Commit string `yaml:"commit,omitempty" json:"commit"`
+	Dir    string `yaml:"dir,omitempty" json:"dir"`
 }
 
 // previousDir keeps the version an install replaced, for a rollback.

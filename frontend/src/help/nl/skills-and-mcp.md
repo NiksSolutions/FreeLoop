@@ -17,7 +17,7 @@ De agent ziet van elke ingeschakelde vaardigheid alleen de naam en de beschrijvi
 Installeren kopieert een vaardigheid naar de opslag en laat de bron ongemoeid:
 
 - **Installeren uit een map…**, of een vaardigheidsmap of `.zip` op het neerzetvlak slepen.
-- Een mappad, een `.zip`-pad of een git-URL plakken en op **Voorbeeld** klikken. Met `#branch`, `#tag` of `#commit` wordt een git-URL vastgezet.
+- Een mappad, een `.zip`-pad of een git-URL plakken en op **Voorbeeld** klikken. Met `#branch`, `#tag` of `#commit` wordt een git-URL vastgezet. Het adres van de map of de `SKILL.md` van een vaardigheid op GitHub of GitLab, gekopieerd uit de browser, werkt ook; bij elke andere repository wijst `#branch:folder` een map daarin aan.
 - **Importeren uit Claude Code** leest `~/.claude/skills`. Er wordt niets teruggeschreven.
 
 Elke route toont eerst een voorbeeld, waarin elke vaardigheid als nieuw, actueel, gewijzigd of niet te laden is gemarkeerd. De gewenste aanvinken en op de installatieknop klikken.
