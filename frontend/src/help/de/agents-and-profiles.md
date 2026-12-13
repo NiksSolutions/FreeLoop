@@ -63,6 +63,18 @@ Eine Sitzung behält ihren Agenten. Um mit einem anderen weiterzumachen, **Weite
 
 Erreicht eine Sitzung ihr Konto- oder Rundenlimit oder scheitert sie wiederholt, bietet ein Banner an, mit einem anderen Profil fortzufahren.
 
+## Helfer
+
+Der Agent einer Sitzung kann Helfer starten: andere Sitzungen, die im Hintergrund in ihrem Ordner für sie arbeiten, während er weitermacht. Er kann ihnen mehr schicken, auf ihre Antworten warten und sie anhalten. Ein Helfer kann auf einem anderen Profil laufen, so gibt ein Agent eine Suche an ein günstigeres Modell oder eine Prüfung an einen anderen Agenten. Helfer stehen in der Seitenleiste unter ihrer Sitzung und im Reiter **Helfer** des Panels, und die Kosten der Sitzung schließen ihre ein.
+
+- **Einen zu starten wird erfragt.** Die Karte nennt Profil, Modell und Modus, die der Helfer bekäme, und was ihm gesagt wird. **Immer erlauben** erlaubt Helfer auf diesem Profil für die Sitzung; eine Regel für `helper:<profile>` tut es überall, und eine Ablehnungsregel für `helper:*` lehnt jeden Helfer ab, auch im Bypass.
+- **Ein Helfer ist nie lockerer als seine Sitzung.** Er läuft im Modus der Sitzung oder einem strengeren, mit den eigenen Regeln der Sitzung, und was er tut, wird wie bei jeder Sitzung erfragt.
+- **Höchstens 4 arbeiten gleichzeitig** für eine Sitzung, sofern unter **Einstellungen → Netzwerk** nicht anders gesetzt. Ein Start darüber, oder auf einem Profil, das ein erreichtes Budget hält, wird abgelehnt, und der Agent erfährt warum.
+- **Antworten kommen zurück.** Die Antwort eines Helfers erreicht den Agenten, wenn er auf sie wartet, oder, wenn der Agent ruht, in einer eigenen Nachricht, als von Freeloop gesendet gekennzeichnet.
+- Der eingebaute Agent hat die Helfer-Werkzeuge selbst. Claude Code, Codex und andere externe Agenten bekommen sie von einem MCP-Server, den Freeloop jeder ihrer Sitzungen gibt; Gemini CLI, OpenCode und Copilot fragen vor der Karte womöglich noch einmal nach dem Werkzeug.
+
+> Ein Helfer hat keine eigenen Helfer, und eine Sitzung in einer Docker-Umgebung bekommt keine Helfer-Werkzeuge. Ein Profil schaltet Helfer mit `helpers: false` aus.
+
 ## Projektprofile
 
 Ein vertrauenswürdiges Projekt kann in seinem Ordner `.freeloop/profiles/` Profile hinzufügen. Diese erscheinen im Formular für neue Sitzungen in einer eigenen Gruppe.

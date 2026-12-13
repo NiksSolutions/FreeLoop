@@ -63,6 +63,18 @@ Een sessie houdt haar agent. Om verder te gaan met een andere: **Meer acties** o
 
 Als een sessie haar account- of beurtlimiet bereikt, of steeds mislukt, biedt een banner aan om verder te gaan op een ander profiel.
 
+## Helpers
+
+De agent van een sessie kan helpers starten: andere sessies die op de achtergrond in haar map voor haar werken, terwijl hij doorgaat. Hij kan ze meer sturen, op hun antwoorden wachten en ze stoppen. Een helper kan op een ander profiel draaien, zodat een agent een zoektocht aan een goedkoper model kan geven of een review aan een andere agent. Helpers staan in de zijbalk onder hun sessie en in het tabblad **Helpers** van het paneel, en de kosten van de sessie tellen die van hen mee.
+
+- **Er een starten wordt gevraagd.** De kaart noemt welk profiel, model en welke modus de helper zou krijgen, en wat hem gezegd wordt. **Altijd toestaan** staat helpers op dat profiel toe voor de sessie; een regel voor `helper:<profile>` doet het overal, en een weigerregel voor `helper:*` weigert elke helper, ook in bypass.
+- **Een helper is nooit losser dan zijn sessie.** Hij draait in de modus van de sessie of een strengere, met de eigen regels van de sessie, en wat hij doet wordt gevraagd zoals bij elke sessie.
+- **Hooguit 4 werken tegelijk** voor een sessie, tenzij anders ingesteld in **Instellingen → Netwerk**. Een start daarboven, of op een profiel dat een bereikt budget tegenhoudt, wordt geweigerd, en de agent hoort waarom.
+- **Antwoorden komen terug.** Het antwoord van een helper bereikt de agent als hij erop wacht, of, als de agent rust, in een eigen bericht, gemarkeerd als verstuurd door Freeloop.
+- De ingebouwde agent heeft de helpertools zelf. Claude Code, Codex en andere externe agents krijgen ze van een MCP-server die Freeloop elk van hun sessies geeft; Gemini CLI, OpenCode en Copilot vragen misschien nog een keer naar de tool voor de kaart.
+
+> Een helper heeft geen eigen helpers, en een sessie in een Docker-omgeving krijgt geen helpertools. Een profiel zet helpers uit met `helpers: false`.
+
 ## Projectprofielen
 
 Een vertrouwd project kan profielen toevoegen in zijn map `.freeloop/profiles/`. Die verschijnen in het formulier voor een nieuwe sessie in een eigen groep.

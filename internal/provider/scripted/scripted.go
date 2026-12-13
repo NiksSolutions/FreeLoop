@@ -36,6 +36,32 @@ const PlanPrompt = "[plan]"
 // answers said back once they come.
 const AskPrompt = "[ask]"
 
+// HelpersPrompt starts a prompt that gets two helpers started at once (HRN-023), a
+// wait for both, then what they said, as the wait returned it.
+const HelpersPrompt = "[helpers]"
+
+// helpersStep plays a session that starts two helpers and waits for them.
+func helpersStep(msgs []provider.Message) (Step, bool) {
+	prompt, pos := lastPrompt(msgs)
+	if !strings.HasPrefix(prompt, HelpersPrompt) {
+		return Step{}, false
+	}
+	switch pos {
+	case 0:
+		return Step{Text: "Two helpers look around at once.", Calls: []Call{
+			{Name: "start_helper", Input: map[string]any{"description": "Read the notes", "prompt": HelperPrompt + " Read the notes."}},
+			{Name: "start_helper", Input: map[string]any{"description": "Check the tests", "prompt": HelperPrompt + " Check the tests."}},
+		}}, true
+	case 1:
+		return Step{Text: "Now I wait for both.", Calls: []Call{{Name: "wait_helpers", Input: map[string]any{}}}}, true
+	}
+	said := ""
+	if last := msgs[len(msgs)-1]; len(last.Parts) > 0 && last.Parts[0].Type == provider.PartToolResult {
+		said = last.Parts[0].Text
+	}
+	return Step{Text: "Both helpers are done. They said:\n\n" + said}, true
+}
+
 // Step is one scripted model response.
 type Step struct {
 	Text  string
@@ -127,6 +153,9 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 		step = s
 	}
 	if s, ok := helperStep(req.Messages); ok {
+		step = s
+	}
+	if s, ok := helpersStep(req.Messages); ok {
 		step = s
 	}
 	input := inputTokens(req.Messages)

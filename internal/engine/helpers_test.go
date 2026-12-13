@@ -1469,3 +1469,24 @@ func TestAHelpersRequestNamesItsParent(t *testing.T) {
 		t.Errorf("a helper with no use: %+v, %v", none, err)
 	}
 }
+
+// HRN-023: the demo agent's [helpers] prompt starts two helpers on the demo, waits for
+// them and says what they found, as the app check drives it.
+func TestTheDemoStartsTwoHelpers(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	ses, _ := demoSession(t, e, "Check helpers", "ask")
+	allowHelpers(t, e, ses.ID)
+	e.Prompt(ctx, ses.ID, scripted.HelpersPrompt+" look around")
+	waitIdle(t, ch, ses.ID)
+	saw := parentSaw(t, e, ses.ID)
+	if !strings.Contains(saw, "Both helpers are done") || strings.Count(saw, "Looked around: nothing needs changing.") < 2 {
+		t.Errorf("the demo's transcript:\n%s", saw)
+	}
+	if n := len(e.subagentsOf(ctx, ses.ID)); n != 2 {
+		t.Errorf("%d helpers", n)
+	}
+}

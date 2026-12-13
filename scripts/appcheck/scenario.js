@@ -1737,7 +1737,10 @@ await step("every control has a name", async () => {
 
 await step("panes fit, and the keyboard moves between them", async () => {
   document.querySelector('.layout-switch button[aria-label="2 panes"]').click();
-  (await until("an empty pane's offer", () => withText(".pane-offer", "Check beta"))).click();
+  const offer = await until("an empty pane's offer", () => withText(".pane-offer", "Check beta")).catch(() => {
+    throw new Error(`no offer of Check beta among: ${all(".pane-offer").map((o) => o.textContent).join(" | ") || "none"}`);
+  });
+  offer.click();
   await until("two sessions in panes", () => all(".pane .session-header").length === 2);
   await sleep(300);
   const over = all(".pane").flatMap((p) => {
@@ -1981,6 +1984,44 @@ await step("an agent asks with a form", async () => {
   }
   check("the answers reach the agent", reply.textContent.includes("One by one (note: start with the backend)") && reply.textContent.includes("Tests, Types"), reply.textContent.slice(0, 200));
   check("the questions stay on the card", card.querySelectorAll(".agent-questions li").length === 2);
+});
+
+// HRN-023: a session's agent starts two helpers, each start asked on its card first;
+// the sidebar nests them under the session, the panel's Helpers tab lists them, and
+// their answers reach the agent through its wait.
+await step("an agent starts two helpers and has their answers", async () => {
+  openSession("Check helpers");
+  await until("Check helpers", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check helpers");
+  const pane = activePane();
+  const box = await until("the message box", () => pane.querySelector(".composer textarea"));
+  box.focus();
+  type(box, "[helpers] look around");
+  await sleep(80);
+  (await until("Send", () => { const b = pane.querySelector(".composer-send"); return b && !b.disabled && b; })).click();
+  const card = await until("a helper's start to ask", () => withText(".approval", "A helper on", pane), 20000);
+  check("a helper's start asks, saying what the helper would be and is told", card.textContent.includes("in ask mode") && card.textContent.includes("Read the notes"), card.textContent.slice(0, 200));
+  let allowed = 0;
+  const reply = await until("the helpers' answers", () => {
+    const allow = pane.querySelector(".approval-buttons button.primary");
+    if (allow) {
+      allow.click();
+      allowed++;
+    }
+    return all(".msg-agent, .md", pane).find((e) => e.textContent.includes("Both helpers are done") && e.textContent.includes("Looked around"));
+  }, 45000);
+  check("each helper's start was asked", allowed >= 2, `${allowed} answered`);
+  check("their answers reach the agent", (reply.textContent.match(/Looked around: nothing needs changing\./g) ?? []).length === 2, reply.textContent.slice(0, 300));
+  const row = withText(".session-row", "Check helpers")?.closest("li");
+  const nested = all(".subagents .session-child .session-title", row ?? document).map((e) => e.textContent);
+  check("the sidebar nests the helpers under the session", nested.includes("Read the notes") && nested.includes("Check the tests"), nested.join(", "));
+  // By its class: a tab's name is its label only where the panel shows icons alone.
+  const tab = await until("the Helpers tab", () => document.querySelector(".panel-tabs .tab-helpers")).catch(() => {
+    throw new Error(`no Helpers tab among: ${all(".panel-tabs [role=tab]").map((b) => b.title).join(", ") || "no panel"}`);
+  });
+  tab.click();
+  const rows = await until("the helpers listed", () => { const r = all(".helper-row"); return r.length === 2 && r; }, 5000).catch(() => all(".helper-row"));
+  check("the Helpers tab lists both, done and with the agent", rows.length === 2 && rows.every((r) => r.textContent.includes("Done") && r.textContent.includes("the agent has it")), rows.map((r) => r.textContent).join(" | "));
+  withText(".panel-tabs [role=tab]", "Approvals")?.click();
 });
 
 // Issue 062 (GUI-002, GUI-006): in Needs attention a key answers the current request

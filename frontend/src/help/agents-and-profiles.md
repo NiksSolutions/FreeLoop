@@ -63,6 +63,18 @@ A session keeps its agent. To carry on with another, open **More actions** and c
 
 When a session reaches its account or turn limit, or keeps failing, a banner offers to continue on another profile.
 
+## Helpers
+
+A session's agent can start helpers: other sessions that work for it in the background, in its folder, while it goes on. It can send them more, wait for their answers and stop them. A helper may run on another profile, so one agent can hand a search to a cheaper model or a review to another agent. Helpers are listed under their session in the sidebar and in the panel's **Helpers** tab, and the session's cost includes theirs.
+
+- **Starting one asks.** The card says which profile, model and mode the helper would get, and what it is told. **Allow always** allows helpers on that profile for the session; a rule for `helper:<profile>` does it everywhere, and a deny rule for `helper:*` refuses every helper, in bypass too.
+- **A helper is never looser than its session.** It runs in the session's mode or a tighter one, with the session's own rules, and what it does asks like any session.
+- **At most 4 work at once** for a session, unless changed in **Settings → Network**. A start over that, or on a profile a reached budget holds, is refused, and the agent is told why.
+- **Answers come back.** A helper's answer reaches the agent when it waits for it, or, when the agent is idle, in a message of its own, marked as sent by Freeloop.
+- The built-in agent has the helper tools itself. Claude Code, Codex and other external agents get them from an MCP server Freeloop gives each of their sessions; Gemini CLI, OpenCode and Copilot may ask about the tool once more before the card.
+
+> A helper has no helpers of its own, and a session in a Docker environment gets no helper tools. A profile turns helpers off with `helpers: false`.
+
 ## Project profiles
 
 A trusted project can add profiles in its `.freeloop/profiles/` folder. They appear in the new-session form in their own group.

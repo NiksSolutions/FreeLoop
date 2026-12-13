@@ -194,7 +194,9 @@ git -C "$DATA/projects/pile" add .
 git -C "$DATA/projects/pile" -c user.name=check -c user.email=check@example.com commit -q -m "Seven finished issues"
 "$APP" new "$DATA/projects/pile" -title "Check pile" -provider demo -model scripted -mode ask >/dev/null
 
-for name in alpha beta menu full plan workflow; do
+# "Check helpers" starts two helpers (HRN-023). It is made first, the oldest: an empty
+# pane offers the six sessions used last, and "Check beta" has to be among them.
+for name in helpers alpha beta menu full plan workflow; do
   mkdir -p "$DATA/projects/$name"
   git -C "$DATA/projects/$name" init -q
   git -C "$DATA/projects/$name" -c user.name=check -c user.email=check@example.com commit -q --allow-empty -m start
