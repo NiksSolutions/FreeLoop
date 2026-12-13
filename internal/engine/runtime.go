@@ -393,8 +393,9 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 			}
 		},
 	}
-	// A subagent gets no task tool of its own (HRN-014).
-	if ses.ParentID == "" {
+	// A subagent gets no task tool of its own (HRN-014), and a profile can turn
+	// helpers off (HRN-023).
+	if ses.ParentID == "" && prof.HelpersOn() {
 		params.Subagents = sessionSubagents{e: e, sid: sid}
 	}
 	var hs harness.Session
@@ -421,7 +422,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 			r.optimizer = &sessionOptimizer{e: e, sid: sid, env: env, agent: true}
 			params.Optimizer = r.optimizer
 		}
-		params.MCPServers = e.agentServers(prof)
+		params.MCPServers = e.agentServers(ses, prof, envCfg)
 		r.agentTools = e.startedTools(params.MCPServers, preset, project, prof)
 		params.ExternalID = ses.ExternalID
 		params.Recap = func() string { return recapOf(ses, events) }

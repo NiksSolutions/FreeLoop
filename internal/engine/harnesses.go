@@ -15,6 +15,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
+	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
 // External harnesses (HRN-005, HRN-006) are ACP agents described by presets:
@@ -183,9 +184,13 @@ func (e *Engine) presetProfiles(files []config.Profile) []config.Profile {
 
 // agentServers are the session's approved MCP servers with their secrets,
 // for an external agent's session/new (MCP-004).
-func (e *Engine) agentServers(prof config.Profile) []harness.MCPServerSpec {
+func (e *Engine) agentServers(ses session.Session, prof config.Profile, env config.Environment) []harness.MCPServerSpec {
 	var out []harness.MCPServerSpec
 	for _, s := range e.sessionServers(prof) {
+		// The app's own server has the name.
+		if s.ID == harness.HelperServer {
+			continue
+		}
 		l, err := e.mcpLaunch(s)
 		if err != nil {
 			continue
@@ -205,5 +210,27 @@ func (e *Engine) agentServers(prof config.Profile) []harness.MCPServerSpec {
 		}
 		out = append(out, spec)
 	}
+	if own, ok := e.helperServer(ses, prof, env); ok {
+		out = append(out, own)
+	}
 	return out
 }
+
+// helperServer is the app's own MCP server for session ses's helper tools (HRN-023):
+// this program, run as helper-mcp with the headless socket and the session, which the
+// agent starts with its other servers. None for a helper, whose helpers would be a
+// second level; for a profile that turns helpers off; in a container, where neither
+// the program nor the socket is; and while the socket is not served.
+func (e *Engine) helperServer(ses session.Session, prof config.Profile, env config.Environment) (harness.MCPServerSpec, bool) {
+	e.mu.Lock()
+	socket := e.socket
+	e.mu.Unlock()
+	if socket == "" || e.hookProgram == "" || ses.ParentID != "" || !prof.HelpersOn() || env.Kind == string(environment.KindDocker) {
+		return harness.MCPServerSpec{}, false
+	}
+	return harness.MCPServerSpec{Name: harness.HelperServer, Transport: "stdio", Command: e.hookProgram, Args: []string{HelperMCPArg, socket, ses.ID}, Env: map[string]string{}, Own: true}, true
+}
+
+// HelperMCPArg is the program's first argument that runs it as the app's own MCP
+// server for a session's helper tools (HRN-023).
+const HelperMCPArg = "helper-mcp"

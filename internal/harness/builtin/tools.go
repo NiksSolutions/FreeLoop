@@ -1,7 +1,6 @@
 package builtin
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -740,20 +739,25 @@ func taskTool() *tool {
 	}
 }
 
+// helperTool is a helper tool's spec, as harness.HelperTools gives it (HRN-023).
+func helperTool(name string) provider.ToolSpec {
+	for _, t := range harness.HelperTools() {
+		if t.Name == name {
+			return provider.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: t.Schema}
+		}
+	}
+	panic("no helper tool " + name)
+}
+
+// helperOff is what a helper tool says in a session with no helpers.
+var helperOff = errors.New("helpers are not available in this session")
+
 // startHelper starts a helper (HRN-023): a child session as the task tool's, which
 // works in the background while this session goes on. Its answer comes from
 // wait_helpers.
 func startHelper() *tool {
 	return &tool{
-		spec: provider.ToolSpec{
-			Name:        "start_helper",
-			Description: "Start a helper: another agent that works on a self-contained task in the same project folder while you go on. It returns at once with the helper's ID; call wait_helpers for its answer. Start several for independent tasks, such as surveying separate parts of a codebase, and give helpers that change files separate files, since they share the folder. A helper cannot see this conversation: put everything it needs in the prompt. Without a profile it is your own agent on your model, unless the user chose otherwise through configure_subagents; a profile makes it another agent or model, such as a cheaper one for a search. It is never in a looser permission mode than you, and the user may be asked before it starts.",
-			InputSchema: schema([]string{"description", "prompt"}, map[string]any{
-				"description": str("A short name for the helper's task, three to six words."),
-				"prompt":      str("The full instructions for the helper, with every detail it needs."),
-				"profile":     str("The profile the helper runs on, from the list in this tool's description; your own when left out."),
-			}),
-		},
+		spec: helperTool("start_helper"),
 		kind: permission.KindThink, readOnly: true,
 		prepare: func(s *session, input json.RawMessage) (*call, error) {
 			var in struct{ Description, Prompt, Profile string }
@@ -761,7 +765,7 @@ func startHelper() *tool {
 				return nil, err
 			}
 			if s.p.Subagents == nil {
-				return nil, errors.New("helpers are not available in this session")
+				return nil, helperOff
 			}
 			return &call{
 				title: "Start a helper: " + in.Description,
@@ -770,7 +774,7 @@ func startHelper() *tool {
 					if err != nil {
 						return result{}, err
 					}
-					text := fmt.Sprintf("Helper %s started: %s. It works in the background on %s in %s mode; call wait_helpers for its answer.", h.SessionID, h.Name, h.Model, h.Mode)
+					text := harness.HelperStartedText(h)
 					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
 				},
 			}, nil
@@ -778,24 +782,10 @@ func startHelper() *tool {
 	}
 }
 
-// Waits for helpers: what one takes when the agent names no time, and the most.
-const (
-	helperWait    = 10 * time.Minute
-	helperWaitMax = 30 * time.Minute
-)
-
 // waitHelpers waits for the session's helpers and returns their answers (HRN-023).
 func waitHelpers() *tool {
 	return &tool{
-		spec: provider.ToolSpec{
-			Name:        "wait_helpers",
-			Description: "Wait for helpers you started and get their answers. With no helpers named it waits for all of yours. It returns when every one has settled (done, failed, stopped, or waiting for the user to answer it), or with any set, as soon as one has that you were not yet told of. At the timeout it returns with who is still working: call it again to go on waiting.",
-			InputSchema: schema(nil, map[string]any{
-				"helpers":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The IDs of the helpers to wait for; all of yours when left out."},
-				"any":             map[string]any{"type": "boolean", "description": "Return as soon as one helper has settled, not when all have."},
-				"timeout_seconds": map[string]any{"type": "integer", "description": "How long to wait at most; 600 when left out, 1800 at most."},
-			}),
-		},
+		spec: helperTool("wait_helpers"),
 		kind: permission.KindThink, readOnly: true,
 		prepare: func(s *session, input json.RawMessage) (*call, error) {
 			var in struct {
@@ -807,38 +797,20 @@ func waitHelpers() *tool {
 				return nil, err
 			}
 			if s.p.Subagents == nil {
-				return nil, errors.New("helpers are not available in this session")
-			}
-			timeout := helperWait
-			if in.Timeout > 0 {
-				timeout = min(time.Duration(in.Timeout)*time.Second, helperWaitMax)
+				return nil, helperOff
 			}
 			return &call{
 				title: "Wait for helpers",
 				run: func(ctx context.Context, _ permission.Decision) (result, error) {
-					list, err := s.p.Subagents.Wait(ctx, in.Helpers, in.Any, timeout)
+					list, err := s.p.Subagents.Wait(ctx, in.Helpers, in.Any, harness.HelperWaitFor(in.Timeout))
 					if err != nil {
 						return result{}, err
 					}
-					if len(list) == 0 {
-						return result{text: "You have no helpers. Start one with start_helper."}, nil
-					}
-					var sb strings.Builder
+					text := harness.HelperWaitText(list)
 					content := []any{}
 					for _, h := range list {
-						answer := strings.TrimSpace(h.Text)
-						switch {
-						case !h.Settled():
-							answer = "Still working."
-						case h.State == harness.HelperWaiting:
-							answer = "Waiting for the user to answer it; it goes on when they have." + after(answer)
-						case answer == "":
-							answer = "It gave no answer."
-						}
-						fmt.Fprintf(&sb, "<helper id=%q name=%q state=%q>\n%s\n</helper>\n", h.SessionID, h.Name, h.State, answer)
 						content = append(content, helperLink(h))
 					}
-					text := strings.TrimSpace(sb.String())
 					return result{text: text, content: append(content, textContent(truncate(text, 4000)))}, nil
 				},
 			}, nil
@@ -849,14 +821,7 @@ func waitHelpers() *tool {
 // sendHelper sends one of the session's helpers a follow-up (HRN-023).
 func sendHelper() *tool {
 	return &tool{
-		spec: provider.ToolSpec{
-			Name:        "send_helper",
-			Description: "Send one of your helpers another message: a follow-up question, a correction or the next step. The helper keeps what it did and said before. If it is still working, it takes the message when its current turn ends. Call wait_helpers for its answer.",
-			InputSchema: schema([]string{"helper", "message"}, map[string]any{
-				"helper":  str("The helper's ID, as start_helper returned it."),
-				"message": str("What to tell the helper."),
-			}),
-		},
+		spec: helperTool("send_helper"),
 		kind: permission.KindThink, readOnly: true,
 		prepare: func(s *session, input json.RawMessage) (*call, error) {
 			var in struct{ Helper, Message string }
@@ -864,7 +829,7 @@ func sendHelper() *tool {
 				return nil, err
 			}
 			if s.p.Subagents == nil {
-				return nil, errors.New("helpers are not available in this session")
+				return nil, helperOff
 			}
 			return &call{
 				title: "Message a helper",
@@ -873,7 +838,7 @@ func sendHelper() *tool {
 					if err != nil {
 						return result{}, err
 					}
-					text := fmt.Sprintf("Sent to helper %s (%s); it works on it. Call wait_helpers for its answer.", h.SessionID, h.Name)
+					text := harness.HelperSentText(h)
 					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
 				},
 			}, nil
@@ -884,13 +849,7 @@ func sendHelper() *tool {
 // stopHelper stops one of the session's helpers' turn (HRN-023).
 func stopHelper() *tool {
 	return &tool{
-		spec: provider.ToolSpec{
-			Name:        "stop_helper",
-			Description: "Stop one of your helpers: its current turn, and messages you sent it that it has not taken yet. It stays, with what it did so far, and send_helper gives it work again.",
-			InputSchema: schema([]string{"helper"}, map[string]any{
-				"helper": str("The helper's ID, as start_helper returned it."),
-			}),
-		},
+		spec: helperTool("stop_helper"),
 		kind: permission.KindThink, readOnly: true,
 		prepare: func(s *session, input json.RawMessage) (*call, error) {
 			var in struct{ Helper string }
@@ -898,7 +857,7 @@ func stopHelper() *tool {
 				return nil, err
 			}
 			if s.p.Subagents == nil {
-				return nil, errors.New("helpers are not available in this session")
+				return nil, helperOff
 			}
 			return &call{
 				title: "Stop a helper",
@@ -907,43 +866,12 @@ func stopHelper() *tool {
 					if err != nil {
 						return result{}, err
 					}
-					text := fmt.Sprintf("Helper %s (%s) is stopped.", h.SessionID, h.Name)
-					if h.Settled() && h.State != harness.HelperStopped && h.State != harness.HelperWaiting {
-						text = fmt.Sprintf("Helper %s (%s) was not working: it is %s.", h.SessionID, h.Name, h.State)
-					}
+					text := harness.HelperStoppedText(h)
 					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
 				},
 			}, nil
 		},
 	}
-}
-
-// helperProfilesText lists the profiles a helper may be, for start_helper's
-// description: the session's own first.
-func helperProfilesText(profiles []harness.HelperProfile) string {
-	if len(profiles) == 0 {
-		return ""
-	}
-	var sb strings.Builder
-	sb.WriteString("\n\nProfiles a helper may be (the first is your own):")
-	for _, p := range profiles {
-		fmt.Fprintf(&sb, "\n- %s: %s, %s", p.ID, cmp.Or(p.Name, p.ID), p.Agent)
-		if p.Model != "" {
-			fmt.Fprintf(&sb, " on %s", p.Model)
-		}
-		if d := strings.TrimSpace(p.Description); d != "" {
-			sb.WriteString(". " + d)
-		}
-	}
-	return sb.String()
-}
-
-// after is text that follows a sentence, when there is some.
-func after(text string) string {
-	if text == "" {
-		return ""
-	}
-	return " So far: " + text
 }
 
 // helperLink links a tool call's card to a helper's session.

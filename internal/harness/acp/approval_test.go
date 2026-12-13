@@ -629,3 +629,95 @@ func TestAnAgentsCommandInAnotherShape(t *testing.T) {
 		}
 	}
 }
+
+// HRN-023: an agent's question about a tool of the app's own helper server is not put
+// to the user, who is asked by the engine when the tool starts a helper; it is judged
+// as a think call, so a deny rule for the tool still refuses it. Claude Code marks
+// such a question in _meta.claudeCode, Codex by is_mcp_tool_approval on a call it
+// reported as mcp.<server>.<tool>. Without the app's own server, or for another
+// server, the question is asked as any.
+func TestTheAppsOwnHelperToolsAreNotAskedAbout(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "repo")
+	os.MkdirAll(root, 0o755)
+	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var asked []string
+	broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) {
+		if typ == event.PermissionRequested {
+			mu.Lock()
+			b, _ := json.Marshal(data)
+			asked = append(asked, string(b))
+			mu.Unlock()
+		}
+	})
+	own := []harness.MCPServerSpec{{Name: harness.HelperServer, Transport: "stdio", Command: "freeloop", Own: true}}
+	s := &session{p: harness.Params{SessionID: "x", Broker: broker, Emit: func(event.Type, any) {}, MCPServers: own}, env: env, mode: permission.ModeAsk, terms: map[string]*terminal{}}
+	options := []sdk.PermissionOption{
+		{OptionId: "ok", Kind: sdk.PermissionOptionKindAllowOnce, Name: "ok"},
+		{OptionId: "no", Kind: sdk.PermissionOptionKindRejectOnce, Name: "no"},
+	}
+	other, execute := sdk.ToolKindOther, sdk.ToolKindExecute
+	claude := func(server, tool string) sdk.RequestPermissionRequest {
+		title := tool
+		return sdk.RequestPermissionRequest{Options: options, ToolCall: sdk.ToolCallUpdate{
+			ToolCallId: "c1", Kind: &other, Title: &title, RawInput: map[string]any{"prompt": "Look around."},
+			Meta: map[string]any{"claudeCode": map[string]any{"toolName": "mcp__" + server + "__" + tool, "mcpServer": map[string]any{"name": server, "source": "client"}}},
+		}}
+	}
+	// Codex reports the call first, then asks about it by its ID.
+	s.SessionUpdate(context.Background(), sdk.SessionNotification{SessionId: "s1", Update: sdk.StartToolCall("x1", "mcp."+harness.HelperServer+".start_helper", sdk.WithStartKind(execute))})
+	codex := sdk.RequestPermissionRequest{Options: options, Meta: map[string]any{"is_mcp_tool_approval": true}, ToolCall: sdk.ToolCallUpdate{ToolCallId: "x1", Kind: &execute}}
+
+	answered := func(r sdk.RequestPermissionRequest) string {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		res, err := s.RequestPermission(ctx, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Outcome.Selected != nil {
+			return string(res.Outcome.Selected.OptionId)
+		}
+		return "cancelled"
+	}
+	if got := answered(claude(harness.HelperServer, "start_helper")); got != "ok" {
+		t.Errorf("Claude Code's question about start_helper: %s", got)
+	}
+	if got := answered(codex); got != "ok" {
+		t.Errorf("Codex's question about start_helper: %s", got)
+	}
+	mu.Lock()
+	if len(asked) != 0 {
+		t.Errorf("the user was asked: %v", asked)
+	}
+	mu.Unlock()
+
+	// Another server's tool, and the app's when it gave the session no server of its
+	// own, are asked about: the test's context ends the question.
+	if got := answered(claude("deploy", "start_helper")); got != "cancelled" {
+		t.Errorf("another server's tool: %s", got)
+	}
+	s.p.MCPServers = []harness.MCPServerSpec{{Name: harness.HelperServer, Transport: "stdio", Command: "x"}}
+	if got := answered(claude(harness.HelperServer, "start_helper")); got != "cancelled" {
+		t.Errorf("a user's server of the same name: %s", got)
+	}
+	mu.Lock()
+	if len(asked) != 2 {
+		t.Errorf("asked %d times, not 2", len(asked))
+	}
+	mu.Unlock()
+
+	// A deny rule for the tool refuses it.
+	s.p.MCPServers = own
+	rules := &savedRules{rules: []permission.Rule{{Effect: permission.Deny, Tool: "mcp__" + harness.HelperServer + "__*", Scope: permission.ScopeGlobal}}}
+	broker.SetRules(rules, rules)
+	if got := answered(claude(harness.HelperServer, "start_helper")); got != "no" {
+		t.Errorf("under a deny rule: %s", got)
+	}
+}

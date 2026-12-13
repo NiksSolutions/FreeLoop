@@ -550,7 +550,7 @@ func (s *session) toolSpecs(mode permission.Mode) []provider.ToolSpec {
 			spec := t.spec
 			// The profiles a helper may be, as they are now (HRN-023).
 			if spec.Name == "start_helper" && s.p.Subagents != nil {
-				spec.Description += helperProfilesText(s.p.Subagents.Profiles(context.Background()))
+				spec.Description += harness.HelperProfilesText(s.p.Subagents.Profiles(context.Background()))
 			}
 			out = append(out, spec)
 		}

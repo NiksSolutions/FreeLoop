@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/helpermcp"
 	"io"
 	"log"
 	"net/http"
@@ -91,6 +92,11 @@ func main() {
 	// Inside a sandbox, before anything that needs the data folder (OQ-037).
 	if len(os.Args) > 1 && os.Args[1] == environment.SandboxBridgeArg {
 		os.Exit(environment.RunSandboxBridge(os.Args[2:]))
+	}
+	// The app's own MCP server for an external agent's helper tools (HRN-023), which
+	// the agent starts with the socket and its session.
+	if len(os.Args) > 1 && os.Args[1] == engine.HelperMCPArg {
+		os.Exit(helpermcp.Main(os.Args[2:]))
 	}
 	dataDir, err := config.DataDir(devEnv(config.HomeEnv))
 	if err != nil {
@@ -195,6 +201,8 @@ func main() {
 	} else {
 		go srv.Serve()
 		closers = append(closers, func() { srv.Close() })
+		// External agents' sessions reach their helpers through it (HRN-023).
+		eng.SetHeadlessSocket(socket)
 	}
 
 	// Sessions from the phone (GUI-052): off until turned on in Settings.

@@ -1170,3 +1170,71 @@ func TestAHelperCutOffIsReportedOnceAfterARestart(t *testing.T) {
 		t.Errorf("reports = %q", got)
 	}
 }
+
+// HRN-023: an external agent's session gets the app's own server for its helper
+// tools, this program run as helper-mcp with the socket and the session; not a
+// helper's session, not one in a container, not one whose profile turns helpers off,
+// and none while the socket is not served.
+func TestTheAppsHelperServerForAnAgentsSession(t *testing.T) {
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	e.hookProgram = "/apps/freeloop"
+	ses := session.Session{ID: "ses_1"}
+	local, docker := config.Environment{Kind: "local"}, config.Environment{Kind: "docker"}
+	on, off := config.Profile{ID: "p"}, config.Profile{ID: "q", Helpers: new(bool)}
+	if _, ok := e.helperServer(ses, on, local); ok {
+		t.Error("a server while the socket is not served")
+	}
+	e.SetHeadlessSocket("/tmp/fl/s.sock")
+	got, ok := e.helperServer(ses, on, local)
+	if !ok || !got.Own || got.Name != harness.HelperServer || got.Command != "/apps/freeloop" || !slices.Equal(got.Args, []string{HelperMCPArg, "/tmp/fl/s.sock", "ses_1"}) {
+		t.Errorf("server = %+v, %v", got, ok)
+	}
+	if _, ok := e.helperServer(session.Session{ID: "ses_2", ParentID: "ses_1"}, on, local); ok {
+		t.Error("a helper was given the server")
+	}
+	if _, ok := e.helperServer(ses, on, docker); ok {
+		t.Error("a container's session was given the server")
+	}
+	if _, ok := e.helperServer(ses, off, local); ok {
+		t.Error("a profile with helpers off was given the server")
+	}
+	servers := e.agentServers(ses, on, local)
+	if n := len(servers); n != 1 || !servers[0].Own {
+		t.Errorf("the agent's servers: %+v", servers)
+	}
+}
+
+// HRN-023: a profile with helpers off gives the built-in agent no helper tools, and
+// the socket's calls for its sessions are refused.
+func TestAProfileTurnsHelpersOff(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	l := &lead{}
+	e.mu.Lock()
+	e.providers.built["lead"] = &configuredProvider{cfg: config.Provider{ID: "lead", Name: "lead", Type: "scripted"}, p: l}
+	e.mu.Unlock()
+	if _, err := e.SaveProfile(config.Profile{ID: "solo", Name: "Solo", Provider: "lead", Model: "m", Helpers: new(bool)}); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{Title: "Solo", ProjectRoot: t.TempDir(), ProfileID: "solo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prompt(ctx, ses.ID, "Hello.")
+	waitIdle(t, ch, ses.ID)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	// Offered no helper tools, the lead answers as a helper does.
+	if len(l.seen) != 0 || len(l.helpers) != 1 || slices.ContainsFunc(l.helpers[0].Tools, func(t provider.ToolSpec) bool {
+		return t.Name == "start_helper" || t.Name == "task"
+	}) {
+		t.Errorf("a profile with helpers off was offered helper tools")
+	}
+	if _, err := e.StartHelper(ctx, ses.ID, harness.HelperRequest{Description: "A", Prompt: "B"}); err == nil || !strings.Contains(err.Error(), "turns helpers off") {
+		t.Errorf("a start through the socket: %v", err)
+	}
+}

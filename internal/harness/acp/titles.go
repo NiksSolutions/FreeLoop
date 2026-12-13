@@ -11,6 +11,9 @@ import (
 type callFiles struct {
 	execute bool
 	paths   []string
+	// title is what the call was first called, which names an MCP tool's server for
+	// an agent that asks about the call later by its ID alone (ownTool).
+	title string
 }
 
 // nameFile puts the file a tool call is about in its title the way the app names
@@ -31,6 +34,9 @@ func (s *session) nameFile(m map[string]any) {
 	}
 	if paths := locationPaths(m["locations"]); len(paths) > 0 {
 		c.paths = paths
+	}
+	if title, ok := m["title"].(string); ok && c.title == "" {
+		c.title = title
 	}
 	if status, _ := m["status"].(string); status == "completed" || status == "failed" {
 		delete(s.files, id)

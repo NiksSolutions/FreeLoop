@@ -81,7 +81,10 @@ func (e *Engine) toolsNow(ctx context.Context, ses session.Session) (SessionTool
 func (e *Engine) startedTools(servers []harness.MCPServerSpec, preset config.HarnessPreset, project session.Project, prof config.Profile) *SessionTools {
 	ids := make([]string, 0, len(servers))
 	for _, s := range servers {
-		ids = append(ids, s.Name)
+		// The app's own helper server is not one of the user's (HRN-023).
+		if !s.Own {
+			ids = append(ids, s.Name)
+		}
 	}
 	out := &SessionTools{MCPServers: e.serverNames(ids), Skills: []string{}, Started: true}
 	if preset.Skills == config.SkillsClaudePlugin {

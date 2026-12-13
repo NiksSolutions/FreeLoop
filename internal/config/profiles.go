@@ -70,6 +70,10 @@ type Profile struct {
 	// Workflow is the workflow of the profile's sessions, or off for none whatever
 	// the default is (WFL-002); the default when empty.
 	Workflow string `yaml:"workflow,omitempty" json:"workflow"`
+	// Helpers turns off, set false, the helper tools of the profile's sessions
+	// (HRN-023): the built-in agent's, and the app's MCP server an external agent
+	// gets for them. On when not set.
+	Helpers *bool `yaml:"helpers,omitempty" json:"helpers,omitempty"`
 	// OnLimit is a profile to continue on, without asking, when the session's account
 	// limit is reached (HRN-020). Every tool call there still asks as usual.
 	OnLimit string `yaml:"onLimit,omitempty" json:"onLimit"`
@@ -421,3 +425,6 @@ func WriteProfileFile(dir, id, text string, tools []string) error {
 	}
 	return writeAtomic(filepath.Join(profilesDir(dir), id+".yaml"), []byte(text))
 }
+
+// HelpersOn reports whether the profile's sessions may start helpers (HRN-023).
+func (p Profile) HelpersOn() bool { return p.Helpers == nil || *p.Helpers }

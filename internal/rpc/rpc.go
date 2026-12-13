@@ -21,6 +21,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/engine"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/harness"
 )
 
 type request struct {
@@ -301,6 +302,8 @@ func (s *Server) call(ctx context.Context, method string, raw json.RawMessage) (
 			return nil, err
 		}
 		return struct{}{}, e.Decide(engine.DecideRequest{RequestID: p.RequestID, OptionID: p.OptionID, Reason: p.Reason, Answers: p.Answers})
+	case "helpers.start", "helpers.send", "helpers.wait", "helpers.stop", "helpers.profiles":
+		return s.helpers(ctx, method, raw)
 	}
 	return nil, &Error{Code: -32601, Message: fmt.Sprintf("no method %q", method)}
 }
@@ -338,4 +341,43 @@ func (s *Server) wait(ctx context.Context, p waitP) ([]event.Event, error) {
 			return []event.Event{}, nil
 		}
 	}
+}
+
+// helperP is a call a session's agent makes of its helpers through the app's own MCP
+// server (HRN-023). Session is the calling session; every helper named must be its own.
+type helperP struct {
+	Session        string
+	Description    string
+	Prompt         string
+	Profile        string
+	Helper         string
+	Message        string
+	Helpers        []string
+	Any            bool
+	TimeoutSeconds int
+}
+
+// helpers answers the helpers.* methods. They let a process give the engine nothing it
+// could not do with sessions.create and sessions.prompt, and a start still asks the
+// user through the broker on the calling session (docs/SECURITY.md).
+func (s *Server) helpers(ctx context.Context, method string, raw json.RawMessage) (any, error) {
+	e := s.e
+	var p helperP
+	if err := decode(raw, &p); err != nil {
+		return nil, err
+	}
+	if p.Session == "" {
+		return nil, &Error{Code: -32602, Message: "invalid params: session is required"}
+	}
+	switch method {
+	case "helpers.start":
+		return e.StartHelper(ctx, p.Session, harness.HelperRequest{Description: p.Description, Prompt: p.Prompt, Profile: p.Profile})
+	case "helpers.send":
+		return e.SendHelper(ctx, p.Session, p.Helper, p.Message)
+	case "helpers.wait":
+		return e.WaitHelpers(ctx, p.Session, p.Helpers, p.Any, harness.HelperWaitFor(p.TimeoutSeconds))
+	case "helpers.stop":
+		return e.StopHelper(ctx, p.Session, p.Helper)
+	}
+	return e.HelperProfiles(ctx, p.Session)
 }

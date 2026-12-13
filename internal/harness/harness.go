@@ -158,7 +158,14 @@ type MCPServerSpec struct {
 	Env       map[string]string
 	URL       string
 	Headers   map[string]string
+	// Own marks the app's own server, HelperServer, whose tools reach only the
+	// engine, which asks for what they do itself (HRN-023).
+	Own bool
 }
+
+// HelperServer names the MCP server the app gives an external agent's session for
+// its helper tools (HRN-023). A user's server of that name is not given alongside it.
+const HelperServer = "freeloop_helpers"
 
 // MCPSource lists a session's MCP tools and calls them.
 type MCPSource interface {

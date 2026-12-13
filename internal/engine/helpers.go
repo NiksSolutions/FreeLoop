@@ -894,3 +894,91 @@ func (e *Engine) restoreHelpers(ctx context.Context) {
 		e.reportHelpers(ctx, parent)
 	}
 }
+
+// helperCall is session sid's helper service for a call its agent makes through the
+// app's own MCP server and the headless socket (HRN-023), with a context that also
+// ends when the session's running turn does, so stopping the turn ends a start that
+// waits for the user, or a wait. A helper has no helpers of its own, and a profile
+// can turn them off.
+func (e *Engine) helperCall(ctx context.Context, sid string) (sessionSubagents, context.Context, context.CancelFunc, error) {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return sessionSubagents{}, nil, nil, fmt.Errorf("no session %s", sid)
+	}
+	switch {
+	case ses.ParentID != "":
+		return sessionSubagents{}, nil, nil, errors.New("a helper cannot have helpers of its own")
+	case ses.Status == session.StatusArchived:
+		return sessionSubagents{}, nil, nil, errors.New("the session was archived")
+	}
+	if project, err := e.store.GetProject(ctx, ses.ProjectID); err == nil {
+		if prof, err := e.profileFor(project, cmp.Or(ses.ProfileID, config.DefaultProfileID)); err == nil && !prof.HelpersOn() {
+			return sessionSubagents{}, nil, nil, errors.New("this session's profile turns helpers off")
+		}
+	}
+	callCtx, cancel := context.WithCancel(ctx)
+	e.mu.Lock()
+	r := e.runtimes[sid]
+	e.mu.Unlock()
+	if r != nil {
+		r.mu.Lock()
+		turn, busy := r.turn, r.busy
+		r.mu.Unlock()
+		if busy && turn != nil {
+			stop := context.AfterFunc(turn, cancel)
+			return sessionSubagents{e: e, sid: sid}, callCtx, func() { stop(); cancel() }, nil
+		}
+	}
+	return sessionSubagents{e: e, sid: sid}, callCtx, cancel, nil
+}
+
+// StartHelper starts a helper of session sid in the background, as its agent's
+// start_helper does (HRN-023).
+func (e *Engine) StartHelper(ctx context.Context, sid string, req harness.HelperRequest) (harness.Helper, error) {
+	s, ctx, cancel, err := e.helperCall(ctx, sid)
+	if err != nil {
+		return harness.Helper{}, err
+	}
+	defer cancel()
+	return s.Start(ctx, req)
+}
+
+// SendHelper sends a helper of session sid a follow-up.
+func (e *Engine) SendHelper(ctx context.Context, sid, helper, text string) (harness.Helper, error) {
+	s, ctx, cancel, err := e.helperCall(ctx, sid)
+	if err != nil {
+		return harness.Helper{}, err
+	}
+	defer cancel()
+	return s.Send(ctx, helper, text)
+}
+
+// WaitHelpers waits for helpers of session sid, as wait_helpers does.
+func (e *Engine) WaitHelpers(ctx context.Context, sid string, helpers []string, any bool, timeout time.Duration) ([]harness.Helper, error) {
+	s, ctx, cancel, err := e.helperCall(ctx, sid)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	return s.Wait(ctx, helpers, any, min(timeout, harness.HelperWaitMax))
+}
+
+// StopHelper stops a helper of session sid.
+func (e *Engine) StopHelper(ctx context.Context, sid, helper string) (harness.Helper, error) {
+	s, ctx, cancel, err := e.helperCall(ctx, sid)
+	if err != nil {
+		return harness.Helper{}, err
+	}
+	defer cancel()
+	return s.Stop(ctx, helper)
+}
+
+// HelperProfiles are the profiles a helper of session sid may be, its own first.
+func (e *Engine) HelperProfiles(ctx context.Context, sid string) ([]harness.HelperProfile, error) {
+	s, ctx, cancel, err := e.helperCall(ctx, sid)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	return s.Profiles(ctx), nil
+}

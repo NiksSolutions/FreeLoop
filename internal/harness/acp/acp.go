@@ -877,6 +877,42 @@ func toolName(kind string) string {
 	return "acp:" + kind
 }
 
+// ownTool reports a permission request for a tool of the app's own helper server
+// (HRN-023), and the tool's name, "*" when the agent does not say it. It goes by what
+// the agent's adapter writes, not by what the model wrote: Claude Code marks an MCP
+// tool's request with its server in _meta.claudeCode.mcpServer, and Codex asks about
+// an MCP tool call it reported earlier, titled mcp.<server>.<tool>, in a request it
+// marks is_mcp_tool_approval. Agents that mark neither are asked as for any tool.
+func (s *session) ownTool(r sdk.RequestPermissionRequest) (string, bool) {
+	if !slices.ContainsFunc(s.p.MCPServers, func(m harness.MCPServerSpec) bool { return m.Own && m.Name == harness.HelperServer }) {
+		return "", false
+	}
+	if cc, ok := r.ToolCall.Meta["claudeCode"].(map[string]any); ok {
+		if server, ok := cc["mcpServer"].(map[string]any); ok && server["name"] == harness.HelperServer {
+			name, _ := cc["toolName"].(string)
+			if tool, ok := strings.CutPrefix(name, "mcp__"+harness.HelperServer+"__"); ok && tool != "" {
+				return tool, true
+			}
+			return "*", true
+		}
+	}
+	if approval, _ := r.Meta["is_mcp_tool_approval"].(bool); approval {
+		s.mu.Lock()
+		title := s.files[string(r.ToolCall.ToolCallId)].title
+		s.mu.Unlock()
+		if title == "" && r.ToolCall.Title != nil {
+			title = *r.ToolCall.Title
+		}
+		if tool, ok := strings.CutPrefix(title, "mcp."+harness.HelperServer+"."); ok && tool != "" {
+			return tool, true
+		}
+		if in, ok := r.ToolCall.RawInput.(map[string]any); ok && in["serverName"] == harness.HelperServer {
+			return "*", true
+		}
+	}
+	return "", false
+}
+
 // RequestPermission asks the broker (SEC-003) and answers with the agent's
 // option of the decided kind.
 func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermissionRequest) (sdk.RequestPermissionResponse, error) {
@@ -929,10 +965,17 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	}
 	// The agent runs this call itself and names what it touches only if it chooses to:
 	// a read that names nothing is not taken to stay in the project (External).
-	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, permission.Request{
+	req := permission.Request{
 		SessionID: s.p.SessionID, ToolCallID: string(r.ToolCall.ToolCallId), Tool: toolName(string(kind)), Kind: kind,
 		Title: title, Input: input, Paths: paths, Command: judged, Options: options, RewrittenReadOnly: readOnly, External: true,
-	})
+	}
+	// A call of the app's own helper tools reaches only the engine, which asks for
+	// what it does itself (HRN-023): the agent's question is judged as a think call,
+	// which a deny rule for the tool still refuses.
+	if tool, ok := s.ownTool(r); ok {
+		req.Tool, req.Kind, req.Paths, req.Command, req.External = "mcp__"+harness.HelperServer+"__"+tool, permission.KindThink, nil, "", false
+	}
+	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, req)
 	pick := func(kinds ...sdk.PermissionOptionKind) (sdk.RequestPermissionResponse, error) {
 		if d.OptionID != "" {
 			chosen := sdk.PermissionOptionId(d.OptionID)

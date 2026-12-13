@@ -140,7 +140,10 @@ type Engine struct {
 	importMu sync.Mutex
 	// hookProgram is what an agent's hook runs to reach the app (HRN-019).
 	hookProgram string
-	sshConfig   string
+	// socket is the headless API's socket while it is served (SetHeadlessSocket),
+	// which the app's own MCP server reaches the engine through (HRN-023).
+	socket    string
+	sshConfig string
 	// storageFailing is set while events cannot be saved, for the sessions in
 	// storageStopped.
 	storageFailing atomic.Bool
@@ -1306,4 +1309,13 @@ func (e *Engine) EventsBefore(ctx context.Context, sessionID string, beforeSeq i
 // the seq gap and catches up with Events.
 func (e *Engine) Subscribe() (<-chan event.Event, func()) {
 	return e.bus.subscribe(4096)
+}
+
+// SetHeadlessSocket says the headless API (EXT-004) is served at path, so external
+// agents' sessions started from now on get the app's MCP server for their helper
+// tools (HRN-023), which calls the engine there; empty when it is not served.
+func (e *Engine) SetHeadlessSocket(path string) {
+	e.mu.Lock()
+	e.socket = path
+	e.mu.Unlock()
 }

@@ -701,7 +701,8 @@ A session's agent starts helpers that work for it in the background, steers them
 4. **A helper on another profile, with the parent's rules.** *Built 2026-12-13 (issue 137).* The built-in agent names a profile, listed in `start_helper`'s description; the helper is never in a looser mode than its parent.
 5. **A cap on helpers at once.** *Built 2026-12-13 (issue 138).* `sessions.helpersAtOnce`, 4 unless set in Settings → Network; a reached budget holds a helper's start too.
 6. **A helper reports to an idle parent.** *Built 2026-12-13 (issue 139).* What no wait took comes to the parent as one message of its own, once, also after a restart; a turn that ends with helpers working says so.
-7. **Not built yet:** external agents through the app's MCP server (140), runs and the queue (141), Needs attention and the cost (142), the app check and the help (143). Not tried with real agents (144).
+7. **External agents start helpers.** *Built 2026-12-13 (issue 140).* The app's own MCP server, `freeloop_helpers`, over the socket's `helpers.*` methods; tested end to end with the reference agent asking as Claude Code's adapter does. Not tried with a real agent; Gemini CLI, OpenCode and Copilot ask twice for a helper.
+8. **Not built yet:** runs and the queue (141), Needs attention and the cost (142), the app check and the help (143). Not tried with real agents (144).
 
 ## Later (unscheduled)
 

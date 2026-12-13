@@ -113,7 +113,16 @@ type agent struct {
 	callTokens bool
 	// mode is the mode setting's value, with ModeOptionVar.
 	mode string
+	// servers are the MCP servers session/new gave, for PromptHook.
+	servers []sdk.McpServer
 }
+
+// PromptHook, when a test program sets it before Serve, takes a prompt first: it
+// reports whether it answered it. It is given the connection, the session, the MCP
+// servers session/new gave, and say, which sends the agent's text. A test uses it to
+// act as an agent does with what this package may not do itself, such as starting an
+// MCP server's process (HRN-023).
+var PromptHook func(ctx context.Context, conn *sdk.AgentSideConnection, sid sdk.SessionId, text string, servers []sdk.McpServer, say func(string)) (sdk.PromptResponse, bool)
 
 // asksForCalls reports a request's _meta.claudeCode.emitRawSDKMessages.
 func asksForCalls(meta map[string]any) bool {
@@ -187,6 +196,7 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 	a.plugin = pluginOf(r.Meta)
 	a.callTokens = asksForCalls(r.Meta)
 	a.mcp = serversOf(r.McpServers)
+	a.servers = r.McpServers
 	res := sdk.NewSessionResponse{SessionId: "s1"}
 	if os.Getenv(ModelVar) == "1" {
 		json.Unmarshal([]byte(agentModel), &res.ConfigOptions)
@@ -207,6 +217,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	say := func(s string) {
 		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.UpdateAgentMessageText(s)})
 	}
+
 	if os.Getenv(CommandsVar) == "1" {
 		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{AvailableCommandsUpdate: &sdk.SessionAvailableCommandsUpdate{
 			AvailableCommands: []sdk.AvailableCommand{{Name: "status", Description: "The agent's status"}, {Name: "review", Description: "The agent's own review"}}}}})
@@ -225,6 +236,11 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		say("loaded: " + a.loaded)
 	}
 	say("mcp: " + strings.Join(a.mcp, ","))
+	if PromptHook != nil {
+		if res, ok := PromptHook(ctx, a.conn, r.SessionId, text, a.servers, say); ok {
+			return res, nil
+		}
+	}
 	if os.Getenv(ImportVar) == "1" {
 		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{SessionInfoUpdate: &sdk.SessionSessionInfoUpdate{Title: sdk.Ptr("The agent's name for its copy (fork)")}}})
 	}
