@@ -1,6 +1,6 @@
 ---
 title: A helper on another profile, with the parent's rules
-status: open
+status: done
 type: afk
 blockedBy: [136-starting-a-helper-asks]
 prd: helper-sessions
@@ -20,3 +20,11 @@ The agent may name a profile for a helper, so one agent hands work to another or
 ## Notes
 - PRD decisions 2, 7 and 8.
 - A helper on an external agent's profile shares the parent's folder as any helper does; a profile that cannot run in the parent's environment is refused with the reason.
+
+## Done
+- `harness.Subagents.Start` takes a `HelperRequest` (description, prompt, profile); `Profiles` lists what a helper may be. The engine's `startHelper` takes the same request, for issue 140's socket.
+- The profiles a helper may be are the app's and a trusted project's, without the demo's and without any whose agent cannot start (`helperProfiles`); a profile whose provider is gone is refused with the reason before anything is asked.
+- On another profile the helper gets no provider, model or optimizer from the parent: `CreateSession` takes them from the profile. The card's model is what the profile names, else its provider's default; for an external agent that names none it says "the model its agent chooses".
+- Mode: the tighter of the parent's (or the user's choice for its helpers) and the profile's start mode. A profile cannot be in bypass, so the test's loose profile is accept-edits.
+- The parent's session rules are added to the helper as session rules before its prompt, so its transcript records them; a later rule in the parent does not reach a helper already started.
+- A helper on an external agent's profile was not run in a test: issue 140 brings the reference agent into the helper tests.

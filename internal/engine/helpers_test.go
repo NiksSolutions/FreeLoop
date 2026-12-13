@@ -23,7 +23,8 @@ import (
 // last repeating what the tool before it returned, "$helper" in a step standing for
 // the first helper started; as a helper (offered no helper
 // tools) it answers with its own prompt, once gate lets it, and counts those at work;
-// told to write a file, it writes one first, which asks.
+// told to write a file, it writes one first, which asks, and told to run echo, it runs
+// it in the shell.
 type lead struct {
 	steps [][]provider.Part
 	gate  chan struct{}
@@ -33,6 +34,8 @@ type lead struct {
 	working int
 	most    int
 	helpers []provider.ChatRequest
+	// seen are the requests made as the parent.
+	seen []provider.ChatRequest
 }
 
 func (l *lead) ID() string                                               { return "lead" }
@@ -69,6 +72,9 @@ func (l *lead) Stream(ctx context.Context, req provider.ChatRequest) (<-chan pro
 		case last.Text == "Write a file.":
 			msg.Parts = []provider.Part{call("f1", "write_file", map[string]any{"path": "a.txt", "content": "a\n"})}
 			stop = provider.StopToolUse
+		case last.Text == "Run echo.":
+			msg.Parts = []provider.Part{call("e1", "shell", map[string]any{"command": "echo hi"})}
+			stop = provider.StopToolUse
 		default:
 			msg.Parts = []provider.Part{{Type: provider.PartText, Text: "Answer to: " + last.Text}}
 		}
@@ -76,6 +82,7 @@ func (l *lead) Stream(ctx context.Context, req provider.ChatRequest) (<-chan pro
 		l.mu.Lock()
 		at := l.at
 		l.at++
+		l.seen = append(l.seen, req)
 		l.mu.Unlock()
 		if at < len(l.steps) {
 			msg.Parts = slices.Clone(l.steps[at])
@@ -266,11 +273,11 @@ func TestHelpersWait(t *testing.T) {
 	l := &lead{gate: make(chan struct{})}
 	parent := leadSession(t, e, l)
 	sub := sessionSubagents{e: e, sid: parent.ID}
-	a, err := sub.Start(ctx, "A", "First.")
+	a, err := sub.Start(ctx, harness.HelperRequest{Description: "A", Prompt: "First."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := sub.Start(ctx, "B", "Second.")
+	b, err := sub.Start(ctx, harness.HelperRequest{Description: "B", Prompt: "Second."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +332,7 @@ func TestHelperWaitingForTheUserHasSettled(t *testing.T) {
 	defer e.Close()
 	parent := leadSession(t, e, &lead{})
 	sub := sessionSubagents{e: e, sid: parent.ID}
-	h, err := sub.Start(ctx, "Write", "Write a file.")
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "Write", Prompt: "Write a file."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +400,7 @@ func TestHelperFollowUp(t *testing.T) {
 	defer e.Close()
 	parent := leadSession(t, e, &lead{})
 	sub := sessionSubagents{e: e, sid: parent.ID}
-	h, err := sub.Start(ctx, "A", "First.")
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "A", Prompt: "First."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +436,7 @@ func TestHelperFollowUpWaitsForTheTurn(t *testing.T) {
 	l := &lead{gate: make(chan struct{})}
 	parent := leadSession(t, e, l)
 	sub := sessionSubagents{e: e, sid: parent.ID}
-	h, err := sub.Start(ctx, "A", "First.")
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "A", Prompt: "First."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +483,7 @@ func TestHelperStop(t *testing.T) {
 	defer close(l.gate)
 	parent := leadSession(t, e, l)
 	sub := sessionSubagents{e: e, sid: parent.ID}
-	h, err := sub.Start(ctx, "A", "Take your time.")
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Take your time."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +510,7 @@ func TestHelpersAreTheirSessionsOwn(t *testing.T) {
 	parent := leadSession(t, e, l)
 	other := leadSession(t, e, l)
 	sub := sessionSubagents{e: e, sid: parent.ID}
-	theirs, err := sessionSubagents{e: e, sid: other.ID}.Start(ctx, "Theirs", "Hello.")
+	theirs, err := sessionSubagents{e: e, sid: other.ID}.Start(ctx, harness.HelperRequest{Description: "Theirs", Prompt: "Hello."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +519,7 @@ func TestHelpersAreTheirSessionsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.SetTags(ctx, review.ID, []string{ReviewTag})
-	archived, err := sub.Start(ctx, "Old", "Hello.")
+	archived, err := sub.Start(ctx, harness.HelperRequest{Description: "Old", Prompt: "Hello."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -679,7 +686,7 @@ func TestADenyRuleRefusesHelpers(t *testing.T) {
 		if err := e.SetMode(ctx, parent.ID, mode); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (sessionSubagents{e: e, sid: parent.ID}).Start(ctx, "A", "First."); err == nil || !strings.Contains(err.Error(), "denied") {
+		if _, err := (sessionSubagents{e: e, sid: parent.ID}).Start(ctx, harness.HelperRequest{Description: "A", Prompt: "First."}); err == nil || !strings.Contains(err.Error(), "denied") {
 			t.Errorf("%s: %v", mode, err)
 		}
 		if n := len(e.subagentsOf(ctx, parent.ID)); n != 0 {
@@ -704,7 +711,7 @@ func TestAPlanningParentsHelperAsksAndOnlyReads(t *testing.T) {
 	}
 	done := make(chan started, 1)
 	go func() {
-		h, err := sub.Start(ctx, "Survey", "Look around.")
+		h, err := sub.Start(ctx, harness.HelperRequest{Description: "Survey", Prompt: "Look around."})
 		done <- started{h, err}
 	}()
 	asked := helperAsked(t, e, parent.ID)
@@ -714,5 +721,170 @@ func TestAPlanningParentsHelperAsksAndOnlyReads(t *testing.T) {
 	s := <-done
 	if s.err != nil || s.h.Mode != permission.ModePlan {
 		t.Fatalf("started %+v, %v", s.h, s.err)
+	}
+}
+
+// cheapProfile adds a provider "small" on a lead of its own and a built-in profile
+// "cheap" on it, in mode.
+func cheapProfile(t *testing.T, e *Engine, mode string) *lead {
+	t.Helper()
+	small := &lead{}
+	e.mu.Lock()
+	e.providers.built["small"] = &configuredProvider{cfg: config.Provider{ID: "small", Name: "Small", Type: "scripted"}, p: small}
+	e.mu.Unlock()
+	if _, err := e.SaveProfile(config.Profile{ID: "cheap", Name: "Cheap", Description: "A small model for searches.", Provider: "small", Model: "tiny", Mode: mode}); err != nil {
+		t.Fatal(err)
+	}
+	return small
+}
+
+// HRN-023: a helper started with a profile runs that profile's agent and model, and
+// the start's card says so; with none it is the parent's. The start tool lists the
+// profiles, and an unknown one is refused with the list.
+func TestAHelperOnAnotherProfile(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	small := cheapProfile(t, e, "")
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	l := &lead{steps: [][]provider.Part{
+		{call("s1", "start_helper", map[string]any{"description": "Search", "prompt": "Find it.", "profile": "cheap"})},
+		{call("w1", "wait_helpers", map[string]any{})},
+	}}
+	parent := askingLeadSession(t, e, l, "ask")
+	e.Prompt(ctx, parent.ID, "Go.")
+	asked := helperAsked(t, e, parent.ID)
+	if asked.Tool != "helper:cheap" || !strings.Contains(asked.Detail, "Cheap") || !strings.Contains(asked.Detail, "tiny") {
+		t.Errorf("asked %+v", asked)
+	}
+	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_once"}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, ch, parent.ID)
+	helpers := e.subagentsOf(ctx, parent.ID)
+	if len(helpers) != 1 || helpers[0].ProfileID != "cheap" || helpers[0].ProviderID != "small" || helpers[0].Model != "tiny" {
+		t.Fatalf("helpers = %+v", helpers)
+	}
+	small.mu.Lock()
+	if len(small.helpers) != 1 {
+		t.Errorf("the cheap profile's model answered %d times", len(small.helpers))
+	}
+	small.mu.Unlock()
+	if !strings.Contains(parentSaw(t, e, parent.ID), "Answer to: Find it.") {
+		t.Error("the helper's answer did not reach the parent")
+	}
+	// The start tool, as the parent's model was offered it, names the profiles.
+	l.mu.Lock()
+	tools := l.seen[0].Tools
+	l.mu.Unlock()
+	i := slices.IndexFunc(tools, func(t provider.ToolSpec) bool { return t.Name == "start_helper" })
+	if i < 0 || !strings.Contains(tools[i].Description, "cheap") || !strings.Contains(tools[i].Description, "A small model for searches.") || !strings.Contains(tools[i].Description, config.DefaultProfileID) {
+		t.Errorf("start_helper says: %+v", tools[max(i, 0)])
+	}
+
+	allowHelpers(t, e, parent.ID)
+	sub := sessionSubagents{e: e, sid: parent.ID}
+	if _, err := sub.Start(ctx, harness.HelperRequest{Description: "X", Prompt: "Y", Profile: "nobody"}); err == nil || !strings.Contains(err.Error(), "cheap") || !strings.Contains(err.Error(), config.DefaultProfileID) {
+		t.Errorf("an unknown profile: %v", err)
+	}
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "Same", Prompt: "Hello."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ses, _ := e.store.GetSession(ctx, h.SessionID); ses.ProfileID != parent.ProfileID || ses.ProviderID != "lead" {
+		t.Errorf("a helper with no profile named is on %s, %s", ses.ProfileID, ses.ProviderID)
+	}
+}
+
+// HRN-023: a helper's mode is the parent's or its profile's, whichever is tighter.
+// Unattended only where the user chose it is TestSubagentsBypassOnlyByChoice's.
+func TestAHelpersModeIsNeverLooserThanItsParent(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	cheapProfile(t, e, "plan")
+	if _, err := e.SaveProfile(config.Profile{ID: "loose", Name: "Loose", Provider: "small", Model: "tiny", Mode: "accept_edits"}); err != nil {
+		t.Fatal(err)
+	}
+	modeOf := func(parentMode, profile string) string {
+		t.Helper()
+		parent := askingLeadSession(t, e, &lead{}, parentMode)
+		allowHelpers(t, e, parent.ID)
+		h, err := (sessionSubagents{e: e, sid: parent.ID}).Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Hello.", Profile: profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(h.Mode)
+	}
+	if m := modeOf("ask", "cheap"); m != "plan" {
+		t.Errorf("a planning profile under an asking parent: %s", m)
+	}
+	if m := modeOf("plan", "loose"); m != "plan" {
+		t.Errorf("a loose profile under a planning parent: %s", m)
+	}
+	if m := modeOf("ask", "loose"); m != "ask" {
+		t.Errorf("an accept-edits profile under an asking parent: %s", m)
+	}
+	if m := modeOf("accept_edits", ""); m != "accept_edits" {
+		t.Errorf("the parent's own profile: %s", m)
+	}
+}
+
+// HRN-023: the parent's session rules are the helper's from its start, so a command
+// allowed for the parent's session does not ask in the helper.
+func TestAHelperHasItsParentsSessionRules(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	parent := leadSession(t, e, &lead{})
+	if err := e.AddSessionRule(parent.ID, permission.Rule{Effect: permission.Allow, Tool: "shell", Command: "echo hi"}); err != nil {
+		t.Fatal(err)
+	}
+	sub := sessionSubagents{e: e, sid: parent.ID}
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "Echo", Prompt: "Run echo."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := sub.Wait(ctx, nil, false, 10*time.Second)
+	if err != nil || got[0].State != harness.HelperDone {
+		t.Fatalf("got %+v, %v; asked %+v", got, err, e.PendingPermissions())
+	}
+	evs, _ := e.Events(ctx, h.SessionID, 0, 0)
+	if !slices.ContainsFunc(evs, func(ev event.Event) bool {
+		return ev.Type == event.PermissionDecided && strings.Contains(string(ev.Data), `"actor":"rule"`)
+	}) {
+		all, _ := json.Marshal(evs)
+		t.Errorf("the echo was not allowed by the parent's rule:\n%s", all)
+	}
+}
+
+// HRN-023, HRN-014: the user's choice of model and mode for the session's helpers holds
+// for helpers on the parent's profile, named or not, and not for another profile's.
+func TestTheUsersChoiceForHelpersHoldsOnTheParentsProfile(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	cheapProfile(t, e, "")
+	parent := leadSession(t, e, &lead{})
+	sub := sessionSubagents{e: e, sid: parent.ID}
+	if err := sub.Choose(ctx, harness.SubagentChoice{Provider: "small", Model: "chosen", Mode: permission.ModeAcceptEdits}); err != nil {
+		t.Fatal(err)
+	}
+	for _, profile := range []string{"", parent.ProfileID} {
+		h, err := sub.Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Hello.", Profile: profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.Model != "chosen" || h.Mode != permission.ModeAcceptEdits {
+			t.Errorf("profile %q: on %s in %s mode", profile, h.Model, h.Mode)
+		}
+	}
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "B", Prompt: "Hello.", Profile: "cheap"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Model != "tiny" || h.Mode != permission.ModeAcceptEdits {
+		t.Errorf("another profile: on %s in %s mode", h.Model, h.Mode)
 	}
 }

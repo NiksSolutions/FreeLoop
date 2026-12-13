@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -746,15 +747,16 @@ func startHelper() *tool {
 	return &tool{
 		spec: provider.ToolSpec{
 			Name:        "start_helper",
-			Description: "Start a helper: another agent that works on a self-contained task in the same project folder, with the same tools, while you go on. It returns at once with the helper's ID; call wait_helpers for its answer. Start several for independent tasks, such as surveying separate parts of a codebase, and give helpers that change files separate files, since they share the folder. A helper cannot see this conversation: put everything it needs in the prompt. It runs on your model and asks before edits and commands, unless the user chose otherwise through configure_subagents.",
+			Description: "Start a helper: another agent that works on a self-contained task in the same project folder while you go on. It returns at once with the helper's ID; call wait_helpers for its answer. Start several for independent tasks, such as surveying separate parts of a codebase, and give helpers that change files separate files, since they share the folder. A helper cannot see this conversation: put everything it needs in the prompt. Without a profile it is your own agent on your model, unless the user chose otherwise through configure_subagents; a profile makes it another agent or model, such as a cheaper one for a search. It is never in a looser permission mode than you, and the user may be asked before it starts.",
 			InputSchema: schema([]string{"description", "prompt"}, map[string]any{
 				"description": str("A short name for the helper's task, three to six words."),
 				"prompt":      str("The full instructions for the helper, with every detail it needs."),
+				"profile":     str("The profile the helper runs on, from the list in this tool's description; your own when left out."),
 			}),
 		},
 		kind: permission.KindThink, readOnly: true,
 		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Description, Prompt string }
+			var in struct{ Description, Prompt, Profile string }
 			if err := decode(input, &in, "description", "prompt"); err != nil {
 				return nil, err
 			}
@@ -764,7 +766,7 @@ func startHelper() *tool {
 			return &call{
 				title: "Start a helper: " + in.Description,
 				run: func(ctx context.Context, _ permission.Decision) (result, error) {
-					h, err := s.p.Subagents.Start(ctx, in.Description, in.Prompt)
+					h, err := s.p.Subagents.Start(ctx, harness.HelperRequest{Description: in.Description, Prompt: in.Prompt, Profile: in.Profile})
 					if err != nil {
 						return result{}, err
 					}
@@ -914,6 +916,26 @@ func stopHelper() *tool {
 			}, nil
 		},
 	}
+}
+
+// helperProfilesText lists the profiles a helper may be, for start_helper's
+// description: the session's own first.
+func helperProfilesText(profiles []harness.HelperProfile) string {
+	if len(profiles) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("\n\nProfiles a helper may be (the first is your own):")
+	for _, p := range profiles {
+		fmt.Fprintf(&sb, "\n- %s: %s, %s", p.ID, cmp.Or(p.Name, p.ID), p.Agent)
+		if p.Model != "" {
+			fmt.Fprintf(&sb, " on %s", p.Model)
+		}
+		if d := strings.TrimSpace(p.Description); d != "" {
+			sb.WriteString(". " + d)
+		}
+	}
+	return sb.String()
 }
 
 // after is text that follows a sentence, when there is some.

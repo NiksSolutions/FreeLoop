@@ -396,7 +396,9 @@ type Subagents interface {
 	Run(ctx context.Context, description, prompt string) (SubagentResult, error)
 	// Start starts a helper on a task and returns at once, the helper working
 	// (HRN-023). Its agent stays when it has answered.
-	Start(ctx context.Context, description, prompt string) (Helper, error)
+	Start(ctx context.Context, req HelperRequest) (Helper, error)
+	// Profiles are the profiles a helper may be, the session's own first.
+	Profiles(ctx context.Context) []HelperProfile
 	// Wait returns the session's helpers named by their sessions, all of them
 	// for none named, once each has settled, or once one has for any, or at the
 	// timeout as they then are.
@@ -426,6 +428,24 @@ const (
 	HelperStopped = "stopped"
 	HelperWaiting = "waiting"
 )
+
+// HelperRequest is a helper to start: what it is called, what it is told, and the
+// profile it runs on, the session's own when empty.
+type HelperRequest struct {
+	Description string
+	Prompt      string
+	Profile     string
+}
+
+// HelperProfile is a profile a helper may be: its agent and the model it runs on,
+// empty when the agent's own.
+type HelperProfile struct {
+	ID          string
+	Name        string
+	Description string
+	Agent       string
+	Model       string
+}
 
 // Helper is a session another session started to work for it (HRN-023), with its
 // last answer once it has settled.

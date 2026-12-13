@@ -547,7 +547,12 @@ func (s *session) toolSpecs(mode permission.Mode) []provider.ToolSpec {
 			continue
 		}
 		if (mode == permission.ModePlan && (t.readOnly || plan)) || (mode != permission.ModePlan && !plan) {
-			out = append(out, t.spec)
+			spec := t.spec
+			// The profiles a helper may be, as they are now (HRN-023).
+			if spec.Name == "start_helper" && s.p.Subagents != nil {
+				spec.Description += helperProfilesText(s.p.Subagents.Profiles(context.Background()))
+			}
+			out = append(out, spec)
 		}
 	}
 	// MCP tools can do anything their server can, so plan mode leaves them

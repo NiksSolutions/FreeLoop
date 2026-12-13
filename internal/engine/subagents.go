@@ -32,7 +32,7 @@ type sessionSubagents struct {
 
 func (s sessionSubagents) Run(ctx context.Context, description, prompt string) (harness.SubagentResult, error) {
 	e := s.e
-	child, err := e.startHelper(ctx, s.sid, description, prompt)
+	child, err := e.startHelper(ctx, s.sid, harness.HelperRequest{Description: description, Prompt: prompt})
 	if err != nil {
 		return harness.SubagentResult{SessionID: child.ID}, err
 	}

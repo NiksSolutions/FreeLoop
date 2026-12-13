@@ -92,9 +92,10 @@ type noSubagents struct{}
 func (noSubagents) Run(context.Context, string, string) (harness.SubagentResult, error) {
 	return harness.SubagentResult{}, nil
 }
-func (noSubagents) Start(context.Context, string, string) (harness.Helper, error) {
+func (noSubagents) Start(context.Context, harness.HelperRequest) (harness.Helper, error) {
 	return harness.Helper{}, nil
 }
+func (noSubagents) Profiles(context.Context) []harness.HelperProfile { return nil }
 func (noSubagents) Wait(context.Context, []string, bool, time.Duration) ([]harness.Helper, error) {
 	return nil, nil
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -353,8 +354,12 @@ func (e *Engine) stopHelper(ctx context.Context, parent, id string) (harness.Hel
 
 // startHelper makes a helper session of parent and sends it its task. It returns
 // with the helper working.
-func (e *Engine) startHelper(ctx context.Context, parentID, description, prompt string) (session.Session, error) {
+func (e *Engine) startHelper(ctx context.Context, parentID string, hr harness.HelperRequest) (session.Session, error) {
 	parent, err := e.store.GetSession(ctx, parentID)
+	if err != nil {
+		return session.Session{}, err
+	}
+	project, err := e.store.GetProject(ctx, parent.ProjectID)
 	if err != nil {
 		return session.Session{}, err
 	}
@@ -362,14 +367,30 @@ func (e *Engine) startHelper(ctx context.Context, parentID, description, prompt 
 	if permission.Mode(parent.Mode) == permission.ModePlan {
 		next.Mode = permission.ModePlan
 	}
-	name := strings.TrimSpace(description)
-	if err := e.askToStartHelper(ctx, parent, name, prompt, next); err != nil {
+	name := strings.TrimSpace(hr.Description)
+	own := cmp.Or(parent.ProfileID, config.DefaultProfileID)
+	profileID := cmp.Or(strings.TrimSpace(hr.Profile), own)
+	prof, err := e.helperProfile(ctx, project, profileID)
+	if err != nil {
 		return session.Session{}, err
 	}
 	req := CreateSessionRequest{
 		Title: HelperTitle + name, ProjectRoot: parent.ProjectRoot, EnvironmentID: parent.EnvironmentID,
-		ProfileID: parent.ProfileID, ProviderID: next.Provider, Model: next.Model, Mode: string(next.Mode), chosenMode: chosen,
-		parent: parent.ID, optimizer: cmp.Or(parent.Optimizer, config.OptimizerOff),
+		ProfileID: profileID, parent: parent.ID,
+	}
+	mode, model := next.Mode, next.Model
+	if profileID == own {
+		// The session's own agent, on what the user chose for its helpers, else its own.
+		req.ProviderID, req.Model = next.Provider, next.Model
+		req.optimizer = cmp.Or(parent.Optimizer, config.OptimizerOff)
+	} else {
+		// Another profile's agent and model, in the tighter of the two modes.
+		mode = tighter(mode, permission.Mode(e.startMode(prof)))
+		model = e.profileModel(prof)
+	}
+	req.Mode, req.chosenMode = string(mode), chosen && mode == next.Mode
+	if err := e.askToStartHelper(ctx, parent, prof, name, hr.Prompt, model, mode); err != nil {
+		return session.Session{}, err
 	}
 	if parent.Worktree != "" {
 		req.shareWorktree = &parent
@@ -378,37 +399,128 @@ func (e *Engine) startHelper(ctx context.Context, parentID, description, prompt 
 	if err != nil {
 		return session.Session{}, err
 	}
+	// What the user allowed the parent for its session holds for its helper.
+	for _, r := range e.ListRules(parent.ID) {
+		if r.Scope == permission.ScopeSession {
+			r.Source, r.Pending, r.Credential = "", false, false
+			if err := e.AddSessionRule(child.ID, r); err != nil {
+				afkWarn(err)
+			}
+		}
+	}
 	e.followHelper(child.ID, parent.ID, name, harness.HelperWorking)
 	// The model wrote this text, so its @ words attach nothing.
-	if _, err := e.enqueue(ctx, child.ID, queued{text: prompt, noMentions: true}); err != nil {
+	if _, err := e.enqueue(ctx, child.ID, queued{text: hr.Prompt, noMentions: true}); err != nil {
 		e.followHelper(child.ID, parent.ID, name, harness.HelperFailed)
 		return child, err
 	}
 	return child, nil
 }
 
+// modeLooseness orders the modes from the one that lets least through.
+var modeLooseness = map[permission.Mode]int{
+	permission.ModePlan: 0, permission.ModeAsk: 1, permission.ModeAcceptEdits: 2, permission.ModeAuto: 3, permission.ModeBypass: 4,
+}
+
+// tighter is the mode of a and b that lets less through; b when it is a mode.
+func tighter(a, b permission.Mode) permission.Mode {
+	if b.Valid() && modeLooseness[b] < modeLooseness[a] {
+		return b
+	}
+	return a
+}
+
+// helperProfile is profile id for a helper in project, if one may be: a profile there
+// is, whose agent can start. An unknown one is refused with the list of those there are.
+func (e *Engine) helperProfile(ctx context.Context, project session.Project, id string) (config.Profile, error) {
+	prof, err := e.profileFor(project, id)
+	if err != nil {
+		var ids []string
+		for _, p := range e.helperProfiles(ctx, project) {
+			ids = append(ids, p.ID)
+		}
+		return config.Profile{}, fmt.Errorf("no profile %q for a helper; the profiles are %s", id, strings.Join(ids, ", "))
+	}
+	if prof.Harness != "" && prof.Harness != builtin.ID {
+		if _, err := e.runnablePreset(prof.Harness); err != nil {
+			return config.Profile{}, fmt.Errorf("a helper cannot be %s: %w", prof.Name, err)
+		}
+	} else if prof.Provider != "" {
+		if _, err := e.provider(prof.Provider); err != nil {
+			return config.Profile{}, fmt.Errorf("a helper cannot be %s: %w", prof.Name, err)
+		}
+	}
+	return prof, nil
+}
+
+// helperProfiles are the profiles a helper in project may be: the app's, then a
+// trusted project's own, leaving out the demo's and those whose agent cannot start.
+func (e *Engine) helperProfiles(ctx context.Context, project session.Project) []config.Profile {
+	all := append(e.ListProfiles(), e.projectConfig(project).Profiles...)
+	var out []config.Profile
+	for _, p := range all {
+		if p.ID == TourProfileID {
+			continue
+		}
+		if p.Harness != "" && p.Harness != builtin.ID {
+			if _, err := e.runnablePreset(p.Harness); err != nil {
+				continue
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// profileModel is the model a new session of prof runs on, as far as it can be told
+// before one is made: the profile's, else its provider's default; empty for an
+// external agent that names none, which runs on its own.
+func (e *Engine) profileModel(prof config.Profile) string {
+	if m := strings.TrimSpace(prof.Model); m != "" || (prof.Harness != "" && prof.Harness != builtin.ID) {
+		return m
+	}
+	providerID, def := prof.Provider, ""
+	if providerID == "" {
+		providerID, def = e.startingProvider()
+	}
+	if def != "" {
+		return def
+	}
+	if p, err := e.provider(providerID); err == nil {
+		return p.cfg.DefaultModel
+	}
+	return ""
+}
+
+// agentName names the agent a profile runs.
+func (e *Engine) agentName(prof config.Profile) string {
+	if prof.Harness == "" || prof.Harness == builtin.ID {
+		return "the built-in agent"
+	}
+	if p, err := e.runnablePreset(prof.Harness); err == nil && p.Name != "" {
+		return p.Name
+	}
+	return prof.Harness
+}
+
 // askToStartHelper puts a helper's start to the broker, on the parent's session and
 // on the tool call that asked for it, if there is one, so every harness asks the same
 // way (HRN-023, SEC-003). It returns why the helper may not start.
-func (e *Engine) askToStartHelper(ctx context.Context, parent session.Session, name, prompt string, next harness.SubagentChoice) error {
-	profileID := cmp.Or(parent.ProfileID, config.DefaultProfileID)
-	profileName := profileID
-	if p, err := e.profile(profileID); err == nil && p.Name != "" {
-		profileName = p.Name
-	}
+func (e *Engine) askToStartHelper(ctx context.Context, parent session.Session, prof config.Profile, name, prompt, model string, mode permission.Mode) error {
+	profileID := cmp.Or(prof.ID, config.DefaultProfileID)
+	profileName := cmp.Or(prof.Name, profileID)
 	toolCall := harness.ToolCall(ctx)
 	if toolCall == "" {
 		toolCall = fmt.Sprintf("helper-%d", time.Now().UnixNano())
 	}
-	input, _ := json.Marshal(map[string]string{"description": name, "prompt": prompt, "profile": profileID, "model": next.Model, "mode": string(next.Mode)})
-	model := next.Model
+	input, _ := json.Marshal(map[string]string{"description": name, "prompt": prompt, "profile": profileID, "model": model, "mode": string(mode)})
 	if model == "" {
-		model = "its profile's model"
+		model = "the model its agent chooses"
 	}
 	d := e.broker.Request(ctx, permission.Context{Mode: permission.Mode(parent.Mode), Root: cmp.Or(parent.Worktree, parent.ProjectRoot)}, permission.Request{
 		SessionID: parent.ID, ToolCallID: toolCall, Tool: permission.HelperToolFor(profileID), Kind: permission.KindOther,
 		Title:  "Start a helper: " + name,
-		Detail: fmt.Sprintf("A helper on %s, %s, in %s mode, told: %s", profileName, model, next.Mode, truncate(strings.TrimSpace(prompt), 2000)),
+		Detail: fmt.Sprintf("A helper on %s (%s), %s, in %s mode, told: %s", profileName, e.agentName(prof), model, mode, truncate(strings.TrimSpace(prompt), 2000)),
 		Input:  input,
 	})
 	switch d.Outcome {
@@ -428,12 +540,36 @@ func (e *Engine) askToStartHelper(ctx context.Context, parent session.Session, n
 }
 
 // Start starts a helper in the background.
-func (s sessionSubagents) Start(ctx context.Context, description, prompt string) (harness.Helper, error) {
-	child, err := s.e.startHelper(ctx, s.sid, description, prompt)
+func (s sessionSubagents) Start(ctx context.Context, req harness.HelperRequest) (harness.Helper, error) {
+	child, err := s.e.startHelper(ctx, s.sid, req)
 	if err != nil {
 		return harness.Helper{SessionID: child.ID}, err
 	}
 	return harness.Helper{SessionID: child.ID, Name: helperName(child), State: harness.HelperWorking, Model: child.Model, Mode: permission.Mode(child.Mode)}, nil
+}
+
+// Profiles are the profiles a helper of the session may be, its own first.
+func (s sessionSubagents) Profiles(ctx context.Context) []harness.HelperProfile {
+	e := s.e
+	parent, err := e.store.GetSession(ctx, s.sid)
+	if err != nil {
+		return nil
+	}
+	project, err := e.store.GetProject(ctx, parent.ProjectID)
+	if err != nil {
+		return nil
+	}
+	own := cmp.Or(parent.ProfileID, config.DefaultProfileID)
+	var out []harness.HelperProfile
+	for _, p := range e.helperProfiles(ctx, project) {
+		hp := harness.HelperProfile{ID: p.ID, Name: p.Name, Description: p.Description, Agent: e.agentName(p), Model: e.profileModel(p)}
+		if p.ID == own {
+			out = append([]harness.HelperProfile{hp}, out...)
+		} else {
+			out = append(out, hp)
+		}
+	}
+	return out
 }
 
 // Send sends a helper a follow-up.
