@@ -146,6 +146,62 @@ func TestDiffPanel(t *testing.T) {
 	}
 }
 
+// GUI-005: a project in a subfolder of a repository is refused, since git's paths
+// are the repository's and the panel's the project's.
+func TestDiffPanelRefusesASubfolder(t *testing.T) {
+	ctx := context.Background()
+	repo := gitRepo(t)
+	sub := filepath.Join(repo, "sub")
+	os.Mkdir(sub, 0o755)
+	os.WriteFile(filepath.Join(sub, "s.txt"), []byte("s\n"), 0o644)
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	e.SetProjectTrust(ctx, sub, true)
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: sub, ProviderID: DemoProviderID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err := e.Changes(ctx, ses.ID); err != nil || !strings.Contains(c.Blocked, "inside a larger repository") || len(c.Files) != 0 {
+		t.Errorf("changes = %+v, %v; want refused", c, err)
+	}
+}
+
+// GUI-005: a project added under another spelling of its folder's name, on a file
+// system that ignores case as a Mac's and Windows' do, is the repository's top
+// folder all the same; its changes show.
+func TestDiffPanelTakesAProjectSpelledInAnotherCase(t *testing.T) {
+	ctx := context.Background()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "Proj")
+	os.Mkdir(repo, 0o755)
+	spelled := filepath.Join(parent, "proj")
+	if _, err := os.Stat(spelled); err != nil {
+		t.Skip("this file system tells names apart by case")
+	}
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644)
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "first")
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	e.SetProjectTrust(ctx, spelled, true)
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: spelled, ProviderID: DemoProviderID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(repo, "a.txt"), []byte("changed\n"), 0o644)
+	c, err := e.Changes(ctx, ses.ID)
+	if err != nil || c.Blocked != "" {
+		t.Fatalf("changes = %+v, %v; want the changes", c, err)
+	}
+	if f, ok := fileState(c, "a.txt"); !ok || f.Status != "modified" {
+		t.Errorf("a.txt = %+v (%v) in %+v", f, ok, c.Files)
+	}
+}
+
 // A repository whose own config names programs git would run is off limits
 // for the panel until projects are trusted (SEC-006).
 func TestDiffPanelRefusesCommandConfig(t *testing.T) {

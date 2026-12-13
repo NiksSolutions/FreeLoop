@@ -193,7 +193,8 @@ func (e *Engine) Changes(ctx context.Context, sid string) (Changes, error) {
 const untrustedDiff = "Trust this project to see and commit its changes. Until then the app runs no git command its configuration could extend (SEC-006)."
 
 func changes(ctx context.Context, env environment.Environment, base string) (Changes, error) {
-	top, ok := git(ctx, env, "rev-parse", "--show-toplevel")
+	// Where the project's folder is in the repository: nothing at its top folder.
+	prefix, ok := git(ctx, env, "rev-parse", "--show-prefix")
 	if !ok {
 		return Changes{Files: []ChangedFile{}}, nil
 	}
@@ -201,9 +202,12 @@ func changes(ctx context.Context, env environment.Environment, base string) (Cha
 	if c.Blocked = blocked(ctx, env); c.Blocked != "" {
 		return c, nil
 	}
-	if strings.TrimSpace(top) != env.Root() && environment.Canonical(strings.TrimSpace(top)) != environment.Canonical(env.Root()) {
+	if strings.TrimSpace(prefix) != "" {
 		// Paths below are relative to the repository, the panel's to the
-		// project; keep them the same by refusing a project in a subfolder.
+		// project; keep them the same by refusing a project in a subfolder. Git
+		// says so itself: comparing its top folder's path with the project's
+		// would take a project spelled in another case than its folder, on a
+		// file system that ignores case, for a subfolder.
 		c.Blocked = "The project folder is inside a larger repository; the diff panel works on a repository's top folder only."
 		return c, nil
 	}
