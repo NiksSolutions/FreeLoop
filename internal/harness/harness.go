@@ -403,6 +403,11 @@ type Subagents interface {
 	Wait(ctx context.Context, ids []string, any bool, timeout time.Duration) ([]Helper, error)
 	// List returns the session's helpers as they are, in the order started.
 	List(ctx context.Context) ([]Helper, error)
+	// Send sends one of the session's helpers another message, which it takes
+	// once its turn, if one runs, has ended. The helper is working from then on.
+	Send(ctx context.Context, id, text string) (Helper, error)
+	// Stop stops one of the session's helpers' turn and the messages queued behind it.
+	Stop(ctx context.Context, id string) (Helper, error)
 	// Choices lists the models and modes the user can give the children, and
 	// what the next one gets.
 	Choices(ctx context.Context) (SubagentChoices, error)

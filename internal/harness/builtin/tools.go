@@ -125,7 +125,7 @@ func decode(input json.RawMessage, v any, required ...string) error {
 }
 
 func tools() []*tool {
-	return []*tool{readFile(), listDir(), globTool(), grepTool(), writeFile(), editFile(), shellTool(), presentPlan(), askUser(), loadSkill(), taskTool(), startHelper(), waitHelpers(), configureSubagents(), webFetch(), webSearch(), todoWrite()}
+	return []*tool{readFile(), listDir(), globTool(), grepTool(), writeFile(), editFile(), shellTool(), presentPlan(), askUser(), loadSkill(), taskTool(), startHelper(), waitHelpers(), sendHelper(), stopHelper(), configureSubagents(), webFetch(), webSearch(), todoWrite()}
 }
 
 func readFile() *tool {
@@ -837,6 +837,78 @@ func waitHelpers() *tool {
 					}
 					text := strings.TrimSpace(sb.String())
 					return result{text: text, content: append(content, textContent(truncate(text, 4000)))}, nil
+				},
+			}, nil
+		},
+	}
+}
+
+// sendHelper sends one of the session's helpers a follow-up (HRN-023).
+func sendHelper() *tool {
+	return &tool{
+		spec: provider.ToolSpec{
+			Name:        "send_helper",
+			Description: "Send one of your helpers another message: a follow-up question, a correction or the next step. The helper keeps what it did and said before. If it is still working, it takes the message when its current turn ends. Call wait_helpers for its answer.",
+			InputSchema: schema([]string{"helper", "message"}, map[string]any{
+				"helper":  str("The helper's ID, as start_helper returned it."),
+				"message": str("What to tell the helper."),
+			}),
+		},
+		kind: permission.KindThink, readOnly: true,
+		prepare: func(s *session, input json.RawMessage) (*call, error) {
+			var in struct{ Helper, Message string }
+			if err := decode(input, &in, "helper", "message"); err != nil {
+				return nil, err
+			}
+			if s.p.Subagents == nil {
+				return nil, errors.New("helpers are not available in this session")
+			}
+			return &call{
+				title: "Message a helper",
+				run: func(ctx context.Context, _ permission.Decision) (result, error) {
+					h, err := s.p.Subagents.Send(ctx, in.Helper, in.Message)
+					if err != nil {
+						return result{}, err
+					}
+					text := fmt.Sprintf("Sent to helper %s (%s); it works on it. Call wait_helpers for its answer.", h.SessionID, h.Name)
+					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
+				},
+			}, nil
+		},
+	}
+}
+
+// stopHelper stops one of the session's helpers' turn (HRN-023).
+func stopHelper() *tool {
+	return &tool{
+		spec: provider.ToolSpec{
+			Name:        "stop_helper",
+			Description: "Stop one of your helpers: its current turn, and messages you sent it that it has not taken yet. It stays, with what it did so far, and send_helper gives it work again.",
+			InputSchema: schema([]string{"helper"}, map[string]any{
+				"helper": str("The helper's ID, as start_helper returned it."),
+			}),
+		},
+		kind: permission.KindThink, readOnly: true,
+		prepare: func(s *session, input json.RawMessage) (*call, error) {
+			var in struct{ Helper string }
+			if err := decode(input, &in, "helper"); err != nil {
+				return nil, err
+			}
+			if s.p.Subagents == nil {
+				return nil, errors.New("helpers are not available in this session")
+			}
+			return &call{
+				title: "Stop a helper",
+				run: func(ctx context.Context, _ permission.Decision) (result, error) {
+					h, err := s.p.Subagents.Stop(ctx, in.Helper)
+					if err != nil {
+						return result{}, err
+					}
+					text := fmt.Sprintf("Helper %s (%s) is stopped.", h.SessionID, h.Name)
+					if h.Settled() && h.State != harness.HelperStopped && h.State != harness.HelperWaiting {
+						text = fmt.Sprintf("Helper %s (%s) was not working: it is %s.", h.SessionID, h.Name, h.State)
+					}
+					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
 				},
 			}, nil
 		},

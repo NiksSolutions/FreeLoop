@@ -696,7 +696,8 @@ The user's colleagues use Snowflake's Cortex Code ("CoCo") at work. It comes in 
 A session's agent starts helpers that work for it in the background, steers them and waits for their answers; any agent, also an external one, under the same policy and the same bill (HRN-023, `backlog/prds/helper-sessions.md`, issues 134 to 144). The idea is herdr's; the policy and the cost are what it lacks. HRN-014's subagent is a helper waited for at once.
 
 1. **The built-in agent starts helpers in the background and waits for them.** *Built 2026-12-12 (issue 134).* `start_helper` and `wait_helpers`, the `helper` event in the parent's transcript, the panel's Helpers tab. Tested with a scripted model through the tools and the service.
-2. **Not built yet:** a follow-up and a stop (135), the card that asks (136), another profile and the parent's rules (137), the cap (138), the report to an idle parent (139), external agents through the app's MCP server (140), runs and the queue (141), Needs attention and the cost (142), the app check and the help (143). Not tried with real agents (144).
+2. **A follow-up and a stop.** *Built 2026-12-13 (issue 135).* `send_helper` and `stop_helper`; a session steers only its own helpers.
+3. **Not built yet:** the card that asks (136), another profile and the parent's rules (137), the cap (138), the report to an idle parent (139), external agents through the app's MCP server (140), runs and the queue (141), Needs attention and the cost (142), the app check and the help (143). Not tried with real agents (144).
 
 ## Later (unscheduled)
 

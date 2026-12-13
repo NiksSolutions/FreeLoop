@@ -999,4 +999,11 @@ test("helper events fold into the panel's list of helpers", () => {
   ]);
   assert.equal(v.items.length, 0);
   assert.deepEqual(panelData(buildView([])).helpers, []);
+  // A follow-up: the helper that was done works again.
+  const again = buildView([
+    e(1, "helper", { sessionId: "h1", name: "A", state: "working" }),
+    e(2, "helper", { sessionId: "h1", name: "A", state: "done" }),
+    e(3, "helper", { sessionId: "h1", name: "A", state: "working" }),
+  ]);
+  assert.deepEqual(panelData(again).helpers, [{ sessionId: "h1", name: "A", state: "working" }]);
 });

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -48,6 +49,9 @@ type helperTrack struct {
 	parent, name, state string
 	// returned says a wait gave this settled state to the agent.
 	returned bool
+	// sent counts the follow-ups sent whose turns have not begun: a turn that ends
+	// with one still to come leaves the helper working.
+	sent int
 }
 
 type helperOut struct {
@@ -81,7 +85,7 @@ func (w *helperWatch) set(sid, state string) bool {
 	return true
 }
 
-// follow starts following a helper, in a state.
+// followHelper starts following a helper, in a state; none leaves its state as it is.
 func (e *Engine) followHelper(sid, parent, name, state string) {
 	w := &e.helpers
 	w.mu.Lock()
@@ -92,7 +96,9 @@ func (e *Engine) followHelper(sid, parent, name, state string) {
 		w.of[sid] = &helperTrack{parent: parent, name: name}
 	}
 	delete(w.not, sid)
-	w.set(sid, state)
+	if state != "" {
+		w.set(sid, state)
+	}
 	w.mu.Unlock()
 	e.sendHelperEvents()
 }
@@ -156,6 +162,16 @@ func (e *Engine) observeHelper(ev event.Event) {
 	t, known := w.of[ev.SID]
 	none := w.not[ev.SID]
 	if known {
+		switch {
+		case ev.Type == event.TurnStarted && t.sent > 0:
+			t.sent--
+		case ev.Type == event.TurnEnded && state == harness.HelperDone && t.sent > 0:
+			// A follow-up is queued behind the turn: it starts next.
+			state = harness.HelperWorking
+		case ev.Type == event.TurnEnded:
+			// Stopped or failed: what was queued behind it went too.
+			t.sent = 0
+		}
 		// A turn that ended stays ended whatever its session's status says after.
 		if ev.Type != event.SessionStatus || !settledState(t.state) || state == harness.HelperFailed {
 			w.set(ev.SID, state)
@@ -268,6 +284,73 @@ func (e *Engine) helpersOf(ctx context.Context, parent string) []harness.Helper 
 	return out
 }
 
+// helperOf is session id, if it is a helper of session parent that was not archived.
+// Every call that names a helper goes through it: a session steers only its own.
+func (e *Engine) helperOf(ctx context.Context, parent, id string) (session.Session, error) {
+	ses, err := e.store.GetSession(ctx, id)
+	if err != nil || ses.ParentID != parent || !isHelper(ses) {
+		return session.Session{}, fmt.Errorf("%s is not a helper of this session", id)
+	}
+	if ses.Status == session.StatusArchived {
+		return session.Session{}, fmt.Errorf("helper %s was archived", id)
+	}
+	return ses, nil
+}
+
+// helperNow is a helper of parent as it is.
+func (e *Engine) helperNow(ctx context.Context, parent, id string) harness.Helper {
+	for _, h := range e.helpersOf(ctx, parent) {
+		if h.SessionID == id {
+			return h
+		}
+	}
+	return harness.Helper{SessionID: id}
+}
+
+// sendHelper sends a helper of parent a follow-up.
+func (e *Engine) sendHelper(ctx context.Context, parent, id, text string) (harness.Helper, error) {
+	ses, err := e.helperOf(ctx, parent, id)
+	if err != nil {
+		return harness.Helper{}, err
+	}
+	if strings.TrimSpace(text) == "" {
+		return harness.Helper{}, errors.New("the message is empty")
+	}
+	e.followHelper(id, parent, helperName(ses), "")
+	w := &e.helpers
+	w.mu.Lock()
+	w.of[id].sent++
+	w.set(id, harness.HelperWorking)
+	w.mu.Unlock()
+	e.sendHelperEvents()
+	// The model wrote this text, so its @ words attach nothing.
+	if _, err := e.enqueue(ctx, id, queued{text: text, noMentions: true}); err != nil {
+		// Read before the lock: the store's append takes it.
+		state := e.helperStateStored(ctx, ses)
+		w.mu.Lock()
+		w.of[id].sent = 0
+		w.set(id, state)
+		w.mu.Unlock()
+		e.sendHelperEvents()
+		return harness.Helper{}, err
+	}
+	return e.helperNow(ctx, parent, id), nil
+}
+
+// stopHelper stops a helper of parent: its turn, and the follow-ups queued behind it.
+func (e *Engine) stopHelper(ctx context.Context, parent, id string) (harness.Helper, error) {
+	if _, err := e.helperOf(ctx, parent, id); err != nil {
+		return harness.Helper{}, err
+	}
+	e.helpers.mu.Lock()
+	if t := e.helpers.of[id]; t != nil {
+		t.sent = 0
+	}
+	e.helpers.mu.Unlock()
+	e.stopTurn(id, "Stopped by the session that started this helper.")
+	return e.helperNow(ctx, parent, id), nil
+}
+
 // startHelper makes a helper session of parent and sends it its task. It returns
 // with the helper working.
 func (e *Engine) startHelper(ctx context.Context, parentID, description, prompt string) (session.Session, error) {
@@ -310,6 +393,16 @@ func (s sessionSubagents) Start(ctx context.Context, description, prompt string)
 	return harness.Helper{SessionID: child.ID, Name: helperName(child), State: harness.HelperWorking, Model: child.Model, Mode: permission.Mode(child.Mode)}, nil
 }
 
+// Send sends a helper a follow-up.
+func (s sessionSubagents) Send(ctx context.Context, id, text string) (harness.Helper, error) {
+	return s.e.sendHelper(ctx, s.sid, id, text)
+}
+
+// Stop stops a helper's turn.
+func (s sessionSubagents) Stop(ctx context.Context, id string) (harness.Helper, error) {
+	return s.e.stopHelper(ctx, s.sid, id)
+}
+
 // List returns the session's helpers as they are.
 func (s sessionSubagents) List(ctx context.Context) ([]harness.Helper, error) {
 	return s.e.helpersOf(ctx, s.sid), nil
@@ -329,6 +422,9 @@ func (s sessionSubagents) Wait(ctx context.Context, ids []string, any bool, time
 		if len(ids) > 0 {
 			list = nil
 			for _, id := range ids {
+				if _, err := e.helperOf(ctx, s.sid, id); err != nil {
+					return nil, err
+				}
 				i := slices.IndexFunc(all, func(h harness.Helper) bool { return h.SessionID == id })
 				if i < 0 {
 					return nil, fmt.Errorf("%s is not a helper of this session", id)

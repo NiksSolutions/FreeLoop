@@ -63,7 +63,7 @@ func (Harness) NewSession(_ context.Context, p harness.Params) (harness.Session,
 		// configure_subagents and the helper tools go with task: a tool set that offers
 		// task offers them all.
 		name := t.spec.Name
-		if name == "configure_subagents" || name == "start_helper" || name == "wait_helpers" {
+		if name == "configure_subagents" || name == "start_helper" || name == "wait_helpers" || name == "send_helper" || name == "stop_helper" {
 			name = "task"
 			allowed = len(p.Tools) == 0 || slices.Contains(p.Tools, name)
 		}

@@ -99,6 +99,12 @@ func (noSubagents) Wait(context.Context, []string, bool, time.Duration) ([]harne
 	return nil, nil
 }
 func (noSubagents) List(context.Context) ([]harness.Helper, error) { return nil, nil }
+func (noSubagents) Send(context.Context, string, string) (harness.Helper, error) {
+	return harness.Helper{}, nil
+}
+func (noSubagents) Stop(context.Context, string) (harness.Helper, error) {
+	return harness.Helper{}, nil
+}
 func (noSubagents) Choices(context.Context) (harness.SubagentChoices, error) {
 	return harness.SubagentChoices{}, nil
 }
@@ -127,13 +133,20 @@ func TestConfigureSubagentsGoesWithTask(t *testing.T) {
 		t.Errorf("with subagents: %q", n)
 	}
 	// HRN-023: the helper tools go with task too.
-	if n := offered(harness.Params{}); has(n, "start_helper") || has(n, "wait_helpers") {
+	helperTools := []string{"start_helper", "wait_helpers", "send_helper", "stop_helper"}
+	hasAll := func(names []string) bool {
+		return !slices.ContainsFunc(helperTools, func(h string) bool { return !has(names, h) })
+	}
+	hasAny := func(names []string) bool {
+		return slices.ContainsFunc(helperTools, func(h string) bool { return has(names, h) })
+	}
+	if n := offered(harness.Params{}); hasAny(n) {
 		t.Errorf("without subagents: %q", n)
 	}
-	if n := offered(harness.Params{Subagents: noSubagents{}, Tools: []string{"read_file", "task"}}); !has(n, "start_helper") || !has(n, "wait_helpers") {
+	if n := offered(harness.Params{Subagents: noSubagents{}, Tools: []string{"read_file", "task"}}); !hasAll(n) {
 		t.Errorf("a tool set with task: %q", n)
 	}
-	if n := offered(harness.Params{Subagents: noSubagents{}, Tools: []string{"read_file"}}); has(n, "start_helper") || has(n, "wait_helpers") {
+	if n := offered(harness.Params{Subagents: noSubagents{}, Tools: []string{"read_file"}}); hasAny(n) {
 		t.Errorf("a tool set without task: %q", n)
 	}
 	if n := offered(harness.Params{Subagents: noSubagents{}, Tools: []string{"read_file", "task"}}); !has(n, "configure_subagents") {
