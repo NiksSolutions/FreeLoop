@@ -166,7 +166,13 @@ env_key = "CODEX_API_KEY"
 				broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
 				ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 				defer cancel()
-				s, err := (Harness{Preset: preset}).NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit})
+				// An agent npx starts runs from an empty folder of the app's own, as the
+				// engine starts it (agentHarness); goose is a program of its own.
+				h := Harness{Preset: preset}
+				if c.id != "goose" {
+					h.StartDir = environment.Canonical(t.TempDir())
+				}
+				s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit})
 				if err != nil {
 					t.Fatalf("%s: start: %v", name, err)
 				}

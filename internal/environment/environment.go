@@ -155,6 +155,15 @@ func IsDir(path string) bool {
 	return err == nil && fi.IsDir()
 }
 
+// AppDir makes path, a folder of the app's own that nothing in a project writes to,
+// and returns it canonical.
+func AppDir(path string) (string, error) {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return "", err
+	}
+	return Canonical(path), nil
+}
+
 // Canonical returns path absolute, clean and with symlinks resolved when it
 // exists, the form project roots are stored in.
 func Canonical(path string) string {

@@ -249,6 +249,30 @@ func TestDockerRefusesASymlinkedReadOnlyPath(t *testing.T) {
 	}
 }
 
+// Security audit, 2026-12-14: Docker resolves a mount's source again when it starts a
+// stopped container, so a command in the container could swap .git for a link and get
+// a host folder mounted at the next session's start. A stopped container is not
+// started while a read-only path has a link on its way.
+func TestDockerRefusesToRestartOverASymlinkedReadOnlyPath(t *testing.T) {
+	bin := t.TempDir()
+	calls := filepath.Join(bin, "calls")
+	os.WriteFile(filepath.Join(bin, "docker"), []byte("#!/bin/sh\necho \"$*\" >> '"+calls+"'\n[ \"$1\" = inspect ] && echo exited\nexit 0\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	root := Canonical(t.TempDir())
+	os.Symlink(filepath.Join(t.TempDir(), ".kube"), filepath.Join(root, ".git"))
+	d, err := NewDocker(DockerOptions{ID: "d", Container: "c", Root: root, Image: "alpine:3.20", Guard: denyGuard{},
+		ReadOnly: []string{filepath.Join(root, ".git", "config"), filepath.Join(root, ".git", "hooks") + "/"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "symbolic link") {
+		t.Errorf("start = %v", err)
+	}
+	if b, _ := os.ReadFile(calls); strings.Contains(string(b), "start c") {
+		t.Errorf("the container was started:\n%s", b)
+	}
+}
+
 // On Windows a host path is mounted in the container where Git Bash would spell it,
 // since a drive letter cannot be part of a Linux path; elsewhere at itself.
 func TestContainerPath(t *testing.T) {

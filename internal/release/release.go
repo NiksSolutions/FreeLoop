@@ -27,12 +27,10 @@ const (
 // accepted by apps that already carry it, and the old one is removed a
 // release later. A copy with none never updates itself in place and says so.
 var Keys = []string{
-	// The project's first key, made 2026-11-12. Its file was lost; GitHub's repository
-	// secret still holds it, and 1.0.0 is the last release it signs. It goes a release
-	// after the second takes over.
-	"5lOWQiyRuJr5ODQ2M87ARPrS5fg2iZguTmthvnmTtiw=",
-	// The second, made 2026-12-05: 1.0.0 carries it, so the copies it reaches install
-	// the releases after it, which it signs.
+	// The second key, made 2026-12-05: 1.0.0 carries it, so the copies it reaches
+	// install the releases after it, which it signs. The first, made 2026-11-12, was
+	// removed after 1.0.6 (security audit, 2026-12-14): its only copy is a repository
+	// secret a workflow on any branch can read.
 	"f95kZ3CIWQx9T/oIYfm+vtaFVC9qUV8W5po8nY7WOYM=",
 }
 

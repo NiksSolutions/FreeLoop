@@ -17,7 +17,6 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
-	"github.com/FinanceNik/Freeloop/internal/harness/acp"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -80,7 +79,11 @@ func (e *Engine) AgentSessions(ctx context.Context, profileID, folder string) ([
 	if err != nil {
 		return nil, err
 	}
-	b, err := acp.Harness{Preset: preset, PathFirst: e.agentPath(preset, env)}.Browse(ctx, env)
+	h, err := e.agentHarness(preset, env)
+	if err != nil {
+		return nil, err
+	}
+	b, err := h.Browse(ctx, env)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +199,11 @@ func (e *Engine) ImportAgentSession(ctx context.Context, req ImportSessionReques
 	if err != nil {
 		return session.Session{}, err
 	}
-	b, err := acp.Harness{Preset: preset, PathFirst: e.agentPath(preset, env)}.Browse(ctx, env)
+	h, err := e.agentHarness(preset, env)
+	if err != nil {
+		return session.Session{}, err
+	}
+	b, err := h.Browse(ctx, env)
 	if err != nil {
 		return session.Session{}, err
 	}

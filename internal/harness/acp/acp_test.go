@@ -995,3 +995,36 @@ func TestAnExitSaysWhatWentWrong(t *testing.T) {
 		}
 	}
 }
+
+// Security audit, 2026-12-14: npx reads the .npmrc of the folder it starts in and
+// prefers a package in that folder's node_modules, so an agent npx starts from a
+// project would run what the project chose. With a StartDir the agent's process
+// starts there, and session/new still names the project.
+func TestTheAgentStartsInItsStartDir(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "repo")
+	start := filepath.Join(home, "start")
+	os.MkdirAll(root, 0o755)
+	os.MkdirAll(start, 0o755)
+	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &recorder{}
+	broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
+	exe, _ := os.Executable()
+	h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: map[string]string{acptest.EnvVar: "1"}}, StartDir: environment.Canonical(start)}
+	s, err := h.NewSession(context.Background(), harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: permission.ModeAsk, Emit: rec.emit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Prompt(context.Background(), harness.Prompt{Text: "where"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "started in " + environment.Canonical(start) + "; project " + env.Root()
+	if got := rec.text(event.AgentMessageChunk); !strings.Contains(got, strings.ReplaceAll(want, `\`, `\\`)) {
+		t.Errorf("the agent said %s, want %q", got, want)
+	}
+}

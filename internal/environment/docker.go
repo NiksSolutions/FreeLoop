@@ -223,6 +223,9 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 			did = append(did, "built the image")
 		}
 		root := d.Root()
+		if link := d.readOnlyLink(); link != "" {
+			return "", linkRefused(link)
+		}
 		args := []string{"run", "-d", "--init", "--name", d.opts.Container, "--label", "app=freeloop", "-v", bind(root, "")}
 		if d.opts.NoNetwork {
 			args = append(args, "--network", "none")
@@ -247,11 +250,6 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 			if !inside(p) {
 				continue
 			}
-			// Docker follows a symlink in a mount's source, so a repository's
-			// link could mount a folder of the Mac into the container.
-			if link := symlinkOnPath(p, append([]string{root}, d.opts.Mounts...)); link != "" {
-				return "", fmt.Errorf("%s is a symbolic link, which the container cannot be kept away from; remove it to use this environment", link)
-			}
 			if _, err := os.Lstat(p); err != nil {
 				if !dir {
 					continue
@@ -275,6 +273,12 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 			did = append(did, "ran the setup command")
 		}
 	default:
+		// Docker resolves a mount's source again each time it starts a stopped
+		// container, so a link put in the project since it was created, for one the
+		// container itself made of its .git, would be followed now.
+		if link := d.readOnlyLink(); link != "" {
+			return "", linkRefused(link)
+		}
 		if _, err := d.run(ctx, 2*time.Minute, nil, "start", d.opts.Container); err != nil {
 			return "", err
 		}
@@ -350,6 +354,23 @@ func (d *Docker) execArgs(interactive bool, cwd string, env, request map[string]
 
 // symlinkOnPath returns the first symlink at or above p, below the base that
 // holds it, or "".
+// readOnlyLink is the first symbolic link on the way to a read-only path in the
+// project or a mount, or "". Docker follows a link in a mount's source, so a
+// repository's link could mount a folder of the host into the container.
+func (d *Docker) readOnlyLink() string {
+	bases := append([]string{d.Root()}, d.opts.Mounts...)
+	for _, p := range d.opts.ReadOnly {
+		if link := symlinkOnPath(filepath.Clean(p), bases); link != "" {
+			return link
+		}
+	}
+	return ""
+}
+
+func linkRefused(link string) error {
+	return fmt.Errorf("%s is a symbolic link, which the container cannot be kept away from; remove it to use this environment", link)
+}
+
 func symlinkOnPath(p string, bases []string) string {
 	for _, base := range bases {
 		base = filepath.Clean(base)

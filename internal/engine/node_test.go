@@ -330,3 +330,26 @@ func TestSignInAgent(t *testing.T) {
 		t.Errorf("offered without a command: %+v", d)
 	}
 }
+
+// Security audit, 2026-12-14: an agent npx starts runs from an empty folder of the
+// app's own on this machine, not from the project, whose .npmrc and node_modules npx
+// would otherwise take. Other agents, and any agent in a container, start as before.
+func TestAnAgentNpxStartsRunsFromTheAppsFolder(t *testing.T) {
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	project := t.TempDir()
+	env, err := e.localEnv(project, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := e.agentHarness(config.HarnessPreset{ID: "claude", Name: "Claude Code", Command: "npx", Args: []string{"-y", "pkg@1.0.0"}}, env)
+	if err != nil || h.StartDir == "" || !environment.IsDir(h.StartDir) {
+		t.Fatalf("npx agent: start dir %q, %v", h.StartDir, err)
+	}
+	if h.StartDir != environment.Canonical(e.appCache("agents", "start")) || strings.HasPrefix(h.StartDir, environment.Canonical(project)) {
+		t.Errorf("npx agent starts in %s", h.StartDir)
+	}
+	if h, _ := e.agentHarness(config.HarnessPreset{ID: "goose", Name: "goose", Command: "goose", Args: []string{"acp"}}, env); h.StartDir != "" {
+		t.Errorf("goose starts in %s", h.StartDir)
+	}
+}

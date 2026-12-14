@@ -49,6 +49,11 @@ type Harness struct {
 	// PathFirst is put first on the agent's PATH: the Node.js the app downloaded,
 	// for an agent the login PATH has none new enough for (HRN-022).
 	PathFirst string
+	// StartDir is the folder the agent's process starts in, when not the project's.
+	// npx reads the .npmrc of the folder it starts in and prefers a package that
+	// folder's node_modules has, so in a project those would choose the code that
+	// runs; the agent learns its project from session/new instead.
+	StartDir string
 }
 
 func (h Harness) Info() harness.Info {
@@ -59,6 +64,7 @@ type session struct {
 	p         harness.Params
 	preset    config.HarnessPreset
 	pathFirst string
+	startDir  string
 	env       environment.Environment
 	proc      environment.Process
 	conn      *sdk.ClientSideConnection
@@ -139,7 +145,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			return nil, fmt.Errorf("%s would run this project's hooks by itself, without asking: %s. Trust the project to let them run, or remove them", h.Preset.Name, strings.Join(found, ", "))
 		}
 	}
-	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, env: p.Env, mode: mode, terms: map[string]*terminal{}}
+	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, env: p.Env, mode: mode, terms: map[string]*terminal{}}
 	ctx, cancel := context.WithTimeout(ctx, StartTimeout)
 	defer cancel()
 	init, err := s.start(ctx, sp)
@@ -213,7 +219,7 @@ func repoHooks(fsys environment.FileSystem, places []string) []string {
 // start spawns the agent and initializes it.
 func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.InitializeResponse, error) {
 	proc, err := sp.Spawn(context.Background(), environment.SpawnSpec{
-		Argv: append([]string{s.preset.Command}, s.preset.Args...), Env: s.preset.Env, LoginShell: true, PathFirst: s.pathFirst,
+		Argv: append([]string{s.preset.Command}, s.preset.Args...), Env: s.preset.Env, LoginShell: true, PathFirst: s.pathFirst, Cwd: s.startDir,
 	})
 	if err != nil {
 		return sdk.InitializeResponse{}, err

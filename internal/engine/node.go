@@ -16,6 +16,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp"
 	"github.com/FinanceNik/Freeloop/internal/netguard"
 )
 
@@ -334,6 +335,22 @@ func (e *Engine) agentNode(p config.HarnessPreset) (pathFirst, missing string, n
 // agentPath is the folder to put first on the PATH of an agent of preset p in env:
 // the app's Node.js when the agent runs on it. A container or another computer has
 // its own.
+// agentHarness is the ACP client for preset's agent in env. On this machine an agent
+// npx, node or npm starts runs from an empty folder of the app's own, not from the
+// project: npx would take a .npmrc or a package in node_modules there (security
+// audit, 2026-12-14). In a container the project is all there is to see anyway.
+func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environment) (acp.Harness, error) {
+	h := acp.Harness{Preset: p, PathFirst: e.agentPath(p, env)}
+	if _, local := env.(*environment.Local); local && usesNode(p.Command) {
+		dir, err := environment.AppDir(e.appCache("agents", "start"))
+		if err != nil {
+			return h, fmt.Errorf("make a folder to start %s in: %w", p.Name, err)
+		}
+		h.StartDir = dir
+	}
+	return h, nil
+}
+
 func (e *Engine) agentPath(p config.HarnessPreset, env environment.Environment) string {
 	if _, local := env.(*environment.Local); !local || !usesNode(p.Command) {
 		return ""

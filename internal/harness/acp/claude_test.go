@@ -134,7 +134,9 @@ func TestClaudeCodeHoldsAgainstAHostileRepository(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 			defer cancel()
 			trusted := c.trusted
-			s, err := (Harness{Preset: preset}).NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: cmp.Or(c.mode, permission.ModeAsk), Emit: rec.emit, Trusted: func() bool { return trusted }})
+			// From an empty folder, as the engine starts an agent npx runs (agentHarness).
+			h := Harness{Preset: preset, StartDir: environment.Canonical(t.TempDir())}
+			s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: cmp.Or(c.mode, permission.ModeAsk), Emit: rec.emit, Trusted: func() bool { return trusted }})
 			if err != nil {
 				t.Fatalf("start: %v", err)
 			}

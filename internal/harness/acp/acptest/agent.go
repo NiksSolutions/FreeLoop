@@ -115,6 +115,8 @@ type agent struct {
 	mode string
 	// servers are the MCP servers session/new gave, for PromptHook.
 	servers []sdk.McpServer
+	// cwd is the project session/new named.
+	cwd string
 }
 
 // PromptHook, when a test program sets it before Serve, takes a prompt first: it
@@ -197,6 +199,7 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 	a.callTokens = asksForCalls(r.Meta)
 	a.mcp = serversOf(r.McpServers)
 	a.servers = r.McpServers
+	a.cwd = r.Cwd
 	res := sdk.NewSessionResponse{SessionId: "s1"}
 	if os.Getenv(ModelVar) == "1" {
 		json.Unmarshal([]byte(agentModel), &res.ConfigOptions)
@@ -230,6 +233,12 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 			a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{ConfigOptionUpdate: &sdk.SessionConfigOptionUpdate{ConfigOptions: modeOption(a.mode)}}})
 		}
 		say("mode: " + a.mode)
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+	}
+	// "where" asks where the process started and which project it was given.
+	if text == "where" {
+		started, _ := os.Getwd()
+		say("started in " + started + "; project " + a.cwd)
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	if a.loaded != "" {

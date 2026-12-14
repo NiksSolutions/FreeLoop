@@ -429,7 +429,10 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		if why := e.signInWarning(preset); why != "" {
 			e.emit(sid, event.Notice, event.NoticeData{Message: why})
 		}
-		hs, err = acp.Harness{Preset: preset, PathFirst: e.agentPath(preset, env)}.NewSession(ctx, params)
+		var h acp.Harness
+		if h, err = e.agentHarness(preset, env); err == nil {
+			hs, err = h.NewSession(ctx, params)
+		}
 	}
 	if err != nil {
 		return nil, err
