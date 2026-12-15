@@ -1,6 +1,6 @@
 ---
 title: Try the phone on a real iPhone over Tailscale
-status: open
+status: done
 type: human
 blockedBy: []
 prd: sessions-from-the-phone
@@ -24,3 +24,6 @@ In a rebuilt app, with Tailscale on the Mac and the iPhone, set up the phone as 
 - Anything that goes wrong becomes an issue of its own.
 - 2026-11-22: the user set it up with Tailscale on this Mac and an iPhone and paired it; it works in the phone's browser. Found: the conversation did not fit the phone and read unlike the desktop (issue 057), and pictures could not be sent (issue 058); both built the same day. On the new layout, the newest message slipped under the message box with the keyboard open (issue 059), also built that day. The rest of the acceptance is still to be run.
 - 2026-11-23: messages sent from the phone reach the session and say so ("From the phone (iPhone)"); a picture sent alone from the phone reached Claude Code (issue 058). After a night, Tailscale on the Mac was stopped and the home-screen app showed only a white page: Tailscale must stay connected (and start at login) on the Mac. Two phones named "iPhone" are paired; the home-screen app paired again, as it keeps storage apart from Safari (issue 026): one phone is the app in Safari, the other the home-screen app. The white page now says the computer is out of reach (issue 060).
+
+## Done
+2026-12-15: the user works sessions from the phone from time to time, on this Mac and on a work Mac, which is what this issue tried. The acceptance lines were not each written down; what went wrong on the way became issues 057 to 060 and 086. Push on real phones is issue 030, Windows and Linux issue 032.
