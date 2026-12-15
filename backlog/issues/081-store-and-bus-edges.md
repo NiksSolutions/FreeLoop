@@ -1,5 +1,5 @@
 ---
-title: Store and bus edges: read-only opens released, a dropped tail noticed, a half-written config not applied
+title: "Store and bus edges: read-only opens released, a dropped tail noticed, a half-written config not applied"
 status: done
 type: afk
 blockedBy: []

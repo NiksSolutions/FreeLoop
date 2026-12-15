@@ -1,5 +1,5 @@
 ---
-title: Verify first: a cut-off tool call on the Responses adapter
+title: "Verify first: a cut-off tool call on the Responses adapter"
 status: done
 type: afk
 blockedBy: []

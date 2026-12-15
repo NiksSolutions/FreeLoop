@@ -1,5 +1,5 @@
 ---
-title: Session runtime edges: Stop during the checkpoint, prompts the idle stop meets, a dead agent's runtime, queued prompts on quit
+title: "Session runtime edges: Stop during the checkpoint, prompts the idle stop meets, a dead agent's runtime, queued prompts on quit"
 status: done
 type: afk
 blockedBy: []

@@ -1,6 +1,8 @@
 package backlog
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -127,6 +129,24 @@ func TestArchivableKeepsWhatOpenIssuesWaitOn(t *testing.T) {
 		}
 		if it.ID == "005-five" && it.State != Blocked {
 			t.Errorf("a missing blocker unblocked: %+v", it)
+		}
+	}
+}
+
+// The project's own backlog reads: an issue whose frontmatter does not, such as a title
+// with ": " left unquoted, counts as for a person, and an AFK run would skip it.
+func TestTheProjectsBacklogReads(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "backlog", IssuesDir, "*.md"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no issues found: %v", err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if is := ParseIssue(filepath.ToSlash(f), b); is.Problem != "" {
+			t.Errorf("%s: %s", filepath.Base(f), is.Problem)
 		}
 	}
 }

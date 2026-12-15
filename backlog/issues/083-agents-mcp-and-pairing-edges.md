@@ -1,5 +1,5 @@
 ---
-title: Agents, MCP and pairing edges: unique made-up call IDs, a changed MCP secret restarts the server, wrong pairing codes do not close the window
+title: "Agents, MCP and pairing edges: unique made-up call IDs, a changed MCP secret restarts the server, wrong pairing codes do not close the window"
 status: done
 type: afk
 blockedBy: []

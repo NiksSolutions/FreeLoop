@@ -1,5 +1,5 @@
 ---
-title: Verify first: the token optimizer's read-only shortcut
+title: "Verify first: the token optimizer's read-only shortcut"
 status: done
 type: afk
 blockedBy: []

@@ -1,5 +1,5 @@
 ---
-title: Permission edges: requests with nothing to check ask, and nested acted-on files are protected in the sandbox
+title: "Permission edges: requests with nothing to check ask, and nested acted-on files are protected in the sandbox"
 status: done
 type: afk
 blockedBy: []

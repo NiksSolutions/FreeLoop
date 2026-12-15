@@ -1,5 +1,5 @@
 ---
-title: AFK and worktree edges: a failed leftover commit stops the run, a failed start leaves no worktree, an unmerged run is said
+title: "AFK and worktree edges: a failed leftover commit stops the run, a failed start leaves no worktree, an unmerged run is said"
 status: done
 type: afk
 blockedBy: []

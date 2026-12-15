@@ -2,7 +2,7 @@
 title: Try push on an iPhone and an Android phone
 status: open
 type: human
-blockedBy: [025-try-the-phone-on-a-real-phone, 029-sessions-that-need-you-reach-the-phone]
+blockedBy: [025-try-the-phone-on-a-real-phone]
 prd: sessions-from-the-phone
 ---
 

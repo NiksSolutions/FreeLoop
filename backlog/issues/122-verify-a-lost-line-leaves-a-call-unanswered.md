@@ -1,5 +1,5 @@
 ---
-title: Verify first: a lost transcript line leaving a tool call unanswered
+title: "Verify first: a lost transcript line leaving a tool call unanswered"
 status: done
 type: afk
 blockedBy: []

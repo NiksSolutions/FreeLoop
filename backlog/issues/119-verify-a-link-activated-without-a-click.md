@@ -1,5 +1,5 @@
 ---
-title: Verify first: an agent-written link activated without a click
+title: "Verify first: an agent-written link activated without a click"
 status: done
 type: afk
 blockedBy: []
