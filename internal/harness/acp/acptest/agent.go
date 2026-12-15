@@ -28,7 +28,9 @@ import (
 const EnvVar = "FREELOOP_ACP_TEST_AGENT"
 
 // AuthVar, set to 1, makes the agent refuse every prompt as not signed in
-// (the protocol's -32000), as an agent with an expired login does.
+// (the protocol's -32000), as an agent with an expired login does. Set to
+// "session", it offers a way to sign in and refuses to open a session, as Copilot
+// CLI does before its first sign-in.
 const AuthVar = "FREELOOP_ACP_TEST_AUTH"
 
 // LoadVar, set to 1, makes the agent support session/load: it replays one
@@ -189,12 +191,19 @@ func (a *agent) Initialize(_ context.Context, r sdk.InitializeRequest) (sdk.Init
 	if os.Getenv(ImportVar) == "1" {
 		sessions = sdk.SessionCapabilities{List: &sdk.SessionListCapabilities{}, Fork: &sdk.SessionForkCapabilities{}}
 	}
-	return sdk.InitializeResponse{ProtocolVersion: sdk.ProtocolVersionNumber, AuthMethods: []sdk.AuthMethod{},
+	methods := []sdk.AuthMethod{}
+	if os.Getenv(AuthVar) == "session" {
+		methods = append(methods, sdk.AuthMethod{Agent: &sdk.AuthMethodAgent{Id: "login", Name: "Log in"}})
+	}
+	return sdk.InitializeResponse{ProtocolVersion: sdk.ProtocolVersionNumber, AuthMethods: methods,
 		AgentCapabilities: sdk.AgentCapabilities{LoadSession: os.Getenv(LoadVar) == "1" || os.Getenv(ImportVar) == "1", SessionCapabilities: sessions, McpCapabilities: sdk.McpCapabilities{Http: true},
 			PromptCapabilities: sdk.PromptCapabilities{Image: os.Getenv(ImageVar) == "1"}}}, nil
 }
 
 func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
+	if os.Getenv(AuthVar) == "session" {
+		return sdk.NewSessionResponse{}, sdk.NewAuthRequired(nil)
+	}
 	a.plugin = pluginOf(r.Meta)
 	a.callTokens = asksForCalls(r.Meta)
 	a.mcp = serversOf(r.McpServers)

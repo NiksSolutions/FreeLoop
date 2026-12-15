@@ -72,3 +72,5 @@ Om het werk terug te halen: het committen en daarna **Samenvoegen…** kiezen op
 Waar de namen van de tabbladen niet naast elkaar passen, toont een tabblad alleen zijn pictogram, en de tooltip noemt de naam. In een smal paneel toont **Bestanden** de boom of het gekozen bestand; de pijl voor de bestandsnaam gaat terug naar de boom.
 
 > De terminal draait met de rechten van het eigen gebruikersaccount, zonder goedkeuringen, en de agent ziet niet wat daar wordt getypt.
+
+De terminal opent zonder de agent te starten. Voor een agent die zich met een eigen opdracht aanmeldt, zoals Copilot CLI, staat daar **Aanmelden bij …**: dat voert die opdracht uit in een nieuwe shell, op de Node.js waarop de agent draait; de agent bewaart de aanmelding, en Freeloop ziet die nooit.

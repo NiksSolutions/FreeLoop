@@ -50,6 +50,9 @@ type HarnessInfo struct {
 	// Custom marks a harness made from a template, whose source the user
 	// edits (HRN-011).
 	Custom bool `json:"custom"`
+	// SignIn says the agent has a command of its own to sign in with, which a
+	// session's Sign in runs in a terminal tab (HRN-022).
+	SignIn bool `json:"signIn,omitempty"`
 }
 
 func (e *Engine) loadPresets() {
@@ -83,7 +86,7 @@ func (e *Engine) ListHarnesses() []HarnessInfo {
 		if missing == "" {
 			_, missing, need = e.agentNode(p)
 		}
-		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Letters: p.Letters, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook()})
+		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Letters: p.Letters, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook(), SignIn: len(p.SignIn) > 0})
 	}
 	return out
 }

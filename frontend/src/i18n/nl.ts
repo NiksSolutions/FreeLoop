@@ -1301,6 +1301,7 @@ export const nl = translationOf<typeof en>()({
   "terminal.closeThis": "Deze shell sluiten",
   "terminal.openAnother": "Nog een shell openen",
   "terminal.new": "+ Nieuw",
+  "terminal.signIn": "Aanmelden bij {name}",
   "terminal.leave": "Shift+Esc verlaat de terminal",
   "terminal.none": "Er is geen shell geopend.",
   "terminal.label": "Terminal",

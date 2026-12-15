@@ -1878,6 +1878,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
           onContinue={openContinue}
           onOpenSettings={onOpenSettings}
           terminalNonce={terminalNonce}
+          onSignIn={harness?.signIn ? signIn : undefined}
           onJump={(seq) => setAim({ seq, n: ++aims.current })}
           onReview={(text) => {
             // Added to what is already typed, for the user to edit and send.

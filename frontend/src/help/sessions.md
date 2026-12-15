@@ -72,3 +72,5 @@ To bring the work back, commit it, then choose **Merge…** in the Diff tab. Onl
 Where the tabs' names don't fit beside each other, a tab shows its icon alone, and its tooltip says its name. In a narrow panel, **Files** shows the tree or the file you chose; the arrow before the file's name goes back to the tree.
 
 > The Terminal runs as you, with no approvals, and the agent doesn't see what you type there.
+
+The Terminal opens without starting the agent. For an agent that signs in with a command of its own, such as Copilot CLI, it has **Sign in to …**, which runs that command in a new shell, on the Node.js the agent runs on; the agent keeps its login, and Freeloop never sees it.

@@ -165,11 +165,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 	ns, err := s.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: s.env.Root(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
 	if err != nil {
 		if len(init.AuthMethods) > 0 {
-			how := "sign in with the agent's own command first (Freeloop does not handle its login)"
-			if s.preset.Notes != "" {
-				how = s.preset.Notes
-			}
-			err = signInError(fmt.Sprintf("%v; %s", err, how))
+			err = signInError(fmt.Sprintf("%v; %s", err, s.signInHow()))
 		}
 		return nil, s.startFailed("new session", err)
 	}
@@ -1556,18 +1552,29 @@ func (s *session) sessionMeta() map[string]any {
 }
 
 // explain turns the protocol's "authentication required" (-32000) into
-// what to do: the agent signs in by itself, with its own command, which the
-// preset's notes name; Freeloop never handles the login (HRN-008).
+// what to do: the agent signs in by itself, with its own command; Freeloop never
+// handles the login (HRN-008).
 func (s *session) explain(err error) error {
 	var re *sdk.RequestError
 	if !errors.As(err, &re) || re.Code != -32000 {
 		return err
 	}
-	how := "Sign in with the agent's own command in a terminal."
-	if s.preset.Notes != "" {
-		how = s.preset.Notes
+	return signInError(fmt.Sprintf("%s needs you to sign in to its own account. %s Then send your message again.", s.preset.Name, s.signInHow()))
+}
+
+// signInHow says how the agent signs in: with its own command, which Sign in runs
+// in a terminal tab on the Node.js it runs on, or else as its notes say. The
+// command itself is not named, since typed into the user's own terminal it may not
+// run: Windows' PowerShell refuses npx's script, and Node.js the app downloaded is
+// on no PATH but its agents' (found on Windows, 2026-12-15).
+func (s *session) signInHow() string {
+	switch {
+	case len(s.preset.SignIn) > 0:
+		return "Click Sign in, in the session or in its Terminal tab: it runs the agent's own sign-in there, and Freeloop never sees or stores the login."
+	case s.preset.Notes != "":
+		return s.preset.Notes
 	}
-	return signInError(fmt.Sprintf("%s needs you to sign in to its own account. %s Then send your message again.", s.preset.Name, how))
+	return "Sign in with the agent's own command in a terminal; Freeloop does not handle its login."
 }
 
 // signInError reads as its message and counts as harness.ErrSignIn.

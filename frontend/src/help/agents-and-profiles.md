@@ -23,10 +23,10 @@ Most of these agents run on Node.js. When your login PATH has none, or one too o
 
 | Agent | What it needs |
 | --- | --- |
-| Claude Code | Run `claude` once and sign in, or click **Sign in** in the session when it asks. |
-| Codex CLI | Run `codex login` or click **Sign in** in the session when it asks, or add `CODEX_API_KEY` or `OPENAI_API_KEY` as a secret of the session's environment. |
-| Copilot CLI | A Copilot plan, your own or one an organization gives you. Run `npx @github/copilot login` once, or click **Sign in** in the session when it asks. Each message uses the plan's premium requests, and the organization's Copilot policy must allow Copilot CLI. In a project you haven't trusted, it doesn't start while the project has hooks for it (`.github/hooks`, or hooks in `.github/copilot/settings.json` or `.claude/settings.json`), since it would run them without asking. |
-| OpenCode | Run `opencode auth login`, or add its API key as a secret of the environment. Without either it uses OpenCode's hosted free models, so your prompts and code go there. |
+| Claude Code | Click **Sign in** once, in the session's **Terminal** tab or in the session when it asks. |
+| Codex CLI | Click **Sign in** once, in the session's **Terminal** tab or in the session when it asks, or add `CODEX_API_KEY` or `OPENAI_API_KEY` as a secret of the session's environment. |
+| Copilot CLI | A Copilot plan, your own or one an organization gives you. Click **Sign in** once, in the session's **Terminal** tab or in the session when it asks. Each message uses the plan's premium requests, and the organization's Copilot policy must allow Copilot CLI. In a project you haven't trusted, it doesn't start while the project has hooks for it (`.github/hooks`, or hooks in `.github/copilot/settings.json` or `.claude/settings.json`), since it would run them without asking. |
+| OpenCode | Click **Sign in** in the session's **Terminal** tab to add a provider, or add its API key as a secret of the environment. Without either it uses OpenCode's hosted free models, so your prompts and code go there. |
 | goose | Install it, then run `goose configure`. |
 | Gemini CLI | Add an API key as `GEMINI_API_KEY` in the environment's secrets. Don't use a Google login with it. |
 | Cortex Code | Snowflake's agent. Install it with Snowflake's installer, then run `cortex` once to choose a Snowflake connection, signed in through your browser or with a programmatic access token. It bills AI credits to that Snowflake account and runs SQL there with the connection's role. In a project you haven't trusted, it doesn't start while the project has hooks for it (in `.cortex/` or `.claude/` settings), since it would run them without asking. |

@@ -157,6 +157,28 @@ func (r *runtime) halt() {
 	}
 }
 
+// hostEnv is session ses's folder on this computer with its environment's
+// variables, FREELOOP_PORT among them, which vars holds: where its commands run, or
+// what its container or sandbox is set up from.
+func (e *Engine) hostEnv(ses session.Session, envCfg config.Environment) (host *environment.Local, vars map[string]string, err error) {
+	if vars, err = e.resolveEnv(envCfg); err != nil {
+		return nil, nil, err
+	}
+	if ses.PortBase > 0 {
+		vars["FREELOOP_PORT"] = strconv.Itoa(ses.PortBase)
+	}
+	if !environment.IsDir(ses.WorkRoot()) {
+		return nil, nil, missingRoot(ses)
+	}
+	host, err = environment.NewLocal(environment.LocalOptions{
+		ID: "local", Root: ses.WorkRoot(), Env: vars,
+		// The folders the user added hold at the next write (ENV-011).
+		Guard:      e.broker.Policy().GuardFolders(ses.WorkRoot(), func() []string { return e.addedFolders(ses.ID) }),
+		NoSSHAgent: !envCfg.ShareSSHAgent(),
+	})
+	return host, vars, err
+}
+
 // runtimeFor returns the live session for sid, starting it on first use:
 // environment, provider, restored history and the built-in harness.
 func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
@@ -233,22 +255,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 	}
 	e.startSessionServers(prof)
 	effort := sessionEffort(ses, prof)
-	vars, err := e.resolveEnv(envCfg)
-	if err != nil {
-		return nil, err
-	}
-	if ses.PortBase > 0 {
-		vars["FREELOOP_PORT"] = strconv.Itoa(ses.PortBase)
-	}
-	if !environment.IsDir(ses.WorkRoot()) {
-		return nil, missingRoot(ses)
-	}
-	host, err := environment.NewLocal(environment.LocalOptions{
-		ID: "local", Root: ses.WorkRoot(), Env: vars,
-		// The folders the user added hold at the next write (ENV-011).
-		Guard:      e.broker.Policy().GuardFolders(ses.WorkRoot(), func() []string { return e.addedFolders(sid) }),
-		NoSSHAgent: !envCfg.ShareSSHAgent(),
-	})
+	host, vars, err := e.hostEnv(ses, envCfg)
 	if err != nil {
 		return nil, err
 	}

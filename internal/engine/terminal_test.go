@@ -2,15 +2,18 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 )
 
@@ -140,6 +143,61 @@ func TestSessionTerminal(t *testing.T) {
 	}
 	if _, err := e.OpenTerminal(ctx, ses.ID, 80, 24); err == nil {
 		t.Error("a terminal opened in an archived session")
+	}
+}
+
+// GUI-012, HRN-022: a shell opens in a session whose agent is not running without
+// starting it, so an agent that will not start before it is signed in, as Copilot
+// CLI does, does not keep shut the terminal it signs in from (found on Windows,
+// 2026-12-15). Its refusal then says to click Sign in, and offers it, rather than
+// naming a command for the user's own terminal.
+func TestTerminalOpensBeforeTheAgentSignsIn(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	e := openTest(t, dir)
+	defer e.Close()
+	exe, _ := os.Executable()
+	os.MkdirAll(filepath.Join(dir, config.PresetsDir), 0o700)
+	os.WriteFile(filepath.Join(dir, config.PresetsDir, "ref.yaml"),
+		[]byte("name: Reference agent\ncommand: "+exe+"\nsignIn: [ref, login]\nnotes: Run ref login in a terminal.\nenv:\n  "+acptest.EnvVar+": \"1\"\n  "+acptest.AuthVar+": session\n"), 0o600)
+	e.loadPresets()
+	e.loadProfiles()
+	approvePending(t, e)
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProfileID: "ref", Mode: "accept_edits"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out, cancel := e.SubscribeTerminals()
+	defer cancel()
+	info, err := e.OpenTerminal(ctx, ses.ID, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.WriteTerminal(info.ID, []byte("echo shell-$((6*7))\n"))
+	screenFor(t, out, info.ID, "shell-42")
+	e.mu.Lock()
+	_, started := e.runtimes[ses.ID]
+	e.mu.Unlock()
+	if started {
+		t.Error("the terminal started the agent")
+	}
+
+	if _, err := e.Prompt(ctx, ses.ID, "hello"); err == nil {
+		t.Fatal("an agent that is not signed in started")
+	}
+	evs, _ := e.Events(ctx, ses.ID, 0, 0)
+	var last event.ErrorData
+	for _, ev := range evs {
+		if ev.Type == event.Error {
+			json.Unmarshal(ev.Data, &last)
+		}
+	}
+	if !last.SignIn || !strings.Contains(last.Message, "Click Sign in") || strings.Contains(last.Message, "ref login") {
+		t.Errorf("error = %+v", last)
+	}
+	if list := e.ListHarnesses(); !slices.ContainsFunc(list, func(h HarnessInfo) bool { return h.ID == "ref" && h.SignIn }) {
+		t.Errorf("the window is not told it signs in: %+v", list)
 	}
 }
 

@@ -111,6 +111,8 @@ interface Props {
   onReview: (text: string) => void;
   // Changes when a terminal was opened elsewhere, to show it.
   terminalNonce: number;
+  // Runs the agent's own sign-in in a terminal tab (HRN-022), for an agent that has one.
+  onSignIn?: () => void;
   onClose: () => void;
   onError: (err: unknown) => void;
 }
@@ -166,7 +168,7 @@ function Helpers({ helpers }: { helpers: readonly HelperInfo[] }) {
   );
 }
 
-export default function SessionPanel({ session, tab, onTab: setTab, view, provider, environment, configVersion, costLabel, names, modes, onOtherModel, canContinue, onContinue, onOpenSettings, onReview, terminalNonce, onClose, onError, onJump }: Props) {
+export default function SessionPanel({ session, tab, onTab: setTab, view, provider, environment, configVersion, costLabel, names, modes, onOtherModel, canContinue, onContinue, onOpenSettings, onReview, terminalNonce, onSignIn, onClose, onError, onJump }: Props) {
   const data = panelData(view);
   const plans = planVersions(view.items);
   const waitingHelpers = data.helpers.filter((h) => h.state === "waiting").length;
@@ -265,7 +267,7 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
         {tab === "files" && <FilesPanel session={session} gitKey={JSON.stringify(view.git) + data.changes.length} agentEdits={data.changes} onError={onError} />}
         {tab === "terminal" && (
           <Suspense fallback={<p className="muted">{t("panel.loading")}</p>}>
-            <TerminalPanel key={terminalNonce} session={session} onError={onError} />
+            <TerminalPanel key={terminalNonce} session={session} agent={names.harness} onSignIn={onSignIn} onError={onError} />
           </Suspense>
         )}
         {tab === "preview" && <PreviewPanel session={session} onError={onError} />}

@@ -1446,6 +1446,8 @@ export const en = {
   "terminal.closeThis": "Close this shell",
   "terminal.openAnother": "Open another shell",
   "terminal.new": "+ New",
+  // Runs the agent's own sign-in in a new shell tab (HRN-022).
+  "terminal.signIn": "Sign in to {name}",
   "terminal.leave": "Shift+Esc leaves the terminal",
   "terminal.none": "No shell is open.",
   "terminal.label": "Terminal",

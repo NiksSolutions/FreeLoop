@@ -435,6 +435,10 @@
   color: var(--link);
 }
 
+.terminal-sign-in {
+  margin-left: auto;
+}
+
 /* Where the shell is, and how the keyboard leaves it. */
 .terminal-where {
   display: flex;

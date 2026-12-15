@@ -1303,6 +1303,7 @@ export const de = translationOf<typeof en>()({
   "terminal.closeThis": "Diese Shell schließen",
   "terminal.openAnother": "Weitere Shell öffnen",
   "terminal.new": "+ Neu",
+  "terminal.signIn": "Anmelden bei {name}",
   "terminal.leave": "Shift+Esc verlässt das Terminal",
   "terminal.none": "Keine Shell geöffnet.",
   "terminal.label": "Terminal",

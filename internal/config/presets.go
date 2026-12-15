@@ -144,7 +144,7 @@ func BuiltinPresets() []HarnessPreset {
 		// acceptEdits and bypassPermissions it approves for itself, and wrote into .git/
 		// in bypass (SEC-005, SEC-015). Auto stays the agent's, as OQ-032 chose.
 		Modes:  map[string]string{"ask": "default", "accept_edits": "default", "plan": "plan", "auto": "auto", "bypass": "default"},
-		Notes:  "Needs Node.js 22 or later, which Freeloop can download for it. When it asks you to sign in, click Sign in in the session, or run claude in a terminal; Freeloop never sees or stores the login.",
+		Notes:  "Needs Node.js 22 or later, which Freeloop can download for it. Sign in once: Sign in, in the session's Terminal tab or in the session when it asks, starts Claude Code there to sign in; Freeloop never sees or stores the login.",
 		Skills: SkillsClaudePlugin,
 		DecidesItself: []AgentNote{{
 			Mode: "auto",
@@ -188,7 +188,7 @@ func BuiltinPresets() []HarnessPreset {
 		// unsafe.
 		Modes:   askingModes("read-only", "read-only"),
 		Env:     map[string]string{"NO_BROWSER": "1", "DEFAULT_AUTH_REQUEST": `{"methodId":"api-key"}`},
-		Notes:   "Needs Node.js, which Freeloop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: click Sign in in the session when it asks, or run codex login in a terminal; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
+		Notes:   "Needs Node.js, which Freeloop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Codex's own login there; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
 		Builtin: true,
 	}, {
 		ID:          "goose",
@@ -213,7 +213,7 @@ func BuiltinPresets() []HarnessPreset {
 		Modes:       askingModes("build", "plan"),
 		// Its default allows every tool without asking.
 		Env:     map[string]string{"OPENCODE_PERMISSION": `{"*":"ask"}`},
-		Notes:   "Needs Node.js, which Freeloop can download for it. Add a provider once by running opencode auth login in a terminal, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there.",
+		Notes:   "Needs Node.js, which Freeloop can download for it. Add a provider once with Sign in, in the session's Terminal tab, which runs OpenCode's own opencode auth login there, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there.",
 		Builtin: true,
 	}, {
 		// GitHub's own agent, which GitHub offers over ACP for other apps to start;
@@ -229,7 +229,7 @@ func BuiltinPresets() []HarnessPreset {
 		Modes: askingModes("https://agentclientprotocol.com/protocol/session-modes#agent", "https://agentclientprotocol.com/protocol/session-modes#plan"),
 		// A COPILOT_ALLOW_ALL in the user's shell would approve every tool call.
 		Env:   map[string]string{"COPILOT_ALLOW_ALL": "false"},
-		Notes: "Needs Node.js, which Freeloop can download for it, and a Copilot plan, your own or one an organization gives you. Sign in once: click Sign in in the session when it asks, or run npx @github/copilot login in a terminal; Freeloop never sees or stores the login. Each message uses the plan's premium requests as it would in a terminal, and an organization's Copilot policy must allow Copilot CLI.",
+		Notes: "Needs Node.js, which Freeloop can download for it, and a Copilot plan, your own or one an organization gives you. Sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Copilot CLI's own login there; Freeloop never sees or stores the login. Each message uses the plan's premium requests as it would in a terminal, and an organization's Copilot policy must allow Copilot CLI.",
 		DecidesItself: []AgentNote{
 			{Text: "Copilot CLI runs commands it recognizes as read-only without asking, and what you once allowed for a folder in its terminal (\"don't ask again\") it allows here too."},
 			{Text: "A trusted project's hooks for Copilot CLI run without asking and can approve its tool calls. In a project you have not trusted, Copilot CLI does not start while it has any."},

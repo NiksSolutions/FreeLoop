@@ -15,14 +15,19 @@ import { PathEnds } from "./PathText.tsx";
 // the session's environment, a container for a Docker session. The shells
 // live in the engine, so they keep running while the tab is closed; opening
 // it again shows what they printed meanwhile. Typing here is the user's own
-// action and is not recorded in the session.
+// action and is not recorded in the session. A shell needs no agent, so the tab
+// opens before the agent is signed in, and offers the agent's own sign-in where
+// the user looks for it (HRN-022).
 
 interface Props {
   session: Session;
+  // The session's agent, by name.
+  agent: string;
+  onSignIn?: () => void;
   onError: (err: unknown) => void;
 }
 
-export default function TerminalPanel({ session, onError }: Props) {
+export default function TerminalPanel({ session, agent, onSignIn, onError }: Props) {
   const [terms, setTerms] = useState<TerminalInfo[] | null>(null);
   const [current, setCurrent] = useState<string>("");
   const archived = session.status === "archived";
@@ -79,6 +84,11 @@ export default function TerminalPanel({ session, onError }: Props) {
         <button className="terminal-new" onClick={open} title={t("terminal.openAnother")}>
           {t("terminal.new")}
         </button>
+        {onSignIn && (
+          <button className="terminal-new terminal-sign-in" onClick={onSignIn} title={t("session.signIn.tip")}>
+            {t("terminal.signIn", { name: agent })}
+          </button>
+        )}
       </div>
       {shown ? (
         <>
