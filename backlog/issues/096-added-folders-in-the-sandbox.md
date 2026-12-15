@@ -1,6 +1,6 @@
 ---
 title: Added folders in a sandboxed session
-status: open
+status: done
 type: afk
 blockedBy: [092-sandbox-write-folders-keep-git-protected, 095-a-session-reaches-an-added-folder]
 prd: session-settings
@@ -17,3 +17,8 @@ A session in "Local, sandboxed" on macOS and Linux takes added folders: its comm
 ## Notes
 - The sandbox rebuilds its confinement for each command (`Live`), so no restart is needed.
 - ENV-009's accept line reads "cannot write outside the session's folders".
+
+## Done
+- `addedSandbox` in `internal/engine/sandbox.go` gives `Live` the session's added folders for each command: each written, with what `protectFolder` keeps as for a `sandbox.write` folder (issue 092), worked out again only when the list changes, since it asks git. The sandboxed environment's guard takes the folders too (`GuardFolders`).
+- The environment now copies every list `Live` may add to before calling it; it copied four of the seven, so an addition to `Write`, `Protected`, `FolderPatterns`, `Repositories` or `NoMove` could have reached the base the next command started from.
+- `TestSandboxWritesAnAddedFolderFromTheNextCommand` runs on the real Seatbelt; bubblewrap takes the same confinement, but no engine test runs it on Linux.

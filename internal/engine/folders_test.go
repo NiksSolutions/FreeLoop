@@ -132,7 +132,7 @@ func TestAddingAFolderIsRefused(t *testing.T) {
 }
 
 // ENV-011: a session that cannot reach another folder yet says why, and takes none: an
-// external agent (issue 099), a sandbox (096), Docker and SSH (100).
+// external agent (issue 099), Docker and SSH (100). A sandboxed one takes them (096).
 func TestSomeSessionsTakeNoFolderYet(t *testing.T) {
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
@@ -150,7 +150,6 @@ func TestSomeSessionsTakeNoFolderYet(t *testing.T) {
 		why string
 	}{
 		{session.Session{HarnessID: "claude-code", Title: "agent"}, "built-in agent"},
-		{session.Session{HarnessID: "builtin", EnvironmentID: "boxed", Title: "boxed"}, "sandbox"},
 		{session.Session{HarnessID: "builtin", EnvironmentID: "box", Title: "docker"}, "container"},
 		{session.Session{HarnessID: "builtin", EnvironmentID: "far", Title: "ssh"}, "another computer"},
 	} {
@@ -171,6 +170,13 @@ func TestSomeSessionsTakeNoFolderYet(t *testing.T) {
 	ses, _ := demoSession(t, e, "built-in", "ask")
 	if info, err := e.SessionFolders(ctx, ses.ID); err != nil || info.Refusal != "" || len(info.Folders) != 0 {
 		t.Errorf("a built-in session on this computer: %+v, %v", info, err)
+	}
+	boxed, err := e.store.CreateSession(ctx, session.Session{HarnessID: "builtin", EnvironmentID: "boxed", ProjectRoot: t.TempDir(), Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := e.SessionFolders(ctx, boxed.ID); err != nil || info.Refusal != "" {
+		t.Errorf("a sandboxed built-in session: %+v, %v", info, err)
 	}
 }
 

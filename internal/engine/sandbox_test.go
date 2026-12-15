@@ -964,3 +964,76 @@ func TestKeepLoginVarDropsWhatLooksLikeASecret(t *testing.T) {
 		}
 	}
 }
+
+// ENV-011 (issue 096): a folder the user adds to a sandboxed session is written by its
+// commands from the next one on, with no restart, keeping what the session's folder
+// keeps: git's config and hooks, .freeloop and the files acted on later. After Remove
+// the next command cannot write there.
+func TestSandboxWritesAnAddedFolderFromTheNextCommand(t *testing.T) {
+	ctx := context.Background()
+	e, _, repo, home := sandboxedProject(t)
+	cfg := config.Environment{ID: "sandboxed", Name: "Sandboxed", Kind: "local", Sandbox: &config.Sandbox{Enabled: true}}
+	e.mu.Lock()
+	e.envs = append(e.envs, cfg)
+	e.mu.Unlock()
+	ses, err := e.store.CreateSession(ctx, session.Session{HarnessID: "builtin", EnvironmentID: cfg.ID, ProjectRoot: repo, Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, done, err := e.sandboxEnv(ctx, ses, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	lib := filepath.Join(home, "Documents", "lib")
+	os.MkdirAll(lib, 0o755)
+	gitIn(t, lib, "init", "-q", "-b", "main")
+	os.WriteFile(filepath.Join(lib, "a.txt"), []byte("a\n"), 0o644)
+	gitIn(t, lib, "add", ".")
+	gitIn(t, lib, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one")
+	write := func(name string) bool {
+		t.Helper()
+		p := filepath.Join(lib, name)
+		inSandbox(t, env, "echo x > '"+p+"'")
+		_, err := os.Stat(p)
+		return err == nil
+	}
+	if write("before.txt") {
+		t.Fatal("a sandboxed command wrote the folder before it was added")
+	}
+	if _, err := e.AddFolder(ctx, ses.ID, lib); err != nil {
+		t.Fatal(err)
+	}
+	if !write("added.txt") {
+		t.Error("a sandboxed command could not write the added folder")
+	}
+	before, _ := os.ReadFile(filepath.Join(lib, ".git", "config"))
+	inSandbox(t, env, "echo '[core]' >> '"+filepath.Join(lib, ".git", "config")+"'")
+	if after, _ := os.ReadFile(filepath.Join(lib, ".git", "config")); string(after) != string(before) {
+		t.Error("a sandboxed command changed the added folder's .git/config")
+	}
+	for _, p := range []string{
+		filepath.Join(lib, ".git", "hooks", "pre-commit"),
+		filepath.Join(lib, ".freeloop", "hooks.yaml"),
+		filepath.Join(lib, ".envrc"),
+		filepath.Join(lib, ".husky", "pre-commit"),
+	} {
+		inSandbox(t, env, "mkdir -p \"$(dirname '"+p+"')\"; echo x > '"+p+"'")
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("a sandboxed command wrote %s", p)
+		}
+	}
+	if out, code := inSandbox(t, env, "cd '"+lib+"' && echo b > b.txt && git add b.txt && git -c user.name=t -c user.email=t@t commit -qm two"); code != 0 {
+		t.Errorf("a commit in the added folder: exit %d: %s", code, out)
+	}
+	if _, err := e.RemoveFolder(ctx, ses.ID, lib); err != nil {
+		t.Fatal(err)
+	}
+	if write("removed.txt") {
+		t.Error("a sandboxed command wrote the folder after it was removed")
+	}
+	// The file tools' guard follows the same list.
+	if err := env.FS().WriteFile(filepath.Join(lib, "tool.txt"), []byte("x")); err == nil {
+		t.Error("the guard let a write into the removed folder through")
+	}
+}

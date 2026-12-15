@@ -80,8 +80,8 @@ func (e *Engine) RemoveFolder(ctx context.Context, sid, path string) ([]string, 
 }
 
 // foldersRefusal says why a session cannot work in more than its own folder yet, or "".
-// The built-in agent on this computer can; an external agent, a sandbox, a container and
-// another computer cannot yet (issues 096, 099, 100).
+// The built-in agent on this computer can, sandboxed too (issue 096); an external
+// agent, a container and another computer cannot yet (issues 099, 100).
 func (e *Engine) foldersRefusal(ses session.Session) string {
 	if ses.HarnessID != builtin.ID {
 		return "So far only the built-in agent can work in more than one folder; an external agent reaches the session's folder alone."
@@ -94,8 +94,6 @@ func (e *Engine) foldersRefusal(ses session.Session) string {
 		return "This session's commands run in a container, which so far sees the session's folder alone."
 	case isSSH(env):
 		return "This session works on another computer, which holds a copy of the session's folder alone."
-	case env.SandboxOn():
-		return "This session's commands run in a sandbox, which so far reaches the session's folder alone."
 	}
 	return ""
 }

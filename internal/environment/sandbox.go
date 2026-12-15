@@ -154,6 +154,13 @@ func (l *Local) confined(spec ExecSpec, argv []string) ([]string, map[string]str
 	}
 	c := l.sandbox.Base
 	if l.sandbox.Live != nil {
+		// What Live may add to, copied, so that one command's additions never reach
+		// the base another command starts from.
+		c.Write = slices.Clone(c.Write)
+		c.Protected = slices.Clone(c.Protected)
+		c.FolderPatterns = slices.Clone(c.FolderPatterns)
+		c.Repositories = slices.Clone(c.Repositories)
+		c.NoMove = slices.Clone(c.NoMove)
 		c.NoAccessPatterns = slices.Clone(c.NoAccessPatterns)
 		c.ProtectedPatterns = slices.Clone(c.ProtectedPatterns)
 		c.NoMovePatterns = slices.Clone(c.NoMovePatterns)

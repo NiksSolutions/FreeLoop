@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"regexp"
 	goruntime "runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -222,8 +224,11 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 		cacheEnv["GIT_CONFIG_GLOBAL"] = own
 	}
 	maps.Copy(allVars, vars)
+	added := &addedSandbox{e: e, sid: sid}
 	env, err := environment.NewLocal(environment.LocalOptions{
-		ID: cfg.ID, Root: root, Env: allVars, Guard: e.broker.Policy().Guard(root), NoSSHAgent: !cfg.ShareSSHAgent(),
+		ID: cfg.ID, Root: root, Env: allVars, NoSSHAgent: !cfg.ShareSSHAgent(),
+		// The folders the user added hold at the next write (ENV-011).
+		Guard: e.broker.Policy().GuardFolders(root, func() []string { return e.addedFolders(sid) }),
 		// No startup files: they may hold keys, so they are closed, and what they
 		// set came through loginVars.
 		Shell: environment.LoginShell().NoStartup,
@@ -231,6 +236,8 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 			Confiner: e.confiner, Base: c, Env: cacheEnv, NetworkEnv: networkEnv, Reach: reach,
 			Probe: filepath.Join(cacheBase, ".sandbox-probe"),
 			Live: func(c *environment.Confinement) {
+				// The folders the user added, from the next command on (issue 096).
+				added.apply(c)
 				rules, err := e.rules.Rules(sid)
 				if err != nil {
 					return // the broker then asks about every command
@@ -252,6 +259,46 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 		return nil, nil, err
 	}
 	return env, closeEgress, nil
+}
+
+// addedSandbox gives a sandboxed session's commands the folders the user added to it
+// (ENV-011, issue 096): each written as the session's own, keeping what protectFolder
+// keeps there, as a sandbox.write folder does. What that is gets worked out again when
+// the list changes, not for every command, since it asks git, as the session's own
+// folder's is worked out when its environment starts.
+type addedSandbox struct {
+	e   *Engine
+	sid string
+
+	mu      sync.Mutex
+	folders []string
+	add     environment.Confinement
+}
+
+// apply adds to c what the session's added folders give, as they are now.
+func (a *addedSandbox) apply(c *environment.Confinement) {
+	folders := a.e.addedFolders(a.sid)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !slices.Equal(folders, a.folders) {
+		var add environment.Confinement
+		for _, f := range folders {
+			host, err := a.e.localEnv(f, nil)
+			if err != nil {
+				continue // gone since it was added: nothing of it is written
+			}
+			add.Write = append(add.Write, host.Root())
+			a.e.protectFolder(context.Background(), host, &add, true)
+		}
+		a.folders, a.add = slices.Clone(folders), add
+	}
+	c.Write = append(c.Write, a.add.Write...)
+	c.Protected = append(c.Protected, a.add.Protected...)
+	c.ProtectedPatterns = append(c.ProtectedPatterns, a.add.ProtectedPatterns...)
+	c.FolderPatterns = append(c.FolderPatterns, a.add.FolderPatterns...)
+	c.Repositories = append(c.Repositories, a.add.Repositories...)
+	c.NoMove = append(c.NoMove, a.add.NoMove...)
+	c.NoMovePatterns = append(c.NoMovePatterns, a.add.NoMovePatterns...)
 }
 
 // protectFolder keeps from confined commands, in a folder they may write, what
