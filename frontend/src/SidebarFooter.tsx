@@ -1,4 +1,4 @@
-// The sidebar's footer: the icons for Needs attention, the Board, the queue, usage with
+// The sidebar's footer: the icons for Needs attention, the Board, usage with
 // today's cost, and help, then the layouts of the panes and Settings. Taken out of
 // App.tsx, which says what is shown and does what each opens. It shows in the main
 // window only, so the usage icon can always be dragged into a pane.
@@ -7,7 +7,7 @@ import { formatCost } from "./cost.ts";
 import { SESSION_DRAG_TYPE } from "./Workspace.tsx";
 import * as ws from "./workspace.ts";
 import { budgetLine, budgetName, worst } from "./budgets.ts";
-import { BellIcon, BoardIcon, BookIcon, NavIcon as Icon, QueueIcon, UsageIcon } from "./icons.tsx";
+import { BellIcon, BoardIcon, BookIcon, NavIcon as Icon, UsageIcon } from "./icons.tsx";
 import { inSettings } from "./settings.ts";
 import type { BudgetState, DayCost } from "./api.ts";
 import { t } from "./i18n.ts";
@@ -18,7 +18,6 @@ export default function SidebarFooter({
   onSettings,
   attentionCount,
   onAttention,
-  queueWaiting,
   today,
   budgets,
   layout,
@@ -26,12 +25,11 @@ export default function SidebarFooter({
 }: {
   // The kind of screen shown, which its icon says is current.
   screenKind: string;
-  onOpen: (kind: "board" | "queue" | "usage" | "help") => void;
+  onOpen: (kind: "board" | "usage" | "help") => void;
   // Opens Settings, or leaves it when it shows.
   onSettings: () => void;
   attentionCount: number;
   onAttention: () => void;
-  queueWaiting: number;
   today: DayCost | null;
   budgets: BudgetState[];
   layout: number;
@@ -57,20 +55,6 @@ export default function SidebarFooter({
         )}
         <button className="icon-button" aria-label={t("app.board")} title={t("app.board")} aria-current={screenKind === "board" ? "page" : undefined} onClick={() => onOpen("board")}>
           <BoardIcon />
-        </button>
-        <button
-          className="icon-button footer-queue"
-          aria-label={queueWaiting > 0 ? t("sidebar.queue.waiting", { count: queueWaiting }) : t("app.queue")}
-          title={t("sidebar.queue.title")}
-          aria-current={screenKind === "queue" ? "page" : undefined}
-          onClick={() => onOpen("queue")}
-        >
-          <QueueIcon />
-          {queueWaiting > 0 && (
-            <span className="footer-badge" aria-hidden="true">
-              {queueWaiting}
-            </span>
-          )}
         </button>
         <button
           aria-current={screenKind === "usage" ? "page" : undefined}

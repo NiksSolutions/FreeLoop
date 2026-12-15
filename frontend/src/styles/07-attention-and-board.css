@@ -435,6 +435,35 @@ button.issue-title:hover {
   color: var(--muted);
 }
 
+/* Adding an issue (GUI-016): the link at the Backlog heading's end, and its form, a card
+   at the column's top. */
+.board-add-issue {
+  float: right;
+  font-size: calc(12rem / 14);
+  font-weight: var(--weight-text);
+  letter-spacing: normal;
+}
+
+.board-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.board-add input:not([type="checkbox"]),
+.board-add select,
+.board-add textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.board-add details label {
+  font-size: calc(12rem / 14);
+  overflow-wrap: anywhere;
+}
+
 .board-col ul {
   list-style: none;
   margin: 0;

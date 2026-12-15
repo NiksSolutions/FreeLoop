@@ -13,6 +13,7 @@ import {
   errorText,
   type AttentionItem,
   type BacklogInfo,
+  type NewIssue,
   type Config,
   type BudgetState, type DayCost,
   type EnvironmentInfo,
@@ -92,7 +93,6 @@ import { inSettings, isGeneral, isSettingsShortcut, MAX_FONT_SIZE, settingsStart
 import ClaudeImport from "./ClaudeImport.tsx";
 import SessionImport from "./SessionImport.tsx";
 import { basename } from "./paths.ts";
-import Queue from "./Queue.tsx";
 
 type Screen =
   | { kind: "session"; id: string; focus?: { seq: number; n: number } }
@@ -104,7 +104,6 @@ type Screen =
   | { kind: GeneralPage }
   | { kind: "attention" }
   | { kind: "board" }
-  | { kind: "queue" }
   | { kind: "schedules" }
   | { kind: "optimizers" }
   | { kind: "voice" }
@@ -332,19 +331,6 @@ export default function App() {
     const timer = setInterval(refreshBacklogs, 5000);
     return () => clearInterval(timer);
   }, [screen.kind, runFor]);
-  // How many tasks wait in the queue, for the sidebar's icon (SES-025). The queue starts
-  // its tasks every 30 seconds, so this looks as often as the Queue page does, slower.
-  const [queueWaiting, setQueueWaiting] = useState(0);
-  useEffect(() => {
-    if (STANDALONE) return;
-    const load = () =>
-      EngineService.Queue()
-        .then((q) => setQueueWaiting(((q as { tasks?: { state: string }[] }).tasks ?? []).filter((task) => task.state === "waiting").length))
-        .catch(() => {});
-    load();
-    const every = setInterval(load, 5000);
-    return () => clearInterval(every);
-  }, []);
   // The AFK run's dialog (WFL-005), for a project's backlog.
   // fromSession is the session it is started from, where its work was planned (WFL-015).
   const [afkFor, setAfkFor] = useState<{ root: string; workflowId?: string; startedBy: string; fromSession?: string } | null>(null);
@@ -392,6 +378,20 @@ export default function App() {
   const archiveBacklog = async (b: BacklogInfo) => {
     if (!(await ask(t("app.afk.archiveAsk", { count: b.finished, project: b.projectName })))) return;
     EngineService.ArchiveBacklog(b.projectRoot, b.workflowId)
+      .then(refreshBacklogs)
+      .catch(report);
+  };
+  // Issues added and deleted on the Board, each in a commit of the project's (GUI-016).
+  const addIssue = (b: BacklogInfo, issue: NewIssue) =>
+    EngineService.AddIssue(b.projectRoot, b.workflowId, issue)
+      .then(refreshBacklogs)
+      .catch((err) => {
+        report(err);
+        throw err;
+      });
+  const removeIssue = async (b: BacklogInfo, card: { id: string; title: string }) => {
+    if (!(await ask(t("board.removeAsk", { title: card.title, project: b.projectName })))) return;
+    EngineService.RemoveIssue(b.projectRoot, b.workflowId, card.id)
       .then(refreshBacklogs)
       .catch(report);
   };
@@ -1205,7 +1205,6 @@ export default function App() {
             page(`panes-${n}`, n === 1 ? t("app.layout.onePane") : t("app.layout.panesSideBySide", { count: n }), () => showWork(ws.chooseLayout(workRef.current, n)), { keywords: "workspace layout split columns grid" }),
           )),
       page("board", t("app.board"), () => setScreen({ kind: "board" }), { keywords: "cards overview columns kanban" }),
-      page("queue", t("app.queue"), () => setScreen({ kind: "queue" }), { keywords: "tasks later batch" }),
       page("providers", t("settings.page.providers"), () => setScreen({ kind: "providers" }), { keywords: "api keys models" }),
       page("profiles", t("settings.page.profiles"), () => setScreen({ kind: "profiles" }), { keywords: "harness agents" }),
       page("skills", t("settings.page.skills"), () => setScreen({ kind: "skills" })),
@@ -1710,7 +1709,6 @@ export default function App() {
             onSettings={() => (inSettings(screen.kind) ? leaveSettings() : setScreen(settingsScreen()))}
             attentionCount={attentionCount}
             onAttention={openAttention}
-            queueWaiting={queueWaiting}
             today={today}
             budgets={budgets}
             layout={work.layout}
@@ -1934,7 +1932,6 @@ export default function App() {
             requestAnimationFrame(() => document.getElementById("subscriptions")?.scrollIntoView({ block: "start" }));
           }} onError={report} settingsRevision={config?.revision} />
         )}
-        {screen.kind === "queue" && <Queue projects={projects} profiles={profiles} onOpen={openSession} onError={report} />}
         {screen.kind === "board" && (
           <Board
             backlogs={backlogs}
@@ -1957,6 +1954,8 @@ export default function App() {
             onStartWorkflow={() => setScreen({ kind: "new", workflow: config?.defaults.workflow || "plan-slice-afk" })}
             onHelp={() => setScreen({ kind: "help", topic: "workflows" })}
             onArchive={archiveBacklog}
+            onAddIssue={addIssue}
+            onRemoveIssue={removeIssue}
             backlogActions={backlogActions}
             onOpen={(id) => openSession(id)}
           />

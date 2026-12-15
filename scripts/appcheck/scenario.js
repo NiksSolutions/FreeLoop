@@ -85,15 +85,15 @@ await step("a session shows what it runs on", async () => {
 });
 
 // A profile on an agent with its own sign-in hides the provider, and says how to get it.
-// The sidebar's footer: the four layout icons sit under the four icons at the left of the
-// row above them, whether or not the bell is shown, and Help and Settings stack at the
-// right.
+// The sidebar's footer: the three icons at the left of the top row (the Queue's went on
+// 2026-12-15) sit over the first three of the four layout icons, whether or not the bell
+// is shown, and Help and Settings stack at the right.
 await step("the footer's icons line up, with Settings at the lower right", async () => {
   const centre = (e) => { const r = e.getBoundingClientRect(); return Math.round(r.left + r.width / 2); };
   const icons = [...document.querySelector(".footer-links").children].filter((e) => !e.classList.contains("footer-cost"));
-  const top = icons.slice(0, 4);
+  const top = icons.slice(0, 3);
   const layout = [...document.querySelectorAll(".layout-switch button")];
-  check("four icons and Help above, four layout icons below", icons.length === 5 && icons[4].classList.contains("footer-help") && layout.length === 4, `${icons.length} and ${layout.length}`);
+  check("three icons and Help above, four layout icons below", icons.length === 4 && icons[3].classList.contains("footer-help") && layout.length === 4, `${icons.length} and ${layout.length}`);
   check("each layout icon is under the one above it", top.every((e, i) => Math.abs(centre(e) - centre(layout[i])) <= 1), `${top.map(centre)} vs ${layout.map(centre)}`);
   const settings = document.querySelector(".footer-row .settings-link").getBoundingClientRect();
   const row = document.querySelector(".footer-row").getBoundingClientRect();
@@ -1102,28 +1102,18 @@ await step("the year at a glance", async () => {
   await until("the conversation", () => document.querySelector(".conversation"));
 });
 
-await step("the queue takes a task and holds it while paused", async () => {
-  // The queue has an icon of its own in the sidebar (GUI-016), which says how many tasks wait.
-  const icon = () => all(".footer-links button").find((b) => /^Queue\b/.test(b.getAttribute("aria-label") ?? ""));
-  check("the sidebar has a Queue icon", !!icon() && icon().getAttribute("aria-label") === "Queue" && !icon().querySelector(".footer-badge"), icon()?.getAttribute("aria-label"));
-  icon().click();
-  const page = await until("the queue page", () => [...document.querySelectorAll(".page h2")].find((h) => h.textContent === "Queue")?.closest(".page"), 8000);
-  if (withText("button", "Pause", page)) withText("button", "Pause", page).click();
-  await until("paused", () => page.querySelector('[role="status"]')?.textContent.startsWith("Paused"), 5000);
-  const box = page.querySelector('textarea[aria-label="Task"]');
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, "Write a haiku about queues");
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-  await sleep(50);
-  withText("button", "Add to queue", page).click();
-  const row = await until("the task listed", () => [...page.querySelectorAll(".queue-table tbody tr")].find((r) => r.textContent.includes("Write a haiku")), 5000);
-  check("a paused queue keeps the task waiting", row.textContent.includes("Waiting"), row.textContent);
-  check("the summary counts it", page.querySelector('[role="status"]').textContent.includes("1 waiting"), page.querySelector('[role="status"]').textContent);
-  const counted = await until("the icon's count", () => icon()?.querySelector(".footer-badge")?.textContent === "1" && icon(), 9000).catch(() => null);
-  check("the Queue icon counts the waiting task", !!counted && /1 task waiting/.test(counted.getAttribute("aria-label")), icon()?.getAttribute("aria-label"));
-  row.querySelector('button[aria-label^="Remove"]').click();
-  await until("the task removed", () => !page.textContent.includes("Write a haiku"), 5000);
-  await until("the icon's count gone", () => icon()?.getAttribute("aria-label") === "Queue", 9000).catch(() => {});
-  check("the Queue icon is plain again", icon()?.getAttribute("aria-label") === "Queue" && !icon().querySelector(".footer-badge"), icon()?.getAttribute("aria-label"));
+await step("Settings → Workflows pauses the sessions AFK runs start", async () => {
+  // The Queue page is gone (2026-12-15): the Board shows why an issue waits, and how many
+  // sessions runs start at once, and the pause, are in Settings → Workflows.
+  check("the sidebar has no Queue icon", !all(".footer-links button").some((b) => /^Queue\b/.test(b.getAttribute("aria-label") ?? "")), all(".footer-links button").map((b) => b.getAttribute("aria-label")).join(", "));
+  document.querySelector(".settings-link").click();
+  (await until("the Workflows page", () => withText(".settings-nav button", "Workflows"))).click();
+  const box = await until("the sessions card", () => document.querySelector('section[aria-label="Sessions for AFK runs"]'), 8000);
+  check("it says how many start at once", !!box.querySelector('input[type="number"]') && box.textContent.includes("At once"), box.textContent.slice(0, 120));
+  (await until("Pause", () => withText("button", "Pause", box), 4000)).click();
+  await until("paused", () => box.querySelector('[role="status"]')?.textContent === "Paused.", 5000);
+  check("Pause holds the sessions runs start", box.querySelector('[role="status"]')?.textContent === "Paused.");
+  document.querySelector(".settings-nav .settings-back").click();
   openSession("Check alpha");
   await until("the conversation", () => document.querySelector(".conversation"));
 });
@@ -1531,7 +1521,6 @@ await step("the attention view and the Board follow the language, without a relo
     const shown = await until("the Board in Dutch", () => heading(".board-page") === "Bord", 8000).catch(() => false);
     check("Nederlands turns the Board's heading Dutch", shown, heading(".board-page"));
     check("the Board's words are Dutch", boardText().includes("Niet vertrouwd: vertrouw het project om de backlog te zien."), boardText().slice(0, 100));
-    check("the Queue icon is Dutch", !!named(".footer-links button", "Wachtrij"), all(".footer-links button").map((b) => b.getAttribute("aria-label")).join(", "));
     await pick("en");
     named(".footer-links button", "Board").click();
     await until("the Board in English", () => heading(".board-page") === "Board", 8000).catch(() => {});
@@ -2835,7 +2824,7 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   check("Tab stays in the dialog", !!first && document.activeElement === first, document.activeElement?.outerHTML.slice(0, 80));
   check("the dialog says what it does first", dialog.textContent.includes("First slice"), dialog.textContent.slice(0, 160));
   check("the dialog offers the run's commands", dialog.textContent.includes("git commit *"), dialog.textContent.slice(0, 300));
-  const queuePaused = dialog.textContent.includes("The queue is paused");
+  const queuePaused = dialog.textContent.includes("Starting sessions is paused");
   const afkProfile = all("label", dialog).find((l) => l.textContent.startsWith("Profile for the issues"))?.querySelector("select");
   const reviewProfile = all("label", dialog).find((l) => l.textContent.startsWith("Profile for the reviews"))?.querySelector("select");
   setSelect(afkProfile, "afk-demo");
@@ -2901,20 +2890,16 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   // A card is compact: a title of at most two lines, the file only on hover.
   check("a card holds the title, one meta line and no file path", issueCard("001").querySelector(".issue-title")?.textContent === "First slice" && !issueCard("001").textContent.includes("backlog/issues") && issueCard("001").title.includes("backlog/issues/001-first-slice.md"), issueCard("001")?.title);
   check("a title is cut after two lines", getComputedStyle(issueCard("001").querySelector(".issue-title")).webkitLineClamp === "2");
-  // The queue step above left the queue paused, which holds the run's issues: the
-  // dialog said so, and the Queue page resumes it.
+  // The step that paused starting sessions holds the run's issues: the dialog said so,
+  // and Settings → Workflows resumes it.
   if (queuePaused) {
     // Starting shows the Board, where the run and its first issue say why nothing moves.
     // The run learns why on the schedule loop's next pass after queueing the issue, which
     // can be its 30-second tick.
     const waiting = await until("the run waiting", () => document.querySelector('[aria-label="Backlog of workflow"] .backlog-run-waiting')?.textContent, 35000);
-    check("the run says its issue waits for the paused queue", waiting.includes("001-first-slice waiting to start: the queue is paused"), waiting);
+    check("the run says its issue waits for the paused queue", waiting.includes("001-first-slice waiting to start: starting sessions is paused"), waiting);
     const firstCard = issueCard("001");
     check("the issue's card says so too", firstCard?.querySelector(".backlog-step-waiting")?.textContent.includes("AFK run: waiting to start"), firstCard?.textContent);
-    const queueIcon = all(".footer-links button").find((b) => /^Queue\b/.test(b.getAttribute("aria-label") ?? ""));
-    // The icon looks at the queue every few seconds.
-    await until("the icon's count", () => /waiting/.test(queueIcon?.getAttribute("aria-label") ?? ""), 12000).catch(() => {});
-    check("the Queue icon counts the run's issue waiting in the paused queue", /waiting/.test(queueIcon?.getAttribute("aria-label") ?? ""), queueIcon?.getAttribute("aria-label"));
     // Stopping the run while its issue waits for the queue puts the issue back in Backlog
     // with a red mark saying why (GUI-016); a new run that takes it up clears the mark.
     withText("button", "Stop", laneEl()).click();
@@ -2933,10 +2918,12 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
     await until("the dialog closed again", () => !document.querySelector(".afk-dialog"), 8000);
     await until("a newer run takes the issue up", () => column(issueCard("001")) === "Working" && !issueCard("001").querySelector(".issue-mark-stopped"), 40000);
     check("a newer run takes the issue up and the mark is gone", column(issueCard("001")) === "Working" && !issueCard("001").querySelector(".issue-mark-stopped"));
-    queueIcon.click();
-    const page = await until("the queue page", () => [...document.querySelectorAll(".page h2")].find((h) => h.textContent === "Queue")?.closest(".page"), 8000);
-    (await until("Resume", () => withText("button", "Resume", page), 4000)).click();
-    await until("resumed", () => !page.querySelector('[role="status"]')?.textContent.startsWith("Paused"), 5000);
+    document.querySelector(".settings-link").click();
+    (await until("the Workflows page", () => withText(".settings-nav button", "Workflows"))).click();
+    const box = await until("the sessions card", () => document.querySelector('section[aria-label="Sessions for AFK runs"]'), 8000);
+    (await until("Resume", () => withText("button", "Resume", box), 4000)).click();
+    await until("resumed", () => !box.querySelector('[role="status"]'), 5000);
+    document.querySelector(".settings-nav .settings-back").click();
     named(".footer-links button", "Board").click();
   }
   // The first issue's session asks the user a question (its issue says to), so its card
@@ -3122,8 +3109,8 @@ await step("the Board's rows collapse, a filter picks a project, and Done is cap
   check("a collapsed row keeps its header and counts", !!rowOf("pile").querySelector(".board-lane-title strong") && rowOf("pile").textContent.includes("2 open") && !!named("button", "Expand pile", rowOf("pile")), rowOf("pile").textContent.slice(0, 80));
   check("the other row is not folded", all(".board-col", rowOf("workflow")).length === 4);
   check("the choice is kept in the browser's storage", (() => { try { return JSON.parse(localStorage.getItem("freeloop:board-collapsed") ?? "[]").length === 1; } catch { return false; } })(), localStorage.getItem("freeloop:board-collapsed"));
-  named(".footer-links button", "Queue").click();
-  await until("the Queue", () => [...document.querySelectorAll(".page h2")].some((h) => h.textContent === "Queue"), 8000);
+  named(".footer-links button", "Usage").click();
+  await until("the usage page", () => document.querySelector(".usage-page"), 8000);
   named(".footer-links button", "Board").click();
   await until("the Board again", () => rowOf("pile"), 8000);
   check("it is still folded when the Board is opened again", all(".board-col", rowOf("pile")).length === 0 && !!named("button", "Expand pile", rowOf("pile")));
@@ -3240,6 +3227,42 @@ await step("a run works on two issues at once and merges them", async () => {
 // draw there (React's error 440; seen in 1.0.4): the review by a second agent read the
 // session's profile inside a state update, which React runs while it draws. No step
 // opened the Diff tab on changed files, so nothing saw it.
+// GUI-016: an issue is added to a row's Backlog and deleted from it on the Board, each
+// in a commit of the project's, so the row never says its backlog is uncommitted.
+await step("the Board adds an issue to a row's Backlog and deletes it", async () => {
+  named(".footer-links button", "Board").click();
+  const rowOf = (name) => document.querySelector(`.board-lane[aria-label="Backlog of ${name}"]`);
+  const lane = await until("the pile row", () => rowOf("pile"), 15000);
+  if (named("button", "Expand pile", lane)) named("button", "Expand pile", lane).click();
+  const backlogCol = await until("its Backlog", () => rowOf("pile").querySelector(".board-col-backlog"), 4000);
+  withText("button", "Add issue", backlogCol).click();
+  const form = await until("the form", () => rowOf("pile").querySelector(".board-add"), 4000);
+  check("a new issue is AFK unless chosen otherwise", form.querySelector('select[aria-label="Who does it"]')?.value === "afk");
+  const title = form.querySelector('input[aria-label="Title"]');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(title, "Check added issue");
+  title.dispatchEvent(new Event("input", { bubbles: true }));
+  await sleep(50);
+  withText("button", "Add issue", form).click();
+  const added = () => all(".board-col-backlog .backlog-card", rowOf("pile")).find((c) => c.textContent.includes("Check added issue"));
+  const card = await until("the new card in Backlog", added, 15000);
+  check("an added issue is a card in Backlog, and the form closes", !!card && !rowOf("pile").querySelector(".board-add"));
+  check("it was committed: the row does not say otherwise", !rowOf("pile").querySelector(".board-lane-title").textContent.includes("not committed"), rowOf("pile").querySelector(".board-lane-title").textContent);
+  // Deleting asks first. A served build has no native dialogs, so this answers that call.
+  let asked = 0;
+  const real = window.fetch;
+  window.fetch = (u, o) => {
+    if (decodeURIComponent(`${u}${o?.body ?? ""}`).includes("Delete the issue")) {
+      asked++;
+      return Promise.resolve(new Response(JSON.stringify("OK"), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }
+    return real(u, o);
+  };
+  named("button", "Delete Check added issue", card).click();
+  await until("the card gone", () => !added(), 15000).catch(() => {});
+  window.fetch = real;
+  check("deleting asks first, then the card is gone", asked === 1 && !added(), `asked ${asked} times`);
+});
+
 await step("the Diff tab draws a trusted project's changed files", async () => {
   openSession("Check pile");
   await until("the conversation", () => /Check pile/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane().querySelector(".conversation"), 8000);

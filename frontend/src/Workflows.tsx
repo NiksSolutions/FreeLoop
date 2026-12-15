@@ -35,6 +35,34 @@ function stageLine(kind: string, mode?: string, skill?: string): string {
   return action;
 }
 
+// The sessions AFK runs start go through a queue (SES-025): this many at once, under
+// the agents' account limits and the budgets, and none while paused. Why an issue
+// waits shows on its Board card.
+function RunSessions({ onError }: { onError: (err: unknown) => void }) {
+  const [q, setQ] = useState<{ paused: boolean; limit: number } | null>(null);
+  const take = (v: unknown) => setQ(v as { paused: boolean; limit: number });
+  const failed = useEffectEvent((err: unknown) => onError(err));
+  useEffect(() => {
+    EngineService.Queue().then(take).catch(failed);
+  }, []);
+  if (!q) return null;
+  const limit = q.limit > 0 ? q.limit : 3;
+  return (
+    <section className="card" aria-label={t("queue.title")}>
+      <h3>{t("queue.title")}</h3>
+      <p className="muted">{t("queue.intro")}</p>
+      <div className="row wrap">
+        <label className="row">
+          {t("queue.atOnce")}
+          <input type="number" min={1} max={20} value={limit} onChange={(e) => EngineService.SetQueue(q.paused, Number(e.target.value)).then(take).catch(onError)} style={{ width: "4em" }} />
+        </label>
+        <button onClick={() => EngineService.SetQueue(!q.paused, q.limit).then(take).catch(onError)}>{q.paused ? t("queue.resume") : t("queue.pause")}</button>
+        {q.paused && <span role="status">{t("queue.paused")}</span>}
+      </div>
+    </section>
+  );
+}
+
 export default function Workflows({ config, version, onSaved, onError }: Props) {
   const [list, setList] = useState<WorkflowStatus[] | null>(null);
   const [installing, setInstalling] = useState("");
@@ -82,6 +110,7 @@ export default function Workflows({ config, version, onSaved, onError }: Props) 
 
   return (
     <section className="page">
+      <RunSessions onError={onError} />
       <h2>{t("settings.page.workflows")}</h2>
       <p className="muted">{t("workflows.intro")}</p>
       <div className="card form">

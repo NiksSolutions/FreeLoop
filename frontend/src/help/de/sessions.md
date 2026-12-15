@@ -51,7 +51,6 @@ Um die Arbeit zurückzuholen, sie committen und dann im Tab „Diff“ **Zusamme
 | --- | --- |
 | Bereiche | Die Schaltflächen unten in der Seitenleiste zeigen eine bis vier Sitzungen. Eine Sitzung hineinziehen oder mit ⌘-Klick anklicken. |
 | Board | Eine Karte je Issue aus dem Backlog eines Arbeitsablaufs, eine Zeile je Projekt: Backlog, In Arbeit, In Prüfung, Erledigt. |
-| Warteschlange | Aufgaben, die als Sitzungen starten, sobald Platz ist. Ihr Symbol in der Seitenleiste zeigt, wie viele warten. |
 | Braucht Aufmerksamkeit (⌘0) | Alles, was auf eine Antwort wartet, über alle Projekte hinweg. J und K wechseln zwischen den Anfragen. |
 
 ![Braucht Aufmerksamkeit, mit einer wartenden Anfrage](attention)

@@ -42,7 +42,7 @@ blockedBy: [001-store-a-draft]
 ---
 ```
 
-The **Board** shows a row for each trusted project that has a backlog, with a card for each issue in four columns: **Backlog**, **Working**, **In review** and **Done**. A card shows its title, its number, whether an agent (AFK) or a person does it, and in Backlog what it waits on. An issue the app can't read counts as one for a person. A project that has a backlog folder but that you have not trusted shows a row with a **Trust project** button; nothing in its folder is read until you trust it. With no backlog anywhere, the Board says so and offers **Start a workflow…**. Click a card for its panel: the issue's text, its file, what it waits on and holds up, and the sessions that worked on it, each of which opens. The panel only shows; Escape closes it. The Board only shows where each issue stands, from its file and the run; you don't move cards. Ordinary sessions are not on it: they are in the sidebar.
+The **Board** shows a row for each trusted project that has a backlog, with a card for each issue in four columns: **Backlog**, **Working**, **In review** and **Done**. A card shows its title, its number, whether an agent (AFK) or a person does it, and in Backlog what it waits on. An issue the app can't read counts as one for a person. A project that has a backlog folder but that you have not trusted shows a row with a **Trust project** button; nothing in its folder is read until you trust it. With no backlog anywhere, the Board says so and offers **Start a workflow…**. Click a card for its panel: the issue's text, its file, what it waits on and holds up, and the sessions that worked on it, each of which opens. The panel only shows; Escape closes it. Where each issue stands comes from its file and the run, so you don't move cards. **Add issue** at the top of a row's Backlog writes a new issue (its title, AFK or Human, what it waits on and its text) as the backlog's next file, and **Delete** on a Backlog card no run works on takes it out; each is a commit of its own, which git history keeps. Ordinary sessions are not on it: they are in the sidebar.
 
 When an agent working on an issue needs you, its card stays in **Working** with a strong **Waiting for you** mark, and the request, an approval or a question, is on the card: answer it there, or choose **Open its session**. The Board's header counts such issues, and clicking it takes you to the first.
 
@@ -67,7 +67,7 @@ A schedule can start a run overnight: in **Settings → Schedules**, choose **An
 
 ### Several issues at once
 
-Set **Issues at once** in the run's dialog above 1, up to the queue's limit, and the run works on that many unblocked issues side by side.
+Set **Issues at once** in the run's dialog above 1, up to **Sessions at once** in Settings → Workflows, and the run works on that many unblocked issues side by side.
 
 - Each issue gets a fresh worktree and branch of its own, started from the run's branch. The run's branch belongs to a session named **AFK run: <project>**, which does no work itself.
 - When an issue is done and reviewed, it joins the run's branch. If nothing else came in between, the app moves the branch forward. Otherwise a merge session merges it, resolves conflicts and runs the tests; the card says **Waiting to merge**, then **Merging into the run**.

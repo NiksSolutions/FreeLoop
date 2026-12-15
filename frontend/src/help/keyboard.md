@@ -19,7 +19,7 @@ Before you type, it lists four sections:
 | Waiting for you | Approvals that need an answer |
 | Actions | For example New session and Try the demo |
 | Recent sessions | Your latest five |
-| Go to | Pages such as Board, Queue, Providers, Profiles, Policy and Settings |
+| Go to | Pages such as Board, Providers, Profiles, Policy and Settings |
 
 Type to search. This session holds what the open session offers, such as Stop the turn, Show approvals and Continue with another profile. Help finds the pages of this help.
 

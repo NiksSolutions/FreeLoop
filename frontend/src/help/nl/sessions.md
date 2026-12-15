@@ -51,7 +51,6 @@ Om het werk terug te halen: het committen en daarna **Samenvoegen…** kiezen op
 | --- | --- |
 | Panelen | De knoppen onderaan de zijbalk tonen één tot vier sessies. Een sessie erin slepen, of er met ⌘-klik op klikken. |
 | Bord | Eén kaart per issue uit de backlog van een werkstroom, een rij per project: Backlog, In behandeling, In beoordeling, Klaar. |
-| Wachtrij | Taken die als sessie starten zodra er ruimte is. Het pictogram in de zijbalk toont hoeveel er wachten. |
 | Vraagt aandacht (⌘0) | Alles wat op een antwoord wacht, over alle projecten heen. J en K gaan van verzoek naar verzoek. |
 
 ![Vraagt aandacht, met een wachtend verzoek](attention)

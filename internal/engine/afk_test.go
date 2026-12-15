@@ -314,7 +314,7 @@ func TestAFKRunStop(t *testing.T) {
 	// The run says why its issue has not started, for the Board.
 	for deadline := time.Now().Add(5 * time.Second); ; {
 		runs, _ := e.AFKRuns(ctx)
-		if runs[0].Steps[0].Waiting == "the queue is paused" {
+		if runs[0].Steps[0].Waiting == "starting sessions is paused in Settings → Workflows" {
 			break
 		}
 		if time.Now().After(deadline) {

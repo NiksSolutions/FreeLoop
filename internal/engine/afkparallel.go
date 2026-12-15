@@ -404,9 +404,9 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 	t := q.Tasks[i]
 	waiting := ""
 	if t.State == config.TaskWaiting {
-		waiting = cmp.Or(t.Note, "waiting for room in the queue")
+		waiting = cmp.Or(t.Note, "waiting for room: the sessions at once are in use")
 		if q.Paused {
-			waiting = "the queue is paused"
+			waiting = "starting sessions is paused in Settings → Workflows"
 		}
 	}
 	if waiting != s.Waiting || (t.SessionID != "" && s.MergeID == "" && t.State != config.TaskWaiting) {

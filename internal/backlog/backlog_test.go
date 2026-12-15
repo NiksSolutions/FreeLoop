@@ -3,6 +3,7 @@ package backlog
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -148,5 +149,25 @@ func TestTheProjectsBacklogReads(t *testing.T) {
 		if is := ParseIssue(filepath.ToSlash(f), b); is.Problem != "" {
 			t.Errorf("%s: %s", filepath.Base(f), is.Problem)
 		}
+	}
+}
+
+// GUI-016: an issue added on the Board takes the next number, a slug of its title, and
+// a file the reader takes back as written, a title with YAML's own characters included.
+func TestNewIssue(t *testing.T) {
+	issues := []Issue{{ID: "007-old"}, {ID: "012-newest"}, {ID: "notes"}}
+	if got := NextID(issues, "Fix: the login form's \"Save\" button!"); got != "013-fix-the-login-form-s-save-button" {
+		t.Errorf("NextID = %q", got)
+	}
+	if got := NextID(nil, "¿?"); got != "001-issue" {
+		t.Errorf("NextID of nothing = %q", got)
+	}
+	b := NewFile("Fix: a #title", TypeAFK, []string{"012-newest"}, "## What\nIt works.\n")
+	is := ParseIssue("backlog/issues/013-fix.md", b)
+	if is.Title != "Fix: a #title" || is.Type != TypeAFK || is.Status != StatusOpen || !slices.Equal(is.BlockedBy, []string{"012-newest"}) || is.Problem != "" {
+		t.Errorf("parsed back = %+v\n%s", is, b)
+	}
+	if !strings.HasSuffix(string(b), "\n\n## What\nIt works.\n") {
+		t.Errorf("file = %q", b)
 	}
 }

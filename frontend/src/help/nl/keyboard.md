@@ -19,7 +19,7 @@ Vóór het typen toont het vier onderdelen:
 | Wacht op antwoord | Goedkeuringen die een antwoord nodig hebben |
 | Acties | Bijvoorbeeld Nieuwe sessie en Demo proberen |
 | Recente sessies | De vijf nieuwste |
-| Navigeren naar | Pagina's zoals Bord, Wachtrij, Aanbieders, Profielen, Beleid en Instellingen |
+| Navigeren naar | Pagina's zoals Bord, Aanbieders, Profielen, Beleid en Instellingen |
 
 Typen zoekt. Het onderdeel Deze sessie bevat wat de open sessie aanbiedt, zoals Beurt stoppen, Goedkeuringen tonen en Verdergaan met een ander profiel. Het onderdeel Help vindt de pagina's van deze help.
 

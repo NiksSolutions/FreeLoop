@@ -111,8 +111,8 @@ test("git merge is offered only for several issues at once", () => {
   assert.deepEqual(defaultAllow(commandsFor(cmds, 2)), ["git commit *", "git merge *"]);
   assert.equal(commandFrom("merge"), "for merging the issues' branches");
   assert.equal(stepLabel({ issue: "x", title: "x", state: "merging" }), "merging into the run");
-  assert.equal(stepLabel({ issue: "x", title: "x", state: "merging", waiting: "the queue is paused" }), "waiting to start: the queue is paused");
-  const run = { state: "running", steps: [{ issue: "001-store", title: "Store", state: "merging", waiting: "the queue is paused" }] };
+  assert.equal(stepLabel({ issue: "x", title: "x", state: "merging", waiting: "starting sessions is paused in Settings → Workflows" }), "waiting to start: starting sessions is paused in Settings → Workflows");
+  const run = { state: "running", steps: [{ issue: "001-store", title: "Store", state: "merging", waiting: "starting sessions is paused in Settings → Workflows" }] };
   assert.equal(waitingStep(run)?.issue, "001-store");
 });
 

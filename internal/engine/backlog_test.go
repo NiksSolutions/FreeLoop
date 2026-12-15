@@ -292,3 +292,43 @@ func TestIssueDetail(t *testing.T) {
 		t.Errorf("sessions = %+v", d.Sessions)
 	}
 }
+
+// GUI-016: issues are added and removed on the Board. An added one takes the next
+// number, in a commit of its own, so a run can take it up at once; a removed one leaves
+// in a commit of its own that history keeps, unless another issue waits on it.
+func TestAddAndRemoveIssues(t *testing.T) {
+	ctx := context.Background()
+	e, _ := queueEngine(t)
+	root := backlogRepo(t)
+	e.AddProject(ctx, root)
+	e.SetProjectTrust(ctx, root, true)
+	if _, err := e.AddIssue(ctx, root, "", NewIssue{Title: "Export", Type: "afk", BlockedBy: []string{"009-gone"}}); err == nil {
+		t.Error("an issue waiting on one that does not exist was added")
+	}
+	is, err := e.AddIssue(ctx, root, "", NewIssue{Title: "Export drafts as PDF", Type: "afk", BlockedBy: []string{"002-search"}, Body: "## What\nA PDF.\n"})
+	if err != nil || is.ID != "003-export-drafts-as-pdf" || is.Path != "backlog/issues/003-export-drafts-as-pdf.md" {
+		t.Fatalf("added %+v, %v", is, err)
+	}
+	if st := gitIn(t, root, "status", "--porcelain"); strings.TrimSpace(st) != "" || !strings.Contains(gitIn(t, root, "log", "-1", "--format=%s"), "Add backlog issue 003-export-drafts-as-pdf") {
+		t.Errorf("the new issue was not committed alone: %q", st)
+	}
+	info, _ := e.Backlog(ctx, root, "")
+	if info.Uncommitted || len(info.Issues) != 3 {
+		t.Errorf("backlog after adding: %+v", info)
+	}
+	if err := e.RemoveIssue(ctx, root, "", "002-search"); err == nil || !strings.Contains(err.Error(), "003-export-drafts-as-pdf") {
+		t.Errorf("an issue another waits on was removed: %v", err)
+	}
+	if err := e.RemoveIssue(ctx, root, "", "003-export-drafts-as-pdf"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "backlog", "issues", "003-export-drafts-as-pdf.md")); !os.IsNotExist(err) {
+		t.Error("the removed issue is still there")
+	}
+	if got := gitIn(t, root, "show", "HEAD^:backlog/issues/003-export-drafts-as-pdf.md"); !strings.Contains(got, "A PDF.") {
+		t.Errorf("git history does not keep it: %q", got)
+	}
+	if st := gitIn(t, root, "status", "--porcelain"); strings.TrimSpace(st) != "" {
+		t.Errorf("the removal was not committed: %s", st)
+	}
+}

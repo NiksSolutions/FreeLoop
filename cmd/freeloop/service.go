@@ -804,6 +804,16 @@ func (s *EngineService) ArchiveBacklog(ctx context.Context, root, workflowID str
 	return s.eng.ArchiveBacklog(ctx, root, workflowID)
 }
 
+// AddIssue and RemoveIssue change a backlog from the Board, each in a commit (GUI-016).
+func (s *EngineService) AddIssue(ctx context.Context, root, workflowID string, n engine.NewIssue) (string, error) {
+	is, err := s.eng.AddIssue(ctx, root, workflowID, n)
+	return is.ID, err
+}
+
+func (s *EngineService) RemoveIssue(ctx context.Context, root, workflowID, issueID string) error {
+	return s.eng.RemoveIssue(ctx, root, workflowID, issueID)
+}
+
 // PrepareAFK says what an AFK run would do, StartAFK starts one, and the rest
 // follow, pause, stop and QA them (WFL-005, WFL-006).
 func (s *EngineService) PrepareAFK(ctx context.Context, root, workflowID string) (engine.AFKPlan, error) {
@@ -889,17 +899,6 @@ func (s *EngineService) OptimizerSavings(ctx context.Context, sessionID string) 
 
 // Queue returns the queue of tasks (SES-025).
 func (s *EngineService) Queue() (config.Queue, error) { return s.eng.Queue() }
-
-// AddTask puts a task at the end of the queue.
-func (s *EngineService) AddTask(t config.Task) (config.Queue, error) { return s.eng.AddTask(t) }
-
-// MoveTask moves a task by places in the queue.
-func (s *EngineService) MoveTask(id string, by int) (config.Queue, error) {
-	return s.eng.MoveTask(id, by)
-}
-
-// RemoveTask takes a task off the queue.
-func (s *EngineService) RemoveTask(id string) (config.Queue, error) { return s.eng.RemoveTask(id) }
 
 // SetQueue pauses or resumes the queue and sets how many tasks run at once.
 func (s *EngineService) SetQueue(paused bool, limit int) (config.Queue, error) {

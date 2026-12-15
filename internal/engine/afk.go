@@ -884,9 +884,9 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 	t := q.Tasks[i]
 	if t.State == config.TaskWaiting {
 		// Why it has not started, on the run where the Board shows it.
-		waiting := cmp.Or(t.Note, "waiting for room in the queue")
+		waiting := cmp.Or(t.Note, "waiting for room: the sessions at once are in use")
 		if q.Paused {
-			waiting = "the queue is paused"
+			waiting = "starting sessions is paused in Settings → Workflows"
 		}
 		if waiting != s.Waiting {
 			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = waiting })

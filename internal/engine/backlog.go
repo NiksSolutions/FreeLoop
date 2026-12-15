@@ -228,28 +228,9 @@ type ArchiveResult struct {
 // names in blockedBy stays, so that issue does not wait on a missing one for ever.
 func (e *Engine) ArchiveBacklog(ctx context.Context, root, workflowID string) (ArchiveResult, error) {
 	res := ArchiveResult{Moved: []string{}, Left: []string{}}
-	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(root))
-	if err != nil {
-		// A worktree's root is not a project's: find the project it belongs to.
-		project, err = e.projectOfWorktree(ctx, root)
-		if err != nil {
-			return res, err
-		}
-	}
-	w, err := e.backlogWorkflow(project, workflowID)
+	_, info, env, err := e.changeBacklog(ctx, root, workflowID)
 	if err != nil {
 		return res, err
-	}
-	info, err := e.projectBacklog(ctx, project, root, w)
-	if err != nil {
-		return res, err
-	}
-	env, err := e.localEnv(root, nil)
-	if err != nil {
-		return res, err
-	}
-	if why := blocked(ctx, env); why != "" {
-		return res, errors.New(why)
 	}
 	var paths []string
 	take, kept := backlog.Archivable(info.Issues)
@@ -293,6 +274,118 @@ func (e *Engine) ArchiveBacklog(ctx context.Context, root, workflowID string) (A
 	head, _ := git(ctx, env, "rev-parse", "--short", "HEAD")
 	res.Moved, res.Commit = move, strings.TrimSpace(head)
 	return res, nil
+}
+
+// changeBacklog is what changing a project's backlog in git needs: its workflow, the
+// backlog as it is, and the project as an environment git may run in.
+func (e *Engine) changeBacklog(ctx context.Context, root, workflowID string) (config.Workflow, BacklogInfo, environment.Environment, error) {
+	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(root))
+	if err != nil {
+		// A worktree's root is not a project's: find the project it belongs to.
+		if project, err = e.projectOfWorktree(ctx, root); err != nil {
+			return config.Workflow{}, BacklogInfo{}, nil, err
+		}
+	}
+	w, err := e.backlogWorkflow(project, workflowID)
+	if err != nil {
+		return w, BacklogInfo{}, nil, err
+	}
+	info, err := e.projectBacklog(ctx, project, root, w)
+	if err != nil {
+		return w, info, nil, err
+	}
+	env, err := e.localEnv(root, nil)
+	if err != nil {
+		return w, info, nil, err
+	}
+	if why := blocked(ctx, env); why != "" {
+		return w, info, nil, errors.New(why)
+	}
+	return w, info, env, nil
+}
+
+// NewIssue is an issue the user writes on the Board (GUI-016).
+type NewIssue struct {
+	Title string `json:"title"`
+	// Type is afk or human.
+	Type      string   `json:"type"`
+	BlockedBy []string `json:"blockedBy"`
+	Body      string   `json:"body"`
+}
+
+// AddIssue writes an issue into the project's backlog under the next number and
+// commits that file alone, since a run refuses a backlog with changes not committed.
+func (e *Engine) AddIssue(ctx context.Context, root, workflowID string, n NewIssue) (backlog.Issue, error) {
+	n.Title = strings.TrimSpace(n.Title)
+	if n.Title == "" {
+		return backlog.Issue{}, errors.New("an issue needs a title")
+	}
+	if n.Type != backlog.TypeAFK && n.Type != backlog.TypeHuman {
+		return backlog.Issue{}, fmt.Errorf("type %q is not afk or human", n.Type)
+	}
+	w, info, env, err := e.changeBacklog(ctx, root, workflowID)
+	if err != nil {
+		return backlog.Issue{}, err
+	}
+	issues := make([]backlog.Issue, len(info.Issues))
+	for i, it := range info.Issues {
+		issues[i] = it.Issue
+	}
+	for _, id := range n.BlockedBy {
+		if !slices.ContainsFunc(issues, func(is backlog.Issue) bool { return is.ID == id }) {
+			return backlog.Issue{}, fmt.Errorf("there is no issue %s to wait on", id)
+		}
+	}
+	id := backlog.NextID(issues, n.Title)
+	rel := path.Join(w.BacklogDir(), backlog.IssuesDir, id+".md")
+	b := backlog.NewFile(n.Title, n.Type, n.BlockedBy, n.Body)
+	if _, err := env.FS().Stat(rel); err == nil {
+		return backlog.Issue{}, fmt.Errorf("%s is there already", rel)
+	}
+	if err := env.FS().WriteFile(rel, b); err != nil {
+		return backlog.Issue{}, err
+	}
+	if _, err := gitOK(ctx, env, "add", "--", rel); err != nil {
+		return backlog.Issue{}, err
+	}
+	if _, err := gitOK(ctx, env, "commit", "--quiet", "-m", "Add backlog issue "+id, "--", rel); err != nil {
+		return backlog.Issue{}, err
+	}
+	return backlog.ParseIssue(rel, b), nil
+}
+
+// RemoveIssue takes an open issue out of the backlog in a commit of its own, which git
+// history keeps, as ArchiveBacklog does for done ones. It refuses one a run works on,
+// one another open issue waits on, and one not committed as it is.
+func (e *Engine) RemoveIssue(ctx context.Context, root, workflowID, issueID string) error {
+	_, info, env, err := e.changeBacklog(ctx, root, workflowID)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(info.Issues, func(it backlog.Item) bool { return it.ID == issueID })
+	if i < 0 {
+		return fmt.Errorf("there is no issue %s", issueID)
+	}
+	it := info.Issues[i]
+	if it.Status == backlog.StatusDone {
+		return errors.New("a done issue leaves with Archive")
+	}
+	if r := info.Run; r != nil && r.Active() && slices.ContainsFunc(r.Steps, func(s config.AFKStep) bool { return s.Issue == issueID && s.State != config.StepFailed }) {
+		return errors.New("an AFK run is working on it; stop the run first")
+	}
+	if len(it.Blocks) > 0 {
+		return fmt.Errorf("%s still waits on it", strings.Join(it.Blocks, ", "))
+	}
+	tracked, _ := git(ctx, env, "ls-files", "--", it.Path)
+	changed, _ := git(ctx, env, "status", "--porcelain", "--", it.Path)
+	if strings.TrimSpace(tracked) == "" || strings.TrimSpace(changed) != "" {
+		return fmt.Errorf("%s is not committed as it is; commit it first", it.Path)
+	}
+	if _, err := gitOK(ctx, env, "rm", "--quiet", "--", it.Path); err != nil {
+		return err
+	}
+	_, err = gitOK(ctx, env, "commit", "--quiet", "-m", "Remove backlog issue "+issueID+"\n\nIt stays in git history.", "--", it.Path)
+	return err
 }
 
 // projectOfWorktree finds the project a session's worktree folder belongs to.

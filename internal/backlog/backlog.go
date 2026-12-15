@@ -5,8 +5,10 @@ package backlog
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -364,4 +366,47 @@ func Finished(prds []PRD, items []Item) []PRD {
 		}
 	}
 	return out
+}
+
+// NextID names a new issue as the backlog's own are named: the number after the
+// highest in issues, in three digits, then its title in lower case with dashes.
+// shortcut: an archived issue's number can come again, since only the tree is read; read
+// git history too if two issues of one number ever confuse a run's records.
+func NextID(issues []Issue, title string) string {
+	n := 0
+	for _, is := range issues {
+		digits := len(is.ID) - len(strings.TrimLeft(is.ID, "0123456789"))
+		if v, err := strconv.Atoi(is.ID[:digits]); err == nil && v > n {
+			n = v
+		}
+	}
+	var slug strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(title) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			if dash && slug.Len() > 0 {
+				slug.WriteByte('-')
+			}
+			slug.WriteRune(r)
+			dash = false
+		} else {
+			dash = true
+		}
+		if slug.Len() >= 48 {
+			break
+		}
+	}
+	return fmt.Sprintf("%03d-%s", n+1, cmp.Or(slug.String(), "issue"))
+}
+
+// NewFile is a new issue's file: frontmatter that ParseIssue reads back as written,
+// then its text.
+func NewFile(title, typ string, blockedBy []string, body string) []byte {
+	fm, _ := yaml.Marshal(struct {
+		Title     string   `yaml:"title"`
+		Status    string   `yaml:"status"`
+		Type      string   `yaml:"type"`
+		BlockedBy []string `yaml:"blockedBy"`
+	}{title, StatusOpen, typ, append([]string{}, blockedBy...)})
+	return fmt.Appendf(nil, "---\n%s---\n\n%s\n", fm, strings.TrimSpace(body))
 }

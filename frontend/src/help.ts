@@ -10,7 +10,6 @@ export type HelpPlace =
   | "demo"
   | "new"
   | "board"
-  | "queue"
   | "attention"
   | "providers"
   | "profiles"
@@ -42,7 +41,7 @@ export interface HelpTopic {
 // then the settings, then what to do when something goes wrong.
 const TOPICS: { slug: string; title: PlainKey; opens: { label: PlainKey; place: HelpPlace }[] }[] = [
   { slug: "getting-started", title: "help.topic.gettingStarted", opens: [{ label: "help.open.demo", place: "demo" }, { label: "help.open.providers", place: "providers" }] },
-  { slug: "sessions", title: "help.topic.sessions", opens: [{ label: "help.open.new", place: "new" }, { label: "help.open.board", place: "board" }, { label: "help.open.queue", place: "queue" }] },
+  { slug: "sessions", title: "help.topic.sessions", opens: [{ label: "help.open.new", place: "new" }, { label: "help.open.board", place: "board" }] },
   { slug: "agents-and-profiles", title: "help.topic.agentsAndProfiles", opens: [{ label: "help.open.profiles", place: "profiles" }] },
   { slug: "permissions", title: "help.topic.permissions", opens: [{ label: "help.open.rules", place: "rules" }, { label: "help.open.permissions", place: "permissions" }] },
   { slug: "providers", title: "help.topic.providers", opens: [{ label: "help.open.providers", place: "providers" }] },

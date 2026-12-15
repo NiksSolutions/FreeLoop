@@ -19,7 +19,7 @@ Vor dem Tippen zeigt sie vier Abschnitte:
 | Wartet auf Antwort | Freigaben, die eine Antwort brauchen |
 | Aktionen | Zum Beispiel Neue Sitzung und Demo ausprobieren |
 | Letzte Sitzungen | Die fünf neuesten |
-| Wechseln zu | Seiten wie Board, Warteschlange, Anbieter, Profile, Richtlinie und Einstellungen |
+| Wechseln zu | Seiten wie Board, Anbieter, Profile, Richtlinie und Einstellungen |
 
 Tippen sucht. Der Abschnitt Diese Sitzung enthält, was die offene Sitzung anbietet, etwa Runde stoppen, Freigaben zeigen und Fortfahren mit einem anderen Profil. Der Abschnitt Hilfe findet die Seiten dieser Hilfe.
 
