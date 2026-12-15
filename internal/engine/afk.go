@@ -1168,11 +1168,16 @@ const lockWait = 10 * time.Second
 // process holds the index. A lock that stays still fails, with git's words.
 func gitOKWaiting(ctx context.Context, env environment.Environment, args ...string) (string, error) {
 	deadline := time.Now().Add(lockWait)
+	var locked error
 	for {
 		out, err := gitOK(ctx, env, args...)
+		if err != nil && locked != nil && ctx.Err() != nil {
+			return out, locked // cut off while it waited: the lock is why
+		}
 		if err == nil || !strings.Contains(err.Error(), "index.lock") || time.Now().After(deadline) {
 			return out, err
 		}
+		locked = err
 		select {
 		case <-ctx.Done():
 			return out, err
