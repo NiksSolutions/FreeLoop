@@ -226,6 +226,22 @@
 }
 
 /* Skills (SKL-002) */
+/* A skill's row wraps, so what Test… and Check for updates open takes a line of its own
+   under it; as a column beside it, it made the row wider than the page. */
+.provider-list li.skill {
+  flex-wrap: wrap;
+}
+
+.skill > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.skill-update,
+.skill-test {
+  flex-basis: 100%;
+}
+
 .skill-switches {
   display: flex;
   flex-direction: column;

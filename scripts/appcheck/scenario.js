@@ -3065,6 +3065,24 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   check("QA done on the Board takes the issue off Needs attention", qa().length === 1 && qa()[0].textContent.includes("Second slice"), qa().map((q) => q.textContent.slice(0, 60)).join(" | "));
 });
 
+// SKL-002, SKL-007: what a skill's Test… opens takes a line of its own under the skill,
+// not a column beside it, which made the row wider than the page: the page scrolled
+// sideways and every card's left edge was cut off (2026-12-15, from the user's screenshot).
+await step("a skill's test opens under it, and the page keeps its width", async () => {
+  document.querySelector(".settings-link").click();
+  (await until("the Skills page", () => withText(".settings-nav button", "Skills"))).click();
+  const row = await until("a skill's row", () => all(".card.skill").find((c) => c.querySelector("strong")?.textContent === "grill-the-brief"), 8000);
+  withText("button", "Test…", row).click();
+  const form = await until("the test's form", () => row.querySelector(".skill-test"), 4000);
+  const page = row.closest(".page");
+  const card = row.getBoundingClientRect(), f = form.getBoundingClientRect(), about = row.firstElementChild.getBoundingClientRect();
+  check("the form is under the skill and inside its card", f.top >= about.bottom - 1 && f.left <= about.left + 1 && f.right <= card.right + 1, JSON.stringify({ form: [f.left, f.top, f.right], about: [about.left, about.bottom], card: card.right }));
+  check("the page does not scroll sideways", page.scrollWidth <= page.clientWidth + 1, `${page.scrollWidth} in ${page.clientWidth}`);
+  withText("button", "Test…", row).click();
+  await until("the form closed", () => !row.querySelector(".skill-test"), 4000);
+  document.querySelector(".settings-nav .settings-back").click();
+});
+
 // GUI-016: a row folds away under its header and stays folded, a filter picks one project,
 // and Done shows its last five with a way to all of them. The check's other project has
 // seven finished issues; the workflow's row is the other row.
