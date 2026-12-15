@@ -1,6 +1,6 @@
 ---
 title: Remember added folders for a project
-status: open
+status: done
 type: afk
 blockedBy: [095-a-session-reaches-an-added-folder]
 prd: session-settings
@@ -17,3 +17,8 @@ Each added folder has "Remember for this project". The project's next sessions s
 
 ## Notes
 - On the project row, like its default profile and environment (PRD decision 4).
+
+## Done
+- The list is `Project.Folders`, a column of the project's row that only `Store.SetProjectFolders` writes, so saving the project's other settings keeps it; `Engine.RememberFolder` sets it from a session's Settings tab, where each added folder has "Remember for this project" and a remembered folder the session does not have is listed with Forget.
+- `CreateSession` gives a new session its project's folders through `rememberedFor`, each checked as `AddFolder` checks it; one gone or under a never-readable place is left out with a notice, a session that cannot take folders gets a notice instead, and a helper takes none.
+- The new-session form lists the project's remembered folders, "where the session can take them": the form does not know the session's agent and environment are ones that can.

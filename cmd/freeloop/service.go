@@ -88,6 +88,12 @@ func (s *EngineService) RemoveSessionFolder(ctx context.Context, sessionID, path
 	return s.eng.RemoveFolder(ctx, sessionID, path)
 }
 
+// RememberSessionFolder keeps one of a session's added folders for its project's next
+// sessions, or forgets it (issue 097).
+func (s *EngineService) RememberSessionFolder(ctx context.Context, sessionID, path string, remember bool) (engine.SessionFolders, error) {
+	return s.eng.RememberFolder(ctx, sessionID, path, remember)
+}
+
 // Schedules lists scheduled and recurring sessions (SES-012).
 func (s *EngineService) Schedules() ([]engine.ScheduleInfo, error) { return s.eng.Schedules() }
 

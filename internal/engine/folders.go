@@ -25,15 +25,73 @@ type SessionFolders struct {
 	Folders []string `json:"folders"`
 	// Refusal says why this session cannot take another folder; "" when it can.
 	Refusal string `json:"refusal"`
+	// Remembered are the folders the session's project gives its next sessions
+	// (issue 097).
+	Remembered []string `json:"remembered"`
 }
 
-// SessionFolders returns a session's added folders and whether it can take more.
+// SessionFolders returns a session's added folders, whether it can take more, and
+// those remembered for its project.
 func (e *Engine) SessionFolders(ctx context.Context, sid string) (SessionFolders, error) {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
 		return SessionFolders{}, err
 	}
-	return SessionFolders{Folders: slices.Clone(ses.Folders), Refusal: e.foldersRefusal(ses)}, nil
+	out := SessionFolders{Folders: slices.Clone(ses.Folders), Refusal: e.foldersRefusal(ses), Remembered: []string{}}
+	if p, err := e.store.GetProject(ctx, ses.ProjectID); err == nil {
+		out.Remembered = p.Folders
+	}
+	return out, nil
+}
+
+// RememberFolder keeps one of a session's added folders for its project's next
+// sessions, or forgets it (issue 097). The list is in the app's data, on the project's
+// row, never in the repository; sessions that have the folder keep it either way.
+func (e *Engine) RememberFolder(ctx context.Context, sid, path string, remember bool) (SessionFolders, error) {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return SessionFolders{}, err
+	}
+	p, err := e.store.GetProject(ctx, ses.ProjectID)
+	if err != nil {
+		return SessionFolders{}, err
+	}
+	same := func(f string) bool { return sameFolder(f, path) }
+	folders := slices.DeleteFunc(slices.Clone(p.Folders), same)
+	if remember {
+		i := slices.IndexFunc(ses.Folders, same)
+		if i < 0 {
+			return SessionFolders{}, fmt.Errorf("this session has no folder %s to remember", path)
+		}
+		folders = append(folders, ses.Folders[i])
+	}
+	if err := e.store.SetProjectFolders(ctx, p.ID, folders); err != nil {
+		return SessionFolders{}, err
+	}
+	return e.SessionFolders(ctx, sid)
+}
+
+// rememberedFor are the folders a new session takes from its project (issue 097), each
+// checked again as when it was added, and a note for each left out. A helper takes none,
+// as it takes none of its parent's.
+func (e *Engine) rememberedFor(ctx context.Context, ses session.Session) (folders, notes []string) {
+	p, err := e.store.GetProject(ctx, ses.ProjectID)
+	if err != nil || len(p.Folders) == 0 || ses.ParentID != "" {
+		return nil, nil
+	}
+	if why := e.foldersRefusal(ses); why != "" {
+		return nil, []string{"The folders remembered for this project were not added: " + why}
+	}
+	for _, f := range p.Folders {
+		folder, err := e.folderToAdd(ses, f)
+		switch {
+		case err != nil:
+			notes = append(notes, fmt.Sprintf("A folder remembered for this project was left out: %v.", err))
+		case len(folders) < maxFolders && !slices.ContainsFunc(folders, func(g string) bool { return sameFolder(g, folder) }):
+			folders = append(folders, folder)
+		}
+	}
+	return folders, notes
 }
 
 // AddFolder gives a session another folder, which it reads and writes in as in its

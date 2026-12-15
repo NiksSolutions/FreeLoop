@@ -17,15 +17,16 @@ var ErrProjectNotFound = errors.New("store: project not found")
 // ErrProjectInUse is returned for deleting a project that sessions still belong to.
 var ErrProjectInUse = errors.New("store: project still has sessions")
 
-const projectColumns = `id, name, root, first_commit, remote, default_env, default_profile, trusted, muted, disabled_skills, worktree_default, created_at`
+const projectColumns = `id, name, root, first_commit, remote, default_env, default_profile, trusted, muted, disabled_skills, worktree_default, created_at, folders`
 
 func scanProject(r scanner) (session.Project, error) {
 	var p session.Project
 	var created int64
-	var skills string
-	if err := r.Scan(&p.ID, &p.Name, &p.Root, &p.FirstCommit, &p.Remote, &p.DefaultEnvironmentID, &p.DefaultProfileID, &p.Trusted, &p.Muted, &skills, &p.WorktreeDefault, &created); err != nil {
+	var skills, folders string
+	if err := r.Scan(&p.ID, &p.Name, &p.Root, &p.FirstCommit, &p.Remote, &p.DefaultEnvironmentID, &p.DefaultProfileID, &p.Trusted, &p.Muted, &skills, &p.WorktreeDefault, &created, &folders); err != nil {
 		return session.Project{}, err
 	}
+	p.Folders = decodeFolders(folders)
 	p.DisabledSkills = []string{}
 	if skills != "" {
 		p.DisabledSkills = strings.Split(skills, ",")
@@ -39,8 +40,8 @@ func (s *Store) CreateProject(ctx context.Context, tmpl session.Project) (sessio
 	p := tmpl
 	now := s.now().UTC()
 	p.ID, p.CreatedAt = session.NewProjectID(now), now
-	_, err := s.db.ExecContext(ctx, `INSERT INTO projects (`+projectColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, p.Name, p.Root, p.FirstCommit, p.Remote, p.DefaultEnvironmentID, p.DefaultProfileID, p.Trusted, p.Muted, strings.Join(p.DisabledSkills, ","), p.WorktreeDefault, now.UnixMilli())
+	_, err := s.db.ExecContext(ctx, `INSERT INTO projects (`+projectColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.Name, p.Root, p.FirstCommit, p.Remote, p.DefaultEnvironmentID, p.DefaultProfileID, p.Trusted, p.Muted, strings.Join(p.DisabledSkills, ","), p.WorktreeDefault, now.UnixMilli(), encodeFolders(p.Folders))
 	if err != nil {
 		return session.Project{}, fmt.Errorf("store: insert project: %w", err)
 	}
@@ -118,6 +119,19 @@ func (s *Store) DeleteProject(ctx context.Context, id string) error {
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("store: delete project: %w", err)
+	}
+	return nil
+}
+
+// SetProjectFolders records the folders remembered for a project's next sessions
+// (ENV-011): UpdateProject leaves them as they are.
+func (s *Store) SetProjectFolders(ctx context.Context, id string, folders []string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE projects SET folders = ? WHERE id = ?`, encodeFolders(folders), id)
+	if err != nil {
+		return fmt.Errorf("store: project folders: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrProjectNotFound
 	}
 	return nil
 }

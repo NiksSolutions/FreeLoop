@@ -4,7 +4,7 @@ import ModelSees from "./ModelSees.tsx";
 import { EngineService, type PolicyOverview, type ProviderInfo, type Rule, type Session, type SessionTools } from "./api.ts";
 import { locale, t, type PlainKey } from "./i18n.ts";
 import { ModeSelect, OptionSelect, useSessionOptions, type ModeChoice } from "./SessionControls.tsx";
-import { folderRows, foldersNote, isProtectRule, runsOnRows, userProtected, type SettingRow, type SourceNames } from "./sessionSettings.ts";
+import { folderRows, foldersNote, isProtectRule, rememberedElsewhere, runsOnRows, userProtected, type SettingRow, type SourceNames } from "./sessionSettings.ts";
 import { HELD_BY, optimizerCounts, type SessionView } from "./transcript.ts";
 
 // SessionSettings is the session panel's Settings tab (GUI-055, issue 093): everything
@@ -176,23 +176,32 @@ export default function SessionSettings(p: Props) {
 // those the user protected, for this session or for all, each with Remove, the way to
 // add one, and the ones built into the app, which no setting removes.
 // AddedFolders are the folders the user gave the session besides its own (ENV-011),
-// each with Remove, and Add a folder…, whose picker the engine opens: the page names no
-// path. A session that cannot take one yet says why, as the engine words it (HRN-001).
+// each with Remove and Remember for this project (issue 097), and Add a folder…, whose
+// picker the engine opens: the page names no path. A session that cannot take one yet
+// says why, as the engine words it (HRN-001).
 function AddedFolders({ session, onError }: { session: Session; onError: (err: unknown) => void }) {
   const folders = session.folders ?? [];
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [remembered, setRemembered] = useState<string[]>([]);
   const failed = useEffectEvent((err: unknown) => onError(err));
+  const shown = (f: { refusal: string; remembered: string[] | null }) => {
+    setRefusal(f.refusal);
+    setRemembered(f.remembered ?? []);
+  };
+  const listed = folders.join("\n");
   useEffect(() => {
     let live = true;
     EngineService.SessionFolders(session.id)
-      .then((f) => live && setRefusal(f.refusal))
+      .then((f) => live && shown(f))
       .catch(failed);
     return () => {
       live = false;
     };
-  }, [session.id]);
+  }, [session.id, listed]);
   const add = () => EngineService.AddSessionFolder(session.id).catch(onError);
   const remove = (path: string) => EngineService.RemoveSessionFolder(session.id, path).catch(onError);
+  const remember = (path: string, on: boolean) => EngineService.RememberSessionFolder(session.id, path, on).then(shown).catch(onError);
+  const elsewhere = rememberedElsewhere(folders, remembered);
   return (
     <>
       {folders.length > 0 && (
@@ -200,10 +209,28 @@ function AddedFolders({ session, onError }: { session: Session; onError: (err: u
           <h4>{t("panel.settings.added")}</h4>
           <ul className="panel-list added-folders">
             {folders.map((f) => (
-              <li key={f} className="row">
+              <li key={f} className="row wrap">
                 <code>{f}</code>
+                <label className="row muted" title={t("panel.settings.rememberTip")}>
+                  <input type="checkbox" checked={remembered.includes(f)} onChange={(e) => remember(f, e.target.checked)} /> {t("panel.settings.remember")}
+                </label>
                 <button type="button" className="link" aria-label={t("panel.settings.removeFolder", { path: f })} onClick={() => remove(f)}>
                   {t("common.remove")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {elsewhere.length > 0 && (
+        <>
+          <h4>{t("panel.settings.rememberedOnly")}</h4>
+          <ul className="panel-list remembered-folders">
+            {elsewhere.map((f) => (
+              <li key={f} className="row">
+                <code>{f}</code>
+                <button type="button" className="link" aria-label={t("panel.settings.forgetFor", { path: f })} onClick={() => remember(f, false)}>
+                  {t("panel.settings.forget")}
                 </button>
               </li>
             ))}

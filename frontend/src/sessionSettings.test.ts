@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Rule, Session, SessionOption } from "./api.ts";
-import { folderRows, foldersNote, isProtectRule, runsOnRows, userProtected } from "./sessionSettings.ts";
+import { folderRows, foldersNote, isProtectRule, rememberedElsewhere, runsOnRows, userProtected } from "./sessionSettings.ts";
 
 const base = {
   id: "s",
@@ -76,6 +76,14 @@ test("Folders says what follows the session's own folder", () => {
   assert.equal(foldersNote(base), "panel.settings.oneFolder");
   assert.equal(foldersNote({ ...base, folders: [] } as Session), "panel.settings.oneFolder");
   assert.equal(foldersNote({ ...base, folders: ["/code/lib"] } as Session), "panel.settings.ownFolderOnly");
+});
+
+// ENV-011 (issue 097): a project's remembered folders the session does not have are
+// listed apart, so they can be forgotten from here too.
+test("remembered folders not in the session are listed apart", () => {
+  assert.deepEqual(rememberedElsewhere(["/code/lib"], ["/code/lib", "/code/docs"]), ["/code/docs"]);
+  assert.deepEqual(rememberedElsewhere([], []), []);
+  assert.deepEqual(rememberedElsewhere(["/code/lib"], ["/code/lib"]), []);
 });
 
 // SEC-022 (issue 094): the paths the user protected are deny rules with every tool on a

@@ -807,8 +807,9 @@ var addedColumns = []struct{ table, column, definition string }{
 	// reads that one event (NFR-PERF-002).
 	{"sessions", "last_error_seq", "INTEGER NOT NULL DEFAULT 0"},
 	// The folders added to a session (ENV-011), a JSON list, since a path may hold
-	// spaces; '' for none.
+	// spaces; '' for none. A project's are those remembered for its next sessions.
 	{"sessions", "folders", "TEXT NOT NULL DEFAULT ''"},
+	{"projects", "folders", "TEXT NOT NULL DEFAULT ''"},
 	// The profile and agent a usage row was written under, so a deleted session's spend
 	// stays in its profile's budget and its agent's subscription (PRV-016, PRV-017).
 	// attributeUsage fills them for rows written without them.

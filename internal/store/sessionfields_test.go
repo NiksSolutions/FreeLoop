@@ -102,3 +102,35 @@ func TestAddedFoldersAreInTheRow(t *testing.T) {
 		t.Errorf("rebuilt: %#v", got.Folders)
 	}
 }
+
+// ENV-011 (issue 097): a project's remembered folders are on its row, set by their own
+// call; saving the project's other settings keeps them.
+func TestAProjectRemembersFolders(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	p, err := s.CreateProject(ctx, session.Project{Name: "app", Root: "/tmp/app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetProject(ctx, p.ID); got.Folders == nil || len(got.Folders) != 0 {
+		t.Errorf("a new project's folders: %#v", got.Folders)
+	}
+	if err := s.SetProjectFolders(ctx, p.ID, []string{"/tmp/lib", "/tmp/Shared Stuff"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetProject(ctx, p.ID)
+	got.Muted = true
+	if err := s.UpdateProject(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.ProjectByRoot(ctx, "/tmp/app"); len(got.Folders) != 2 || got.Folders[1] != "/tmp/Shared Stuff" || !got.Muted {
+		t.Errorf("after saving its other settings: %+v", got)
+	}
+	if err := s.SetProjectFolders(ctx, "prj_none", nil); err == nil {
+		t.Error("folders for a project that does not exist were saved")
+	}
+}

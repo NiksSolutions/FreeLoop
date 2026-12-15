@@ -57,6 +57,12 @@ export function foldersNote(s: Session): "panel.settings.oneFolder" | "panel.set
   return (s.folders ?? []).length > 0 ? "panel.settings.ownFolderOnly" : "panel.settings.oneFolder";
 }
 
+// rememberedElsewhere are the folders remembered for the session's project that the
+// session does not have (issue 097), listed apart so they can be forgotten here too.
+export function rememberedElsewhere(folders: readonly string[], remembered: readonly string[]): string[] {
+  return remembered.filter((r) => !folders.includes(r));
+}
+
 // isProtectRule says a rule is a protected path the user added (SEC-022): a deny rule
 // with every tool on a path, as Protect a path makes one. The Settings tab lists these
 // under Protected paths, and the rest under the session's rules.

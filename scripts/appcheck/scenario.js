@@ -1850,6 +1850,14 @@ await step("a session's settings change it as the composer does", async () => {
   const folder = await until("the added folder", () => all("aside.panel .added-folders li code").find((c) => c.textContent.endsWith("/library")), 5000).catch(() => null);
   check("a folder added in the tab is listed", !!folder, all("aside.panel .settings-group").find((g) => g.querySelector("h3")?.textContent === "Folders")?.textContent);
   check("the tab says git stays with the session's own folder", /not those added/.test(document.querySelector("aside.panel")?.textContent ?? ""));
+  // Issue 097: Remember for this project is kept, and forgotten again.
+  const keep = () => all("aside.panel .added-folders li label").find((l) => l.textContent.includes("Remember for this project"))?.querySelector("input");
+  keep()?.click();
+  const kept = await until("the folder remembered", () => keep()?.checked, 5000).catch(() => false);
+  check("an added folder can be remembered for the project", kept);
+  keep()?.click();
+  const forgotten = await until("the folder forgotten", () => keep() && !keep().checked, 5000).catch(() => false);
+  check("and forgotten again", forgotten);
   if (folder) named("aside.panel button", `Stop working in ${folder.textContent}`)?.click();
   const removed = await until("the folder removed", () => !document.querySelector("aside.panel .added-folders"), 5000).catch(() => false);
   check("and Remove takes the folder away", removed);

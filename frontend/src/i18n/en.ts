@@ -1323,6 +1323,11 @@ export const en = {
   "panel.settings.addedHint": "The agent reads and writes in an added folder as in the session's own, with the same protected paths: its .git and .freeloop are never written, and files named like secrets ask first. Its instructions are read only if it is a trusted project.",
   "panel.settings.addFolder": "Add a folder…",
   "panel.settings.noFolders": "No folder can be added to this session yet: {why}",
+  "panel.settings.remember": "Remember for this project",
+  "panel.settings.rememberTip": "This project's next sessions start with this folder; nothing is written in the project",
+  "panel.settings.rememberedOnly": "Remembered for this project, not in this session",
+  "panel.settings.forget": "Forget",
+  "panel.settings.forgetFor": "Forget {path} for this project",
   "panel.settings.removeFolder": "Stop working in {path}",
   "panel.settings.mcpNone": "No MCP servers",
   "panel.settings.skillsNone": "No skills",
@@ -2666,6 +2671,7 @@ export const en = {
   // A group of profiles in the picker; {harness} is the agent's name.
   "newSession.profile.fromProject": "{harness} · this project's .freeloop/",
   "newSession.profile.projectDefault": "{name} (project default)",
+  "newSession.folders": "Starts with the folders remembered for this project, where the session can take them: {folders}",
   "newSession.profile.makeDefault": "Make it {project}'s default",
   // {reason} is the engine's, as given.
   "newSession.harness.missing": "{name} cannot start: {reason}.",

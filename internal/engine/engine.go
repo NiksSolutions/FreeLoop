@@ -1236,6 +1236,21 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 			return session.Session{}, err
 		}
 	}
+	// The folders remembered for the project (ENV-011, issue 097).
+	folders, notes := e.rememberedFor(ctx, ses)
+	if len(folders) > 0 {
+		data, _ = json.Marshal(event.FoldersData{Folders: folders})
+		if ev, err = e.store.Append(ctx, ses.ID, event.FoldersChanged, data); err != nil {
+			return session.Session{}, err
+		}
+		ses.Folders = folders
+	}
+	for _, n := range notes {
+		data, _ = json.Marshal(event.NoticeData{Message: n})
+		if ev, err = e.store.Append(ctx, ses.ID, event.Notice, data); err != nil {
+			return session.Session{}, err
+		}
+	}
 	ses.LastSeq, ses.UpdatedAt = ev.Seq, ev.TS
 	return ses, nil
 }

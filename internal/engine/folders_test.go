@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
+	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/session"
@@ -322,5 +323,103 @@ func TestTheDiffStaysWithTheSessionsFolder(t *testing.T) {
 	}
 	if _, ok := fileState(c, "theirs.txt"); ok || len(c.Files) != 1 {
 		t.Errorf("the added folder's change is listed: %+v", c.Files)
+	}
+}
+
+// noticesIn are the notices a session's transcript holds.
+func noticesIn(t *testing.T, e *Engine, sid string) string {
+	t.Helper()
+	evs, _ := e.Events(context.Background(), sid, 0, 0)
+	var out []string
+	for _, ev := range evs {
+		if ev.Type == event.Notice {
+			out = append(out, string(ev.Data))
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// ENV-011 (issue 097): a folder remembered for a project is added to the project's next
+// session and to no other project's; forgotten, the next session does not get it, while
+// a session that has it keeps it. Nothing is written in the project for it.
+func TestARememberedFolderJoinsTheProjectsNextSession(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	a, b, lib := t.TempDir(), t.TempDir(), t.TempDir()
+	create := func(root string) session.Session {
+		t.Helper()
+		ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: DemoProviderID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ses
+	}
+	first := create(a)
+	if _, err := e.RememberFolder(ctx, first.ID, lib, true); err == nil {
+		t.Error("a folder the session does not have was remembered")
+	}
+	e.AddFolder(ctx, first.ID, lib)
+	info, err := e.RememberFolder(ctx, first.ID, lib, true)
+	if err != nil || len(info.Remembered) != 1 {
+		t.Fatalf("remembered: %+v, %v", info, err)
+	}
+	second := create(a)
+	if len(second.Folders) != 1 || !sameFolder(second.Folders[0], lib) {
+		t.Errorf("the project's next session: %v", second.Folders)
+	}
+	if got, _ := e.store.GetSession(ctx, second.ID); len(got.Folders) != 1 {
+		t.Errorf("its row: %v", got.Folders)
+	}
+	if c := policyIn(t, e, second.ID, "accept_edits", "write", filepath.Join(lib, "a.go")); c.Outcome != string(permission.Allowed) {
+		t.Errorf("a write in the remembered folder: %+v", c.Verdict)
+	}
+	if other := create(b); len(other.Folders) != 0 {
+		t.Errorf("another project's session: %v", other.Folders)
+	}
+	if _, err := e.RememberFolder(ctx, second.ID, lib, false); err != nil {
+		t.Fatal(err)
+	}
+	if third := create(a); len(third.Folders) != 0 {
+		t.Errorf("after it was forgotten: %v", third.Folders)
+	}
+	if got, _ := e.store.GetSession(ctx, second.ID); len(got.Folders) != 1 {
+		t.Errorf("the session that had it: %v", got.Folders)
+	}
+	if entries, _ := os.ReadDir(a); len(entries) != 0 {
+		t.Errorf("written in the project: %v", entries)
+	}
+}
+
+// ENV-011 (issue 097): a remembered folder that is gone, or now falls under a place never
+// read, is left out of the next session with a note; one an external agent cannot take
+// is not added, and its session says so.
+func TestARememberedFolderThatNoLongerPassesIsLeftOut(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	root, kept := t.TempDir(), t.TempDir()
+	gone := filepath.Join(t.TempDir(), "gone")
+	secret := filepath.Join(e.home, ".ssh", "work")
+	os.MkdirAll(secret, 0o700)
+	first, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: DemoProviderID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.SetProjectFolders(ctx, first.ProjectID, []string{kept, gone, secret}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: DemoProviderID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next.Folders) != 1 || !sameFolder(next.Folders[0], kept) {
+		t.Errorf("folders: %v", next.Folders)
+	}
+	notes := noticesIn(t, e, next.ID)
+	for _, want := range []string{filepath.Base(gone), "never read"} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("the notes do not say %q:\n%s", want, notes)
+		}
 	}
 }

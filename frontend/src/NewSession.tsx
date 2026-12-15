@@ -671,6 +671,7 @@ export default function NewSession({ providers, projects, environments, profiles
               </label>
             )}
             {project && settings?.trusted && worktree && <WorktreeScripts projectId={project.id} onError={onError} />}
+            {project && (project.folders ?? []).length > 0 && <p className="muted">{t("newSession.folders", { folders: (project.folders ?? []).join(", ") })}</p>}
           </div>
         )}
         <label>

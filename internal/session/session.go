@@ -107,8 +107,11 @@ type Project struct {
 	DisabledSkills []string `json:"disabledSkills"`
 	// WorktreeDefault is the remembered answer to giving a new session its
 	// own worktree: always, never, or empty to ask (OQ-008).
-	WorktreeDefault string    `json:"worktreeDefault"`
-	CreatedAt       time.Time `json:"createdAt"`
+	WorktreeDefault string `json:"worktreeDefault"`
+	// Folders are the folders remembered for the project's next sessions (ENV-011),
+	// kept in the app's data, never in the repository; set by SetProjectFolders alone.
+	Folders   []string  `json:"folders"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 var idEncoding = base32.NewEncoding("0123456789abcdefghjkmnpqrstvwxyz").WithPadding(base32.NoPadding)
