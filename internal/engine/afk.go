@@ -1134,7 +1134,7 @@ func (e *Engine) commitLeftovers(ctx context.Context, env environment.Environmen
 	if strings.TrimSpace(out) != "" {
 		msg := fmt.Sprintf("%s: %s", s.Issue, s.Title)
 		before, _ := git(ctx, env, "rev-parse", "--verify", "--quiet", "HEAD")
-		if _, err := gitOK(ctx, env, "add", "--all"); err != nil {
+		if _, err := gitOKWaiting(ctx, env, "add", "--all"); err != nil {
 			return "", "", fmt.Errorf("git add: %w", err)
 		}
 		// Status also lists what add does not stage, such as a submodule's own changes,
@@ -1144,7 +1144,7 @@ func (e *Engine) commitLeftovers(ctx context.Context, env environment.Environmen
 			return "", "", errors.New("git could not say what was staged")
 		}
 		if code == 1 {
-			if _, err := gitOK(ctx, env, "commit", "--quiet", "-m", msg); err != nil {
+			if _, err := gitOKWaiting(ctx, env, "commit", "--quiet", "-m", msg); err != nil {
 				return "", "", fmt.Errorf("git commit: %w", err)
 			}
 			note = "Its session left changes uncommitted; the run committed them."
@@ -1156,6 +1156,29 @@ func (e *Engine) commitLeftovers(ctx context.Context, env environment.Environmen
 	}
 	head, _ := git(ctx, env, "rev-parse", "HEAD")
 	return strings.TrimSpace(head), note, nil
+}
+
+// lockWait is how long the run's own commit waits for another git process to let go of
+// the index. On Windows a git process the session's own commit left running can hold
+// it after the session's turn has ended, and failing then stopped a run of several
+// issues at once (CI, 2026-12-13 and 2026-12-15).
+const lockWait = 10 * time.Second
+
+// gitOKWaiting is gitOK that tries again, for up to lockWait, while git says another
+// process holds the index. A lock that stays still fails, with git's words.
+func gitOKWaiting(ctx context.Context, env environment.Environment, args ...string) (string, error) {
+	deadline := time.Now().Add(lockWait)
+	for {
+		out, err := gitOK(ctx, env, args...)
+		if err == nil || !strings.Contains(err.Error(), "index.lock") || time.Now().After(deadline) {
+			return out, err
+		}
+		select {
+		case <-ctx.Done():
+			return out, err
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 // followReview follows the review of the current issue; once it has answered, or

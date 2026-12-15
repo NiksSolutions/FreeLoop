@@ -707,6 +707,44 @@ func TestLeftoversThatCannotBeCommitted(t *testing.T) {
 	}
 }
 
+// WFL-006: another git process holding the index for a moment, as one the session's
+// own commit left running on Windows can, delays the leftovers' commit rather than
+// failing it and stopping the run; a lock that stays still fails it, saying so.
+func TestLeftoversWaitForAnotherGitsLock(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	repo := gitRepo(t)
+	gitIn(t, repo, "config", "user.name", "t")
+	gitIn(t, repo, "config", "user.email", "t@t")
+	env, err := e.localEnv(repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := config.AFKStep{Issue: "001-x", Title: "X"}
+	os.WriteFile(filepath.Join(repo, "left.txt"), []byte("left\n"), 0o644)
+	lock := filepath.Join(repo, ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		os.Remove(lock)
+	}()
+	if commit, note, err := e.commitLeftovers(ctx, env, step); err != nil || note == "" || commit != gitIn(t, repo, "rev-parse", "HEAD") {
+		t.Fatalf("with the index held a moment: %q %q %v", commit, note, err)
+	}
+
+	os.WriteFile(filepath.Join(repo, "more.txt"), []byte("more\n"), 0o644)
+	os.WriteFile(lock, nil, 0o644)
+	defer os.Remove(lock)
+	short, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if _, _, err := e.commitLeftovers(short, env, step); err == nil || !strings.Contains(err.Error(), "index.lock") {
+		t.Errorf("with the index held for good: %v", err)
+	}
+}
+
 // WFL-006: a leftover commit that fails stops the run with git's message, before the
 // next issue starts on the changes and pays for them.
 func TestAFKRunStopsWhenLeftoversCannotBeCommitted(t *testing.T) {
