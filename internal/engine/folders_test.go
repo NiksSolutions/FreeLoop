@@ -4,10 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
+	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
@@ -132,9 +134,9 @@ func TestAddingAFolderIsRefused(t *testing.T) {
 	}
 }
 
-// ENV-011: a session that cannot reach another folder yet says why, and takes none:
-// Docker and SSH (issue 100). A sandboxed one takes them (096), and so does one on an
-// external agent (099).
+// ENV-011: a session over SSH says why it takes no other folder, the other computer
+// holding a copy of one (issue 100). A sandboxed one takes them (096), one on an
+// external agent (099) and one in a container (100).
 func TestSomeSessionsTakeNoFolderYet(t *testing.T) {
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
@@ -151,7 +153,6 @@ func TestSomeSessionsTakeNoFolderYet(t *testing.T) {
 		ses session.Session
 		why string
 	}{
-		{session.Session{HarnessID: "builtin", EnvironmentID: "box", Title: "docker"}, "container"},
 		{session.Session{HarnessID: "builtin", EnvironmentID: "far", Title: "ssh"}, "another computer"},
 	} {
 		s := c.ses
@@ -178,6 +179,13 @@ func TestSomeSessionsTakeNoFolderYet(t *testing.T) {
 	}
 	if info, err := e.SessionFolders(ctx, boxed.ID); err != nil || info.Refusal != "" {
 		t.Errorf("a sandboxed built-in session: %+v, %v", info, err)
+	}
+	docker, err := e.store.CreateSession(ctx, session.Session{HarnessID: "builtin", EnvironmentID: "box", ProjectRoot: t.TempDir(), Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := e.SessionFolders(ctx, docker.ID); err != nil || info.Refusal != "" {
+		t.Errorf("a session in a container: %+v, %v", info, err)
 	}
 	agent, err := e.store.CreateSession(ctx, session.Session{HarnessID: "claude-code", ProjectRoot: t.TempDir(), Mode: "ask"})
 	if err != nil {
@@ -428,5 +436,62 @@ func TestARememberedFolderThatNoLongerPassesIsLeftOut(t *testing.T) {
 		if !strings.Contains(notes, want) {
 			t.Errorf("the notes do not say %q:\n%s", want, notes)
 		}
+	}
+}
+
+// ENV-011 (issue 100): a session's container mounts each added folder at its own path,
+// with its .freeloop and git's config and hooks read-only as the session's are, and is
+// labelled with its folders, so a container made with others is made again.
+func TestADockerSessionMountsItsFolders(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	cfg := config.Environment{ID: "box", Name: "Box", Kind: "docker", Image: "alpine:3.20"}
+	e.mu.Lock()
+	e.envs = append(e.envs, cfg)
+	e.mu.Unlock()
+	root, lib := gitRepo(t), gitRepo(t)
+	ses, err := e.store.CreateSession(ctx, session.Session{HarnessID: "builtin", EnvironmentID: cfg.ID, ProjectRoot: root, Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := func() environment.DockerOptions {
+		t.Helper()
+		ses, _ := e.store.GetSession(ctx, ses.ID)
+		host, err := e.localEnv(ses.WorkRoot(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts, err := e.dockerOptions(ctx, ses, e.sessionProject(ctx, ses), cfg, map[string]string{}, host, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return opts
+	}
+	if opts := options(); opts.Folders != "" || len(opts.Mounts) != 0 {
+		t.Fatalf("with no folder added: %+v", opts)
+	}
+	if _, err := e.AddFolder(ctx, ses.ID, lib); err != nil {
+		t.Fatal(err)
+	}
+	opts := options()
+	folder := environment.Canonical(lib)
+	if !slices.Contains(opts.Mounts, folder) || len(opts.Mounts) != 1 {
+		t.Errorf("mounts: %v", opts.Mounts)
+	}
+	for _, want := range []string{filepath.Join(folder, ProjectDir) + "/", filepath.Join(folder, ".git", "config"), filepath.Join(folder, ".git", "hooks") + "/"} {
+		if !slices.Contains(opts.ReadOnly, want) {
+			t.Errorf("%s is not read-only: %v", want, opts.ReadOnly)
+		}
+	}
+	if opts.Folders == "" {
+		t.Error("the container is not labelled with its folders")
+	}
+	if err := opts.Guard.CheckWrite(filepath.Join(folder, "a.go")); err != nil {
+		t.Errorf("the guard refuses a write in the added folder: %v", err)
+	}
+	e.RemoveFolder(ctx, ses.ID, lib)
+	if again := options(); again.Folders != "" || len(again.Mounts) != 0 {
+		t.Errorf("after Remove: %+v", again)
 	}
 }

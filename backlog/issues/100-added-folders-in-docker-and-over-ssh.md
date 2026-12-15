@@ -1,6 +1,6 @@
 ---
 title: Added folders in Docker, and refused over SSH
-status: open
+status: done
 type: afk
 blockedBy: [095-a-session-reaches-an-added-folder]
 prd: session-settings
@@ -16,3 +16,9 @@ A session in a Docker environment takes added folders: the container is made aga
 
 ## Notes
 - The container keeps its mounts for its life; making it again follows the same path as a changed environment.
+
+## Done
+- There was no path for a changed environment to make its container again, which the notes assumed: `Docker.Start` reused any container there was. A container now carries the label `freeloop.folders`, a digest of the session's added folders, and `Start` makes one with another label again, but only when it is not running, so a session working in it keeps its mounts until it stops; a container made before has no label and counts as made with none, so none is made again by this change alone.
+- `dockerOptions` (split from `dockerEnv`) mounts each added folder at its own path, with its `.freeloop` and git's config and hooks read-only through `gitMounts`; the guard takes the folders (`GuardFolders`). `SessionFolders.NextStart` says the container there now has other folders, which the Settings tab shows.
+- Over SSH the refusal says the other computer holds a synced copy of the session's folder alone, and "Add a folder…" is not offered.
+- Tried on a real Docker daemon (Colima on a Mac): `TestDockerMakesTheContainerAgainForOtherFolders` and `TestDockerSessionTakesAnAddedFolder`. CI has no daemon, so there they skip; `TestADockerSessionMountsItsFolders` and `TestAContainerIsMadeAgainForOtherFolders` run everywhere.

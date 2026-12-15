@@ -2,11 +2,14 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,60 +88,9 @@ var devcontainerFiles = []string{".devcontainer/devcontainer.json", ".devcontain
 // dockerEnv builds and starts the container a session of envCfg runs in,
 // and records what it did and whether the environment is healthy.
 func (e *Engine) dockerEnv(ctx context.Context, ses session.Session, project session.Project, envCfg config.Environment, vars map[string]string, host *environment.Local, plugin string) (*environment.Docker, error) {
-	opts := environment.DockerOptions{
-		ID: envCfg.ID, Container: containerName(ses.ID), Root: ses.WorkRoot(), Image: envCfg.Image,
-		Env: maps.Clone(vars), Setup: envCfg.Setup, Health: envCfg.Health, Guard: e.broker.Policy().Guard(ses.WorkRoot()),
-		// What the app reads from the project and may run on the host
-		// stays out of the container's reach.
-		ReadOnly: []string{filepath.Join(ses.WorkRoot(), ProjectDir) + "/"},
-		// A container created in local-only mode has no network.
-		NoNetwork: netguard.LocalOnly(),
-	}
-	if envCfg.Devcontainer {
-		// A devcontainer.json is project configuration (SEC-006).
-		if !project.Trusted {
-			return nil, errors.New("trust the project before using its devcontainer.json")
-		}
-		var dc config.Devcontainer
-		found := false
-		for _, f := range devcontainerFiles {
-			b, err := host.FS().ReadFile(f)
-			if err != nil {
-				continue
-			}
-			if dc, err = config.ParseDevcontainer(f, b); err != nil {
-				return nil, err
-			}
-			found = true
-			ro := filepath.Join(host.Root(), filepath.FromSlash(f))
-			if strings.Contains(f, "/") {
-				ro = filepath.Dir(ro)
-			}
-			opts.ReadOnly = append(opts.ReadOnly, ro)
-			break
-		}
-		if !found {
-			return nil, errors.New("the environment uses the project's devcontainer.json, and the project has none")
-		}
-		opts.Image = dc.Image
-		if dc.Dockerfile != "" {
-			opts.Image = ""
-			opts.Dockerfile = filepath.Join(host.Root(), filepath.FromSlash(dc.Dockerfile))
-			opts.BuildContext = filepath.Join(host.Root(), filepath.FromSlash(dc.Context))
-		}
-		if opts.Setup == "" {
-			opts.Setup = dc.PostCreate
-		}
-		// The project file's variables go on the command line, never into
-		// the host docker CLI's environment.
-		opts.PlainEnv = dc.Env
-	}
-	e.gitMounts(ctx, host, &opts)
-	// The folder of the session's skill plugin (SKL-008), at the same
-	// path, read-only; mounted even while empty, since the container
-	// outlives the agent and keeps its mounts.
-	if plugin != "" {
-		opts.ReadOnlyMounts = append(opts.ReadOnlyMounts, plugin)
+	opts, err := e.dockerOptions(ctx, ses, project, envCfg, vars, host, plugin)
+	if err != nil {
+		return nil, err
 	}
 	d, err := environment.NewDocker(opts)
 	if err != nil {
@@ -160,6 +112,94 @@ func (e *Engine) dockerEnv(ctx context.Context, ses session.Session, project ses
 	return d, nil
 }
 
+// dockerOptions are the container a session of envCfg runs in: its image, its
+// mounts and what stays read-only in them.
+func (e *Engine) dockerOptions(ctx context.Context, ses session.Session, project session.Project, envCfg config.Environment, vars map[string]string, host *environment.Local, plugin string) (environment.DockerOptions, error) {
+	sid := ses.ID
+	opts := environment.DockerOptions{
+		ID: envCfg.ID, Container: containerName(ses.ID), Root: ses.WorkRoot(), Image: envCfg.Image,
+		Env: maps.Clone(vars), Setup: envCfg.Setup, Health: envCfg.Health,
+		// The folders the user added hold at the next write (ENV-011).
+		Guard: e.broker.Policy().GuardFolders(ses.WorkRoot(), func() []string { return e.addedFolders(sid) }),
+		// What the app reads from the project and may run on the host
+		// stays out of the container's reach.
+		ReadOnly: []string{filepath.Join(ses.WorkRoot(), ProjectDir) + "/"},
+		// A container created in local-only mode has no network.
+		NoNetwork: netguard.LocalOnly(),
+	}
+	if envCfg.Devcontainer {
+		// A devcontainer.json is project configuration (SEC-006).
+		if !project.Trusted {
+			return opts, errors.New("trust the project before using its devcontainer.json")
+		}
+		var dc config.Devcontainer
+		found := false
+		for _, f := range devcontainerFiles {
+			b, err := host.FS().ReadFile(f)
+			if err != nil {
+				continue
+			}
+			if dc, err = config.ParseDevcontainer(f, b); err != nil {
+				return opts, err
+			}
+			found = true
+			ro := filepath.Join(host.Root(), filepath.FromSlash(f))
+			if strings.Contains(f, "/") {
+				ro = filepath.Dir(ro)
+			}
+			opts.ReadOnly = append(opts.ReadOnly, ro)
+			break
+		}
+		if !found {
+			return opts, errors.New("the environment uses the project's devcontainer.json, and the project has none")
+		}
+		opts.Image = dc.Image
+		if dc.Dockerfile != "" {
+			opts.Image = ""
+			opts.Dockerfile = filepath.Join(host.Root(), filepath.FromSlash(dc.Dockerfile))
+			opts.BuildContext = filepath.Join(host.Root(), filepath.FromSlash(dc.Context))
+		}
+		if opts.Setup == "" {
+			opts.Setup = dc.PostCreate
+		}
+		// The project file's variables go on the command line, never into
+		// the host docker CLI's environment.
+		opts.PlainEnv = dc.Env
+	}
+	e.gitMounts(ctx, host, &opts)
+	// The folders the user added (ENV-011, issue 100), each at its own path, with
+	// its .freeloop and git's config and hooks read-only as the session's are. The
+	// container keeps its mounts for life, so it is made again for another list.
+	folders := e.addedFolders(sid)
+	for _, f := range folders {
+		folder, err := e.localEnv(f, nil)
+		if err != nil {
+			continue // gone since it was added
+		}
+		opts.Mounts = append(opts.Mounts, folder.Root())
+		opts.ReadOnly = append(opts.ReadOnly, filepath.Join(folder.Root(), ProjectDir)+"/")
+		e.gitMounts(ctx, folder, &opts)
+	}
+	opts.Folders = containerFolders(folders)
+	// The folder of the session's skill plugin (SKL-008), at the same
+	// path, read-only; mounted even while empty, since the container
+	// outlives the agent and keeps its mounts.
+	if plugin != "" {
+		opts.ReadOnlyMounts = append(opts.ReadOnlyMounts, plugin)
+	}
+	return opts, nil
+}
+
+// containerFolders is the label a session's container carries for its added
+// folders, "" for none: a digest, since the list is the session's to see.
+func containerFolders(folders []string) string {
+	if len(folders) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(strings.Join(folders, "\n")))
+	return hex.EncodeToString(sum[:8])
+}
+
 // gitMounts fits a container to the session's repository. A worktree's
 // .git file points into the main checkout's .git, which is mounted too so
 // git works inside the container. The repository's config files and hooks
@@ -177,7 +217,7 @@ func (e *Engine) gitMounts(ctx context.Context, host *environment.Local, opts *e
 	if movedCommonDir(ctx, host) || plantedGitFile(host, own) {
 		return
 	}
-	if !environment.Within(common, opts.Root) {
+	if !environment.Within(common, opts.Root) && !slices.ContainsFunc(opts.Mounts, func(m string) bool { return environment.Within(common, m) }) {
 		opts.Mounts = append(opts.Mounts, common)
 	}
 	opts.ReadOnly = append(opts.ReadOnly,

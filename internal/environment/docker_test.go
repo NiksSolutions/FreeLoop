@@ -362,3 +362,73 @@ func TestDockerBuildsWithoutNetworkInLocalOnlyMode(t *testing.T) {
 		}
 	}
 }
+
+// ENV-011 (issue 100): a container made with other folders is made again when it is
+// not running, since it keeps its mounts for life; a running one is left to whoever
+// runs in it, and one made before folders were added counts as made with none.
+func TestAContainerIsMadeAgainForOtherFolders(t *testing.T) {
+	for _, c := range []struct {
+		state, have, want string
+		remade            bool
+	}{
+		{"", "", "abc", false},
+		{"running", "", "abc", false},
+		{"exited", "", "abc", true},
+		{"created", "abc", "def", true},
+		{"exited", "abc", "", true},
+		{"exited", "abc", "abc", false},
+		{"exited", "", "", false},
+	} {
+		if got := remake(c.state, c.have, c.want); got != c.remade {
+			t.Errorf("remake(%q, %q, %q) = %v", c.state, c.have, c.want, got)
+		}
+	}
+}
+
+// ENV-011 (issue 100): with a Docker daemon, a stopped container made with other
+// folders is made again with the new mounts, and a command in it writes the added
+// folder.
+func TestDockerMakesTheContainerAgainForOtherFolders(t *testing.T) {
+	root := dockerOrSkip(t)
+	ctx := context.Background()
+	added := filepath.Join(root, "..", filepath.Base(root)+"-added")
+	os.MkdirAll(added, 0o755)
+	defer os.RemoveAll(added)
+	var b [3]byte
+	rand.Read(b[:])
+	name := "freeloop-test-" + hex.EncodeToString(b[:])
+	d, err := NewDocker(DockerOptions{ID: "docker", Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Remove(ctx)
+	if _, err := d.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	more, err := NewDocker(DockerOptions{ID: "docker", Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{},
+		Mounts: []string{Canonical(added)}, Folders: "one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	did, err := more.Start(ctx)
+	if err != nil || !strings.Contains(did, "made the container again") {
+		t.Fatalf("start with a folder added: %q, %v", did, err)
+	}
+	if res, err := more.Exec(ctx, ExecSpec{Command: "echo x > '" + filepath.Join(Canonical(added), "made.txt") + "'"}); err != nil || res.ExitCode != 0 {
+		t.Fatalf("a write in the added folder: %+v, %v", res, err)
+	}
+	if _, err := os.Stat(filepath.Join(added, "made.txt")); err != nil {
+		t.Error(err)
+	}
+	if have, ok := ContainerFolders(ctx, name); !ok || have != "one" {
+		t.Errorf("the container's folders: %q, %v", have, ok)
+	}
+	// Running, it keeps its mounts.
+	other, _ := NewDocker(DockerOptions{ID: "docker", Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{}, Folders: "two"})
+	if did, err := other.Start(ctx); err != nil || strings.Contains(did, "again") {
+		t.Errorf("a running container was made again: %q, %v", did, err)
+	}
+}

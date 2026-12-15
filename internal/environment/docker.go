@@ -64,6 +64,53 @@ type DockerOptions struct {
 	Setup  string
 	Health string
 	Guard  Guard
+	// Folders names the folders added to the session (ENV-011), which Mounts
+	// carries. The container keeps it as a label, and Start makes again one that was
+	// made with other folders and is not running, since a container keeps its mounts
+	// for life. "" for none, as for a container made before folders were added.
+	Folders string
+}
+
+// foldersLabel is the container's label naming the folders it was made with.
+const foldersLabel = "freeloop.folders"
+
+// remake says a container in state, made with the folders have, is made again for
+// want: one not running whose folders differ. A running one keeps its mounts until
+// it stops: whoever runs in it would lose the container under them.
+func remake(state, have, want string) bool {
+	return state != "" && state != "running" && have != want
+}
+
+// folders is the label naming the folders the container was made with, "" for none.
+func (d *Docker) folders(ctx context.Context) string {
+	res, err := d.host.Exec(ctx, ExecSpec{Argv: d.cli("inspect", "-f", `{{index .Config.Labels "`+foldersLabel+`"}}`, d.opts.Container), Timeout: 20 * time.Second})
+	if err != nil || res.ExitCode != 0 {
+		return ""
+	}
+	if v := strings.TrimSpace(res.Output); v != "<no value>" {
+		return v
+	}
+	return ""
+}
+
+// ContainerFolders says whether the container name exists and which folders label
+// it was made with, when Docker is installed (ENV-011).
+func ContainerFolders(ctx context.Context, name string) (folders string, exists bool) {
+	docker, err := FindDocker()
+	if err != nil {
+		return "", false
+	}
+	cmd := exec.CommandContext(ctx, docker, "inspect", "-f", `{{index .Config.Labels "`+foldersLabel+`"}}`, name)
+	cmd.Env = baseEnv()
+	noWindow(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", false
+	}
+	if v := strings.TrimSpace(string(out)); v != "<no value>" {
+		return v, true
+	}
+	return "", true
 }
 
 // Docker runs commands and agents in a container and reads and writes the
@@ -197,7 +244,16 @@ func (d *Docker) State(ctx context.Context) string {
 // the transcript.
 func (d *Docker) Start(ctx context.Context) (string, error) {
 	var did []string
-	switch d.State(ctx) {
+	state := d.State(ctx)
+	// The session's folders changed since the container was made (ENV-011).
+	if remake(state, d.folders(ctx), d.opts.Folders) {
+		if err := d.Remove(ctx); err != nil {
+			return "", err
+		}
+		state = ""
+		did = append(did, "made the container again for the session's folders")
+	}
+	switch state {
 	case "running":
 	case "":
 		image := d.opts.Image
@@ -227,6 +283,9 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 			return "", linkRefused(link)
 		}
 		args := []string{"run", "-d", "--init", "--name", d.opts.Container, "--label", "app=freeloop", "-v", bind(root, "")}
+		if d.opts.Folders != "" {
+			args = append(args, "--label", foldersLabel+"="+d.opts.Folders)
+		}
 		if d.opts.NoNetwork {
 			args = append(args, "--network", "none")
 		}

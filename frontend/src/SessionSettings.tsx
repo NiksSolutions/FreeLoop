@@ -185,10 +185,12 @@ function AddedFolders({ session, tools, onError }: { session: Session; tools: Se
   const folders = session.folders ?? [];
   const [refusal, setRefusal] = useState<string | null>(null);
   const [remembered, setRemembered] = useState<string[]>([]);
+  const [nextStart, setNextStart] = useState(false);
   const failed = useEffectEvent((err: unknown) => onError(err));
-  const shown = (f: { refusal: string; remembered: string[] | null }) => {
+  const shown = (f: { refusal: string; remembered: string[] | null; nextStart: boolean }) => {
     setRefusal(f.refusal);
     setRemembered(f.remembered ?? []);
+    setNextStart(f.nextStart);
   };
   const listed = folders.join("\n");
   useEffect(() => {
@@ -225,6 +227,7 @@ function AddedFolders({ session, tools, onError }: { session: Session; tools: Se
         </>
       )}
       {tools?.started && folders.length > 0 && <p className="muted">{t(tools.foldersDirect ? "panel.settings.foldersGiven" : "panel.settings.foldersViaApp")}</p>}
+      {nextStart && <p className="muted">{t("panel.settings.foldersNextStart")}</p>}
       {elsewhere.length > 0 && (
         <>
           <h4>{t("panel.settings.rememberedOnly")}</h4>

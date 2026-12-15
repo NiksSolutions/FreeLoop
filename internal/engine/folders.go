@@ -27,6 +27,9 @@ type SessionFolders struct {
 	// Remembered are the folders the session's project gives its next sessions
 	// (issue 097).
 	Remembered []string `json:"remembered"`
+	// NextStart says the session's container, made with other folders, takes these
+	// when it is made again at its next start (issue 100).
+	NextStart bool `json:"nextStart"`
 }
 
 // SessionFolders returns a session's added folders, whether it can take more, and
@@ -39,6 +42,10 @@ func (e *Engine) SessionFolders(ctx context.Context, sid string) (SessionFolders
 	out := SessionFolders{Folders: slices.Clone(ses.Folders), Refusal: e.foldersRefusal(ses), Remembered: []string{}}
 	if p, err := e.store.GetProject(ctx, ses.ProjectID); err == nil {
 		out.Remembered = p.Folders
+	}
+	if env, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil && env.Kind == string(environment.KindDocker) {
+		have, exists := environment.ContainerFolders(ctx, containerName(sid))
+		out.NextStart = exists && have != containerFolders(e.addedFolders(sid))
 	}
 	return out, nil
 }
@@ -136,18 +143,16 @@ func (e *Engine) RemoveFolder(ctx context.Context, sid, path string) ([]string, 
 	return folders, nil
 }
 
-// foldersRefusal says why a session cannot work in more than its own folder yet, or "".
-// Any agent on this computer can, sandboxed too (issues 096, 099); a container and
-// another computer cannot yet (issue 100).
+// foldersRefusal says why a session cannot work in more than its own folder, or "".
+// Any agent on this computer can, sandboxed too, and in a container (issues 096, 099,
+// 100); over SSH it cannot, since the other computer holds a copy of one folder.
 func (e *Engine) foldersRefusal(ses session.Session) string {
 	env, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
 	switch {
 	case err != nil:
 		return "This session's environment cannot be read, so it takes no other folder: " + err.Error()
-	case env.Kind == string(environment.KindDocker):
-		return "This session's commands run in a container, which so far sees the session's folder alone."
 	case isSSH(env):
-		return "This session works on another computer, which holds a copy of the session's folder alone."
+		return "This session works on another computer, which holds a synced copy of the session's folder alone; another folder is not there."
 	}
 	return ""
 }

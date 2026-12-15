@@ -222,3 +222,87 @@ func TestDockerWorktreeScripts(t *testing.T) {
 		t.Errorf("archived.txt = %q", b)
 	}
 }
+
+// ENV-011 (issue 100): a folder added to a session in a Docker environment is in its
+// container once the container is made again at its next start: a command there
+// writes an ordinary file in it and cannot write its .git config and hooks or its
+// .freeloop. Skipped without Docker.
+func TestDockerSessionTakesAnAddedFolder(t *testing.T) {
+	ctx := context.Background()
+	linuxDocker(t)
+	cache, _ := os.UserCacheDir()
+	base, err := os.MkdirTemp(cache, "freeloop-docker-folders-")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer os.RemoveAll(base)
+	repo := func(name string) string {
+		dir := filepath.Join(base, name)
+		os.MkdirAll(dir, 0o755)
+		gitIn(t, dir, "init", "-q")
+		os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644)
+		gitIn(t, dir, "add", "a.txt")
+		gitIn(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+		return environment.Canonical(dir)
+	}
+	root, lib := repo("app"), repo("lib")
+	dir := filepath.Join(base, "data")
+	e := openTest(t, dir)
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	os.MkdirAll(filepath.Join(dir, config.EnvironmentsDir), 0o700)
+	os.WriteFile(filepath.Join(dir, config.EnvironmentsDir, "box.yaml"), []byte("name: Box\nkind: docker\nimage: alpine:3.20\n"), 0o600)
+	e.loadEnvironments()
+	approveFiles(t, e)
+	write := "echo x > " + lib + "/made.txt; touch " + lib + "/.git/hooks/pre-commit 2>/dev/null && echo hook >> " + root + "/wrote.txt; " +
+		"echo '[core]' >> " + lib + "/.git/config 2>/dev/null && echo config >> " + root + "/wrote.txt; " +
+		"mkdir -p " + lib + "/.freeloop 2>/dev/null; echo x > " + lib + "/.freeloop/hooks.yaml 2>/dev/null && echo freeloop >> " + root + "/wrote.txt; true"
+	withScript(e, "s",
+		scripted.Step{Calls: []scripted.Call{{Name: "shell", Input: map[string]any{"command": write}}}},
+		scripted.Step{Text: "done"},
+	)
+	e.SetProjectTrust(ctx, root, true)
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: "s", Model: "m", EnvironmentID: "box"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.DeleteSession(ctx, ses.ID)
+	stop := make(chan struct{})
+	approveAll(e, stop)
+	defer close(stop)
+	// The container is made without the folder, as the Terminal tab makes it, and
+	// stops as the session's runtime does.
+	cfg, _ := e.environment("box")
+	d, err := e.sessionContainer(ctx, ses, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Stop(ctx)
+	if _, err := e.AddFolder(ctx, ses.ID, lib); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := e.SessionFolders(ctx, ses.ID); !info.NextStart {
+		t.Errorf("the tab is not told the folder waits for the container's next start: %+v", info)
+	}
+	// Its next start makes it again with the folder.
+	e.Prompt(ctx, ses.ID, "write")
+	waitIdle(t, ch, ses.ID)
+	if b, _ := os.ReadFile(filepath.Join(lib, "made.txt")); string(b) != "x\n" {
+		evs, _ := e.Events(ctx, ses.ID, 0, 0)
+		var seen []string
+		for _, ev := range evs {
+			switch ev.Type {
+			case event.EnvHealth, event.Error, event.Notice, event.ToolCallUpdate, event.PermissionDecided:
+				seen = append(seen, string(ev.Type)+" "+string(ev.Data))
+			}
+		}
+		t.Errorf("the container did not write the added folder (made.txt = %q):\n%s", b, strings.Join(seen, "\n"))
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "wrote.txt")); len(b) > 0 {
+		t.Errorf("the container wrote the added folder's %s", b)
+	}
+	if info, _ := e.SessionFolders(ctx, ses.ID); info.NextStart {
+		t.Errorf("after the container was made again: %+v", info)
+	}
+}
