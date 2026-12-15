@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { secretStore } from "./platform.ts";
 import { ask } from "./ask.ts";
@@ -119,9 +120,10 @@ function pairs(text: string, sep: string): Record<string, string> {
   return out;
 }
 
-// commandLine shows what a stdio server runs, quoting arguments with spaces.
+// commandLine shows what a stdio server runs, quoting arguments with spaces, with
+// control and invisible characters shown (visibleCommand).
 function commandLine(s: MCPServer): string {
-  return [s.command, ...(s.args ?? [])].map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ");
+  return visibleCommand([s.command, ...(s.args ?? [])].map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" "));
 }
 
 // The states a server reports, as their words; others (sign_in has its own) show as given.

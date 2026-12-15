@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { EngineService, modeName, type AFKPlan, type AFKRun, type ModelChoice, type Profile, type ProfileEfforts, type ProfileModels } from "./api.ts";
 import { atOnceOf, commandFrom, commandOutcome, commandsFor, defaultAllow, planProblem } from "./afk.ts";
@@ -221,7 +222,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
                 {offered.map((c) => (
                   <label key={c.command} className="row">
                     <input type="checkbox" checked={allow.includes(c.command)} disabled={c.outcome === "denied"} onChange={(e) => toggle(c.command, e.target.checked)} />
-                    <code>{c.command}</code>
+                    <code>{visibleCommand(c.command)}</code>
                     <span className="muted">
                       {commandFrom(c.from)} · {commandOutcome(c)}
                     </span>

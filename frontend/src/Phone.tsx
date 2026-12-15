@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState } from "react";
 import { EngineService, type Config } from "./api.ts";
 import { settingsSaver } from "./settingsSaver.ts";
@@ -142,7 +143,7 @@ export default function Phone({ config, onError }: Props) {
             {!tail.serving && (
               <>
                 <p>{t("phone.tailscale.run")}</p>
-                <pre className="phone-command">{tail.command}</pre>
+                <pre className="phone-command">{visibleCommand(tail.command)}</pre>
                 <p className="row">
                   <button onClick={() => copy("serve", tail.command)}>{copied === "serve" ? t("phone.copied") : t("phone.copy")}</button>
                 </p>

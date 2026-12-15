@@ -555,6 +555,9 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		MaxIssues: plan.MaxIssues, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, PlanningUsage: planned, StartedAt: started,
 	}
 	run.Backlog = w0.BacklogDir()
+	if run.Approved, err = e.grantMark(run.ProjectRoot, run.Mode, run.Allow); err != nil {
+		return config.AFKRun{}, err
+	}
 	e.afkMu.Lock()
 	all, err := config.LoadAFKRuns(e.dataDir)
 	if err == nil {
@@ -774,6 +777,9 @@ func (e *Engine) stepRun(ctx context.Context, id string, now time.Time) {
 	}
 	r := all.Runs[i]
 	w, werr := e.usableWorkflow(r.WorkflowID)
+	if !e.grantApproved(r.Approved, r.ProjectRoot, r.Mode, r.Allow) {
+		werr = errGrantChanged
+	}
 	if werr != nil {
 		e.endRunNow(id, config.RunStopped, werr.Error())
 		if r.Parallel() {

@@ -51,3 +51,10 @@ test("what trusting lets run is said in the language set", () => {
   setLanguage("en");
   assert.equal(trustLines({ hooks: [{ event: "pre_tool_use", match: "bash", command: "./check.sh" }] })[0], "Hook, pre_tool_use (bash): ./check.sh");
 });
+
+// Security audit, 2026-12-14: trusting approves the worktree scripts too, so every
+// trust prompt lists them.
+test("the trust list names the worktree scripts", () => {
+  const lines = trustLines({ worktree: { copy: [".env", "data/"], setup: "npm ci", archive: "rm -rf tmp" } });
+  assert.deepEqual(lines, ["Each worktree session copies in: .env, data/", "Worktree setup script: npm ci", "Worktree archive script: rm -rf tmp"]);
+});

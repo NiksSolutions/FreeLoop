@@ -841,6 +841,8 @@ export const en = {
   "trust.hookMatching": "Hook, {event} ({match}): {command}",
   "trust.agentHooks": "Hooks an agent runs from {path}: {hooks}",
   "trust.agentAllows": "{path} tells its agent not to ask. Freeloop's policy still decides.",
+  "trust.worktreeCopy": "Each worktree session copies in: {files}",
+  "trust.worktreeScript": "Worktree {step} script: {command}",
   "trust.banner": "Untrusted project: global settings only.",
   "trust.banner.tip": "Without the project's AGENTS.md, .freeloop/ settings or git status.",
   "trust.banner.lets": "Trusting it lets it run or try these:",
@@ -2664,9 +2666,7 @@ export const en = {
   // {agents}, {claude}, {settings} and {git} are AGENTS.md, CLAUDE.md, .freeloop/ and git status, as code.
   "newSession.trust.until":
     "Until you do, sessions here use your global settings only: Freeloop does not read its {agents} or {claude}, its {settings} settings, run its hooks, or run {git} in it. Trust only folders whose contents you know.",
-  "newSession.trust.worktree": "Its worktree sessions would do this ({file}):",
   // {files} are file names, as code.
-  "newSession.trust.copy": "copy into each worktree: {files}",
   // Beside the button that trusts the folder.
   "newSession.trust.or": "or start without trusting it.",
   "newSession.hooks": "This project runs hooks from {file}:",

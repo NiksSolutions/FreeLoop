@@ -17,6 +17,7 @@ import {
   type OptimizerInfo,
   type HarnessInfo,
   type ProjectInfo,
+  type ProjectSettings,
   type ProviderInfo,
   type Profile,
   type Session,
@@ -166,7 +167,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   // The commands an untrusted project's hooks would run, shown before the
   // user trusts it (EXT-005).
   // Kept as found and worded at each render, so a change of language shows at once.
-  const [trustSettings, setTrustSettings] = useState<Parameters<typeof trustLines>[0] | null>(null);
+  const [trustSettings, setTrustSettings] = useState<ProjectSettings | null>(null);
   const trustLookup = trustSettings && trustLines(trustSettings);
   const trustHooks = trustLookup ?? [];
   const untrusted = !!project && !project.trusted && !project.missing;
@@ -194,14 +195,14 @@ export default function SessionView({ session, transcript, focus, prices, onFork
           const hooks = trustLines(s);
           setTrustSettings(s);
           if (hooks.length > 0) return onError(t("trust.checkFirst", { name: project.name }));
-          return EngineService.SetProjectTrust(project.root, true).then(onProjectsChanged);
+          return EngineService.SetProjectTrust(project.root, true, s.trustDigest).then(onProjectsChanged);
         })
         .catch((err) => onError(t("trust.unreadable", { name: project.name, error: String(err) })));
       return;
     }
     const list = trustHooks.join("\n");
     if (step === "confirm" && !(await askUser(t("trust.confirm", { name: project.name, list })))) return;
-    EngineService.SetProjectTrust(project.root, true).then(onProjectsChanged).catch(onError);
+    EngineService.SetProjectTrust(project.root, true, trustSettings?.trustDigest ?? "").then(onProjectsChanged).catch(onError);
   };
   // Trust is taken back as it is given, by the user: the project's instructions,
   // .freeloop/ settings, hooks and skills stop applying, and trusting again approves
@@ -209,7 +210,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
   const distrust = async () => {
     if (!project?.trusted) return;
     if (!(await askUser(t("trust.stopConfirm", { name: project.name })))) return;
-    EngineService.SetProjectTrust(project.root, false).then(onProjectsChanged).catch(onError);
+    EngineService.SetProjectTrust(project.root, false, "").then(onProjectsChanged).catch(onError);
   };
   const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState(false);

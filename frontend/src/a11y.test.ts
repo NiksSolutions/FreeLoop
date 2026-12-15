@@ -217,3 +217,14 @@ test("Tab and Shift-Tab go round a dialog's controls and never leave it", () => 
   // Nothing to go to: the focus stays where it is.
   assert.equal(tabWrap(-1, 0, false), null);
 });
+
+// Security audit, 2026-12-14: a command an approval names is drawn through
+// visibleCommand, so bidi and invisible characters cannot make it read as another.
+test("no screen draws a command as it came", () => {
+  for (const dir of [new URL("./", import.meta.url), new URL("./phone/", import.meta.url)]) {
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith(".tsx")) continue;
+      assert.doesNotMatch(readFileSync(new URL(name, dir), "utf8"), /<(code|pre|td|div|span|strong)\b[^>]*>\s*\{[\w.?!]+\.command(\s*\|\|[^}]*)?\}/, name);
+    }
+  }
+});

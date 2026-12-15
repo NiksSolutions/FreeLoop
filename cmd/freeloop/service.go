@@ -375,8 +375,12 @@ func (s *EngineService) ProjectSettings(ctx context.Context, root string) (engin
 	return s.eng.ProjectSettings(ctx, root)
 }
 
-func (s *EngineService) SetProjectTrust(ctx context.Context, root string, trusted bool) (engine.ProjectInfo, error) {
-	return s.eng.SetProjectTrust(ctx, root, trusted)
+// seen is ProjectSettings' trustDigest of what the user was shown; trusting needs it.
+func (s *EngineService) SetProjectTrust(ctx context.Context, root string, trusted bool, seen string) (engine.ProjectInfo, error) {
+	if trusted {
+		return s.eng.TrustProject(ctx, root, seen)
+	}
+	return s.eng.SetProjectTrust(ctx, root, false)
 }
 
 // SetInterfaceLanguage tells the desktop layer the interface's language, "en", "de"

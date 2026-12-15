@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 // The items of a session's conversation, each drawn from its folded events
 // (transcript.ts): messages, tool calls, turn ends and the rest, and the agent's to-do
 // list over the message box. Taken out of SessionView.tsx, which lays them out.
@@ -295,7 +296,7 @@ function SetupCard({ sid, item, onError }: { sid: string; item: Extract<Item, { 
       </div>
       {item.command && (
         <div className="muted">
-          <code>{item.command}</code>
+          <code>{visibleCommand(item.command)}</code>
         </div>
       )}
       {item.error && <div className="error-text">{item.error}</div>}

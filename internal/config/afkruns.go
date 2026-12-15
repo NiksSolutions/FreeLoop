@@ -102,6 +102,9 @@ type AFKRun struct {
 	PlanningUsage []DayUsage `json:"planningUsage,omitzero"`
 	StartedAt     time.Time  `json:"startedAt"`
 	EndedAt       time.Time  `json:"endedAt,omitzero"`
+	// Approved is the app's mark over what the run's sessions may do without asking
+	// (Allow and an accept_edits Mode), made when the app started it.
+	Approved string `json:"approved,omitempty"`
 }
 
 // DayUsage is what one model used in a session on one day (YYYY-MM-DD, local time), as

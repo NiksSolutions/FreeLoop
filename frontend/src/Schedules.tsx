@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { ask } from "./ask.ts";
 import { basename } from "./paths.ts";
@@ -205,7 +206,7 @@ export default function Schedules({ projects, profiles, providers, harnesses, de
               {(plan?.commands ?? []).map((c) => (
                 <label key={c.command} className="row">
                   <input type="checkbox" checked={(form.afk?.allow ?? []).includes(c.command)} disabled={c.outcome === "denied"} onChange={(e) => setAllow(c.command, e.target.checked)} />
-                  <code>{c.command}</code>
+                  <code>{visibleCommand(c.command)}</code>
                   <span className="muted">{commandOutcome(c)}</span>
                 </label>
               ))}

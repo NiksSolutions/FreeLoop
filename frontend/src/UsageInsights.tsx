@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { HELD_BY } from "./transcript.ts";
 import { useState } from "react";
 import { decisionStats, duration, heldStats, efficiency, eventCount, forecast, heatLevel, heatmap, perDay, repeatApprovals, sessionStats, timeUnit, toolStats, turnStats, WEEKDAYS, type ActivityRow, type EffRow, type Efficiency, type Forecast } from "./activity.ts";
@@ -399,12 +400,12 @@ export function ApprovalsView({ rows: all, since, until, rangeLabel, onChanged, 
                 const id = `${r.tool}\t${r.command}\t${r.path}`;
                 return (
                   <tr key={id}>
-                    <td className="usage-mono">{r.command || r.path}</td>
+                    <td className="usage-mono">{visibleCommand(r.command || r.path)}</td>
                     <td className="col-extra">{r.tool}</td>
                     <td className="num">{compact(r.allowed)}</td>
                     <td className="num">{duration(r.waited)}</td>
                     <td className="num">
-                      <button disabled={busy === id} aria-label={t("insights.approvals.alwaysAllowNamed", { what: r.command || r.path })} onClick={() => allow(r.tool, r.command, r.path)}>
+                      <button disabled={busy === id} aria-label={t("insights.approvals.alwaysAllowNamed", { what: visibleCommand(r.command || r.path) })} onClick={() => allow(r.tool, r.command, r.path)}>
                         {t("insights.approvals.alwaysAllow")}
                       </button>
                     </td>

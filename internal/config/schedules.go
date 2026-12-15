@@ -53,6 +53,9 @@ type Schedule struct {
 	LastRun     time.Time `json:"lastRun,omitzero"`
 	LastSession string    `json:"lastSession,omitempty"`
 	LastError   string    `json:"lastError,omitempty"`
+	// Approved is the app's mark over what its sessions may do without asking (the
+	// AFK run's Allow and an accept_edits Mode), made when the app saved it.
+	Approved string `json:"approved,omitempty"`
 }
 
 // ScheduleAFK is the AFK run a schedule starts.

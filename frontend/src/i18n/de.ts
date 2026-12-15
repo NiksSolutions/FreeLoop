@@ -788,6 +788,8 @@ export const de = translationOf<typeof en>()({
   "trust.hookMatching": "Hook-Befehl, {event} ({match}): {command}",
   "trust.agentHooks": "Hooks, die ein Agent aus {path} ausführt: {hooks}",
   "trust.agentAllows": "{path} weist seinen Agenten an, nicht zu fragen. Die Richtlinie von Freeloop entscheidet trotzdem.",
+  "trust.worktreeCopy": "Jede Worktree-Sitzung kopiert hinein: {files}",
+  "trust.worktreeScript": "Worktree-Skript {step}: {command}",
   "trust.banner": "Nicht vertrauenswürdiges Projekt: nur globale Einstellungen.",
   "trust.banner.tip": "Ohne AGENTS.md, die Einstellungen in .freeloop/ und den Git-Status des Projekts.",
   "trust.banner.lets": "Wird ihm vertraut, darf es Folgendes ausführen oder versuchen:",
@@ -2373,8 +2375,6 @@ export const de = translationOf<typeof en>()({
   "newSession.trust.ask": "Diesem Ordner vertrauen?",
   "newSession.trust.until":
     "Bis dahin nutzen Sitzungen hier nur die globalen Einstellungen: Freeloop liest weder {agents} oder {claude} noch die Einstellungen in {settings}, und es führt darin weder Hook-Befehle noch {git} aus. Nur Ordnern vertrauen, deren Inhalt bekannt ist.",
-  "newSession.trust.worktree": "Sitzungen mit eigenem Worktree würden hier Folgendes tun ({file}):",
-  "newSession.trust.copy": "in jeden Worktree kopieren: {files}",
   "newSession.trust.or": "oder ohne Vertrauen starten.",
   "newSession.hooks": "Dieses Projekt führt Hook-Befehle aus {file} aus:",
   "newSession.problems": "Probleme in den .freeloop/-Einstellungen des Projekts",

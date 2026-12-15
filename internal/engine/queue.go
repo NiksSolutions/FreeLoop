@@ -67,6 +67,11 @@ func (e *Engine) AddTask(t config.Task) (config.Queue, error) {
 	if strings.TrimSpace(t.Title) == "" {
 		t.Title = firstLine(t.Prompt, 60)
 	}
+	mark, err := e.grantMark(t.ProjectRoot, t.Mode, t.Allow)
+	if err != nil {
+		return config.Queue{}, err
+	}
+	t.Approved = mark
 	return e.changeQueue(func(q *config.Queue) error {
 		q.Tasks = append(q.Tasks, t)
 		return nil
@@ -373,6 +378,9 @@ func (e *Engine) limitNote(ctx context.Context, root, profileID string) string {
 
 // startTask starts a task's session, with the ID saved for it, and sends its prompt.
 func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
+	if !e.grantApproved(t.Approved, t.ProjectRoot, t.Mode, t.Allow) {
+		return "", errGrantChanged
+	}
 	req := CreateSessionRequest{Title: t.Title, ProjectRoot: t.ProjectRoot, ProfileID: t.ProfileID, Worktree: t.Worktree, Mode: t.Mode, EnvironmentID: t.EnvironmentID, Workflow: t.Workflow,
 		doing: t.RunID != "", id: t.SessionID, worktreeFrom: t.WorktreeFrom}
 	if t.ShareWorktreeOf != "" {

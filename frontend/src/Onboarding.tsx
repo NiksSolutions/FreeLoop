@@ -1,3 +1,4 @@
+import { trustLines } from "./trust.ts";
 import { useMemo, useState } from "react";
 import { folderPlaceholder, secretStore } from "./platform.ts";
 import { EngineService, type Config, type HarnessInfo, type ProviderInfo } from "./api.ts";
@@ -69,7 +70,11 @@ export default function Onboarding({ config, providers, harnesses, onProvidersCh
         .catch(onError)
         .finally(() => setBusy(false));
     if (!folder) return done();
-    const p = trust ? EngineService.SetProjectTrust(folder, true) : EngineService.AddProject(folder);
+    // It has no list to show: a project that brings hooks or scripts is added untrusted,
+    // and the new-session form shows them before trusting.
+    const p = trust
+      ? EngineService.ProjectSettings(folder).then((s) => (trustLines(s).length > 0 ? EngineService.AddProject(folder) : EngineService.SetProjectTrust(folder, true, s.trustDigest)))
+      : EngineService.AddProject(folder);
     p.then(onProjectsChanged)
       .then(done)
       .catch((err) => {

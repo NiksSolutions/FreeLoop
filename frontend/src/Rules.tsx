@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { EngineService, MODES, errorText, modeName, type PolicyCheck, type PolicyOverview, type ProjectInfo, type Rule, type Session } from "./api.ts";
 import { CHECK_TOOLS, headline, ruleWhere, toQuery } from "./policy.ts";
@@ -313,7 +314,7 @@ function Overview({ session, projects, version }: { session: Session | null; pro
               <div>
                 <code>{h.event}</code> {h.match && <code>{h.match}</code>} <span className="muted">{h.source}</span>
                 {!h.approved && <span className="muted"> {t("rules.hooks.pending")}</span>}
-                <div className="muted">{h.command}</div>
+                <div className="muted">{visibleCommand(h.command)}</div>
               </div>
             </li>
           ))}

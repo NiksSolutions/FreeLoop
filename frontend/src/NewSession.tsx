@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import ContextLimit from "./ContextLimit.tsx";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import WorktreeScripts from "./WorktreeScripts.tsx";
@@ -75,7 +76,6 @@ const AGENTS_MD = "AGENTS.md";
 const CLAUDE_MD = "CLAUDE.md";
 const SETTINGS_DIR = ".freeloop/";
 const GIT_STATUS = "git status";
-const WORKTREE_YAML = ".freeloop/worktree.yaml";
 const HOOKS_YAML = ".freeloop/hooks.yaml";
 
 export default function NewSession({ providers, projects, environments, profiles, harnesses, sessions, defaults, initialRoot, initialWorkflow, onCreated, onCompare, onProjectsChanged, onImport, onManageProviders, onProvidersChanged, onAgentsChanged, onError }: Props) {
@@ -227,7 +227,7 @@ export default function NewSession({ providers, projects, environments, profiles
     takeEnvironment();
   }, [project?.id, suggested]);
   const trust = () =>
-    EngineService.SetProjectTrust(root.trim(), true)
+    EngineService.SetProjectTrust(root.trim(), true, settings?.trustDigest ?? "")
       .then(() => {
         loadSettings();
         onProjectsChanged();
@@ -454,27 +454,6 @@ export default function NewSession({ providers, projects, environments, profiles
                 </ul>
               </div>
             )}
-            {(settings.worktree?.setup || settings.worktree?.run || settings.worktree?.archive || (settings.worktree?.copy ?? []).length > 0) && (
-              <div>
-                <strong>{t("newSession.trust.worktree", { file: WORKTREE_YAML })}</strong>
-                <ul>
-                  {(settings.worktree?.copy ?? []).length > 0 && (
-                    <li>
-                      {tNodes("newSession.trust.copy", {
-                        files: (settings.worktree?.copy ?? []).map((c) => <code key={c}>{c} </code>),
-                      })}
-                    </li>
-                  )}
-                  {(["setup", "run", "archive"] as const)
-                    .filter((k) => settings.worktree?.[k])
-                    .map((k) => (
-                      <li key={k}>
-                        {k}: <code>{settings.worktree![k]}</code>
-                      </li>
-                    ))}
-                </ul>
-              </div>
-            )}
             <div className="row">
               <button type="button" className="primary" onClick={trust}>
                 {t("trust.palette")}
@@ -491,7 +470,7 @@ export default function NewSession({ providers, projects, environments, profiles
                 {(settings.hooks ?? []).map((h, n) => (
                   <li key={n}>
                     {h.event}
-                    {h.match ? ` (${h.match})` : ""}: <code>{h.command}</code>
+                    {h.match ? ` (${h.match})` : ""}: <code>{visibleCommand(h.command)}</code>
                   </li>
                 ))}
               </ul>

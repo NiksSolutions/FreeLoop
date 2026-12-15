@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"crypto/hmac"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -388,6 +389,40 @@ func describeEnvironment(c config.Environment) string {
 	add("gets secrets", strings.Join(slices.Sorted(maps.Keys(c.Secrets)), ", "))
 	return strings.Join(parts, "; ")
 }
+
+// A task, schedule or AFK run in the app's JSON files can let its sessions run shell
+// commands and edit without asking. Those files arrive without asking too, so what
+// one grants applies only with the mark the app made when the user set it up
+// (security audit, 2026-12-14). Asking and plan mode grant nothing and need none.
+func grants(mode string, allow []string) bool {
+	return len(allow) > 0 || permission.Mode(mode) == permission.ModeAcceptEdits
+}
+
+func grantFingerprint(project, mode string, allow []string) string {
+	if len(allow) == 0 {
+		allow = nil // an empty list is saved without its field, and read back as nil
+	}
+	b, _ := json.Marshal([]any{"grant", project, mode, allow})
+	return string(b)
+}
+
+// grantMark is the mark for what the user just set up in the app.
+func (e *Engine) grantMark(project, mode string, allow []string) (string, error) {
+	if !grants(mode, allow) {
+		return "", nil
+	}
+	return e.approvalMark(grantFingerprint(project, mode, allow))
+}
+
+func (e *Engine) grantApproved(mark, project, mode string, allow []string) bool {
+	if !grants(mode, allow) {
+		return true
+	}
+	want, err := e.approvalMark(grantFingerprint(project, mode, allow))
+	return err == nil && mark != "" && hmac.Equal([]byte(want), []byte(mark))
+}
+
+var errGrantChanged = errors.New("its allowed commands or accept_edits mode were not set up in this app, so it did not start; set it up again in the app")
 
 // ruleApproved reports whether an allow rule from a file may apply.
 func (e *Engine) ruleApproved(r permission.Rule) bool {

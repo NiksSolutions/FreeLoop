@@ -75,6 +75,9 @@ type Task struct {
 	// stopped or the save after it failed. The next check of the queue looks for the
 	// session, so the task never starts twice (SES-025).
 	Starting bool `json:"starting,omitempty"`
+	// Approved is the app's mark over what the task allows without asking (its Allow
+	// and an accept_edits Mode), made when the app added it.
+	Approved string `json:"approved,omitempty"`
 }
 
 // Validate reports the first thing a task cannot start without.

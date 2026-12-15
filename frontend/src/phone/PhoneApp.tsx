@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { language, LANGUAGES, setLanguage, t, type Language } from "../i18n.ts";
+import { visibleCommand } from "../a11y.ts";
 import { Markdown } from "../Markdown.tsx";
 import { createBatcher } from "../eventBatch.ts";
 import { apply, viewOf, emptyTranscript, phoneName, transcriptFrom, type Item, type Transcript, type TranscriptEvent } from "../transcript.ts";
@@ -314,9 +315,9 @@ function RequestCard({ req, onDone }: { req: PhoneRequest; onDone?: () => void }
   };
   return (
     <div className="phone-request">
-      <strong>{req.title || req.tool}</strong>
-      {req.command && <pre>{req.command}</pre>}
-      {(req.paths ?? []).length > 0 && <pre>{req.paths!.join("\n")}</pre>}
+      <strong>{visibleCommand(req.title || req.tool)}</strong>
+      {req.command && <pre>{visibleCommand(req.command)}</pre>}
+      {(req.paths ?? []).length > 0 && <pre>{req.paths!.map(visibleCommand).join("\n")}</pre>}
       {req.leavesSandbox && <p className="phone-warn">{t("phone.request.leavesSandbox")}</p>}
       {req.onLaptop || !allow ? (
         <p className="phone-note">{t("phone.request.onLaptop")}</p>

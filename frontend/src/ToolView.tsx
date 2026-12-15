@@ -215,7 +215,7 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
           {decided?.persisted && (
             <p className="muted">
               {tNodes("tool.savedRule", {
-                rule: <code>{decided.persisted.command || decided.persisted.path || decided.persisted.tool}</code>,
+                rule: <code>{visibleCommand(decided.persisted.command || decided.persisted.path || decided.persisted.tool)}</code>,
                 scope: SCOPE[decided.persisted.scope] ? t(SCOPE[decided.persisted.scope]) : decided.persisted.scope,
               })}
             </p>
@@ -230,7 +230,7 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
               {form && <McpFormView form={form} state={mcpForm} />}
               {item.permission?.detail && <p className="approval-detail">{item.permission.detail}</p>}
               {item.permission?.command && (
-                <p>{tNodes("tool.runCommand", { command: <code>{item.permission.command}</code> })}</p>
+                <p>{tNodes("tool.runCommand", { command: <code>{visibleCommand(item.permission.command)}</code> })}</p>
               )}
               {item.permission?.paths?.map((p) => (
                 <p key={p} className="muted">

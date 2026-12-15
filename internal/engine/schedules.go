@@ -66,6 +66,12 @@ func (e *Engine) SaveSchedule(s config.Schedule) (config.Schedule, error) {
 	if permission.Mode(s.Mode).Unattended() {
 		return config.Schedule{}, fmt.Errorf("a schedule cannot start sessions in %s mode", s.Mode)
 	}
+	// Saved in the app's form, which shows its mode and allowed commands.
+	mark, err := e.grantMark(s.ProjectRoot, s.Mode, scheduleAllow(s))
+	if err != nil {
+		return config.Schedule{}, err
+	}
+	s.Approved = mark
 	e.schedules.Lock()
 	defer e.schedules.Unlock()
 	list, err := config.LoadSchedules(e.dataDir)
@@ -150,6 +156,10 @@ func (e *Engine) runDue(ctx context.Context, now time.Time) {
 // start is recorded too, so it is not retried every check.
 func (e *Engine) runSchedule(ctx context.Context, s *config.Schedule, now time.Time) (string, error) {
 	s.LastRun, s.LastError = now.UTC(), ""
+	if !e.grantApproved(s.Approved, s.ProjectRoot, s.Mode, scheduleAllow(*s)) {
+		s.LastError = errGrantChanged.Error()
+		return "", errGrantChanged
+	}
 	if a := s.AFK; a != nil {
 		// An AFK run, with what the user allowed when setting it up (WFL-005). It
 		// refuses as from the dialog: a run going on, nothing ready, an uncommitted
@@ -180,6 +190,13 @@ func (e *Engine) runSchedule(ctx context.Context, s *config.Schedule, now time.T
 		return ses.ID, err
 	}
 	return ses.ID, nil
+}
+
+func scheduleAllow(s config.Schedule) []string {
+	if s.AFK == nil {
+		return nil
+	}
+	return s.AFK.Allow
 }
 
 // moveQueue brings the queue up to date, moves the AFK runs on, and starts what

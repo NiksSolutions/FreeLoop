@@ -10,6 +10,7 @@ import { hookFailedText, noRuleNote } from "./transcript.ts";
 import { DiffLines } from "./ToolView.tsx";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { basename } from "./paths.ts";
+import { PathText } from "./PathText.tsx";
 import { t } from "./i18n.ts";
 
 // Attention is the list of every session that needs the user, across
@@ -201,9 +202,10 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
         {req.createdAt && <span className="muted"> · {t("attention.waitingSince", { ago: since(req.createdAt) })}</span>}
       </div>
       {req.command && <code className="attention-command">{visibleCommand(req.command)}</code>}
+      {req.detail && <p className="approval-detail">{req.detail}</p>}
       {req.paths?.map((p) => (
         <code key={p} className="attention-command">
-          {p}
+          <PathText path={p} />
         </code>
       ))}
       {req.hookFailed && <p className="warn-text">{hookFailedText(req.hookFailed)}</p>}
@@ -213,7 +215,8 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
           <DiffLines oldText={edit.oldText} newText={edit.newText} />
         </div>
       )}
-      {req.input && !req.command && !edit && (
+      {/* An edit's diff shows its text, not the rest of its input, replace_all among it. */}
+      {req.input && !req.command && (
         <details>
           <summary className="muted">{t("attention.input")}</summary>
           <pre className="tool-input">{JSON.stringify(req.input, null, 2)}</pre>

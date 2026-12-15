@@ -521,7 +521,7 @@ function Approvals({
                     {d.persisted && (
                       <span className="muted">
                         {tNodes("panel.approvals.savedRule", {
-                          rule: <code>{d.persisted.command || d.persisted.path || d.persisted.tool}</code>,
+                          rule: <code>{visibleCommand(d.persisted.command || d.persisted.path || d.persisted.tool)}</code>,
                           scope: SAVED_SCOPE[d.persisted.scope] ? t(SAVED_SCOPE[d.persisted.scope]) : d.persisted.scope,
                         })}
                       </span>

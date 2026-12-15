@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,6 +63,9 @@ type ProjectSettings struct {
 	// can run, and the user chose no default environment; nothing else applies it.
 	Environment string         `json:"environment"`
 	Issues      []config.Issue `json:"issues"`
+	// TrustDigest names what trusting lets run or try, Hooks, Worktree and
+	// AgentConfig as listed here: TrustProject trusts only what the user saw.
+	TrustDigest string `json:"trustDigest"`
 }
 
 type projectConfig struct {
@@ -173,6 +178,7 @@ func (e *Engine) ProjectSettings(ctx context.Context, root string) (ProjectSetti
 		empty.Hooks = e.previewHooks(environment.Canonical(root))
 		empty.Worktree, _ = e.repoScripts(environment.Canonical(root))
 		empty.AgentConfig = e.agentConfig(environment.Canonical(root))
+		empty.TrustDigest = trustDigest(empty)
 		return empty, nil
 	}
 	pc := e.projectConfig(p)
@@ -180,6 +186,7 @@ func (e *Engine) ProjectSettings(ctx context.Context, root string) (ProjectSetti
 	s.Hooks = e.previewHooks(p.Root)
 	s.Worktree, _ = e.repoScripts(p.Root)
 	s.AgentConfig = e.agentConfig(p.Root)
+	s.TrustDigest = trustDigest(s)
 	// The cached issues are shared; what is added here is this answer's own.
 	s.Issues = slices.Clip(s.Issues)
 	var issue *config.Issue
@@ -240,8 +247,22 @@ type AgentConfigFile struct {
 var agentConfigFiles = []string{".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".codex/config.toml", ".gemini/settings.json", "opencode.json",
 	".github/copilot/settings.json", ".github/copilot/settings.local.json"}
 
-// agentHookDirs are folders whose JSON files are hooks an agent runs: Copilot CLI's.
-var agentHookDirs = []string{".github/hooks"}
+// agentHookPlaces are the files and folders of hooks the agents run by themselves,
+// from their presets' RepoHooks, so the trust prompt lists every one a preset names.
+func (e *Engine) agentHookPlaces() (files, dirs []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, p := range e.presets {
+		for _, h := range p.RepoHooks {
+			if strings.HasSuffix(h, ".json") {
+				files = append(files, h)
+			} else {
+				dirs = append(dirs, h)
+			}
+		}
+	}
+	return files, dirs
+}
 
 // agentConfig reads what a repository brings for the agents. Reading shows it; only
 // trust lets an agent use it.
@@ -251,8 +272,14 @@ func (e *Engine) agentConfig(root string) []AgentConfigFile {
 	if err != nil {
 		return out
 	}
+	files, dirs := e.agentHookPlaces()
 	names := slices.Clone(agentConfigFiles)
-	for _, dir := range agentHookDirs {
+	for _, f := range files {
+		if !slices.Contains(names, f) {
+			names = append(names, f)
+		}
+	}
+	for _, dir := range slices.Compact(slices.Sorted(slices.Values(dirs))) {
 		entries, _ := env.FS().ReadDir(dir)
 		for _, de := range entries {
 			if !de.IsDir && strings.HasSuffix(de.Name, ".json") {
@@ -333,6 +360,26 @@ func (e *Engine) previewHooks(root string) []config.Hook {
 		}
 	}
 	return hooks
+}
+
+func trustDigest(s ProjectSettings) string {
+	b, _ := json.Marshal([]any{s.Hooks, s.Worktree, s.AgentConfig})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// TrustProject trusts the project at root when what trusting lets run is still what
+// ProjectSettings showed with the digest seen (SEC-006): what a repository added since
+// the user looked is not approved unseen (security audit, 2026-12-14).
+func (e *Engine) TrustProject(ctx context.Context, root, seen string) (ProjectInfo, error) {
+	s, err := e.ProjectSettings(ctx, root)
+	if err != nil {
+		return ProjectInfo{}, err
+	}
+	if seen != s.TrustDigest {
+		return ProjectInfo{}, errors.New("what trusting this project lets run changed since it was shown; look at it again")
+	}
+	return e.SetProjectTrust(ctx, root, true)
 }
 
 // SetProjectTrust trusts or distrusts the project at root, adding it first
