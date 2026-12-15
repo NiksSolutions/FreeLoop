@@ -30,6 +30,9 @@ mkdir -p "$DATA/attach"
 awk 'BEGIN { for (i = 0; i < 40000; i++) printf "%d;row %d;%d\n", i, i, i * 7 }' > "$DATA/attach/export.csv"
 printf 'a short note\n' > "$DATA/attach/note.md"
 export FREELOOP_DEV_ATTACH="$DATA/attach/export.csv:$DATA/attach/note.md"
+# What "Add a folder…" takes in the served build, which has no folder picker (ENV-011).
+mkdir -p "$DATA/library"
+export FREELOOP_DEV_FOLDER="$DATA/library"
 mkdir -p "$FREELOOP_HOME"
 # English whatever the computer prefers, so the checks read the words they look for.
 cat > "$FREELOOP_HOME/config.yaml" <<YAML

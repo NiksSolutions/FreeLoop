@@ -141,6 +141,15 @@ func (p *Policy) Protected() []string { return slices.Clone(p.shown) }
 // canonical returns the spellings of p that checks must cover.
 func canonical(p string) []string { return environment.Spellings(p) }
 
+// canonicalAll returns the spellings of each of folders, in their order.
+func canonicalAll(folders []string) []string {
+	var out []string
+	for _, f := range folders {
+		out = append(out, canonical(f)...)
+	}
+	return out
+}
+
 // within reports whether p is dir or inside it, spelled as macOS volumes
 // compare names, so ~/.SSH is ~/.ssh and .GIT is .git (environment.FoldPath), and
 // /System/Volumes/Data/Users/me is /Users/me (environment.Unaliased). Both are
@@ -167,15 +176,18 @@ func (p *Policy) readRefusal(path string) string {
 	return ""
 }
 
-// writeRefusal explains why path may never be written in a session rooted
-// at root, or returns "".
-func (p *Policy) writeRefusal(root, path string) string {
-	roots := canonical(root)
+// writeRefusal explains why path may never be written in a session whose folders are
+// folders, its own first and then those added to it (ENV-011), or returns "". Each
+// folder has the same floor.
+func (p *Policy) writeRefusal(folders []string, path string) string {
+	roots := canonicalAll(folders)
 	switch {
 	case withinAny(path, p.neverWrite):
 		return fmt.Sprintf("%s is a protected location and is never writable", path)
+	case !withinAny(path, roots) && len(folders) == 1:
+		return fmt.Sprintf("%s is outside the project root %s", path, folders[0])
 	case !withinAny(path, roots):
-		return fmt.Sprintf("%s is outside the project root %s", path, root)
+		return fmt.Sprintf("%s is outside the session's folders %s", path, strings.Join(folders, ", "))
 	}
 	// At any depth: a nested repository's config runs when git starts in it, and
 	// the project's Freeloop settings can add hooks, which run commands; only the
@@ -193,8 +205,8 @@ func (p *Policy) writeRefusal(root, path string) string {
 	return ""
 }
 
-// pathParts returns path's names below whichever root it is in, folded, and each as
-// Windows reads it (ntfsName).
+// pathParts returns path's names below whichever root it is in, the first that holds
+// it, folded, and each as Windows reads it (ntfsName).
 func pathParts(roots []string, path string) []string {
 	fp := environment.FoldPath(environment.Unaliased(path))
 	for _, r := range roots {
@@ -269,9 +281,9 @@ var ActedOnLater = append([]string{
 // .envrc. A sandbox keeps these at any depth and the rest at the top (OQ-060).
 var ReadFromSubfolders = []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".envrc"}
 
-// actedOn reports a path that is or is inside one of ActedOnLater.
-func (p *Policy) actedOn(root string, paths []string) bool {
-	roots := canonical(root)
+// actedOn reports a path that is or is inside one of ActedOnLater, in any of folders.
+func (p *Policy) actedOn(folders []string, paths []string) bool {
+	roots := canonicalAll(folders)
 	for _, path := range paths {
 		parts := pathParts(roots, path)
 		if len(parts) == 0 {
@@ -295,10 +307,10 @@ func (p *Policy) actedOn(root string, paths []string) bool {
 	return false
 }
 
-// secret reports a path inside the project whose name says it holds secrets, as the
-// SSH sync judges it (SEC-005): reading one goes to the model, so the user decides.
-func (p *Policy) secret(root string, paths []string) bool {
-	roots := canonical(root)
+// secret reports a path inside one of folders whose name says it holds secrets, as
+// the SSH sync judges it (SEC-005): reading one goes to the model, so the user decides.
+func (p *Policy) secret(folders []string, paths []string) bool {
+	roots := canonicalAll(folders)
 	for _, path := range paths {
 		if parts := pathParts(roots, path); len(parts) > 0 && environment.SecretPath(strings.Join(parts, "/")) {
 			return true
@@ -311,8 +323,9 @@ func (p *Policy) secret(root string, paths []string) bool {
 // read it but never write it.
 const ProjectSettingsDir = ".freeloop"
 
-func (p *Policy) insideRoot(root, path string) bool {
-	return withinAny(path, canonical(root))
+// inside reports a path in one of folders.
+func (p *Policy) inside(folders []string, path string) bool {
+	return withinAny(path, canonicalAll(folders))
 }
 
 // Guard returns the environment.Guard for a session rooted at root. It is the
@@ -322,9 +335,24 @@ func (p *Policy) Guard(root string) environment.Guard {
 	return guard{p: p, root: root}
 }
 
+// GuardFolders is Guard for a session that may have folders added to it (ENV-011):
+// added is asked at every write, so a folder added or removed holds at the next one.
+func (p *Policy) GuardFolders(root string, added func() []string) environment.Guard {
+	return guard{p: p, root: root, added: added}
+}
+
 type guard struct {
-	p    *Policy
-	root string
+	p     *Policy
+	root  string
+	added func() []string
+}
+
+// folders are the session's folders now, its own first.
+func (g guard) folders() []string {
+	if g.added == nil {
+		return []string{g.root}
+	}
+	return append([]string{g.root}, g.added()...)
 }
 
 func (g guard) CheckRead(path string) error {
@@ -335,7 +363,7 @@ func (g guard) CheckRead(path string) error {
 }
 
 func (g guard) CheckWrite(path string) error {
-	if why := g.p.writeRefusal(g.root, path); why != "" {
+	if why := g.p.writeRefusal(g.folders(), path); why != "" {
 		return fmt.Errorf("%w: %s", environment.ErrProtected, why)
 	}
 	return nil

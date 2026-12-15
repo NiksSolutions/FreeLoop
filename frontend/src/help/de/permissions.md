@@ -57,6 +57,8 @@ In einem Projekt:
 
 > Diese Prüfungen gelten für die Datei-Werkzeuge. Ein freigegebener Shell-Befehl läuft mit den Rechten des eigenen Kontos, außer die Umgebung hat eine Sandbox.
 
+Eine Sitzung mit dem eingebauten Agenten kann in mehr Ordnern arbeiten als ihrem eigenen, etwa in einer App und ihrer Bibliothek. Im Tab **Einstellungen** der Sitzung öffnet **Ordner hinzufügen…** unter Ordner die Ordnerauswahl des Systems; die Sitzung liest und schreibt dann in diesem Ordner wie in ihrem Projekt, nach denselben Regeln: nie in sein `.git` oder `.freeloop`, und Dateien mit Geheimnissen fragen nach. **Entfernen** nimmt ihn wieder weg. Die `AGENTS.md` des Ordners wird nur gelesen, wenn er ein vertrauenswürdiges Projekt ist. Git, der Tab Diff, Prüfpunkte und `@`-Erwähnungen bleiben beim eigenen Ordner der Sitzung. Eine Sitzung mit einem externen Agenten, in der Sandbox, in Docker oder über SSH kann noch keinen weiteren Ordner aufnehmen und sagt, warum.
+
 ## Hook-Befehle
 
 Ein Hook-Befehl ist ein Shell-Befehl, der an einem bestimmten Punkt einer Sitzung läuft. Unter Einstellungen → Berechtigungen, bei **Hook-Befehle**, **Hook-Befehl hinzufügen** wählen, dann **Start der Sitzung**, **Vor einem Werkzeugaufruf**, **Vor einer Rückfrage** oder **Nach einem Werkzeugaufruf** auswählen und **Speichern** drücken. Das Standard-Zeitlimit beträgt 30 Sekunden.

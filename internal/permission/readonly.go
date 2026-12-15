@@ -229,8 +229,10 @@ func followingLinks(prog, word string) bool {
 }
 
 // readsSafely reports a path that leads to something in the project that is neither
-// protected nor secret, after following links.
+// protected nor secret, after following links. The session's own folder only, not one
+// added to it (ENV-011): what is let through unasked stays as narrow as it was.
 func (p *Policy) readsSafely(root, path string) bool {
 	real := environment.Canonical(path)
-	return p.insideRoot(root, real) && p.readRefusal(real) == "" && !p.secret(root, []string{real})
+	own := []string{root}
+	return p.inside(own, real) && p.readRefusal(real) == "" && !p.secret(own, []string{real})
 }

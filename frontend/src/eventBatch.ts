@@ -90,6 +90,7 @@ function touch(s: Session, ev: TranscriptEvent): Session {
   if (ev.type === "optimizer_changed") next.optimizer = d.optimizer ?? "";
   if (ev.type === "workflow_changed") next.workflow = (ev.data as { workflow?: string }).workflow ?? "";
   if (ev.type === "tags_changed") next.tags = (ev.data as { tags?: string[] }).tags ?? [];
+  if (ev.type === "folders_changed") next.folders = (ev.data as { folders?: string[] }).folders ?? [];
   if (ev.type === "effort_changed") next.effort = d.effort ?? "";
   if (ev.type === "config_option_update") next.model = agentModel(ev.data) || next.model;
   return next;

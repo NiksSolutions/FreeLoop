@@ -837,7 +837,10 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 				s.mu.Unlock()
 			}
 		}
-	case !t.Valid():
+	case !slices.Contains(event.ACPTypes, t):
+		// Only ACP's own variants: the rest are the engine's to write, and some of
+		// them change a session's policy (session_rule_changed, folders_changed). The
+		// SDK already names every update by its variant; this does not lean on that.
 		return nil
 	}
 	s.p.Emit(t, m)

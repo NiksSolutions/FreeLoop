@@ -47,6 +47,47 @@ func (s *EngineService) SetTags(ctx context.Context, sessionID string, tags []st
 	return s.eng.SetTags(ctx, sessionID, tags)
 }
 
+// SessionFolders lists the folders added to a session and says why it can take none,
+// when it cannot (ENV-011).
+func (s *EngineService) SessionFolders(ctx context.Context, sessionID string) (engine.SessionFolders, error) {
+	return s.eng.SessionFolders(ctx, sessionID)
+}
+
+// AddSessionFolder shows a native folder picker and adds the folder chosen to the
+// session (ENV-011), returning its folders, or nil when the user cancels. The page
+// names no path: a folder the agent may write in comes from a person's choice. In a
+// served build, which has no dialogs, FREELOOP_DEV_FOLDER names it.
+func (s *EngineService) AddSessionFolder(ctx context.Context, sessionID string) ([]string, error) {
+	// No picker for a session that would refuse what it gives.
+	info, err := s.eng.SessionFolders(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if info.Refusal != "" {
+		return nil, errors.New(info.Refusal)
+	}
+	path := ""
+	if servedBuild {
+		path = devEnv("FREELOOP_DEV_FOLDER")
+	} else if path, err = s.app.Dialog.OpenFile().
+		SetTitle("Add a folder to this session").
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true).
+		PromptForSingleSelection(); err != nil {
+		return nil, err
+	}
+	if path == "" {
+		return nil, nil
+	}
+	return s.eng.AddFolder(ctx, sessionID, path)
+}
+
+// RemoveSessionFolder takes a folder the user added away from a session (ENV-011).
+func (s *EngineService) RemoveSessionFolder(ctx context.Context, sessionID, path string) ([]string, error) {
+	return s.eng.RemoveFolder(ctx, sessionID, path)
+}
+
 // Schedules lists scheduled and recurring sessions (SES-012).
 func (s *EngineService) Schedules() ([]engine.ScheduleInfo, error) { return s.eng.Schedules() }
 

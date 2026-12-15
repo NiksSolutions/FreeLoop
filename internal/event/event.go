@@ -91,6 +91,9 @@ const (
 	// Helper records, in the session that started it, a helper session's start and
 	// each state it settled in or left (HRN-023).
 	Helper Type = "helper"
+	// FoldersChanged sets the folders the user added to a session (ENV-011). Only the
+	// engine's AddFolder and RemoveFolder write it.
+	FoldersChanged Type = "folders_changed"
 )
 
 // ACPTypes lists the variants that come from ACP, in schema order.
@@ -106,6 +109,7 @@ var FreeloopTypes = []Type{
 	GitState, ModelChanged, EnvHealth, HookRan, Error, HistoryMessage, Checkpoint, Rewind, Handoff,
 	PullRequest, TagsChanged, WorktreeSetup, OptimizerChanged, EffortChanged, SessionRuleChanged, SessionImported,
 	LimitUpdate, ModeRefused, Stuck, HandedOff, StuckDismissed, ModelContext, WorkflowChanged, WorkflowStage, Helper,
+	FoldersChanged,
 }
 
 // AllTypes returns every known variant.
@@ -482,6 +486,12 @@ type WorktreeSetupData struct {
 // TagsData is the payload of tags_changed: the session's tags from now on.
 type TagsData struct {
 	Tags []string `json:"tags"`
+}
+
+// FoldersData is the payload of folders_changed: the folders added to the session from
+// now on, absolute, besides its own (ENV-011).
+type FoldersData struct {
+	Folders []string `json:"folders"`
 }
 
 // HandoffData is the payload of handoff: the session continued from and

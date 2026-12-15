@@ -61,6 +61,9 @@ type Session struct {
 	// Tags are the user's labels for the session (SES-013), set by
 	// tags_changed events.
 	Tags []string `json:"tags"`
+	// Folders are the folders the user added to the session besides its own
+	// (ENV-011), absolute, set by folders_changed events; empty for none.
+	Folders []string `json:"folders"`
 	// Optimizer is the token optimizer the session's shell commands go
 	// through (HRN-019), set by optimizer_changed events; empty for none.
 	Optimizer string `json:"optimizer"`

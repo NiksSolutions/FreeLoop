@@ -51,6 +51,12 @@ export function folderRows(s: Session): SettingRow[] {
   return rows;
 }
 
+// foldersNote says what follows the session's own folder (ENV-011): git, the Diff tab,
+// checkpoints and @ mentions, and, once folders are added, that they leave those out.
+export function foldersNote(s: Session): "panel.settings.oneFolder" | "panel.settings.ownFolderOnly" {
+  return (s.folders ?? []).length > 0 ? "panel.settings.ownFolderOnly" : "panel.settings.oneFolder";
+}
+
 // isProtectRule says a rule is a protected path the user added (SEC-022): a deny rule
 // with every tool on a path, as Protect a path makes one. The Settings tab lists these
 // under Protected paths, and the rest under the session's rules.

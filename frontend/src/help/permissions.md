@@ -57,6 +57,8 @@ In a project:
 
 > These checks cover the file tools. An approved shell command runs as you, unless the environment is sandboxed.
 
+A session on the built-in agent can work in more folders than its own, such as an app and its library. In its **Settings** tab, **Add a folder…** under Folders opens your system's folder picker; the session then reads and writes in that folder as in its project, under the same rules: never into its `.git` or `.freeloop`, and secret files ask. **Remove** takes it away again. The folder's `AGENTS.md` is read only if it is a trusted project. Git, the Diff tab, checkpoints and `@` mentions stay with the session's own folder. A session on an external agent, in the sandbox, in Docker or over SSH can't take another folder yet, and says why.
+
 ## Hooks
 
 A hook is a shell command that runs at a point in a session. In Settings → Permissions, under **Hooks**, choose **Add a hook**, pick **Session start**, **Before a tool call**, **Before asking you** or **After a tool call**, and press **Save**. The default timeout is 30 seconds.

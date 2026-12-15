@@ -24,7 +24,7 @@ func TestProtectedFoldersInEveryNTFSSpelling(t *testing.T) {
 		"FREELO~1/hooks.yaml", "GI3F2A~1/config", "sub/git~2/config",
 	} {
 		path := filepath.Join(root, filepath.FromSlash(rel))
-		if p.writeRefusal(root, path) == "" {
+		if p.writeRefusal([]string{root}, path) == "" {
 			t.Errorf("%s is writable", rel)
 		}
 		d, decided := b.evaluate(Context{Mode: ModeAcceptEdits, Root: root}, Request{Tool: "edit_file", Kind: KindEdit, Paths: []string{path}})
@@ -34,12 +34,12 @@ func TestProtectedFoldersInEveryNTFSSpelling(t *testing.T) {
 	}
 	// What a later tool acts on asks in any spelling too.
 	for _, rel := range []string{".vscode::$INDEX_ALLOCATION/settings.json", ".vscode./tasks.json", "VSCODE~1/tasks.json", ".envrc.", "sub/.envrc::$DATA"} {
-		if !p.actedOn(root, []string{filepath.Join(root, filepath.FromSlash(rel))}) {
+		if !p.actedOn([]string{root}, []string{filepath.Join(root, filepath.FromSlash(rel))}) {
 			t.Errorf("%s is not acted on later", rel)
 		}
 	}
 	for _, rel := range []string{"src/a.go", "PROGRA~1/x", "src/notes:1.txt", "gitignore.txt", "docs/v1./a.md", ".gitignore", "a~b/c"} {
-		if why := p.writeRefusal(root, filepath.Join(root, filepath.FromSlash(rel))); why != "" {
+		if why := p.writeRefusal([]string{root}, filepath.Join(root, filepath.FromSlash(rel))); why != "" {
 			t.Errorf("%s refused: %s", rel, why)
 		}
 	}
@@ -66,7 +66,7 @@ func TestKeyringsBrowsersAndPasswordStoresAreProtected(t *testing.T) {
 				t.Errorf("%s is readable", path)
 			}
 		}
-		if p.writeRefusal(filepath.Join(home, "repo"), filepath.Join(home, rel)) == "" {
+		if p.writeRefusal([]string{filepath.Join(home, "repo")}, filepath.Join(home, rel)) == "" {
 			t.Errorf("%s is writable", rel)
 		}
 	}
@@ -96,7 +96,7 @@ func TestWindowsSecretsAreProtected(t *testing.T) {
 		if p.readRefusal(path) == "" {
 			t.Errorf("%s is readable", rel)
 		}
-		if p.writeRefusal(filepath.Join(home, "repo"), path) == "" {
+		if p.writeRefusal([]string{filepath.Join(home, "repo")}, path) == "" {
 			t.Errorf("%s is writable", rel)
 		}
 	}
@@ -126,14 +126,14 @@ func TestIgnoredCodePointsDoNotHideProtectedNames(t *testing.T) {
 	root := filepath.Join(home, "repo")
 	zwnj, zwj, bom := string(rune(0x200C)), string(rune(0x200D)), string(rune(0xFEFF))
 	for _, rel := range []string{".g" + zwnj + "it/config", "sub/.gi" + bom + "t/hooks/pre-commit", ".free" + zwj + "loop/hooks.yaml"} {
-		if p.writeRefusal(root, filepath.Join(root, filepath.FromSlash(rel))) == "" {
+		if p.writeRefusal([]string{root}, filepath.Join(root, filepath.FromSlash(rel))) == "" {
 			t.Errorf("%q is writable", rel)
 		}
 	}
 	if p.readRefusal(filepath.Join(home, ".s"+zwnj+"sh", "id_ed25519")) == "" {
 		t.Error("~/.s<U+200C>sh is readable")
 	}
-	if !p.actedOn(root, []string{filepath.Join(root, "sub", ".env"+zwj+"rc")}) {
+	if !p.actedOn([]string{root}, []string{filepath.Join(root, "sub", ".env"+zwj+"rc")}) {
 		t.Error("sub/.env<U+200D>rc is not acted on later")
 	}
 	r := Rule{Effect: Deny, Tool: "read_file", Path: "secrets/**"}

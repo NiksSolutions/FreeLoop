@@ -31,6 +31,13 @@ type Info struct {
 // it before the UI sees it.
 type Emitter func(typ event.Type, data any)
 
+// Folder is a folder added to a session besides its own (ENV-011). Trusted says it
+// is a trusted project of its own, whose instruction files the agent may read.
+type Folder struct {
+	Path    string
+	Trusted bool
+}
+
 // Params is what a session runs with.
 type Params struct {
 	// AllowUnattended says why auto or bypass mode cannot hold for the session, or
@@ -68,6 +75,9 @@ type Params struct {
 	// Trusted, when set, is asked before every model call; project
 	// instruction files are read only while it returns true (SEC-006).
 	Trusted func() bool
+	// Folders, when set, are the folders the user added to the session besides its
+	// own (ENV-011), asked before every model call so a change holds at the next.
+	Folders func() []Folder
 	// Commands are the profile's slash commands; a prompt that starts with
 	// /name runs the command's prompt (GUI-004).
 	Commands []Command

@@ -4,7 +4,7 @@ import ModelSees from "./ModelSees.tsx";
 import { EngineService, type PolicyOverview, type ProviderInfo, type Rule, type Session, type SessionTools } from "./api.ts";
 import { locale, t, type PlainKey } from "./i18n.ts";
 import { ModeSelect, OptionSelect, useSessionOptions, type ModeChoice } from "./SessionControls.tsx";
-import { folderRows, isProtectRule, runsOnRows, userProtected, type SettingRow, type SourceNames } from "./sessionSettings.ts";
+import { folderRows, foldersNote, isProtectRule, runsOnRows, userProtected, type SettingRow, type SourceNames } from "./sessionSettings.ts";
 import { HELD_BY, optimizerCounts, type SessionView } from "./transcript.ts";
 
 // SessionSettings is the session panel's Settings tab (GUI-055, issue 093): everything
@@ -111,7 +111,8 @@ export default function SessionSettings(p: Props) {
       </Group>
       <Group id="folders" heading="panel.settings.folders">
         <Rows rows={folderRows(session)} />
-        <p className="muted">{t("panel.settings.oneFolder")}</p>
+        <AddedFolders session={session} onError={onError} />
+        <p className="muted">{t(foldersNote(session))}</p>
       </Group>
       <Group id="tools" heading="panel.settings.tools">
         <dl className="panel-info">
@@ -174,6 +175,56 @@ export default function SessionSettings(p: Props) {
 // ProtectedPaths are the paths no tool may touch in this session (SEC-022, issue 094):
 // those the user protected, for this session or for all, each with Remove, the way to
 // add one, and the ones built into the app, which no setting removes.
+// AddedFolders are the folders the user gave the session besides its own (ENV-011),
+// each with Remove, and Add a folder…, whose picker the engine opens: the page names no
+// path. A session that cannot take one yet says why, as the engine words it (HRN-001).
+function AddedFolders({ session, onError }: { session: Session; onError: (err: unknown) => void }) {
+  const folders = session.folders ?? [];
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const failed = useEffectEvent((err: unknown) => onError(err));
+  useEffect(() => {
+    let live = true;
+    EngineService.SessionFolders(session.id)
+      .then((f) => live && setRefusal(f.refusal))
+      .catch(failed);
+    return () => {
+      live = false;
+    };
+  }, [session.id]);
+  const add = () => EngineService.AddSessionFolder(session.id).catch(onError);
+  const remove = (path: string) => EngineService.RemoveSessionFolder(session.id, path).catch(onError);
+  return (
+    <>
+      {folders.length > 0 && (
+        <>
+          <h4>{t("panel.settings.added")}</h4>
+          <ul className="panel-list added-folders">
+            {folders.map((f) => (
+              <li key={f} className="row">
+                <code>{f}</code>
+                <button type="button" className="link" aria-label={t("panel.settings.removeFolder", { path: f })} onClick={() => remove(f)}>
+                  {t("common.remove")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {refusal === "" && (
+        <>
+          <p className="muted">{t("panel.settings.addedHint")}</p>
+          <p>
+            <button type="button" onClick={add}>
+              {t("panel.settings.addFolder")}
+            </button>
+          </p>
+        </>
+      )}
+      {refusal && <p className="muted">{t("panel.settings.noFolders", { why: refusal })}</p>}
+    </>
+  );
+}
+
 function ProtectedPaths({ session, view, configVersion, onError }: { session: Session; view: SessionView; configVersion: number; onError: (err: unknown) => void }) {
   const [rules, setRules] = useState<Rule[]>([]);
   const [builtin, setBuiltin] = useState<PolicyOverview | null>(null);

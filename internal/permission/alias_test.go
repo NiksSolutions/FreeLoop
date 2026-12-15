@@ -37,7 +37,7 @@ func TestProtectedLocationsHoldThroughTheDataVolume(t *testing.T) {
 		if p.readRefusal(through) == "" {
 			t.Errorf("%s is readable through the data volume", through)
 		}
-		if p.writeRefusal(filepath.Join(home, "repo"), through) == "" {
+		if p.writeRefusal([]string{filepath.Join(home, "repo")}, through) == "" {
 			t.Errorf("%s is writable through the data volume", through)
 		}
 	}

@@ -45,23 +45,23 @@ func TestWritesThatPlantExecution(t *testing.T) {
 	os.MkdirAll(root, 0o755)
 	p := NewPolicy(home, filepath.Join(home, "data"))
 	for _, rel := range []string{".git/config", "sub/.git/config", "sub/.git/hooks/pre-commit", ".freeloop/hooks.yaml", "sub/.freeloop/hooks.yaml", "sub/.GIT/config"} {
-		if p.writeRefusal(root, filepath.Join(root, rel)) == "" {
+		if p.writeRefusal([]string{root}, filepath.Join(root, rel)) == "" {
 			t.Errorf("%s is writable", rel)
 		}
 	}
 	for _, rel := range []string{"a.go", "sub/a.go", ".gitignore", "x.git/y", ".github/workflows/ci.yml"} {
-		if why := p.writeRefusal(root, filepath.Join(root, rel)); why != "" {
+		if why := p.writeRefusal([]string{root}, filepath.Join(root, rel)); why != "" {
 			t.Errorf("%s refused: %s", rel, why)
 		}
 	}
 	for _, rel := range []string{".envrc", "sub/.envrc", ".vscode/tasks.json", ".mcp.json", ".husky/pre-commit", ".claude/settings.json", ".gemini/settings.json", ".codex/config.toml", ".pre-commit-config.yaml", ".cursor/mcp.json",
 		"lefthook.yml", ".lefthook/x.sh", ".huskyrc.json", "lint-staged.config.mjs", ".lintstagedrc", ".config/mise/conf.d/a.toml",
 		"mise/config.toml", ".mise.local.toml", ".rtx.toml", "sub/.hg/hgrc"} {
-		if !p.actedOn(root, []string{filepath.Join(root, rel)}) {
+		if !p.actedOn([]string{root}, []string{filepath.Join(root, rel)}) {
 			t.Errorf("%s is not treated as acted on later", rel)
 		}
 	}
-	if p.actedOn(root, []string{filepath.Join(root, "src/a.go"), filepath.Join(root, "docs/.vscode-notes")}) {
+	if p.actedOn([]string{root}, []string{filepath.Join(root, "src/a.go"), filepath.Join(root, "docs/.vscode-notes")}) {
 		t.Error("an ordinary edit counted as acted on later")
 	}
 }

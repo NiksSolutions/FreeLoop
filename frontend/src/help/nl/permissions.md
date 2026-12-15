@@ -57,6 +57,8 @@ In een project:
 
 > Deze controles gelden voor de bestandshulpprogramma's. Een goedgekeurde shell-opdracht draait met de rechten van het eigen account, tenzij de omgeving een sandbox heeft.
 
+Een sessie met de ingebouwde agent kan in meer mappen werken dan de eigen, zoals een app en de bibliotheek ervan. In het tabblad **Instellingen** van de sessie opent **Map toevoegen…** onder Mappen de mapkiezer van het systeem; de sessie leest en schrijft dan in die map zoals in het project, volgens dezelfde regels: nooit in de `.git` of `.freeloop` ervan, en bestanden met geheimen vragen eerst. **Verwijderen** haalt de map weer weg. De `AGENTS.md` van de map wordt alleen gelezen als het een vertrouwd project is. Git, het tabblad Diff, checkpoints en `@`-vermeldingen blijven bij de eigen map van de sessie. Een sessie met een externe agent, in de sandbox, in Docker of via SSH kan nog geen andere map opnemen, en zegt waarom.
+
 ## Hook-opdrachten
 
 Een hook-opdracht is een shell-opdracht die op een bepaald punt in een sessie draait. In Instellingen → Toestemmingen, onder **Hook-opdrachten**, **Hook-opdracht toevoegen** kiezen, dan **Start van de sessie**, **Voor een aanroep van een hulpprogramma**, **Voor een vraag om toestemming** of **Na een aanroep van een hulpprogramma** selecteren en op **Opslaan** drukken. De standaardtime-out is 30 seconden.

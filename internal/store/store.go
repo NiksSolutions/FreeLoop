@@ -421,6 +421,7 @@ func sessionFields(typ event.Type, data []byte) []sessionField {
 		Branch        string   `json:"branch"`
 		Title         string   `json:"title"`
 		Tags          []string `json:"tags"`
+		Folders       []string `json:"folders"`
 		Optimizer     string   `json:"optimizer"`
 		Workflow      string   `json:"workflow"`
 		Effort        string   `json:"effort"`
@@ -444,6 +445,8 @@ func sessionFields(typ event.Type, data []byte) []sessionField {
 		return []sessionField{{"title", d.Title}}
 	case typ == event.TagsChanged:
 		return []sessionField{{"tags", strings.Join(d.Tags, " ")}}
+	case typ == event.FoldersChanged:
+		return []sessionField{{"folders", encodeFolders(d.Folders)}}
 	case typ == event.OptimizerChanged:
 		return []sessionField{{"optimizer", d.Optimizer}}
 	case typ == event.WorkflowChanged:
@@ -658,19 +661,20 @@ func (s *Store) syncLoop(interval time.Duration) {
 	}
 }
 
-const sessionColumns = `id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow`
+const sessionColumns = `id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders`
 
 type scanner interface{ Scan(...any) error }
 
 func scanSession(r scanner) (session.Session, error) {
 	var ses session.Session
 	var created, updated int64
-	var tags string
+	var tags, folders string
 	if err := r.Scan(&ses.ID, &ses.Title, &ses.Status, &ses.HarnessID, &ses.ProjectID, &ses.ProjectRoot, &ses.EnvironmentID,
-		&ses.BaseCommit, &ses.Branch, &ses.ProviderID, &ses.Model, &ses.Mode, &ses.ProfileID, &ses.ExternalID, &ses.Worktree, &ses.WorktreeBranch, &ses.ParentID, &tags, &ses.Optimizer, &ses.Effort, &ses.PortBase, &ses.LastSeq, &created, &updated, &ses.ImportedFrom, &ses.Workflow); err != nil {
+		&ses.BaseCommit, &ses.Branch, &ses.ProviderID, &ses.Model, &ses.Mode, &ses.ProfileID, &ses.ExternalID, &ses.Worktree, &ses.WorktreeBranch, &ses.ParentID, &tags, &ses.Optimizer, &ses.Effort, &ses.PortBase, &ses.LastSeq, &created, &updated, &ses.ImportedFrom, &ses.Workflow, &folders); err != nil {
 		return session.Session{}, err
 	}
 	ses.Tags = strings.Fields(tags)
+	ses.Folders = decodeFolders(folders)
 	ses.CreatedAt = time.UnixMilli(created).UTC()
 	ses.UpdatedAt = time.UnixMilli(updated).UTC()
 	return ses, nil
@@ -802,11 +806,34 @@ var addedColumns = []struct{ table, column, definition string }{
 	// The seq of a session's last error event, 0 when not known, so the attention view
 	// reads that one event (NFR-PERF-002).
 	{"sessions", "last_error_seq", "INTEGER NOT NULL DEFAULT 0"},
+	// The folders added to a session (ENV-011), a JSON list, since a path may hold
+	// spaces; '' for none.
+	{"sessions", "folders", "TEXT NOT NULL DEFAULT ''"},
 	// The profile and agent a usage row was written under, so a deleted session's spend
 	// stays in its profile's budget and its agent's subscription (PRV-016, PRV-017).
 	// attributeUsage fills them for rows written without them.
 	{"usage", "profile_id", "TEXT NOT NULL DEFAULT ''"},
 	{"usage", "harness_id", "TEXT NOT NULL DEFAULT ''"},
+}
+
+// encodeFolders is a session's added folders as the row keeps them: a JSON list, or
+// nothing for none.
+func encodeFolders(folders []string) string {
+	if len(folders) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(folders)
+	return string(b)
+}
+
+// decodeFolders reads what encodeFolders wrote; a value it cannot read is no folders,
+// since a folder counts as inside the session and must never come from a guess.
+func decodeFolders(s string) []string {
+	var out []string
+	if s == "" || json.Unmarshal([]byte(s), &out) != nil {
+		return []string{}
+	}
+	return out
 }
 
 // attributeUsage gives usage rows written without a profile and agent, before rows

@@ -244,7 +244,9 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		return nil, missingRoot(ses)
 	}
 	host, err := environment.NewLocal(environment.LocalOptions{
-		ID: "local", Root: ses.WorkRoot(), Env: vars, Guard: e.broker.Policy().Guard(ses.WorkRoot()),
+		ID: "local", Root: ses.WorkRoot(), Env: vars,
+		// The folders the user added hold at the next write (ENV-011).
+		Guard:      e.broker.Policy().GuardFolders(ses.WorkRoot(), func() []string { return e.addedFolders(sid) }),
 		NoSSHAgent: !envCfg.ShareSSHAgent(),
 	})
 	if err != nil {
@@ -374,6 +376,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		NoInstructions: prof.Instructions == "none",
 		Commands:       commands,
 		Trusted:        func() bool { return e.trusted(ses.ProjectID) },
+		Folders:        func() []harness.Folder { return e.sessionFolders(sid) },
 		Web:            sessionWeb{e: e},
 		MCP:            sessionMCP{e: e, sid: sid, projectID: ses.ProjectID, root: ses.ProjectRoot, profileID: ses.ProfileID},
 		Skills:         sessionSkills{e: e, projectID: ses.ProjectID, root: ses.ProjectRoot, profileID: ses.ProfileID},

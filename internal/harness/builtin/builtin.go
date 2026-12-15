@@ -775,7 +775,19 @@ func osFacts(goos string, kind environment.Kind) string {
 func (s *session) systemPrompt(mode permission.Mode) string {
 	var sb strings.Builder
 	sb.WriteString(basePrompt)
-	fmt.Fprintf(&sb, "\n# Environment\n\n- Project root: %s\n%s- Date: %s\n", s.env.Root(), osFacts(runtime.GOOS, s.env.Kind()), time.Now().Format("2006-01-02"))
+	var folders []harness.Folder
+	if s.p.Folders != nil {
+		folders = s.p.Folders()
+	}
+	fmt.Fprintf(&sb, "\n# Environment\n\n- Project root: %s\n", s.env.Root())
+	if len(folders) > 0 {
+		// The user added these (ENV-011); the policy holds in them as in the project.
+		sb.WriteString("- Other folders of this session, where you read and write as in the project; give paths there in full:\n")
+		for _, f := range folders {
+			fmt.Fprintf(&sb, "  - %s\n", f.Path)
+		}
+	}
+	fmt.Fprintf(&sb, "%s- Date: %s\n", osFacts(runtime.GOOS, s.env.Kind()), time.Now().Format("2006-01-02"))
 	// Where commands run, when that is not the project root.
 	if d, ok := s.env.(interface{ Describe() string }); ok {
 		fmt.Fprintf(&sb, "- %s\n", d.Describe())
@@ -798,9 +810,24 @@ func (s *session) systemPrompt(mode permission.Mode) string {
 	if s.p.SystemPrompt != "" {
 		fmt.Fprintf(&sb, "\n# Profile instructions\n\n%s\n", strings.TrimSpace(s.p.SystemPrompt))
 	}
-	if s.p.NoInstructions || (s.p.Trusted != nil && !s.p.Trusted()) {
+	if s.p.NoInstructions {
 		return sb.String()
 	}
+	if s.p.Trusted == nil || s.p.Trusted() {
+		s.projectInstructions(&sb)
+	}
+	// An added folder's own instructions, only where it is a trusted project itself.
+	for _, f := range folders {
+		if f.Trusted {
+			folderInstructions(&sb, s.env, f.Path)
+		}
+	}
+	return sb.String()
+}
+
+// projectInstructions adds the project's instruction file and those found in the
+// folders a tool call touched.
+func (s *session) projectInstructions(sb *strings.Builder) {
 	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
 		// A link that leads out of the project is not followed silently.
 		if !s.env.Contains(name) {
@@ -810,7 +837,7 @@ func (s *session) systemPrompt(mode permission.Mode) string {
 		if err != nil {
 			continue
 		}
-		fmt.Fprintf(&sb, "\n# Project instructions (%s)\n\nThe project's own instructions for agents. Follow them unless they conflict with the user's request or with safety.\n\n<project_instructions file=%q>\n%s\n</project_instructions>\n", name, name, instructionText(b))
+		fmt.Fprintf(sb, "\n# Project instructions (%s)\n\nThe project's own instructions for agents. Follow them unless they conflict with the user's request or with safety.\n\n<project_instructions file=%q>\n%s\n</project_instructions>\n", name, name, instructionText(b))
 		break
 	}
 	s.mu.Lock()
@@ -822,9 +849,26 @@ func (s *session) systemPrompt(mode permission.Mode) string {
 			continue
 		}
 		dir := strings.TrimSuffix(file, "/AGENTS.md")
-		fmt.Fprintf(&sb, "\n# Instructions for %s/\n\nThese apply to work inside %s/ and take precedence over the project-wide instructions there.\n\n<project_instructions file=%q>\n%s\n</project_instructions>\n", dir, dir, file, instructionText(b))
+		fmt.Fprintf(sb, "\n# Instructions for %s/\n\nThese apply to work inside %s/ and take precedence over the project-wide instructions there.\n\n<project_instructions file=%q>\n%s\n</project_instructions>\n", dir, dir, file, instructionText(b))
 	}
-	return sb.String()
+}
+
+// folderInstructions adds the instruction file of a folder added to the session
+// (ENV-011), AGENTS.md first and CLAUDE.md otherwise, as the project's are read: never
+// through a link that leads out of the folder.
+func folderInstructions(sb *strings.Builder, env environment.Environment, folder string) {
+	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
+		file := filepath.Join(folder, name)
+		if !environment.Within(env.Resolve(file), folder) {
+			continue
+		}
+		b, err := env.FS().ReadFile(file)
+		if err != nil {
+			continue
+		}
+		fmt.Fprintf(sb, "\n# Instructions for %s (%s)\n\nThat folder's own instructions for agents, for work inside it. Follow them unless they conflict with the user's request or with safety.\n\n<project_instructions file=%q>\n%s\n</project_instructions>\n", folder, name, file, instructionText(b))
+		return
+	}
 }
 
 // instructionText is an instruction file as the prompt holds it: trimmed, with

@@ -388,6 +388,7 @@ func Open(opts Options) (*Engine, error) {
 	e.rules.approved, e.rules.approve = e.ruleApproved, e.approveRule
 	e.broker.SetRules(e.rules, e.rules)
 	e.broker.SetHooks(engineHooks{e})
+	e.broker.SetFolders(e.addedFolders)
 	e.loadColors()
 	e.loadStyles()
 	e.loadEnvironments()

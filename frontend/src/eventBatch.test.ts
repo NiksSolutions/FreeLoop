@@ -116,6 +116,14 @@ const streaming = (sid: string, from: number) => [
   ev(from + 9, "tags_changed", sid, { tags: ["x"] }),
 ];
 
+test("a session's added folders follow its folders_changed events", () => {
+  const list = [session("a")];
+  let r = foldSessions(list, [ev(1, "folders_changed", "a", { folders: ["/code/lib", "/code/Shared Stuff"] })]);
+  assert.deepEqual(r.sessions[0].folders, ["/code/lib", "/code/Shared Stuff"]);
+  r = foldSessions(r.sessions, [ev(2, "folders_changed", "a", { folders: [] })]);
+  assert.deepEqual(r.sessions[0].folders, []);
+});
+
 test("two sessions streaming at once keep their places", () => {
   const list = [session("a"), session("b"), session("c"), session("d")];
   const c = streaming("c", 1);

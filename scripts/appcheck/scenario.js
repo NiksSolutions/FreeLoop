@@ -1844,6 +1844,15 @@ await step("a session's settings change it as the composer does", async () => {
   named("aside.panel button", "Stop protecting private/**")?.click();
   const gone = await until("the path no longer protected", () => !withText("aside.panel .protected-paths li", "private/**"), 5000).catch(() => false);
   check("and Remove takes it away", gone);
+  // ENV-011 (issue 095): Add a folder… adds the folder the picker gives (in the served
+  // build FREELOOP_DEV_FOLDER), listed under Added folders, and Remove takes it away.
+  withText("aside.panel button", "Add a folder…").click();
+  const folder = await until("the added folder", () => all("aside.panel .added-folders li code").find((c) => c.textContent.endsWith("/library")), 5000).catch(() => null);
+  check("a folder added in the tab is listed", !!folder, all("aside.panel .settings-group").find((g) => g.querySelector("h3")?.textContent === "Folders")?.textContent);
+  check("the tab says git stays with the session's own folder", /not those added/.test(document.querySelector("aside.panel")?.textContent ?? ""));
+  if (folder) named("aside.panel button", `Stop working in ${folder.textContent}`)?.click();
+  const removed = await until("the folder removed", () => !document.querySelector("aside.panel .added-folders"), 5000).catch(() => false);
+  check("and Remove takes the folder away", removed);
   // SES-026: the built-in agent looks its servers and skills up on every call.
   check("a built-in session offers no agent restart", !withText("aside.panel button", "Restart the agent"));
   check("the built-in paths are listed, with no Remove", !!document.querySelector("aside.panel .protected-builtin li") && !document.querySelector("aside.panel .protected-builtin button"));

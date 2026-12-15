@@ -27,6 +27,7 @@ func (b *Broker) Explain(pc Context, req Request, rules []Rule, rulesErr error) 
 	if len(req.Options) == 0 {
 		req.Options = DefaultOptions
 	}
+	pc = b.withFolders(pc, req.SessionID)
 	d, settled := b.decide(pc, req, rules, rulesErr)
 	v := Verdict{Outcome: Ask, Actor: d.Actor, Reason: d.Reason, Rule: d.Rule, RulesUnreadable: rulesErr != nil}
 	switch {

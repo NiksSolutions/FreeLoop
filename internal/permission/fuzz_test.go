@@ -147,7 +147,7 @@ func FuzzProtectedPathsHoldInAnyCase(f *testing.F) {
 			if p.readRefusal(variant) == "" {
 				t.Fatalf("%s is readable", variant)
 			}
-			if p.writeRefusal(filepath.Join(home, "repo"), variant) == "" {
+			if p.writeRefusal([]string{filepath.Join(home, "repo")}, variant) == "" {
 				t.Fatalf("%s is writable", variant)
 			}
 		}

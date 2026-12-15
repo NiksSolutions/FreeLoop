@@ -221,6 +221,7 @@ export default function DiffPanel({ session, gitKey, agentEdits, onReview, onErr
       )}
       {files.length > 0 && comments.length === 0 && <p className="muted review-hint">{t("diff.review.hint")}</p>}
       {files.length === 0 && <p className="muted">{t("diff.noChanges")}</p>}
+      {(session.folders ?? []).length > 0 && <p className="muted">{t("diff.ownFolderOnly")}</p>}
       {uncommitted.length > 0 && (
         <div className="row">
           <button

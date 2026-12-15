@@ -22,3 +22,10 @@ In the Settings tab's Folders group, "Add a folder…" gives a session on the bu
 - `type: human`: this changes what the broker and the guard take as inside the session (one root becomes a list), the heart of SEC-005 and SEC-013; a person reviews it.
 - ENV-011 in REQUIREMENTS.md ("More than one folder per session"). SEC-005, SEC-013 and SECURITY.md say "the session's folders" with the floor per folder; ARCHITECTURE.md's Environment section says how `Root` and `Contains` take the list.
 - A new event (for example `folders_changed`) folded into the session row like tags; schemas/events.json gets it.
+
+## Blocked
+Built and checked on 2026-12-15, and waiting for a person's review, as `type: human` asks, before it is marked done and anything builds on it. Every test, lint, the Windows vet and `make check-app` passed on a Mac.
+- The policy: `permission.Context.Folders`, filled per session at each request (`Broker.SetFolders`); `writeRefusal`, `inside`, `secret` and `actedOn` take the session's folders; rules stay relative to `Root`; `Policy.GuardFolders` asks the list at each write.
+- The engine: `internal/engine/folders.go` (`AddFolder`, `RemoveFolder`, `SessionFolders`, what is refused); a folder is kept with its links resolved; `folders_changed` is the event, folded into the row's `folders` column.
+- Only a person adds one: `AddSessionFolder` in `cmd/freeloop/service.go` opens the system's folder picker itself, so the page names no path; an external agent's updates become only ACP's own event types (`internal/harness/acp/acp.go`).
+- To weigh in the review: a parent of the session's folder may be added, which widens the session to it, and a folder holding a never-readable place may be, where the floor still refuses; a fork keeps the folders, as it keeps tags; a helper does not take its parent's; at most 8; "Would this be allowed?" now resolves a path's links as the tools do.

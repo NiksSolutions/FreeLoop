@@ -240,7 +240,15 @@ func (e *Engine) CheckPolicy(ctx context.Context, q PolicyQuery) (PolicyCheck, e
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(sc.root, p)
 		}
-		req.Paths = []string{filepath.Clean(p)}
+		p = filepath.Clean(p)
+		// As the agent's tools hand it to the broker on this computer: with the links on
+		// its way resolved, as a folder added to the session is kept (ENV-011).
+		if sc.env.Kind == "" || sc.env.Kind == string(environment.KindLocal) {
+			if host, err := e.localEnv(sc.root, nil); err == nil {
+				p = host.Resolve(p)
+			}
+		}
+		req.Paths = []string{p}
 	} else if req.Kind.Files() && req.Kind != permission.KindSearch {
 		return PolicyCheck{}, errors.New("name the path to check")
 	}

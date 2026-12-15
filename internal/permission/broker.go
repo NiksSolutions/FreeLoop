@@ -191,7 +191,20 @@ var FormOptions = []Option{
 type Context struct {
 	Mode Mode
 	Root string
+	// Folders are the folders added to the session (ENV-011), each inside it as Root
+	// is and with Root's floor; rules written relative stay relative to Root. Left nil,
+	// the broker asks its FolderSource.
+	Folders []string
 }
+
+// folders are the session's folders, Root first.
+func (pc Context) folders() []string {
+	return append([]string{pc.Root}, pc.Folders...)
+}
+
+// FolderSource returns the folders added to a session (ENV-011), asked at each
+// request so that adding or removing one holds at the next.
+type FolderSource func(sessionID string) []string
 
 // Outcome of a request.
 type Outcome string
@@ -263,11 +276,12 @@ type Emitter func(sessionID string, typ event.Type, data any)
 
 // Broker is safe for concurrent use.
 type Broker struct {
-	policy *Policy
-	emit   Emitter
-	rules  RuleSource
-	sink   RuleSink
-	hooks  Hooks
+	policy  *Policy
+	emit    Emitter
+	rules   RuleSource
+	sink    RuleSink
+	hooks   Hooks
+	folders FolderSource
 
 	mu      sync.Mutex
 	next    int
@@ -324,6 +338,19 @@ func (b *Broker) SetRules(source RuleSource, sink RuleSink) {
 // SetHooks connects the hooks. Call it before the first Request.
 func (b *Broker) SetHooks(h Hooks) { b.hooks = h }
 
+// SetFolders connects where a session's added folders come from (ENV-011). Call it
+// before the first Request.
+func (b *Broker) SetFolders(f FolderSource) { b.folders = f }
+
+// withFolders fills in the folders added to the request's session, when the caller
+// named none.
+func (b *Broker) withFolders(pc Context, sessionID string) Context {
+	if pc.Folders == nil && b.folders != nil && sessionID != "" {
+		pc.Folders = b.folders(sessionID)
+	}
+	return pc
+}
+
 // Policy returns the fixed path policy.
 func (b *Broker) Policy() *Policy { return b.policy }
 
@@ -338,6 +365,7 @@ func (b *Broker) Request(ctx context.Context, pc Context, req Request) Decision 
 		req.Options = DefaultOptions
 	}
 	req.Created = time.Now().UTC()
+	pc = b.withFolders(pc, req.SessionID)
 
 	d, settled := b.evaluate(pc, req)
 	if req.Form != nil {
@@ -486,17 +514,18 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 		return Decision{Outcome: outcome, Actor: ActorRule, Reason: fmt.Sprintf("%s (%s rule)", r, r.Scope), Rule: r}, true
 	}
 
+	folders := pc.folders()
 	outside := false
 	for _, p := range req.Paths {
 		if why := b.policy.readRefusal(p); why != "" {
 			return deny(ActorProtectedPath, why)
 		}
 		if req.Kind.writes() {
-			if why := b.policy.writeRefusal(pc.Root, p); why != "" {
+			if why := b.policy.writeRefusal(folders, p); why != "" {
 				return deny(ActorProtectedPath, why)
 			}
 		}
-		if !b.policy.insideRoot(pc.Root, p) {
+		if !b.policy.inside(folders, p) {
 			outside = true
 		}
 	}
@@ -504,7 +533,7 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 	// A read inside the project is allowed. An external agent's that names no path may
 	// read anything, so it is not one (issue 079).
 	readInside := (req.Kind.reads() || req.Kind == KindThink) && !outside && (len(req.Paths) > 0 || !req.External) &&
-		!b.policy.secret(pc.Root, req.Paths)
+		!b.policy.secret(folders, req.Paths)
 
 	if r := match(Deny); r != nil {
 		return byRule(r)
@@ -588,7 +617,7 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 		}
 		return allow(ActorSandbox, "it runs in the sandbox")
 	}
-	if pc.Mode == ModeAcceptEdits && req.Kind.writes() && len(req.Paths) > 0 && !outside && !b.policy.actedOn(pc.Root, req.Paths) {
+	if pc.Mode == ModeAcceptEdits && req.Kind.writes() && len(req.Paths) > 0 && !outside && !b.policy.actedOn(folders, req.Paths) {
 		return allow(ActorMode, "accept-edits mode allows edits inside the project")
 	}
 

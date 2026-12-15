@@ -57,3 +57,48 @@ func TestAnAgentsModelOptionIsTheSessionsModel(t *testing.T) {
 		t.Errorf("rebuilt: %q", got.Model)
 	}
 }
+
+// ENV-011: the folders added to a session are in its row from its folders_changed
+// events, paths with spaces included, and come back from the transcript when the
+// database is rebuilt.
+func TestAddedFoldersAreInTheRow(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	s, err := Open(Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ses, err := s.CreateSession(ctx, session.Session{HarnessID: "builtin", ProjectRoot: "/tmp/p", Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetSession(ctx, ses.ID); got.Folders == nil || len(got.Folders) != 0 {
+		t.Errorf("a new session's folders: %#v", got.Folders)
+	}
+	folders := func(list ...string) {
+		t.Helper()
+		b, _ := json.Marshal(event.FoldersData{Folders: list})
+		if _, err := s.Append(ctx, ses.ID, event.FoldersChanged, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	folders("/tmp/lib", "/tmp/Application Support/other")
+	folders("/tmp/Application Support/other")
+	if got, _ := s.GetSession(ctx, ses.ID); len(got.Folders) != 1 || got.Folders[0] != "/tmp/Application Support/other" {
+		t.Errorf("folders: %#v", got.Folders)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"freeloop.db", "freeloop.db-wal", "freeloop.db-shm", dbBackupName} {
+		os.Remove(filepath.Join(dir, name))
+	}
+	s, err = Open(Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got, _ := s.GetSession(ctx, ses.ID); len(got.Folders) != 1 || got.Folders[0] != "/tmp/Application Support/other" {
+		t.Errorf("rebuilt: %#v", got.Folders)
+	}
+}

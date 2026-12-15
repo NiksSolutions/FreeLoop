@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Rule, Session, SessionOption } from "./api.ts";
-import { folderRows, isProtectRule, runsOnRows, userProtected } from "./sessionSettings.ts";
+import { folderRows, foldersNote, isProtectRule, runsOnRows, userProtected } from "./sessionSettings.ts";
 
 const base = {
   id: "s",
@@ -68,6 +68,14 @@ test("Folders shows the session's folder, and a worktree's project and branch", 
       ["panel.settings.worktreeBranch", "freeloop/x"],
     ],
   );
+});
+
+// ENV-011 (issue 095): git, the Diff tab, checkpoints and @ mentions follow the session's
+// own folder, which the group says, and with folders added says they are left out.
+test("Folders says what follows the session's own folder", () => {
+  assert.equal(foldersNote(base), "panel.settings.oneFolder");
+  assert.equal(foldersNote({ ...base, folders: [] } as Session), "panel.settings.oneFolder");
+  assert.equal(foldersNote({ ...base, folders: ["/code/lib"] } as Session), "panel.settings.ownFolderOnly");
 });
 
 // SEC-022 (issue 094): the paths the user protected are deny rules with every tool on a
