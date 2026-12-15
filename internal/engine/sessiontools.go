@@ -25,6 +25,13 @@ type SessionTools struct {
 	Changed bool `json:"changed"`
 	// RestartPending says the agent restarts when its turn ends (RestartAgent).
 	RestartPending bool `json:"restartPending"`
+	// Folders are the folders the user added to the session (ENV-011), as a running
+	// external agent started with them.
+	Folders []string `json:"folders"`
+	// FoldersDirect says a running external agent declared that it takes them, and was
+	// given them as it started; one that did not reaches them through the app's file
+	// requests alone (issue 099).
+	FoldersDirect bool `json:"foldersDirect"`
 }
 
 // SessionTools lists what session sid gets: for the built-in agent what is on now,
@@ -43,7 +50,7 @@ func (e *Engine) SessionTools(ctx context.Context, sid string) (SessionTools, er
 		return now, err
 	}
 	out := *r.agentTools
-	out.Changed = !slices.Equal(out.MCPServers, now.MCPServers) || !slices.Equal(out.Skills, now.Skills)
+	out.Changed = !slices.Equal(out.MCPServers, now.MCPServers) || !slices.Equal(out.Skills, now.Skills) || !slices.Equal(out.Folders, now.Folders)
 	r.mu.Lock()
 	out.RestartPending = r.restart != ""
 	r.mu.Unlock()
@@ -62,7 +69,7 @@ func (e *Engine) toolsNow(ctx context.Context, ses session.Session) (SessionTool
 	for _, s := range e.sessionServers(prof) {
 		ids = append(ids, s.ID)
 	}
-	out := SessionTools{MCPServers: e.serverNames(ids), Skills: []string{}}
+	out := SessionTools{MCPServers: e.serverNames(ids), Skills: []string{}, Folders: e.folderList(ses.ID)}
 	skills := e.enabledSkills(project, prof)
 	if ses.HarnessID != builtin.ID {
 		skills = nil
@@ -109,7 +116,7 @@ func (e *Engine) serverNames(ids []string) []string {
 }
 
 // restartWhy is what the transcript says a restart was for.
-const restartWhy = "to take up its MCP servers and skills as they are now"
+const restartWhy = "to take up its MCP servers, skills and folders as they are now"
 
 // RestartAgent restarts session sid's external agent, so that it takes up what changed
 // since it started, its MCP servers and skills (SES-026, issue 098): at once when it is

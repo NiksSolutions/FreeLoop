@@ -57,6 +57,10 @@ const ModelVar = "FREELOOP_ACP_TEST_MODEL"
 // prompt containing "plan by myself" first switches it to plan by itself.
 const ModeOptionVar = "FREELOOP_ACP_TEST_MODE_OPTION"
 
+// FoldersVar set to 1 makes the agent declare that it takes additional directories
+// (ENV-011). Declared or not, a prompt "folders" says "folders: <those it was given>".
+const FoldersVar = "FREELOOP_ACP_TEST_FOLDERS"
+
 // CommandsVar set to 1 makes the agent advertise two slash commands of its own, status
 // and review, at each prompt, and only say "got: <the prompt's text>" (GUI-004).
 const CommandsVar = "FREELOOP_ACP_TEST_COMMANDS"
@@ -119,6 +123,8 @@ type agent struct {
 	servers []sdk.McpServer
 	// cwd is the project session/new named.
 	cwd string
+	// dirs are the additional directories session/new or session/load named.
+	dirs []string
 }
 
 // PromptHook, when a test program sets it before Serve, takes a prompt first: it
@@ -191,6 +197,9 @@ func (a *agent) Initialize(_ context.Context, r sdk.InitializeRequest) (sdk.Init
 	if os.Getenv(ImportVar) == "1" {
 		sessions = sdk.SessionCapabilities{List: &sdk.SessionListCapabilities{}, Fork: &sdk.SessionForkCapabilities{}}
 	}
+	if os.Getenv(FoldersVar) == "1" {
+		sessions.AdditionalDirectories = &sdk.SessionAdditionalDirectoriesCapabilities{}
+	}
 	methods := []sdk.AuthMethod{}
 	if os.Getenv(AuthVar) == "session" {
 		methods = append(methods, sdk.AuthMethod{Agent: &sdk.AuthMethodAgent{Id: "login", Name: "Log in"}})
@@ -209,6 +218,7 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 	a.mcp = serversOf(r.McpServers)
 	a.servers = r.McpServers
 	a.cwd = r.Cwd
+	a.dirs = r.AdditionalDirectories
 	res := sdk.NewSessionResponse{SessionId: "s1"}
 	if os.Getenv(ModelVar) == "1" {
 		json.Unmarshal([]byte(agentModel), &res.ConfigOptions)
@@ -252,6 +262,19 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	}
 	if a.loaded != "" {
 		say("loaded: " + a.loaded)
+	}
+	if text == "folders" {
+		say("folders: " + strings.Join(a.dirs, ","))
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+	}
+	// "WRITE <path>" writes a file through the client's fs/write_text_file.
+	if path, ok := strings.CutPrefix(text, "WRITE "); ok {
+		if _, err := a.conn.WriteTextFile(ctx, sdk.WriteTextFileRequest{SessionId: r.SessionId, Path: path, Content: "from the agent\n"}); err != nil {
+			say("write failed: " + err.Error())
+		} else {
+			say("wrote " + path)
+		}
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	say("mcp: " + strings.Join(a.mcp, ","))
 	if PromptHook != nil {
@@ -431,6 +454,7 @@ func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.
 	a.loaded = string(r.SessionId)
 	a.plugin = pluginOf(r.Meta)
 	a.mcp = serversOf(r.McpServers)
+	a.dirs = r.AdditionalDirectories
 	if os.Getenv(ImportVar) == "1" {
 		a.replay(ctx, r.SessionId)
 	}

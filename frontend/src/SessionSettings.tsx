@@ -67,11 +67,13 @@ export default function SessionSettings(p: Props) {
   const options = report?.options ?? [];
   const [tools, setTools] = useState<SessionTools | null>(null);
   const failed = useEffectEvent((err: unknown) => onError(err));
+  // Again when the folders change: a running agent's then differ from what it started with.
+  const folderList = (session.folders ?? []).join("\n");
   useEffect(() => {
     EngineService.SessionTools(session.id)
       .then(setTools)
       .catch(failed);
-  }, [session.id, p.configVersion, view.status]);
+  }, [session.id, p.configVersion, view.status, folderList]);
   const link = (page: SettingsPage, name: PlainKey) =>
     p.onOpenSettings && (
       <button type="button" className="link" title={t("panel.settings.changeTip", { page: t(name) })} onClick={() => p.onOpenSettings?.(page)}>
@@ -111,7 +113,7 @@ export default function SessionSettings(p: Props) {
       </Group>
       <Group id="folders" heading="panel.settings.folders">
         <Rows rows={folderRows(session)} />
-        <AddedFolders session={session} onError={onError} />
+        <AddedFolders session={session} tools={tools} onError={onError} />
         <p className="muted">{t(foldersNote(session))}</p>
       </Group>
       <Group id="tools" heading="panel.settings.tools">
@@ -179,7 +181,7 @@ export default function SessionSettings(p: Props) {
 // each with Remove and Remember for this project (issue 097), and Add a folder…, whose
 // picker the engine opens: the page names no path. A session that cannot take one yet
 // says why, as the engine words it (HRN-001).
-function AddedFolders({ session, onError }: { session: Session; onError: (err: unknown) => void }) {
+function AddedFolders({ session, tools, onError }: { session: Session; tools: SessionTools | null; onError: (err: unknown) => void }) {
   const folders = session.folders ?? [];
   const [refusal, setRefusal] = useState<string | null>(null);
   const [remembered, setRemembered] = useState<string[]>([]);
@@ -222,6 +224,7 @@ function AddedFolders({ session, onError }: { session: Session; onError: (err: u
           </ul>
         </>
       )}
+      {tools?.started && folders.length > 0 && <p className="muted">{t(tools.foldersDirect ? "panel.settings.foldersGiven" : "panel.settings.foldersViaApp")}</p>}
       {elsewhere.length > 0 && (
         <>
           <h4>{t("panel.settings.rememberedOnly")}</h4>

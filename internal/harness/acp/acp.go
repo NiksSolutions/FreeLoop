@@ -162,7 +162,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			s.owedRecap = p.Recap()
 		}
 	}
-	ns, err := s.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: s.env.Root(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
+	ns, err := s.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
 	if err != nil {
 		if len(init.AuthMethods) > 0 {
 			err = signInError(fmt.Sprintf("%v; %s", err, s.signInHow()))
@@ -235,6 +235,26 @@ func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.Initia
 	}
 	s.caps = init.AgentCapabilities
 	return init, nil
+}
+
+// TakesFolders says the agent declared that it takes additional directories (ENV-011,
+// issue 099), and so was given the session's added folders as it started.
+func (s *session) TakesFolders() bool {
+	return s.caps.SessionCapabilities.AdditionalDirectories != nil
+}
+
+// additionalDirectories are the folders the user added to the session, for an agent
+// that declares it takes them; none for one that does not, which reaches them through
+// the app's file requests alone, judged there as in the session's folder.
+func (s *session) additionalDirectories() []string {
+	if !s.TakesFolders() || s.p.Folders == nil {
+		return nil
+	}
+	var out []string
+	for _, f := range s.p.Folders() {
+		out = append(out, f.Path)
+	}
+	return out
 }
 
 // startFailed ends the agent and says what went wrong, with its last words.
@@ -336,7 +356,7 @@ func (s *session) load(ctx context.Context, id string) bool {
 		s.mu.Lock()
 		s.loading = true
 		s.mu.Unlock()
-		loaded, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
+		loaded, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
 		s.mu.Lock()
 		s.loading = false
 		s.mu.Unlock()

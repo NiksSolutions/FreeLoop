@@ -12,7 +12,6 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
-	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
@@ -138,12 +137,9 @@ func (e *Engine) RemoveFolder(ctx context.Context, sid, path string) ([]string, 
 }
 
 // foldersRefusal says why a session cannot work in more than its own folder yet, or "".
-// The built-in agent on this computer can, sandboxed too (issue 096); an external
-// agent, a container and another computer cannot yet (issues 099, 100).
+// Any agent on this computer can, sandboxed too (issues 096, 099); a container and
+// another computer cannot yet (issue 100).
 func (e *Engine) foldersRefusal(ses session.Session) string {
-	if ses.HarnessID != builtin.ID {
-		return "So far only the built-in agent can work in more than one folder; an external agent reaches the session's folder alone."
-	}
 	env, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
 	switch {
 	case err != nil:
@@ -200,6 +196,11 @@ func (e *Engine) addedFolders(sid string) []string {
 		return nil
 	}
 	return ses.Folders
+}
+
+// folderList is addedFolders as a list to compare and show: empty, not nil, for none.
+func (e *Engine) folderList(sid string) []string {
+	return append([]string{}, e.addedFolders(sid)...)
 }
 
 // sessionFolders are a session's added folders for its agent's prompt, each saying

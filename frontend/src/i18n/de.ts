@@ -1199,6 +1199,8 @@ export const de = translationOf<typeof en>()({
   "panel.settings.addFolder": "Ordner hinzufügen…",
   "panel.settings.noFolders": "Dieser Sitzung kann noch kein Ordner hinzugefügt werden: {why}",
   "panel.settings.remember": "Für dieses Projekt merken",
+  "panel.settings.foldersGiven": "Der Agent hat diese Ordner beim Start erhalten; ein seitdem hinzugefügter oder entfernter erreicht ihn, wenn er neu startet (Agenten im Leerlauf neu starten, unter Werkzeuge).",
+  "panel.settings.foldersViaApp": "Der Agent nimmt selbst keine weiteren Ordner auf, also erreicht er diese nur über die Dateianfragen von Freeloop, geprüft wie im Ordner der Sitzung.",
   "panel.settings.rememberTip": "Die nächsten Sitzungen dieses Projekts beginnen mit diesem Ordner; im Projekt wird nichts geschrieben",
   "panel.settings.rememberedOnly": "Für dieses Projekt gemerkt, nicht in dieser Sitzung",
   "panel.settings.forget": "Vergessen",

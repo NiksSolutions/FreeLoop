@@ -1324,6 +1324,8 @@ export const en = {
   "panel.settings.addFolder": "Add a folder…",
   "panel.settings.noFolders": "No folder can be added to this session yet: {why}",
   "panel.settings.remember": "Remember for this project",
+  "panel.settings.foldersGiven": "The agent was given these folders as it started; one added or removed since reaches it when it starts again (Restart the agent when idle, under Tools).",
+  "panel.settings.foldersViaApp": "The agent takes no other folders of its own, so it reaches these only through Freeloop's file requests, judged as in the session's folder.",
   "panel.settings.rememberTip": "This project's next sessions start with this folder; nothing is written in the project",
   "panel.settings.rememberedOnly": "Remembered for this project, not in this session",
   "panel.settings.forget": "Forget",

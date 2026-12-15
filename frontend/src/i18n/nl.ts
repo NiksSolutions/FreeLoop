@@ -1197,6 +1197,8 @@ export const nl = translationOf<typeof en>()({
   "panel.settings.addFolder": "Map toevoegen…",
   "panel.settings.noFolders": "Aan deze sessie kan nog geen map worden toegevoegd: {why}",
   "panel.settings.remember": "Onthouden voor dit project",
+  "panel.settings.foldersGiven": "De agent kreeg deze mappen bij het starten; een map die sindsdien is toegevoegd of verwijderd, bereikt hem wanneer hij opnieuw start (Agent herstarten zodra hij vrij is, onder Hulpmiddelen).",
+  "panel.settings.foldersViaApp": "De agent neemt zelf geen andere mappen op, dus bereikt hij deze alleen via de bestandsverzoeken van Freeloop, beoordeeld zoals in de map van de sessie.",
   "panel.settings.rememberTip": "De volgende sessies van dit project beginnen met deze map; in het project wordt niets geschreven",
   "panel.settings.rememberedOnly": "Onthouden voor dit project, niet in deze sessie",
   "panel.settings.forget": "Vergeten",

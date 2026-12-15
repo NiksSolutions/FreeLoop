@@ -434,6 +434,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		}
 		params.MCPServers = e.agentServers(ses, prof, envCfg)
 		r.agentTools = e.startedTools(params.MCPServers, preset, project, prof)
+		r.agentTools.Folders = e.folderList(sid)
 		params.ExternalID = ses.ExternalID
 		params.Recap = func() string { return recapOf(ses, events) }
 		if why := e.signInWarning(preset); why != "" {
@@ -451,6 +452,10 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		if err := e.store.SetExternalID(ctx, sid, rs.ExternalID()); err != nil {
 			log.Printf("engine: record the external session of %s: %v", sid, err)
 		}
+	}
+	// Whether the agent took the session's folders itself (issue 099).
+	if ft, ok := hs.(harness.FolderTaker); ok && r.agentTools != nil {
+		r.agentTools.FoldersDirect = ft.TakesFolders()
 	}
 
 	e.mu.Lock()

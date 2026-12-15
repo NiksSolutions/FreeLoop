@@ -165,3 +165,88 @@ func TestTheBuiltInAgentNeedsNoRestart(t *testing.T) {
 		t.Error("the built-in agent was restarted")
 	}
 }
+
+// ENV-011 (issue 099): a session on an external agent takes added folders. An agent that
+// declares additionalDirectories is given them on session/new and, after a restart, on
+// session/load; one that does not is given none and reaches them through the app's file
+// requests alone, which the session's settings say. Its write there is judged as one in
+// the session's folder, and one into its .git is refused. A folder added while it runs
+// marks the agent changed, and its restart carries the new list.
+func TestAnExternalAgentTakesTheFolders(t *testing.T) {
+	for _, declares := range []bool{true, false} {
+		ctx := context.Background()
+		dir := t.TempDir()
+		exe, _ := os.Executable()
+		os.MkdirAll(filepath.Join(dir, config.PresetsDir), 0o700)
+		flag := "0"
+		if declares {
+			flag = "1"
+		}
+		os.WriteFile(filepath.Join(dir, config.PresetsDir, "ref.yaml"),
+			[]byte("name: Reference agent\ncommand: "+exe+"\nenv:\n  "+acptest.EnvVar+": \"1\"\n  "+acptest.LoadVar+": \"1\"\n  "+acptest.FoldersVar+": \""+flag+"\"\n"), 0o600)
+		e := openTest(t, dir)
+		ch, cancel := e.Subscribe()
+		ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProfileID: "ref", Mode: "accept_edits"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lib, more := t.TempDir(), t.TempDir()
+		os.MkdirAll(filepath.Join(lib, ".git"), 0o755)
+		os.WriteFile(filepath.Join(lib, ".git", "config"), []byte("[core]\n"), 0o644)
+		folders, err := e.AddFolder(ctx, ses.ID, lib)
+		if err != nil {
+			t.Fatalf("declares %v: %v", declares, err)
+		}
+		ask := func(prompt string) string {
+			t.Helper()
+			before := said(t, e, ses.ID)
+			if _, err := e.Prompt(ctx, ses.ID, prompt); err != nil {
+				t.Fatal(err)
+			}
+			waitIdle(t, ch, ses.ID)
+			return strings.TrimPrefix(said(t, e, ses.ID), before)
+		}
+		got := ask("folders")
+		if want := "folders: " + folders[0]; declares != strings.Contains(got, want) {
+			t.Errorf("declares %v: session/new gave %q", declares, got)
+		}
+		tools, _ := e.SessionTools(ctx, ses.ID)
+		if tools.FoldersDirect != declares || len(tools.Folders) != 1 || tools.Changed {
+			t.Errorf("declares %v: the session's tools %+v", declares, tools)
+		}
+		if got := ask("WRITE " + filepath.Join(lib, "made.txt")); !strings.Contains(got, "wrote") {
+			t.Errorf("declares %v: the agent's write in the added folder: %q", declares, got)
+		}
+		if b, _ := os.ReadFile(filepath.Join(lib, "made.txt")); string(b) != "from the agent\n" {
+			t.Errorf("declares %v: the file it wrote holds %q", declares, b)
+		}
+		if got := ask("WRITE " + filepath.Join(lib, ".git", "config")); !strings.Contains(got, "write failed") {
+			t.Errorf("declares %v: the agent's write into the folder's .git: %q", declares, got)
+		}
+		if b, _ := os.ReadFile(filepath.Join(lib, ".git", "config")); string(b) != "[core]\n" {
+			t.Errorf("declares %v: the folder's .git/config holds %q", declares, b)
+		}
+
+		if _, err := e.AddFolder(ctx, ses.ID, more); err != nil {
+			t.Fatal(err)
+		}
+		if tools, _ := e.SessionTools(ctx, ses.ID); !tools.Changed {
+			t.Errorf("declares %v: a folder added while it ran does not mark it changed: %+v", declares, tools)
+		}
+		if err := e.RestartAgent(ctx, ses.ID); err != nil {
+			t.Fatal(err)
+		}
+		got = ask("folders")
+		if !strings.Contains(got, "loaded: s1") {
+			t.Errorf("declares %v: the restarted agent did not load the session: %q", declares, got)
+		}
+		if declares && !strings.Contains(got, filepath.Base(more)) {
+			t.Errorf("the restart did not carry the new folder: %q", got)
+		}
+		if !declares && strings.Contains(got, filepath.Base(lib)) {
+			t.Errorf("an agent that does not declare them was given folders: %q", got)
+		}
+		cancel()
+		e.Close()
+	}
+}

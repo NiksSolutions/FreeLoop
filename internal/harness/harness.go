@@ -223,6 +223,14 @@ type Resumable interface {
 	ExternalID() string
 }
 
+// FolderTaker is implemented by sessions on an external agent (ENV-011, issue 099):
+// TakesFolders says the agent declared that it takes more folders than its own and was
+// given Params.Folders as it started; one that did not reaches them through the app's
+// file requests alone.
+type FolderTaker interface {
+	TakesFolders() bool
+}
+
 // ModelSetter is implemented by sessions whose model can change between
 // turns (PRV-006): the built-in harness's.
 type ModelSetter interface {
