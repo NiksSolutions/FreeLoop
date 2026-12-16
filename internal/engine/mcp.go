@@ -134,6 +134,9 @@ type SaveMCPServerRequest struct {
 	Server        config.MCPServer  `json:"server"`
 	Secrets       map[string]string `json:"secrets"`
 	RemoveSecrets []string          `json:"removeSecrets"`
+	// New says the form adds a server: one with its ID already there is refused, not
+	// replaced with that server's secrets handed on (security audit, 2026-12-14).
+	New bool `json:"new"`
 	// imported marks a server from another program's settings.
 	imported bool
 }
@@ -180,6 +183,9 @@ func (e *Engine) saveMCPInList(req SaveMCPServerRequest) (config.MCPServer, erro
 	list := slices.Clone(e.mcpServers)
 	e.mu.Unlock()
 	i := slices.IndexFunc(list, func(x config.MCPServer) bool { return x.ID == s.ID })
+	if req.New && i >= 0 {
+		return config.MCPServer{}, fmt.Errorf("a server with the ID %s is there already; give this one another ID", s.ID)
+	}
 	s.Secrets = map[string]string{}
 	if i >= 0 {
 		s.Approved, s.Source = list[i].Approved, list[i].Source

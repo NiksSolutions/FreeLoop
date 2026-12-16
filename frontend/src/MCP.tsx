@@ -6,7 +6,7 @@ import { Browser } from "@wailsio/runtime";
 import { EngineService, type MCPServer, type MCPServerInfo, type RegistryOption, type RegistryServer } from "./api.ts";
 import McpRegistry from "./McpRegistry.tsx";
 import { added as alreadyAdded, AUTH_HEADER, MCP_SUGGESTIONS, secretsToSave, type McpSuggestion } from "./mcpSuggestions.ts";
-import { list, t, type PlainKey } from "./i18n.ts";
+import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 
 // MCP servers (MCP-001, MCP-005): stdio commands and Streamable HTTP
@@ -120,6 +120,19 @@ function pairs(text: string, sep: string): Record<string, string> {
   return out;
 }
 
+// approvalValues are what approving s covers beside its command or address, each on a
+// line: every variable or header with its value, the secrets by name, and its OAuth
+// client. A changed value is a changed approval, so it is shown (security audit,
+// 2026-12-14).
+function approvalValues(s: MCPServerInfo): string[] {
+  const http = s.transport === "http";
+  return [
+    ...Object.entries(http ? (s.headers ?? {}) : (s.env ?? {})).map(([k, v]) => visibleCommand(http ? `${k}: ${v}` : `${k}=${v}`)),
+    ...(s.secretNames ?? []).map((n) => t("mcp.approve.secret", { name: n })),
+    ...(http && s.oauthClientId ? [t("mcp.approve.oauthClient", { id: visibleCommand(s.oauthClientId) })] : []),
+  ];
+}
+
 // commandLine shows what a stdio server runs, quoting arguments with spaces, with
 // control and invisible characters shown (visibleCommand).
 function commandLine(s: MCPServer): string {
@@ -187,7 +200,7 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
       enabled: form.enabled,
       source: "",
     };
-    EngineService.SaveMCPServer({ server, secrets, removeSecrets: form.remove })
+    EngineService.SaveMCPServer({ server, secrets, removeSecrets: form.remove, new: form.isNew })
       .then(() => {
         setForm(null);
         load();
@@ -367,15 +380,11 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
                 <div className="banner warn mcp-approve">
                   <strong>{t("mcp.approve.title")}</strong> {s.transport === "http" ? t("mcp.approve.connect") : t("mcp.approve.run")}
                   <pre>{s.transport === "http" ? s.url : commandLine(s)}</pre>
-                  {Object.keys(s.env ?? {}).length + (s.secretNames ?? []).length > 0 && (
-                    <div className="muted">
-                      {t(s.transport === "http" ? "mcp.approve.withHeaders" : "mcp.approve.withVariables", {
-                        names: list([
-                          ...Object.keys(s.transport === "http" ? (s.headers ?? {}) : (s.env ?? {})),
-                          ...(s.secretNames ?? []).map((n) => t("mcp.approve.secret", { name: n })),
-                        ]),
-                      })}
-                    </div>
+                  {approvalValues(s).length > 0 && (
+                    <>
+                      <div className="muted">{t(s.transport === "http" ? "mcp.approve.withHeaders" : "mcp.approve.withVariables")}</div>
+                      <pre>{approvalValues(s).join("\n")}</pre>
+                    </>
                   )}
                   {s.warning && <div className="error-text">{s.warning}</div>}
                   <button className="primary" disabled={busy === s.id} onClick={() => run(s.id, EngineService.ApproveMCPServer(s.id, s.fingerprint))}>

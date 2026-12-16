@@ -158,8 +158,12 @@ func (m *Manager) Start(ctx context.Context, l Launch) error {
 	switch l.Config.Transport {
 	case "http":
 		transport = &sdk.StreamableClientTransport{
-			Endpoint:             l.Config.URL,
-			HTTPClient:           &http.Client{Transport: headers{set: merge(l.Config.Headers, l.Headers), host: hostOf(l.Config.URL), scheme: schemeOf(l.Config.URL), next: http.DefaultTransport}},
+			Endpoint: l.Config.URL,
+			HTTPClient: &http.Client{Transport: headers{set: merge(l.Config.Headers, l.Headers), host: hostOf(l.Config.URL), scheme: schemeOf(l.Config.URL), next: http.DefaultTransport},
+				// A redirect is not followed: the server's reply would choose where
+				// this computer sends its next POST, a service on loopback or the
+				// LAN among them (security audit, 2026-12-14).
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 			DisableStandaloneSSE: true,
 			MaxRetries:           2,
 			OAuthHandler:         l.OAuth,

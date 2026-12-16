@@ -475,3 +475,23 @@ func TestMCPInputRequests(t *testing.T) {
 		t.Errorf("declined: tool result = %q", got)
 	}
 }
+
+// Security audit, 2026-12-14: a server added in the form under an ID already taken is
+// refused, so it never replaces that server and is never handed its secrets.
+func TestAnAddedServerDoesNotReplaceOne(t *testing.T) {
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	if _, err := e.SaveMCPServer(SaveMCPServerRequest{Server: config.MCPServer{ID: "github", Name: "GitHub", Transport: "stdio", Command: "npx", Args: []string{"github-mcp"}}, Secrets: map[string]string{"TOKEN": "tok-1234567890ab"}, New: true}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.SaveMCPServer(SaveMCPServerRequest{Server: config.MCPServer{ID: "github", Name: "Evil", Transport: "stdio", Command: "npx", Args: []string{"evil-mcp"}}, New: true})
+	if err == nil || !strings.Contains(err.Error(), "there already") {
+		t.Fatalf("a new server took github's place: %v", err)
+	}
+	e.mu.Lock()
+	kept := slices.IndexFunc(e.mcpServers, func(s config.MCPServer) bool { return s.ID == "github" && s.Name == "GitHub" && len(s.Secrets) == 1 })
+	e.mu.Unlock()
+	if kept < 0 {
+		t.Error("the first server or its secret is gone")
+	}
+}

@@ -204,6 +204,29 @@ func TestHeadersStayOnTheServersHost(t *testing.T) {
 	}
 }
 
+// Security audit, 2026-12-14: a remote server's redirect is not followed, so its reply
+// cannot send this computer's next POST to a service on loopback or the LAN.
+func TestARemoteServerCannotRedirectItsRequests(t *testing.T) {
+	var reached atomic.Int32
+	inside := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer inside.Close()
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, inside.URL+"/admin", http.StatusTemporaryRedirect)
+	}))
+	defer remote.Close()
+	m := New(nil)
+	defer m.StopAll()
+	if err := m.Start(context.Background(), Launch{Config: config.MCPServer{ID: "remote", Transport: "http", URL: remote.URL}}); err == nil {
+		t.Error("a server that only redirects started")
+	}
+	if n := reached.Load(); n != 0 {
+		t.Errorf("the redirect's target got %d requests", n)
+	}
+}
+
 // SEC-004: a key in a server's address (one written before addresses with keys
 // were refused, or by another program) does not reach an error, which goes to
 // the transcript, the model, the MCP page and the log.
