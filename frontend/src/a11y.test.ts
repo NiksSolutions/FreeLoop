@@ -228,3 +228,34 @@ test("no screen draws a command as it came", () => {
     }
   }
 });
+
+// GUI-056: glass. Every blur is var(--glass-blur), which reduced transparency and more
+// contrast turn off, and text stays AA on the glass where it is least solid: chrome,
+// reading areas and floating surfaces over the backdrop's three colours stacked at
+// their strongest. The shares come from the stylesheet itself.
+test("glass turns off for reduced transparency and keeps text readable", () => {
+  const glass = readFileSync(new URL("./styles/11-glass.css", import.meta.url), "utf8");
+  for (const m of glass.matchAll(/backdrop-filter:\s*([^;]+);/g)) assert.equal(m[1].trim(), "var(--glass-blur)");
+  assert.match(glass, /prefers-reduced-transparency: reduce\), \(prefers-contrast: more\)[\s\S]*--glass-blur: none/);
+  const share = (token: string, base: string) => Number(glass.match(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--${base}\\) (\\d+)%`))![1]) / 100;
+  const tints = [...glass.matchAll(/var\(--(accent|series-\d)\) (\d+)%/g)].map((m) => [m[1], Number(m[2]) / 100] as const);
+  assert.equal(tints.length, 3);
+  const mix = (a: string, b: string, aShare: number) => {
+    const ch = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const [x, y] = [ch(a), ch(b)];
+    return "#" + x.map((v, i) => Math.round(v * aShare + y[i] * (1 - aShare)).toString(16).padStart(2, "0")).join("");
+  };
+  const low: string[] = [];
+  for (const [name, t] of Object.entries(themes())) {
+    const full = (hex: string) => (hex.length === 4 ? "#" + [...hex.slice(1)].map((c) => c + c).join("") : hex);
+    const backdrop = tints.reduce((under, [token, s]) => mix(full(t[token]), under, s), full(t["bg-app"]));
+    for (const [where, base, s] of [["chrome", "bg-app", share("glass-chrome", "bg-app")], ["reading", "bg", share("glass-read", "bg")], ["floating", "surface", share("glass-surface", "surface")]] as const) {
+      const seen = mix(full(t[base]), backdrop, s);
+      for (const fg of ["text", "muted"]) {
+        const r = contrast(t[fg], seen);
+        if (r < 4.5) low.push(`${name}: ${fg} on ${where} glass: ${r.toFixed(2)}`);
+      }
+    }
+  }
+  assert.deepEqual(low, []);
+});

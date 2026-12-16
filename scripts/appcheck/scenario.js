@@ -84,6 +84,37 @@ await step("a session shows what it runs on", async () => {
   check("a chosen colour applies", getComputedStyle(mark("Check agent")).color === chosen, getComputedStyle(mark("Check agent")).color);
 });
 
+// GUI-056: glass. Ticked in Settings → Appearance, the frame is blurred glass, the reading
+// areas stay nearly solid, and on a Mac the content runs under the window's buttons;
+// unticked, everything is as before. The window's opacity is a range beside it.
+await step("glass turns on and off from Appearance", async () => {
+  document.querySelector(".settings-link").click();
+  (await until("the Appearance page", () => withText(".settings-nav button", "Appearance"))).click();
+  const box = await until("the Glass box", () => all("label").find((l) => l.textContent.trim() === "Glass")?.querySelector('input[type="checkbox"]'), 8000);
+  check("the window's opacity is a range from 80 to 100", !!all("label").find((l) => l.textContent.startsWith("Window opacity") && l.querySelector('input[type="range"][min="80"][max="100"]')));
+  const blur = (el) => { const st = getComputedStyle(el); return st.webkitBackdropFilter || st.backdropFilter || "none"; };
+  const alpha = (el) => { const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([^)]+)\)/); const parts = m ? m[1].split(/[ ,\/]+/).filter(Boolean) : []; return parts.length > 3 ? Number(parts[3]) : 1; };
+  box.click();
+  await until("glass on", () => document.documentElement.hasAttribute("data-glass"), 6000);
+  document.querySelector(".settings-nav .settings-back").click();
+  await until("the sidebar", () => document.querySelector(".sidebar"));
+  await sleep(200);
+  check("the sidebar is blurred glass", blur(document.querySelector(".sidebar")) !== "none", blur(document.querySelector(".sidebar")));
+  const reading = document.querySelector(".main");
+  check("the reading area stays nearly solid", !!reading && alpha(reading) >= 0.9, reading && getComputedStyle(reading).backgroundColor);
+  if (navigator.platform.startsWith("Mac")) {
+    check("on a Mac the content leaves room for the window's buttons", parseFloat(getComputedStyle(document.querySelector(".app")).paddingTop) >= 20, getComputedStyle(document.querySelector(".app")).paddingTop);
+  }
+  document.querySelector(".settings-link").click();
+  (await until("the Appearance page", () => withText(".settings-nav button", "Appearance"))).click();
+  const again = await until("the Glass box", () => all("label").find((l) => l.textContent.trim() === "Glass")?.querySelector('input[type="checkbox"]'), 8000);
+  again.click();
+  await until("glass off", () => !document.documentElement.hasAttribute("data-glass"), 6000);
+  document.querySelector(".settings-nav .settings-back").click();
+  await until("the sidebar", () => document.querySelector(".sidebar"));
+  check("unticked, the sidebar is solid again", blur(document.querySelector(".sidebar")) === "none", blur(document.querySelector(".sidebar")));
+});
+
 // A profile on an agent with its own sign-in hides the provider, and says how to get it.
 // The sidebar's footer: the three icons at the left of the top row (the Queue's went on
 // 2026-12-15) sit over the first three of the four layout icons, whether or not the bell

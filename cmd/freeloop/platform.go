@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"time"
+	"unsafe"
 
 	"github.com/FinanceNik/Freeloop/internal/engine"
 	"github.com/FinanceNik/Freeloop/internal/environment"
@@ -46,6 +47,10 @@ type platform struct {
 	// app's own page (issue 119), and on Linux the microphone for voice input
 	// (GUI-050). It says what it could not do. Nil where nothing is needed.
 	PrepareWebViews func() error
+	// WindowLook gives a window, by the system's own handle, glass (on a Mac its
+	// content under the window's buttons) and an opacity, 0.8 to 1 (GUI-056). Called
+	// on the UI thread. Nil where windows cannot change.
+	WindowLook func(native unsafe.Pointer, glass bool, opacity float64)
 	// UpdateKind, ApplyUpdate and FinishUpdate replace this copy of the app with a
 	// release's file (SET-008): which kind of file, putting it in place, and
 	// clearing up once the new copy runs.

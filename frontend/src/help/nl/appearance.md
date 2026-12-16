@@ -12,6 +12,10 @@ Naast elk lettertype staat zijn **Gewicht**, van Licht tot Halfvet; Normaal is d
 
 Kleuren worden apart ingesteld voor de lichte en de donkere weergave, en een wijziging is meteen te zien. Freeloop waarschuwt als tekst moeilijk leesbaar wordt. De kleuren staan in `colors.json` in de gegevensmap, die ook met de hand te bewerken is.
 
+## Glas
+
+**Glas** toont de zijbalk, de panelen, de tabbalken, menu's en het berichtvak als doorschijnend, vervaagd glas over een zachte achtergrond in de kleuren van de stijl; het gesprek en de andere leesgebieden blijven bijna dekkend. Op een Mac loopt de inhoud dan onder de knoppen van het venster door, en het venster laat zich slepen aan de strook langs de bovenrand. **Vensterdekking** maakt het hele venster doorschijnend, tekst inbegrepen, van 100% tot 80%. Beide werken meteen, zonder herstart. Vraagt het systeem om minder transparantie of meer contrast, dan wordt glas dekkend getekend. In `config.yaml` heten ze `ui.glass` en `ui.windowOpacity`.
+
 ## Merktekens van aanbieders
 
 Waarop een sessie draait, staat als een klein merkteken in de zijbalk en op het paneel van de sessie: twee letters in een kader, in de kleur van waarop ze draait. Onder **Merktekens van aanbieders** zijn de kleur te wijzigen, letters te typen of met **Afbeelding…** een eigen afbeelding te kiezen. Freeloop toont geen logo van een maker en haalt er geen op; een gekozen afbeelding wordt verkleind tot een kleine PNG en bewaard in `config.yaml`, alleen op deze computer.

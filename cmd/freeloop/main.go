@@ -267,6 +267,9 @@ func main() {
 		// Only elements marked data-file-drop-target accept drops.
 		EnableFileDrop: true,
 		Permissions:    windowPermissions,
+		// With glass the content runs under the window's buttons from the start; the
+		// page gives every window its look as it loads (GUI-056).
+		Mac: desk.macWindow(),
 	})
 	fit.app, fit.win = app, win
 	fitOpened(win, mainWindowSize)

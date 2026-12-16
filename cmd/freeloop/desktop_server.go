@@ -24,6 +24,8 @@ func (*desktop) start(*application.App, *application.WebviewWindow) {}
 func (*desktop) notice(engine.Notice)                               {}
 func (*desktop) badge(int)                                          {}
 func (*desktop) setLanguage(string)                                 {}
+func (*desktop) setLook(bool, int)                                  {}
+func (*desktop) macWindow() application.MacWindow                   { return application.MacWindow{} }
 
 func (*desktop) closeGone(func(string) bool) {}
 

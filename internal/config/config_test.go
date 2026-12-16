@@ -229,3 +229,15 @@ func TestHelpersAtOnceSetting(t *testing.T) {
 		}
 	}
 }
+
+// GUI-056: the window's opacity is 80 to 100 percent, or unset for 100.
+func TestWindowOpacity(t *testing.T) {
+	for opacity, ok := range map[int]bool{0: true, 80: true, 90: true, 100: true, 79: false, 101: false, -5: false} {
+		c := Default()
+		c.UI.WindowOpacity = opacity
+		issues := c.Validate()
+		if (len(issues) == 0) != ok || (!ok && c.UI.WindowOpacity != 0) {
+			t.Errorf("%d: issues %v, left %d", opacity, issues, c.UI.WindowOpacity)
+		}
+	}
+}

@@ -116,7 +116,7 @@ var builtinStyles = []Style{
 		Light: map[string]string{
 			"bg-app": "#f2e9e1", "bg": "#faf4ed", "surface": "#fffaf3", "surface-2": "#f4ede8", "input": "#fffaf3",
 			"border": "#dfdad9", "border-strong": "#cecacd", "input-border": "#797593",
-			"text": "#575279", "muted": "#686480", "faint": "#6e6a86",
+			"text": "#575279", "muted": "#625e7a", "faint": "#6e6a86",
 			"accent": "#286983", "accent-text": "#ffffff", "link": "#286983", "focus": "#907aa9",
 			"ok": "#286983", "warn": "#a4650f", "danger": "#b4637a", "git": "#907aa9",
 			"series-1": "#9f7ec2", "series-2": "#02769a", "series-3": "#c87470", "series-4": "#179aac", "series-5": "#ab5b72", "series-other": "#545060",

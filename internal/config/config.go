@@ -257,6 +257,13 @@ type UI struct {
 	Language string `yaml:"language,omitempty" json:"language"`
 	// FontSize is the base font size in points, 11 to 20.
 	FontSize int `yaml:"fontSize,omitempty" json:"fontSize"`
+	// Glass draws the sidebar, panels and floating surfaces as translucent, blurred
+	// glass over a soft backdrop of the style's colours, and on a Mac lets the content
+	// run under the window's buttons (GUI-056).
+	Glass bool `yaml:"glass,omitempty" json:"glass"`
+	// WindowOpacity is the whole window's opacity in percent, 80 to 100, text
+	// included; zero means 100 (GUI-056).
+	WindowOpacity int `yaml:"windowOpacity,omitempty" json:"windowOpacity"`
 	// TextFont is the family name for the interface and messages, CodeFont
 	// the one for code, tool output, diffs and the terminal (GUI-025). Empty
 	// means the app's own.
@@ -368,6 +375,10 @@ func (c *Config) Validate() []Issue {
 	} else if c.UI.FontSize < 11 || c.UI.FontSize > 20 {
 		issues = append(issues, Issue{Field: "ui.fontSize", Message: fmt.Sprintf("%d is outside 11 to 20", c.UI.FontSize)})
 		c.UI.FontSize = def.UI.FontSize
+	}
+	if c.UI.WindowOpacity != 0 && (c.UI.WindowOpacity < 80 || c.UI.WindowOpacity > 100) {
+		issues = append(issues, Issue{Field: "ui.windowOpacity", Message: fmt.Sprintf("%d is outside 80 to 100", c.UI.WindowOpacity)})
+		c.UI.WindowOpacity = 0
 	}
 	issues = append(issues, validateFont("ui.textFont", &c.UI.TextFont)...)
 	issues = append(issues, validateFont("ui.codeFont", &c.UI.CodeFont)...)

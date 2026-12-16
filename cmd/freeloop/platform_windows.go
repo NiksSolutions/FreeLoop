@@ -19,4 +19,5 @@ var thisPlatform = platform{
 	ApplyUpdate:  windows.ApplyUpdate,
 	FinishUpdate: windows.FinishUpdate,
 	PageOrigin:   windows.PageOrigin,
+	WindowLook:   windows.WindowLook,
 }

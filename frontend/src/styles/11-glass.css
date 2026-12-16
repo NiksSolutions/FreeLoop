@@ -1,0 +1,105 @@
+/* Part 11 of the look: glass (GUI-056). With ui.glass the sidebar, the panels, the tab
+   bars and what floats over the page are translucent and blurred over a soft backdrop
+   of the style's own colours, which the window, opaque, would otherwise not have; the
+   reading areas stay nearly solid. Every value comes from the tokens of part 1, so it
+   follows any style and any colour of the user's, and the solid tokens stay as they
+   are, for the contrast checks. Each blur is var(--glass-blur), which reduced
+   transparency and increased contrast turn off with the tint. */
+
+:root[data-glass] {
+  --glass-chrome: color-mix(in srgb, var(--bg-app) 66%, transparent);
+  --glass-surface: color-mix(in srgb, var(--surface) 76%, transparent);
+  --glass-read: color-mix(in srgb, var(--bg) 94%, transparent);
+  --glass-edge: color-mix(in srgb, #ffffff 22%, transparent);
+  --glass-blur: saturate(170%) blur(22px);
+}
+
+/* What the glass shows: the style's accent and chart colours, faint, over the
+   sidebar's colour. */
+:root[data-glass] body {
+  background:
+    radial-gradient(60% 50% at 8% 12%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    radial-gradient(55% 45% at 92% 18%, color-mix(in srgb, var(--series-2) 14%, transparent), transparent 70%),
+    radial-gradient(70% 60% at 50% 100%, color-mix(in srgb, var(--series-3) 12%, transparent), transparent 70%),
+    var(--bg-app);
+}
+
+:root[data-glass] #root,
+:root[data-glass] .app {
+  background: transparent;
+}
+
+/* The frame: tinted glass. */
+:root[data-glass] .sidebar,
+:root[data-glass] .panel,
+:root[data-glass] .pane-tabs,
+:root[data-glass] .panel-tabs {
+  background: var(--glass-chrome);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* Where text is read: nearly solid. */
+:root[data-glass] .main,
+:root[data-glass] .pane {
+  background: var(--glass-read);
+}
+
+/* What floats over the page: glass with a light edge. */
+:root[data-glass] .palette,
+:root[data-glass] .context-menu,
+:root[data-glass] .mention-picker,
+:root[data-glass] .export-options,
+:root[data-glass] .composer-box,
+:root[data-glass] .card,
+:root[data-glass] .banner:not(.warn):not(.error),
+:root[data-glass] .board-card,
+:root[data-glass] .text-size-note,
+:root[data-glass] .afk-dialog {
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 0 var(--glass-edge), var(--shadow);
+}
+
+:root[data-glass] .palette,
+:root[data-glass] .composer-box,
+:root[data-glass] .card {
+  border-radius: var(--r-lg);
+}
+
+/* On a Mac the content runs under the window's buttons: a strip above it to drag the
+   window by, which the sidebar's header and the tab bars are too. Controls in them stay
+   controls. */
+:root[data-glass][data-mac] .app {
+  box-sizing: border-box;
+  padding-top: 28px;
+  --wails-draggable: drag;
+}
+
+:root[data-glass][data-mac] .app > * {
+  --wails-draggable: no-drag;
+}
+
+:root[data-glass][data-mac] .sidebar header,
+:root[data-glass][data-mac] .pane-tabs,
+:root[data-glass][data-mac] .session-titleline {
+  --wails-draggable: drag;
+}
+
+:root[data-glass][data-mac] :is(.sidebar header, .pane-tabs, .session-titleline) :is(button, input, select, textarea, a, [role="tab"]) {
+  --wails-draggable: no-drag;
+}
+
+/* Who asked the system for less transparency, or more contrast, gets the solid look. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-glass] {
+    --glass-chrome: var(--bg-app);
+    --glass-surface: var(--surface);
+    --glass-read: var(--bg);
+    --glass-blur: none;
+  }
+  :root[data-glass] body {
+    background: var(--bg-app);
+  }
+}

@@ -12,6 +12,10 @@ Each font has a **Weight** beside it, from Light to Semibold, Regular being the 
 
 Colors are set for the light and the dark appearance apart, and a change shows at once. Freeloop warns when text becomes hard to read. The colors are kept in `colors.json` in the data folder, which can also be edited by hand.
 
+## Glass
+
+**Glass** draws the sidebar, the panels, the tab bars, menus and the message box as translucent, blurred glass over a soft backdrop in the colours of your style; the conversation and the other places you read stay nearly solid. On a Mac the content then runs under the window's buttons, and the window drags from the strip along its top. **Window opacity** makes the whole window see-through, text included, from 100% down to 80%. Both apply at once, without a restart. When the system asks for reduced transparency or more contrast, glass is drawn solid. In `config.yaml` they are `ui.glass` and `ui.windowOpacity`.
+
 ## Provider marks
 
 What a session runs on shows in the sidebar and on its pane as a small mark: two letters in an outline, in the colour of what it runs on. Under **Provider marks** you can change a mark's colour, type its letters, or choose a picture of your own with **Picture…**. Freeloop shows no maker's logo and fetches none; a picture you choose is scaled down to a small PNG and kept in `config.yaml`, on this computer only.

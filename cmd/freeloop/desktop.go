@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/dock"
@@ -60,10 +61,67 @@ type desktop struct {
 	// lang is the interface's language, as the window resolved it (GUI-048).
 	mu   sync.Mutex
 	lang string
+	// look is how the windows look as the page last asked (GUI-056), and windowLook
+	// the system's way to give a window that look.
+	look       windowLook
+	windowLook func(native unsafe.Pointer, glass bool, opacity float64)
+}
+
+// windowLook is glass, which on a Mac runs the content under the window's buttons,
+// and the whole window's opacity, 0.8 to 1 (GUI-056).
+type windowLook struct {
+	glass   bool
+	opacity float64
 }
 
 func newDesktop(eng *engine.Engine) *desktop {
-	return &desktop{eng: eng, notes: notifications.New(), dock: dock.New()}
+	d := &desktop{eng: eng, notes: notifications.New(), dock: dock.New(), windowLook: thisPlatform.WindowLook}
+	d.look = lookOf(eng.Config().UI.Glass, eng.Config().UI.WindowOpacity)
+	return d
+}
+
+// lookOf reads the settings: an opacity outside 80 to 99 percent is a solid window.
+func lookOf(glass bool, percent int) windowLook {
+	l := windowLook{glass: glass, opacity: 1}
+	if percent >= 80 && percent < 100 {
+		l.opacity = float64(percent) / 100
+	}
+	return l
+}
+
+// macWindow is what a window starts with on a Mac: with glass, a title bar the content
+// runs under, as giveLook would make it, so it opens looking as it will stay.
+func (d *desktop) macWindow() application.MacWindow {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.look.glass {
+		return application.MacWindow{TitleBar: application.MacTitleBarHidden}
+	}
+	return application.MacWindow{}
+}
+
+// setLook takes the look the page asked for and gives it to every open window.
+func (d *desktop) setLook(glass bool, percent int) {
+	d.mu.Lock()
+	d.look = lookOf(glass, percent)
+	d.mu.Unlock()
+	if d.app == nil {
+		return
+	}
+	for _, w := range d.app.Window.GetAll() {
+		d.giveLook(w)
+	}
+}
+
+// giveLook gives one window the look, on the UI thread, where the system wants it.
+func (d *desktop) giveLook(w application.Window) {
+	d.mu.Lock()
+	l, give := d.look, d.windowLook
+	d.mu.Unlock()
+	if give == nil {
+		return
+	}
+	application.InvokeSync(func() { give(w.NativeWindow(), l.glass, l.opacity) })
 }
 
 func (d *desktop) services() []application.Service {
@@ -242,6 +300,7 @@ func (d *desktop) openWindow(sid, title string) error {
 		MinHeight:   size.minHeight,
 		URL:         "/?session=" + url.QueryEscape(sid),
 		Permissions: windowPermissions,
+		Mac:         d.macWindow(),
 	})
 	fitOpened(w, size)
 	w.Show()

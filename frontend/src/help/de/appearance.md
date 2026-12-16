@@ -12,6 +12,10 @@ Neben jeder Schrift steht ihre **Stärke**, von Leicht bis Halbfett; Normal ist 
 
 Farben werden für die helle und die dunkle Darstellung getrennt festgelegt, und eine Änderung ist sofort zu sehen. Freeloop warnt, wenn Text schwer lesbar wird. Die Farben stehen in `colors.json` im Datenordner, die sich auch von Hand bearbeiten lässt.
 
+## Glas
+
+**Glas** zeigt Seitenleiste, Bereiche, Tableisten, Menüs und das Nachrichtenfeld als durchscheinendes, weichgezeichnetes Glas über einem sanften Hintergrund in den Farben des Stils; das Gespräch und die anderen Lesebereiche bleiben fast deckend. Auf dem Mac reicht der Inhalt dann unter die Fensterknöpfe, und das Fenster lässt sich am Streifen an seinem oberen Rand ziehen. **Fensterdeckkraft** macht das ganze Fenster durchscheinend, Text eingeschlossen, von 100 % bis 80 %. Beides wirkt sofort, ohne Neustart. Verlangt das System weniger Transparenz oder mehr Kontrast, wird Glas deckend gezeichnet. In `config.yaml` heißen sie `ui.glass` und `ui.windowOpacity`.
+
 ## Anbieterkennzeichen
 
 Worauf eine Sitzung läuft, zeigt ein kleines Kennzeichen in der Seitenleiste und in ihrem Bereich: zwei Buchstaben in einem Rahmen, in der Farbe dessen, worauf sie läuft. Unter **Anbieterkennzeichen** lassen sich die Farbe ändern, Buchstaben eingeben oder mit **Bild…** ein eigenes Bild wählen. Freeloop zeigt kein Logo eines Herstellers und holt keines; ein gewähltes Bild wird zu einem kleinen PNG verkleinert und in `config.yaml` gespeichert, nur auf diesem Computer.

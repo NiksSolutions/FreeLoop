@@ -392,6 +392,15 @@ func (s *EngineService) SetInterfaceLanguage(lang string) {
 	}
 }
 
+// SetWindowLook tells the desktop layer how the windows look, as the page applies the
+// settings: glass, which on a Mac runs the content under the window's buttons, and
+// the whole window's opacity in percent, 80 to 100 (GUI-056).
+func (s *EngineService) SetWindowLook(glass bool, opacity int) {
+	if s.desk != nil {
+		s.desk.setLook(glass, opacity)
+	}
+}
+
 // SetProjectMuted turns a project's notifications off or on (GUI-008).
 func (s *EngineService) SetProjectMuted(ctx context.Context, projectID string, muted bool) error {
 	return s.eng.SetProjectMuted(ctx, projectID, muted)

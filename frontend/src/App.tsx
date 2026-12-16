@@ -583,10 +583,17 @@ export default function App() {
     else root.dataset.theme = config.ui.theme;
     root.style.setProperty("--font-size", `${config.ui.fontSize || 14}px`);
     applyFonts(root.style, config.ui);
+    // Glass (GUI-056): the page's surfaces, and on a Mac its content under the window's
+    // buttons. Every window tells the desktop layer, so one opened later takes its
+    // opacity too.
+    if (config.ui.glass) root.dataset.glass = "";
+    else delete root.dataset.glass;
+    if (isMac) root.dataset.mac = "";
+    EngineService.SetWindowLook(!!config.ui.glass, config.ui.windowOpacity || 100).catch(() => {});
   });
   useEffect(() => {
     applyAppearance();
-  }, [config?.ui.theme, config?.ui.fontSize, config?.ui.textFont, config?.ui.codeFont, config?.ui.textWeight, config?.ui.codeWeight]);
+  }, [config?.ui.theme, config?.ui.fontSize, config?.ui.textFont, config?.ui.codeFont, config?.ui.textWeight, config?.ui.codeWeight, config?.ui.glass, config?.ui.windowOpacity]);
 
   // The user's colors (GUI-022). A change shows at once and is saved a moment
   // later; until then it is newer than the file, so a reload leaves it alone.

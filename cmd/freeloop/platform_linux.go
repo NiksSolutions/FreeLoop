@@ -20,4 +20,5 @@ var thisPlatform = platform{
 	ApplyUpdate:     linux.ApplyUpdate,
 	FinishUpdate:    linux.FinishUpdate,
 	PrepareWebViews: linux.PrepareWebViews,
+	WindowLook:      linux.WindowLook,
 }

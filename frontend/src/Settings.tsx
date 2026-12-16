@@ -405,6 +405,23 @@ export default function Settings({ page, config, providers, harnesses, environme
           />
           <span className="muted">{t("settings.fontSize.keys", { larger: keyLabel(bindingOf("textLarger")), smaller: keyLabel(bindingOf("textSmaller")) })}</span>
         </label>
+        {/* GUI-056: applies once saved, a moment after the choice, like Theme. */}
+        <label className="row">
+          <input type="checkbox" checked={!!form.ui.glass} onChange={(e) => setForm({ ...form, ui: { ...form.ui, glass: e.target.checked } })} />
+          {t("settings.glass")}
+        </label>
+        <p className="muted">{t("settings.glass.hint")}</p>
+        <label>
+          {t("settings.windowOpacity", { percent: form.ui.windowOpacity || 100 })}
+          <input
+            type="range"
+            min={80}
+            max={100}
+            step={5}
+            value={form.ui.windowOpacity || 100}
+            onChange={(e) => setForm({ ...form, ui: { ...form.ui, windowOpacity: Number(e.target.value) } })}
+          />
+        </label>
 
         <h3>{t("settings.styles.title")}</h3>
         <StylePicker

@@ -1,7 +1,10 @@
 package config
 
 import (
+	"fmt"
 	"math"
+	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,5 +119,59 @@ func TestStylesWithBuiltins(t *testing.T) {
 	}
 	if !IsBuiltinStyle(builtin[1].ID) || IsBuiltinStyle("paper") {
 		t.Error("IsBuiltinStyle")
+	}
+}
+
+// GUI-056: with glass, every built-in style keeps what TestBuiltinStyles asks of it,
+// 4.5:1, where the glass is least solid: chrome, reading areas and floating surfaces
+// over the backdrop's colours, each at its peak, as the stylesheet mixes them.
+func TestBuiltinStylesReadThroughGlass(t *testing.T) {
+	css, err := os.ReadFile("../../frontend/src/styles/11-glass.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	share := func(token, base string) float64 {
+		m := regexp.MustCompile(`--` + token + `: color-mix\(in srgb, var\(--` + base + `\) (\d+)%`).FindSubmatch(css)
+		if m == nil {
+			t.Fatalf("no share for --%s", token)
+		}
+		n, _ := strconv.Atoi(string(m[1]))
+		return float64(n) / 100
+	}
+	tints := regexp.MustCompile(`var\(--(accent|series-\d)\) (\d+)%`).FindAllSubmatch(css, -1)
+	if len(tints) != 3 {
+		t.Fatalf("%d backdrop colours", len(tints))
+	}
+	mix := func(a, b string, aShare float64) string {
+		out := "#"
+		for i := 1; i < 7; i += 2 {
+			x, _ := strconv.ParseUint(a[i:i+2], 16, 8)
+			y, _ := strconv.ParseUint(b[i:i+2], 16, 8)
+			out += fmt.Sprintf("%02x", int(math.Round(float64(x)*aShare+float64(y)*(1-aShare))))
+		}
+		return out
+	}
+	// What TestBuiltinStyles asks of the solid look: text on all three, muted text on
+	// the backgrounds, not on surfaces.
+	places := []struct {
+		where, base, token string
+		fgs                []string
+	}{{"chrome", "bg-app", "glass-chrome", []string{"text", "muted"}}, {"reading", "bg", "glass-read", []string{"text", "muted"}}, {"floating", "surface", "glass-surface", []string{"text"}}}
+	for _, s := range BuiltinStyles() {
+		for mode, c := range map[string]map[string]string{"light": s.Light, "dark": s.Dark} {
+			// Each colour at its peak; they peak in far corners and fade out before the others.
+			for _, tint := range tints {
+				n, _ := strconv.Atoi(string(tint[2]))
+				backdrop := mix(c[string(tint[1])], c["bg-app"], float64(n)/100)
+				for _, p := range places {
+					seen := mix(c[p.base], backdrop, share(p.token, p.base))
+					for _, fg := range p.fgs {
+						if r := contrast(t, c[fg], seen); r < 4.5 {
+							t.Errorf("%s %s: %s on %s glass over %s: %.2f", s.ID, mode, fg, p.where, tint[1], r)
+						}
+					}
+				}
+			}
+		}
 	}
 }
