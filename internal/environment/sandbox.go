@@ -91,7 +91,12 @@ type Confinement struct {
 	// whose scripts the agent runs, in its otherwise closed data folder.
 	ReadAlways []string
 	Network    Network
-	ReadOnly   bool
+	// NoListen are ports no command may listen on: those of the model servers on this
+	// computer that sessions send prompts to, whose place a command could take while
+	// the server is down, reading other sessions' prompts and answering them (security
+	// audit, 2026-12-14).
+	NoListen []int
+	ReadOnly bool
 	// Certificates lets commands ask the system to verify TLS certificates, as
 	// Go does, for an environment that can reach listed hosts (ENV-010).
 	Certificates bool

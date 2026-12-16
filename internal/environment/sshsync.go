@@ -139,7 +139,7 @@ var (
 	// folders (mise/config.toml, .config/mise/conf.d/*.toml).
 	settingPatterns = []string{"mise.*.toml", ".mise.*.toml", "mise/config.toml", "mise/config.*.toml", ".config/mise", ".config/mise.*.toml"}
 	heldDirs        = nameSet(".devcontainer", ".husky", ".githooks", ".lefthook", ".github", ".gitlab", ".circleci", ".mvn")
-	heldFiles       = nameSet(append([]string{"agents.md", "claude.md", "gemini.md",
+	heldFiles       = nameSet(append([]string{"agents.md", "agents.override.md", "claude.md", "claude.local.md", "gemini.md", ".goosehints",
 		".gitignore", ".ignore", ".gitattributes", ".gitmodules", ".lfsconfig",
 		// With objects and refs beside it, a HEAD makes its folder a bare repository, and
 		// git run there obeys the config beside it, whose core.fsmonitor is a command.

@@ -18,9 +18,12 @@ func TestTheDataVolumeSpellingIsDropped(t *testing.T) {
 		vol:                               "/",
 		vol + "/":                         "/",
 		vol + "x/Users":                   vol + "x/Users", // another folder
-		"/Users/me":                       "/Users/me",
-		"/Volumes/Data/Users/me":          "/Volumes/Data/Users/me",
-		"":                                "",
+		// APFS opens any case as the volume (security audit, 2026-12-14).
+		"/system/volumes/data/Users/me/.ssh/id_ed25519": "/Users/me/.ssh/id_ed25519",
+		"/SYSTEM/Volumes/DATA/Users/me":                 "/Users/me",
+		"/Users/me":                                     "/Users/me",
+		"/Volumes/Data/Users/me":                        "/Volumes/Data/Users/me",
+		"":                                              "",
 	} {
 		if got := withoutDataVolume(in, vol); got != want {
 			t.Errorf("withoutDataVolume(%q) = %q, want %q", in, got, want)

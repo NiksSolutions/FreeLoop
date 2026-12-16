@@ -2,8 +2,6 @@
 
 package darwin
 
-import "path/filepath"
-
 // EditorArgv is the command that opens a file in the user's default text editor.
 // Plain `open` asks Launch Services for the file's own handler, and a .command
 // runs in Terminal, behind any name a symbolic link gives it, with no prompt. -t
@@ -18,13 +16,12 @@ func PDFArgv(path string) []string {
 	return []string{"/usr/bin/open", "-a", "Preview", path}
 }
 
-// FolderArgv is the command that shows a folder in the Finder. Opening a folder
-// named like an app runs that app, -a Finder included, as a test proved; revealing
-// it never does. So a name with an extension is revealed in its parent, and any
-// other is opened. A project is someone else's code, and this is one click.
+// FolderArgv is the command that shows a folder in the Finder: revealed in its parent,
+// never opened. Opening a folder Launch Services counts as an app runs that app, -a
+// Finder included, as a test proved for one named like an app; a sandboxed command can
+// make any project folder one, with a Contents/Info.plist and the bundle bit (security
+// audit, 2026-12-14). Revealing never runs it. A project is someone else's code, and
+// this is one click.
 func FolderArgv(path string) []string {
-	if filepath.Ext(path) != "" {
-		return []string{"/usr/bin/open", "-R", path}
-	}
-	return []string{"/usr/bin/open", "-a", "Finder", path}
+	return []string{"/usr/bin/open", "-R", path}
 }

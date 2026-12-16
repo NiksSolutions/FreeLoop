@@ -21,7 +21,9 @@ func dataVolumeOn(goos string) string {
 // resolving symlinks leaves it alone, and a rule on /Users/me/.ssh compared as strings
 // missed it (SEC-005). Another folder that only starts with the same letters is left alone.
 func withoutDataVolume(p, vol string) string {
-	if vol == "" || !strings.HasPrefix(p, vol) {
+	// In any case: APFS opens /system/volumes/data as the volume too (security audit,
+	// 2026-12-14).
+	if vol == "" || len(p) < len(vol) || !strings.EqualFold(p[:len(vol)], vol) {
 		return p
 	}
 	rest := p[len(vol):]

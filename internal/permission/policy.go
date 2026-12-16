@@ -266,7 +266,10 @@ var ActedOnLater = append([]string{
 	// What the next session obeys, and what CI runs with the repository's secrets after
 	// a push. The SSH sync held these back already; TestActedOnLaterCoversTheSync keeps
 	// the two lists one (SEC-005).
-	"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".agents", ".github", ".gitlab", ".gitlab-ci.yml", ".circleci", ".travis.yml",
+	"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".agents", ".github",
+	// Codex's, Claude Code's and goose's own instruction files, and HEAD, which makes
+	// a folder a bare repository whose config git obeys (security audit, 2026-12-14).
+	"AGENTS.override.md", "CLAUDE.local.md", ".goosehints", "HEAD", ".gitlab", ".gitlab-ci.yml", ".circleci", ".travis.yml",
 	".gitattributes", ".gitmodules", ".lfsconfig", ".direnv", ".mise", "mise.toml", ".bundle", ".yarn", ".yarnrc",
 	".yarnrc.yml", ".pnpmfile.cjs", ".mvn", ".bazelrc", "gradle.properties", ".pylintrc", "pylintrc",
 	// Mercurial's repository, whose hgrc names hooks; the other hook runners (lefthook's
@@ -277,9 +280,10 @@ var ActedOnLater = append([]string{
 
 // ReadFromSubfolders are those of ActedOnLater that something reads in any folder of a
 // project, not only at its top: AGENTS.md, which the built-in agent loads beside the
-// files it touches, Claude Code's CLAUDE.md, Gemini CLI's GEMINI.md and direnv's
-// .envrc. A sandbox keeps these at any depth and the rest at the top (OQ-060).
-var ReadFromSubfolders = []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".envrc"}
+// files it touches, and Codex's AGENTS.override.md, Claude Code's CLAUDE.md and
+// CLAUDE.local.md, Gemini CLI's GEMINI.md, goose's .goosehints and direnv's .envrc. A
+// sandbox keeps these at any depth and the rest at the top (OQ-060).
+var ReadFromSubfolders = []string{"AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", ".goosehints", ".envrc"}
 
 // actedOn reports a path that is or is inside one of ActedOnLater, in any of folders.
 func (p *Policy) actedOn(folders []string, paths []string) bool {

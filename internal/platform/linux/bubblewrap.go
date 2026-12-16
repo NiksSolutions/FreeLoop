@@ -164,10 +164,16 @@ func bubblewrapArgs(c environment.Confinement, n netPlan) ([]string, error) {
 		return nil, err
 	}
 	// A folder mounted on itself cannot be renamed or removed (EBUSY), and what is
-	// inside stays writable: .git cannot be moved aside, edited and moved back.
+	// inside stays writable: .git cannot be moved aside, edited and moved back. In a
+	// read-only sandbox the mount is read-only too: a read-write one reopened .git to
+	// plan mode's commands (security audit, 2026-12-14).
+	bind := "--bind"
+	if c.ReadOnly {
+		bind = "--ro-bind"
+	}
 	for _, p := range append(slices.Clone(c.NoMove), walked.noMove...) {
 		if isDir(p) {
-			a = append(a, "--bind", p, p)
+			a = append(a, bind, p, p)
 		}
 	}
 	// Never written: read-only on top of the project.

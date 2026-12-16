@@ -232,6 +232,27 @@ func TestSeatbeltLocalhost(t *testing.T) {
 	}
 }
 
+// Security audit, 2026-12-14: a command cannot listen on the port of a model server the
+// app sends prompts to, to stand in for it, and still listens on any other.
+func TestSeatbeltNoListen(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	bind := func(p int) string {
+		return fmt.Sprintf(`python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", %d)); s.listen(1)'`, p)
+	}
+	f := sandboxed(t, func(c *environment.Confinement) { c.NoListen = []int{port} })
+	if out, code := f.run(t, bind(port)); code == 0 {
+		t.Errorf("listened on a model server's port %d: %s", port, out)
+	}
+	if out, code := f.run(t, bind(0)); code != 0 {
+		t.Errorf("another port: exit %d: %s", code, out)
+	}
+}
+
 // Plan mode: it can look at the project, and writes only temp files.
 func TestSeatbeltReadOnly(t *testing.T) {
 	f := sandboxed(t, nil)

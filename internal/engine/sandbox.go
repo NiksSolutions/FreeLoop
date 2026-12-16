@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	goruntime "runtime"
@@ -134,6 +135,7 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 		NoAccess:   e.broker.Policy().NeverRead(),
 		ReadAlways: []string{filepath.Join(environment.Canonical(e.dataDir), config.SkillsDir)},
 		Network:    environment.Network(cmp.Or(cfg.Sandbox.Network, string(environment.NetworkLocalhost))),
+		NoListen:   e.localModelPorts(),
 	}
 	// The sandbox still lets commands reach only this computer; the listed hosts are
 	// through a proxy here, which refuses the rest (ENV-010).
@@ -382,13 +384,32 @@ func (e *Engine) gitProtected(ctx context.Context, host *environment.Local, c *e
 			out = append(out, filepath.Join(d, name))
 		}
 	}
-	// Git runs the hooks it names, wherever that is.
-	if hooks, ok := git(ctx, host, "config", "--local", "--get", "core.hooksPath"); ok {
-		if hooks = strings.TrimSpace(hooks); hooks != "" {
-			if !filepath.IsAbs(hooks) {
-				hooks = filepath.Join(root, hooks)
+	// Git runs the hooks it names, wherever that is, and reads the files its config
+	// includes, which can name programs too. Both as git reads them: through includes,
+	// and in a worktree's own config, which --local alone misses (security audit,
+	// 2026-12-14). A relative name is the checkout's, as git takes it there.
+	inRoot := func(p string) string {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(root, p)
+		}
+		return filepath.Clean(p)
+	}
+	scopes := []string{"--local"}
+	if on, _ := git(ctx, host, "config", "--local", "--type=bool", "--get", "extensions.worktreeConfig"); strings.TrimSpace(on) == "true" {
+		scopes = append(scopes, "--worktree")
+	}
+	for _, scope := range scopes {
+		list, _ := git(ctx, host, "config", scope, "--includes", "--show-origin", "--list")
+		for _, line := range strings.Split(list, "\n") {
+			origin, entry, ok := strings.Cut(line, "\t")
+			file, isFile := strings.CutPrefix(origin, "file:")
+			if !ok || !isFile {
+				continue
 			}
-			out = append(out, filepath.Clean(hooks))
+			out = append(out, inRoot(file))
+			if key, value, _ := strings.Cut(entry, "="); key == "core.hookspath" && value != "" {
+				out = append(out, inRoot(value))
+			}
 		}
 	}
 	if own == common {
@@ -405,6 +426,27 @@ func (e *Engine) gitProtected(ctx context.Context, host *environment.Local, c *e
 		out = append(out, filepath.Join(root, ".git"))
 	}
 	return out
+}
+
+// localModelPorts are the ports of the model servers on this computer that the user's
+// providers send prompts to, which no sandboxed command may listen on.
+func (e *Engine) localModelPorts() []int {
+	e.mu.Lock()
+	cfgs := slices.Clone(e.providers.configs)
+	e.mu.Unlock()
+	var ports []int
+	for _, c := range cfgs {
+		origin := providerAddress(c)
+		u, err := url.Parse(origin)
+		if err != nil || !localAddress(origin) {
+			continue
+		}
+		port, err := strconv.Atoi(cmp.Or(u.Port(), map[string]string{"http": "80", "https": "443"}[u.Scheme]))
+		if err == nil && !slices.Contains(ports, port) {
+			ports = append(ports, port)
+		}
+	}
+	return ports
 }
 
 // gitActive are the names in a git directory that decide what git runs.

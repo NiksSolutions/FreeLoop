@@ -7,13 +7,14 @@ import (
 	"testing"
 )
 
-// Opening a folder named like an app runs it, so such a name is only revealed.
+// Opening a folder Launch Services counts as an app runs it, and a sandboxed command
+// can make any folder one, so every folder is only revealed.
 func TestFolderArgvNeverOpensABundle(t *testing.T) {
 	for path, flag := range map[string]string{
 		"/x/Foo.app":     "-R",
 		"/x/Foo.command": "-R",
 		"/x/my.project":  "-R",
-		"/x/freeloop":    "-a",
+		"/x/freeloop":    "-R",
 	} {
 		argv := FolderArgv(path)
 		if argv[0] != "/usr/bin/open" || !slices.Contains(argv, flag) || argv[len(argv)-1] != path {

@@ -89,6 +89,9 @@ func SeatbeltProfile(c environment.Confinement) (string, error) {
 		w("(allow network-inbound (local ip \"localhost:*\"))")
 		w("(allow network-outbound (remote ip \"localhost:*\"))")
 	}
+	for _, port := range c.NoListen {
+		w(fmt.Sprintf("(deny network-bind (local ip \"*:%d\"))", port))
+	}
 	// A program's own Unix sockets, in its own folders, whatever else it may
 	// reach. A socket is a way into a program running outside the sandbox: the
 	// app's own API, Docker, the SSH agent, a tmux server that runs what it is

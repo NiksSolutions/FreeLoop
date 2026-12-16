@@ -947,6 +947,28 @@ func TestSandboxIgnoresAPlantedGitFile(t *testing.T) {
 	}
 }
 
+// Security audit, 2026-12-14: a file the repository's config includes, and a hooks
+// folder named there or in a worktree's own config, are kept as .git/config is.
+func TestSandboxKeepsIncludedGitConfig(t *testing.T) {
+	e, _, repo, _ := sandboxedProject(t)
+	os.WriteFile(filepath.Join(repo, ".gitcfg"), []byte("[core]\n\thooksPath = inc-hooks\n"), 0o644)
+	gitIn(t, repo, "config", "include.path", "../.gitcfg")
+	gitIn(t, repo, "config", "extensions.worktreeConfig", "true")
+	gitIn(t, repo, "config", "--worktree", "core.hooksPath", "wt-hooks")
+	host, err := e.localEnv(repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := environment.Confinement{}
+	kept := e.gitProtected(context.Background(), host, &c)
+	root := host.Root()
+	for _, want := range []string{".gitcfg", "inc-hooks", "wt-hooks"} {
+		if !slices.Contains(kept, filepath.Join(root, want)) {
+			t.Errorf("%s is not kept: %v", want, kept)
+		}
+	}
+}
+
 func TestKeepLoginVarDropsWhatLooksLikeASecret(t *testing.T) {
 	for name, value := range map[string]string{
 		"OPENAI": "sk-abcdefghijklmnop", "STRIPE_SK": "sk_live_abcdefghijklmnop", "SLACK": "xoxb-1234567890-abcdef", "GITLAB_ACCESS": "glpat-abcdefghijklmnop",
@@ -1035,5 +1057,24 @@ func TestSandboxWritesAnAddedFolderFromTheNextCommand(t *testing.T) {
 	// The file tools' guard follows the same list.
 	if err := env.FS().WriteFile(filepath.Join(lib, "tool.txt"), []byte("x")); err == nil {
 		t.Error("the guard let a write into the removed folder through")
+	}
+}
+
+// Security audit, 2026-12-14: the ports a sandboxed command may not listen on are those
+// of the user's providers on this computer, at the address the app would send to.
+func TestLocalModelPorts(t *testing.T) {
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	e.mu.Lock()
+	e.providers.configs = []config.Provider{
+		{ID: "o", Type: "ollama"},
+		{ID: "lm", Type: "openai_compat", Preset: "lmstudio"},
+		{ID: "mine", Type: "openai_compat", BaseURL: "http://127.0.0.1:9000/v1"},
+		{ID: "cloud", Type: "openai_compat", Preset: "openai"},
+		{ID: "o2", Type: "ollama", BaseURL: "http://localhost:11434"},
+	}
+	e.mu.Unlock()
+	if got := e.localModelPorts(); !slices.Equal(got, []int{11434, 1234, 9000}) {
+		t.Errorf("ports = %v", got)
 	}
 }

@@ -300,6 +300,11 @@ func TestTheSandboxKeepsFilesInTheirPlace(t *testing.T) {
 	if out, err := run(ro, "echo x > src/plan"); err == nil {
 		t.Errorf("plan mode wrote the project: %q", out)
 	}
+	// Security audit, 2026-12-14: the self-bind that keeps .git in its place was
+	// read-write, which reopened it in plan mode.
+	if out, err := run(ro, "mkdir -p .git/refs/heads && echo x > .git/refs/heads/x"); err == nil {
+		t.Errorf("plan mode wrote .git: %q", out)
+	}
 }
 
 func TestTheSandboxHidesWhatADenyRuleCovers(t *testing.T) {

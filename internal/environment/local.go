@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -162,6 +163,19 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	} else {
 		argv = append(append([]string{}, l.shell...), spec.Command)
 	}
+	// A request's variables are for the command, not the program that sets up its
+	// sandbox, whose own loader would take LD_PRELOAD from them before any confinement
+	// (security audit, 2026-12-14): inside the sandbox, env sets them.
+	requestEnv := spec.RequestEnv
+	if l.sandbox != nil && !spec.OutsideSandbox && len(requestEnv) > 0 {
+		pairs := []string{"/usr/bin/env", "--"}
+		for _, k := range slices.Sorted(maps.Keys(requestEnv)) {
+			if k != "" && !strings.Contains(k, "=") {
+				pairs = append(pairs, k+"="+requestEnv[k])
+			}
+		}
+		argv, requestEnv = append(pairs, argv...), nil
+	}
 	argv, sandboxEnv, err := l.confined(spec, argv)
 	if err != nil {
 		return ExecResult{}, err
@@ -178,7 +192,7 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	for k, v := range spec.Env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
-	for k, v := range spec.RequestEnv {
+	for k, v := range requestEnv {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	out := &capped{limit: limit}
