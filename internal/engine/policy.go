@@ -184,6 +184,9 @@ func (sc policyScene) agentNotes(mode permission.Mode) []string {
 		return []string{}
 	}
 	out := []string{sc.preset.Name + " runs its own tools in its own process: what it does without asking, under its own settings, never reaches Freeloop. Only what it asks about is judged here."}
+	if sc.preset.Registry != nil {
+		out = append(out, sc.preset.Name+" was added from the ACP agent registry and has not been tried with Freeloop: it may run commands and edit files itself without asking (HRN-015).")
+	}
 	for _, n := range sc.preset.DecidesItself {
 		if n.Mode == "" || mode == "" || permission.Mode(n.Mode) == mode {
 			out = append(out, n.Text)

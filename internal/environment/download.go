@@ -17,10 +17,19 @@ import (
 // ErrNotPinned is a download that is not the file the app knows.
 var ErrNotPinned = errors.New("environment: the download is not the file Freeloop knows, so it was not kept")
 
+// MaxUnknownDownload is what SaveDownload takes of a file whose size is not known
+// before, such as an agent's archive a registry lists by its SHA-256 alone.
+const MaxUnknownDownload = 512 << 20
+
 // SaveDownload writes r to path, whole or not at all: into path.part first, then,
-// when it is size bytes with the SHA-256 sha, renamed into place. progress, if not
-// nil, is told how much has arrived. A part file left by a failed try is replaced.
+// when it is size bytes with the SHA-256 sha, renamed into place. A size of 0 is not
+// known: any size up to MaxUnknownDownload, with that SHA-256. progress, if not nil,
+// is told how much has arrived. A part file left by a failed try is replaced.
 func SaveDownload(path string, r io.Reader, size int64, sha string, progress func(int64)) error {
+	known := size > 0
+	if !known {
+		size = MaxUnknownDownload
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("environment: %w", err)
 	}
@@ -62,7 +71,7 @@ func SaveDownload(path string, r io.Reader, size int64, sha string, progress fun
 		os.Remove(part)
 		return fmt.Errorf("environment: %w", err)
 	}
-	if got != size || hex.EncodeToString(h.Sum(nil)) != sha {
+	if known && got != size || hex.EncodeToString(h.Sum(nil)) != sha {
 		os.Remove(part)
 		return ErrNotPinned
 	}

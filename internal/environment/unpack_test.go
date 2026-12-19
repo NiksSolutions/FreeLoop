@@ -5,7 +5,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -152,5 +154,56 @@ func TestUnpackTreeRefusesWhatLeavesItsFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(base), "evil")); !os.IsNotExist(err) {
 		t.Errorf("a file was written outside: %v", err)
+	}
+}
+
+// HRN-015: an agent's archive from the ACP registry may keep its program at the top,
+// with no folder around it, and may be a .tar.bz2; a bare program is installed as it
+// is, executable.
+func TestUnpackAnAgentsArchive(t *testing.T) {
+	plain := tarGz(t, []entry{{name: "./agent", body: "#!/bin/sh\n", exec: true}, {name: "lib/", body: ""}, {name: "lib/x", body: "x"}})
+	dir := filepath.Join(t.TempDir(), "agent-1.0.0")
+	if err := UnpackTree(dir, plain, ""); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "agent")); string(b) != "#!/bin/sh\n" {
+		t.Errorf("agent = %q", b)
+	}
+	if bin, err := exec.LookPath("bzip2"); err == nil {
+		bz := filepath.Join(t.TempDir(), "agent.tar.bz2")
+		raw, _ := os.ReadFile(plain)
+		gz, _ := gzip.NewReader(bytes.NewReader(raw))
+		tarred, _ := io.ReadAll(gz)
+		cmd := exec.Command(bin, "-c")
+		cmd.Stdin = bytes.NewReader(tarred)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(bz, out, 0o600)
+		again := filepath.Join(t.TempDir(), "bz")
+		if err := UnpackTree(again, bz, ""); err != nil {
+			t.Fatalf("bzip2: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(again, "lib", "x")); err != nil {
+			t.Errorf("bzip2: %v", err)
+		}
+	}
+	if err := UnpackTree(filepath.Join(t.TempDir(), "out"), tarGz(t, []entry{{name: "../escape", body: "x"}}), ""); err == nil {
+		t.Error("a name outside the folder was unpacked")
+	}
+
+	bare := filepath.Join(t.TempDir(), "download")
+	os.WriteFile(bare, []byte("\x7fELF program"), 0o600)
+	into := filepath.Join(t.TempDir(), "kimi-1.0.0")
+	if err := InstallBinary(into, bare, "kimi"); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(filepath.Join(into, "kimi"))
+	if err != nil || runtime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0 {
+		t.Errorf("installed program: %v %v", fi, err)
+	}
+	if err := InstallBinary(into, bare, "../kimi"); err == nil {
+		t.Error("a name with a folder was taken")
 	}
 }

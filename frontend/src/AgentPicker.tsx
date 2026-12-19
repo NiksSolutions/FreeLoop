@@ -52,6 +52,11 @@ function AgentRow({ agent: h, mark, isDefault, action, offer }: { agent: Harness
               {t("providers.agents.defaultShort")}
             </span>
           )}
+          {h.registry && (
+            <span className="badge warn" title={t("agents.registry.untriedLong")}>
+              {t("agents.registry.untried")}
+            </span>
+          )}
           {status}
         </summary>
         <div className="agent-row-body">

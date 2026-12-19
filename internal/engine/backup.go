@@ -134,6 +134,7 @@ func (e *Engine) PreviewConfig(ctx context.Context, path string) (ConfigPreview,
 	}
 	setting("Web search", now.Config.Web.SearchURL, after.Config.Web.SearchURL)
 	setting("MCP registry", now.Config.MCP.RegistryURL, after.Config.MCP.RegistryURL)
+	setting("Agent registry", now.Config.Agents.RegistryURL, after.Config.Agents.RegistryURL)
 	return preview, nil
 }
 

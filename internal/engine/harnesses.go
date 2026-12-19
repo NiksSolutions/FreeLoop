@@ -32,6 +32,9 @@ type HarnessInfo struct {
 	// Letters are the preset's own mark letters (GUI-034); empty takes the name's
 	// initials.
 	Letters string `json:"letters,omitempty"`
+	// Registry is the version of an agent added from an ACP agent registry, which
+	// was not tried with Freeloop and may act without asking (HRN-015).
+	Registry string `json:"registry,omitempty"`
 	// UsesProvider is set for harnesses that run on one of the app's
 	// providers; an external agent brings its own model access.
 	UsesProvider bool `json:"usesProvider"`
@@ -87,6 +90,14 @@ func (e *Engine) harnessFolders() []string {
 	return out
 }
 
+// addedVersion is the version a preset was added from a registry at, or "".
+func addedVersion(p config.HarnessPreset) string {
+	if p.Registry == nil {
+		return ""
+	}
+	return p.Registry.Version
+}
+
 // ListHarnesses returns the built-in harness and every preset.
 func (e *Engine) ListHarnesses() []HarnessInfo {
 	out := []HarnessInfo{{ID: builtin.ID, Name: "Built-in", Kind: "builtin", Description: "Freeloop's own agent loop on your providers.", UsesProvider: true}}
@@ -99,7 +110,7 @@ func (e *Engine) ListHarnesses() []HarnessInfo {
 		if missing == "" {
 			_, missing, need = e.agentNode(p)
 		}
-		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Letters: p.Letters, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook(), SignIn: len(p.SignIn) > 0})
+		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Letters: p.Letters, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", Registry: addedVersion(p), TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook(), SignIn: len(p.SignIn) > 0})
 	}
 	return out
 }

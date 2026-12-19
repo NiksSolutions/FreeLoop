@@ -96,6 +96,8 @@ type Config struct {
 	Web Web `yaml:"web,omitempty" json:"web"`
 	// MCP holds the server registry to browse (MCP-009).
 	MCP MCPSettings `yaml:"mcp,omitempty" json:"mcp"`
+	// Agents holds the ACP agent registry to browse (HRN-015).
+	Agents AgentSettings `yaml:"agents,omitempty" json:"agents"`
 	// ModelSets are the user's model sets, and WorkflowModelSets the one each
 	// workflow uses, by their IDs (WFL-013).
 	ModelSets         []ModelSet        `yaml:"modelSets,omitempty" json:"modelSets"`
@@ -151,6 +153,13 @@ func (s Sessions) IdleStopAfter() (time.Duration, bool) {
 // MCPSettings are settings for MCP as a whole; the servers are in mcp.yaml.
 type MCPSettings struct {
 	// RegistryURL is a server registry to browse; empty, nothing connects.
+	RegistryURL string `yaml:"registryURL,omitempty" json:"registryURL"`
+}
+
+// AgentSettings are settings for agents as a whole; their presets are files.
+type AgentSettings struct {
+	// RegistryURL is an ACP agent registry's index to browse; empty, nothing
+	// connects.
 	RegistryURL string `yaml:"registryURL,omitempty" json:"registryURL"`
 }
 
@@ -405,6 +414,10 @@ func (c *Config) Validate() []Issue {
 	if err := CheckAddress("the registry address", c.MCP.RegistryURL); err != nil {
 		issues = append(issues, Issue{Field: "mcp.registryURL", Message: err.Error() + "; it is not used"})
 		c.MCP.RegistryURL = ""
+	}
+	if err := CheckAddress("the agent registry address", c.Agents.RegistryURL); err != nil {
+		issues = append(issues, Issue{Field: "agents.registryURL", Message: err.Error() + "; it is not used"})
+		c.Agents.RegistryURL = ""
 	}
 	var priceIssues, hookIssues []Issue
 	c.Prices, priceIssues = validatePrices(c.Prices)

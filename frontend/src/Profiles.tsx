@@ -6,6 +6,7 @@ import { EngineService, modeName, STARTING_MODES, type Command, type HarnessInfo
 import { patchOf } from "./configSave.ts";
 import { settingsSaver } from "./settingsSaver.ts";
 import { OPTIMIZER_OFF } from "./optimizers.ts";
+import AgentRegistry from "./AgentRegistry.tsx";
 
 // Profiles (HRN-003): one YAML file each in profiles/. The form covers the
 // common fields and slash commands; rules are edited in the file.
@@ -72,6 +73,8 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
       .then((l) => setWorkflows(l ?? []))
       .catch(failed);
   }, []);
+  // Agents from the ACP registry (HRN-015).
+  const [browsing, setBrowsing] = useState(false);
   // A custom harness from a template (HRN-011).
   const [scaffold, setScaffold] = useState<{ name: string; language: string; folder: string; made?: string } | null>(null);
   const makeHarness = () => {
@@ -405,6 +408,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
     );
   }
 
+  if (browsing) return <AgentRegistry onChanged={onChanged} onClose={() => setBrowsing(false)} onError={onError} />;
   return (
     <section className="page">
       <h2>{t("settings.page.profiles")}</h2>
@@ -480,6 +484,26 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
                   <button className="link" onClick={() => EngineService.OpenHarness(h.id).catch(onError)}>
                     {t("profiles.edit")}
                   </button>
+                  {h.missing && <span className="error-text"> {h.missing}</span>}
+                </li>
+              ))}
+          </ul>
+        )}
+      </div>
+      <div className="card">
+        <h3>{t("agents.registry.title")}</h3>
+        <p className="muted">{t("agents.registry.intro")}</p>
+        <button onClick={() => setBrowsing(true)}>{t("agents.registry.browse")}</button>
+        {harnesses.some((h) => h.registry) && (
+          <ul>
+            {harnesses
+              .filter((h) => h.registry)
+              .map((h) => (
+                <li key={h.id}>
+                  {h.name} <span className="muted">{h.registry}</span>{" "}
+                  <span className="badge warn" title={t("agents.registry.untriedLong")}>
+                    {t("agents.registry.untried")}
+                  </span>
                   {h.missing && <span className="error-text"> {h.missing}</span>}
                 </li>
               ))}

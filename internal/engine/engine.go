@@ -1238,6 +1238,10 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 	}
 	// The folders remembered for the project (ENV-011, issue 097).
 	folders, notes := e.rememberedFor(ctx, ses)
+	// An agent from the registry was not tried with Freeloop (HRN-015).
+	if p, err := e.preset(prof.Harness); err == nil && p.Registry != nil {
+		notes = append(notes, p.Name+" was added from the ACP agent registry and has not been tried with Freeloop: it may run commands and edit files itself, without asking.")
+	}
 	if len(folders) > 0 {
 		data, _ = json.Marshal(event.FoldersData{Folders: folders})
 		if ev, err = e.store.Append(ctx, ses.ID, event.FoldersChanged, data); err != nil {

@@ -3,7 +3,9 @@ package environment
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -24,9 +26,9 @@ const (
 )
 
 // UnpackTree makes dir hold what the archive at archive holds under its top folder
-// top, whole or not at all: a .tar.gz, or a .zip as Windows builds come. Every name
-// stays inside dir, and a symbolic link may only point at a name inside it; an
-// archive with anything else is refused.
+// top, or all of it when top is empty, whole or not at all: a .tar.gz or .tar.bz2,
+// or a .zip as Windows builds come. Every name stays inside dir, and a symbolic link
+// may only point at a name inside it; an archive with anything else is refused.
 func UnpackTree(dir, archive, top string) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return fmt.Errorf("environment: %w", err)
@@ -62,6 +64,56 @@ func UnpackTree(dir, archive, top string) error {
 	return nil
 }
 
+// InstallBinary makes dir hold only the program at file, under name, executable:
+// an agent published as a bare program rather than an archive (HRN-015).
+func InstallBinary(dir, file, name string) error {
+	if name == "" || name != filepath.Base(name) || name == "." || name == ".." {
+		return fmt.Errorf("environment: %q is not a plain name", name)
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		return fmt.Errorf("environment: %w", err)
+	}
+	tmp := dir + ".tmp"
+	os.RemoveAll(tmp)
+	err := os.Mkdir(tmp, 0o700)
+	if err == nil {
+		var in *os.File
+		if in, err = os.Open(file); err == nil {
+			err = (&tree{root: tmp}).file(name, in, fileSize(in), true)
+			in.Close()
+		}
+	}
+	if err == nil {
+		os.RemoveAll(dir)
+		err = os.Rename(tmp, dir)
+	}
+	if err != nil {
+		os.RemoveAll(tmp)
+		return fmt.Errorf("environment: %w", err)
+	}
+	return nil
+}
+
+// MarkExecutable lets the user run the program at path, as an archive made on
+// Windows does not say to.
+func MarkExecutable(path string) error {
+	fi, err := os.Stat(path)
+	if err == nil {
+		err = os.Chmod(path, fi.Mode().Perm()|0o700)
+	}
+	if err != nil {
+		return fmt.Errorf("environment: %w", err)
+	}
+	return nil
+}
+
+func fileSize(f *os.File) int64 {
+	if fi, err := f.Stat(); err == nil {
+		return fi.Size()
+	}
+	return -1
+}
+
 // RemoveFile deletes a file the app made for itself, such as a finished download.
 func RemoveFile(path string) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -81,6 +133,9 @@ type tree struct {
 func (t *tree) place(name string) (string, error) {
 	name = strings.TrimPrefix(strings.ReplaceAll(name, `\`, "/"), "./")
 	rel, ok := strings.CutPrefix(name, t.top+"/")
+	if t.top == "" {
+		rel, ok = name, true
+	}
 	if !ok {
 		if strings.TrimSuffix(name, "/") == t.top {
 			return "", nil
@@ -188,11 +243,15 @@ func (t *tree) untar(archive string) error {
 		return err
 	}
 	defer f.Close()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
+	// gzip's or bzip2's, by how the file starts.
+	br := bufio.NewReader(f)
+	var r io.Reader
+	if head, _ := br.Peek(3); bytes.Equal(head, []byte("BZh")) {
+		r = bzip2.NewReader(br)
+	} else if r, err = gzip.NewReader(br); err != nil {
 		return err
 	}
-	tr := tar.NewReader(gz)
+	tr := tar.NewReader(r)
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {

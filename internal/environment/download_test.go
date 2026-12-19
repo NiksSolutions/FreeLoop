@@ -84,3 +84,21 @@ func TestInstallFolderStaysInsideIt(t *testing.T) {
 		t.Error("a refused install removed what was there")
 	}
 }
+
+// HRN-015: an agent's archive has a SHA-256 but no size in the registry: any size up
+// to the cap is kept when its SHA-256 is the one listed.
+func TestSaveDownloadOfUnknownSize(t *testing.T) {
+	data := bytes.Repeat([]byte("agent"), 10_000)
+	sum := sha256.Sum256(data)
+	path := filepath.Join(t.TempDir(), "agent.tar.gz")
+	if err := SaveDownload(path, bytes.NewReader(data), 0, hex.EncodeToString(sum[:]), nil); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "other.tar.gz")
+	if err := SaveDownload(other, bytes.NewReader(data), 0, hex.EncodeToString(make([]byte, 32)), nil); !errors.Is(err, ErrNotPinned) {
+		t.Errorf("a wrong SHA-256 = %v", err)
+	}
+	if _, err := os.Stat(other); err == nil {
+		t.Error("a file with the wrong SHA-256 was kept")
+	}
+}

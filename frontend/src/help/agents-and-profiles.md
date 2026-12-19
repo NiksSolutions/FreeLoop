@@ -83,6 +83,18 @@ A trusted project can add profiles in its `.freeloop/profiles/` folder. They app
 
 For a trusted project, the built-in agent reads `AGENTS.md` first, and `CLAUDE.md` if there's no `AGENTS.md`. Freeloop never writes to them, and a profile can turn this off.
 
+## Agents from the ACP registry
+
+Agents that others publish in the ACP registry can be added without writing a preset.
+
+1. In **Settings → Profiles**, under **Agents from the ACP registry**, click **Browse the agent registry**. The first time, choose **Use the official ACP registry**: nothing connects to the registry until an address is set, and the address is kept as `agents.registryURL` in `config.yaml`.
+2. Each agent shows how it would run here: an npm package with `npx`, a Python package with `uvx`, or a program downloaded from its publisher. One that cannot run here says why, for example when its download has no SHA-256 to check it with. One that comes with Freeloop says so.
+3. **Add** shows exactly what will run, then saves a preset in `presets/harnesses/` with the agent's version pinned. A program is kept only when it matches the SHA-256 the registry lists. The agent comes with a profile of the same name.
+
+When the registry lists a newer version, **Update to …** replaces it; **Remove** deletes the preset and the downloaded program.
+
+> These agents were not tried with Freeloop, and each is marked **Not tried with Freeloop**. An external agent runs its own tools in its own process, so what it does without asking never reaches the permission check. Read what an agent is before adding it.
+
 ## Your own agent
 
 To build an agent of your own rather than run an existing one, start from a template that already speaks the Agent Client Protocol, the protocol Freeloop uses with every external agent.

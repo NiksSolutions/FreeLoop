@@ -36,6 +36,7 @@ const NOT_TEXT = new Set([
   "npx",
   "https://example.com/mcp",
   "https://registry.example.com",
+  "https://registry.example.com/registry.json",
   "Authorization",
   "Linear",
   "Jira",

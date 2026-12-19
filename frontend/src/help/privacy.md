@@ -27,7 +27,7 @@ A provider's own terms govern what it does with the data. A model served on your
 
 ## Other connections
 
-Besides what you configure or ask for, such as providers, MCP servers, agents, SSH machines, a skill's git address or a page the agent fetches with your approval, Freeloop connects to eight things, and only when you use them:
+Besides what you configure or ask for, such as providers, MCP servers, agents, SSH machines, a skill's git address or a page the agent fetches with your approval, Freeloop connects to nine things, and only when you use them:
 
 - The update check is off until you turn on **Check for a newer version once a day** in Settings → Network. It asks GitHub for the latest release and sends nothing about your copy of the app. **Check now** runs it once. A newer version is downloaded only when you click **Download and install** there, from GitHub, and kept only if the Freeloop project signed it.
 - A token optimizer's download happens only when you click its **Install** button, such as **Install RTK**, in Settings → Token optimizers. It comes from GitHub, at a pinned version, and is checked against a known checksum.
@@ -36,6 +36,7 @@ Besides what you configure or ask for, such as providers, MCP servers, agents, S
 - Git for Windows is downloaded only on a Windows computer that has none, and only when you click **Install Git for Windows** in the first-run guide or the new-session form. It comes from GitHub, at a pinned version, and is checked against a known checksum. Local-only mode refuses it.
 - The npm registry is contacted when a session starts with an agent that is started through `npx`: Claude Code, Gemini CLI, Codex CLI, OpenCode and Copilot CLI. `npx` fetches the agent's package at the version Freeloop pins and keeps it, so a later start may not need to. It is `npx` that connects, not Freeloop itself, so local-only mode doesn't stop it.
 - The MCP registry is contacted only when you search it from **Browse a registry…** on the MCP servers page. It sends your search words to the registry address you chose.
+- The ACP agent registry is read only when you open **Browse the agent registry** in Settings → Profiles, from the address you chose. Adding an agent from it that is a program downloads that program from its publisher, at the version listed, and keeps it only when it matches the registry's SHA-256. Local-only mode refuses both.
 - A phone's notification goes to that phone's push service (Apple's, Google's or Mozilla's, whichever its browser uses), and only for a phone where you turned on **Notify me**. The message is encrypted so that only that phone can read it and holds only what happened and a session's ID, never its content. The push service sees that a message was sent and when. Local-only mode sends none.
 
 If you set a search address for the built-in agent's web search in Settings → Network, queries go there. Each search asks you first, unless an allow rule or bypass mode lets it through.

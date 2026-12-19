@@ -464,6 +464,24 @@ func (s *EngineService) SetMCPRegistryAddress(address string) error {
 	return s.eng.SetMCPRegistryAddress(address)
 }
 
+// AgentRegistry, AddRegistryAgent and RemoveRegistryAgent browse an ACP agent
+// registry and add its agents as presets (HRN-015).
+func (s *EngineService) AgentRegistry(ctx context.Context) ([]engine.RegistryAgent, error) {
+	return s.eng.AgentRegistry(ctx)
+}
+
+func (s *EngineService) AgentRegistryAddress() string { return s.eng.AgentRegistryAddress() }
+
+func (s *EngineService) SetAgentRegistryAddress(address string) error {
+	return s.eng.SetAgentRegistryAddress(address)
+}
+
+func (s *EngineService) AddRegistryAgent(ctx context.Context, id, seen string) (engine.HarnessInfo, error) {
+	return s.eng.AddRegistryAgent(ctx, id, seen)
+}
+
+func (s *EngineService) RemoveRegistryAgent(id string) error { return s.eng.RemoveRegistryAgent(id) }
+
 func (s *EngineService) SaveMCPServer(req engine.SaveMCPServerRequest) (engine.MCPServerInfo, error) {
 	return s.eng.SaveMCPServer(req)
 }

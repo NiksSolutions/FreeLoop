@@ -83,6 +83,18 @@ Een vertrouwd project kan profielen toevoegen in zijn map `.freeloop/profiles/`.
 
 Voor een vertrouwd project leest de ingebouwde agent eerst `AGENTS.md`, en `CLAUDE.md` als er geen `AGENTS.md` is. Freeloop schrijft er nooit in, en een profiel kan dit uitzetten.
 
+## Agents uit het ACP-register
+
+Agents die anderen in het ACP-register publiceren, zijn toe te voegen zonder zelf een preset te schrijven.
+
+1. Onder **Instellingen → Profielen**, bij **Agents uit het ACP-register**, op **Het agentregister doorzoeken** klikken. De eerste keer **Het officiële ACP-register gebruiken** kiezen: er wordt pas verbinding met het register gemaakt als een adres is ingesteld, en het adres staat als `agents.registryURL` in `config.yaml`.
+2. Elke agent laat zien hoe hij hier zou draaien: als npm-pakket met `npx`, als Python-pakket met `uvx`, of als programma dat bij de uitgever wordt opgehaald. Een agent die hier niet kan draaien, zegt waarom, bijvoorbeeld als de download geen SHA-256 heeft om mee te controleren. Een agent die in Freeloop zit, zegt dat.
+3. **Toevoegen** laat precies zien wat er gaat draaien en bewaart dan een preset in `presets/harnesses/` met een vaste versie van de agent. Een programma wordt alleen bewaard als het past bij de SHA-256 uit het register. De agent krijgt een profiel met dezelfde naam.
+
+Vermeldt het register een nieuwere versie, dan vervangt **Bijwerken naar …** hem; **Verwijderen** wist de preset en het opgehaalde programma.
+
+> Deze agents zijn niet met Freeloop uitgeprobeerd, en elk is gemarkeerd als **Niet met Freeloop uitgeprobeerd**. Een externe agent draait zijn eigen gereedschap in zijn eigen proces, dus wat hij zonder te vragen doet, bereikt de toestemmingscontrole nooit. Eerst nalezen wat een agent is voordat hij wordt toegevoegd.
+
 ## Een eigen agent
 
 Een eigen agent, in plaats van een bestaande, begint bij een sjabloon die het Agent Client Protocol al spreekt, het protocol dat Freeloop met elke externe agent gebruikt.

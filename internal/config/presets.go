@@ -82,6 +82,10 @@ type HarnessPreset struct {
 	// them apart and prices them lower (PRV-008). Without it a turn that mostly read
 	// the cache cost about ten times what it did.
 	InputCountsCache bool `yaml:"inputCountsCache,omitempty" json:"inputCountsCache"`
+	// Registry is where the preset came from when it was added from an ACP agent
+	// registry (HRN-015): the agent's entry and version, and for a downloaded
+	// program its archive and that archive's SHA-256, all inside what is approved.
+	Registry *RegistrySource `yaml:"registry,omitempty" json:"registry,omitempty"`
 	// Builtin is set for presets that ship with the app.
 	Builtin bool `yaml:"-" json:"builtin"`
 }
@@ -278,6 +282,15 @@ func askingModes(asks, readOnly string) map[string]string {
 	return map[string]string{"ask": asks, "accept_edits": asks, "plan": readOnly, "bypass": asks}
 }
 
+// RegistrySource is a preset's entry in an ACP agent registry.
+type RegistrySource struct {
+	ID      string `yaml:"id" json:"id"`
+	Version string `yaml:"version" json:"version"`
+	// Archive and SHA256 are set for a program downloaded from its publisher.
+	Archive string `yaml:"archive,omitempty" json:"archive,omitempty"`
+	SHA256  string `yaml:"sha256,omitempty" json:"sha256,omitempty"`
+}
+
 // Fingerprint identifies what a preset runs. One from a file runs only after the
 // user approved exactly this.
 func (p HarnessPreset) Fingerprint() string {
@@ -355,6 +368,17 @@ func LoadPresets(dir string) ([]HarnessPreset, []Issue) {
 // chosen in the new-session form without writing a profile first.
 func PresetProfile(p HarnessPreset) Profile {
 	return Profile{ID: p.ID, Name: p.Name, Description: p.Description, Harness: p.ID}
+}
+
+// RemovePreset deletes presets/harnesses/<id>.yaml.
+func RemovePreset(dir, id string) error {
+	if !idPattern.MatchString(id) {
+		return fmt.Errorf("config: %q is not a preset", id)
+	}
+	if err := os.Remove(filepath.Join(dir, PresetsDir, id+".yaml")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("config: %w", err)
+	}
+	return nil
 }
 
 // SavePreset writes presets/harnesses/<id>.yaml.

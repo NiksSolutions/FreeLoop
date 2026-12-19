@@ -115,6 +115,22 @@ await step("glass turns on and off from Appearance", async () => {
   check("unticked, the sidebar is solid again", blur(document.querySelector(".sidebar")) === "none", blur(document.querySelector(".sidebar")));
 });
 
+// HRN-015: the agent registry opens from Settings → Profiles and, with no address set,
+// connects to nothing and offers the official one; Back returns to the profiles.
+await step("the agent registry opens from Profiles, connecting to nothing yet", async () => {
+  document.querySelector(".settings-link").click();
+  (await until("the Profiles page", () => withText(".settings-nav button", "Profiles"))).click();
+  (await until("the registry's button", () => withText("button", "Browse the agent registry"), 8000)).click();
+  const setup = await until("its setup card", () => withText("button", "Use the official ACP registry"), 8000).catch(() => null);
+  check("with no address, the registry offers the official one and lists nothing", !!setup && !document.querySelector('[aria-label="Agents in the registry"]'), document.querySelector(".page")?.textContent.slice(0, 160));
+  // The registry's own Back, beside its offer, not Settings'.
+  withText("button", "Back", setup?.parentElement ?? document)?.click();
+  const again = await until("the profiles again", () => withText("button", "Browse the agent registry"), 8000).catch(() => null);
+  check("Back returns to the profiles", !!again);
+  document.querySelector(".settings-nav .settings-back")?.click();
+  await until("the sidebar", () => document.querySelector(".sidebar"));
+});
+
 // A profile on an agent with its own sign-in hides the provider, and says how to get it.
 // The sidebar's footer: the three icons at the left of the top row (the Queue's went on
 // 2026-12-15) sit over the first three of the four layout icons, whether or not the bell

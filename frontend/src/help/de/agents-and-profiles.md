@@ -83,6 +83,18 @@ Ein vertrauenswürdiges Projekt kann in seinem Ordner `.freeloop/profiles/` Prof
 
 In einem vertrauenswürdigen Projekt liest der eingebaute Agent zuerst `AGENTS.md` und, falls es keine `AGENTS.md` gibt, `CLAUDE.md`. Freeloop schreibt nie in diese Dateien, und ein Profil kann das Lesen abschalten.
 
+## Agenten aus der ACP-Registry
+
+Agenten, die andere in der ACP-Registry veröffentlichen, lassen sich ohne eigenes Preset hinzufügen.
+
+1. In **Einstellungen → Profile** unter **Agenten aus der ACP-Registry** auf **Die Agenten-Registry durchsuchen** klicken. Beim ersten Mal **Die offizielle ACP-Registry verwenden** wählen: Mit der Registry verbindet sich nichts, bevor eine Adresse eingetragen ist, und die Adresse steht als `agents.registryURL` in `config.yaml`.
+2. Jeder Agent zeigt, wie er hier liefe: als npm-Paket mit `npx`, als Python-Paket mit `uvx` oder als Programm, das von seinem Herausgeber geladen wird. Einer, der hier nicht laufen kann, sagt warum, etwa wenn sein Download keine SHA-256 zum Prüfen hat. Einer, der in Freeloop enthalten ist, sagt das.
+3. **Hinzufügen** zeigt genau, was laufen wird, und speichert dann ein Preset in `presets/harnesses/` mit fester Version des Agenten. Ein Programm wird nur behalten, wenn es zur SHA-256 aus der Registry passt. Der Agent kommt mit einem gleichnamigen Profil.
+
+Führt die Registry eine neuere Version, ersetzt **Auf … aktualisieren** sie; **Entfernen** löscht das Preset und das geladene Programm.
+
+> Diese Agenten wurden nicht mit Freeloop erprobt, und jeder ist als **Nicht mit Freeloop erprobt** markiert. Ein externer Agent führt seine Werkzeuge in seinem eigenen Prozess aus, also erreicht, was er ohne zu fragen tut, die Berechtigungsprüfung nie. Vor dem Hinzufügen nachlesen, was ein Agent ist.
+
 ## Ein eigener Agent
 
 Ein eigener Agent, statt eines vorhandenen, entsteht aus einer Vorlage, die bereits das Agent Client Protocol spricht, das Protokoll, das Freeloop mit jedem externen Agenten nutzt.

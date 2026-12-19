@@ -273,8 +273,8 @@ func (e *Engine) approvalKey() ([]byte, error) {
 	return e.approvalSecret, nil
 }
 
-// credentialsIn and checkAddress are config's, which mcp.yaml and
-// mcp.registryURL are checked with too.
+// credentialsIn and checkAddress are config's, which mcp.yaml, mcp.registryURL
+// and agents.registryURL are checked with too.
 var (
 	credentialsIn = config.CredentialsIn
 	checkAddress  = config.CheckAddress
