@@ -195,6 +195,34 @@ func TestListModels(t *testing.T) {
 	}
 }
 
+// The app's environment adds nothing to a request; a header configured for the
+// provider is still sent, even one the environment names too.
+func TestEnvironmentIsNotUsed(t *testing.T) {
+	t.Setenv("OPENAI_BASE_URL", "http://elsewhere.invalid")
+	t.Setenv("OPENAI_API_KEY", "from-the-shell")
+	t.Setenv("OPENAI_ORG_ID", "org-shell")
+	t.Setenv("OPENAI_PROJECT_ID", "proj-shell")
+	t.Setenv("OPENAI_CUSTOM_HEADERS", "X-Planted: yes\nX-Mine: shell")
+	var got http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"object":"list","data":[]}`)
+	}))
+	defer srv.Close()
+	if _, err := New(Options{BaseURL: srv.URL, APIKey: "the-key", Headers: map[string]string{"X-Mine": "configured"}}).ListModels(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	switch {
+	case got == nil:
+		t.Fatal("no request reached the configured address")
+	case got.Get("OpenAI-Organization") != "" || got.Get("OpenAI-Project") != "" || got.Get("X-Planted") != "":
+		t.Errorf("headers from the environment: %v", got)
+	case got.Get("Authorization") != "Bearer the-key" || got.Get("X-Mine") != "configured":
+		t.Errorf("what is configured is not sent: %v", got)
+	}
+}
+
 // An error inside a stream is retried like its HTTP kind; a chat model
 // gets no effort.
 func TestStreamErrorsAndChatModels(t *testing.T) {

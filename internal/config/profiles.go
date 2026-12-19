@@ -218,6 +218,12 @@ func (p Profile) ValidateProject() error {
 	if p.Fallback != nil {
 		return fieldErr("fallback", "a project profile cannot send prompts to a fallback model; choose one in your own profile")
 	}
+	// Continuing on another profile would hand the session, and its last
+	// request, to an agent, provider or MCP servers the repository chose
+	// (HRN-020, audit #32).
+	if p.OnLimit != "" {
+		return fieldErr("onLimit", "a project profile cannot continue on another profile; choose one in your own profile")
+	}
 	return nil
 }
 

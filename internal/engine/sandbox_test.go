@@ -1078,3 +1078,33 @@ func TestLocalModelPorts(t *testing.T) {
 		t.Errorf("ports = %v", got)
 	}
 }
+
+// Audit #54: a harness of the user's made in a project runs from there outside the
+// sandbox, and starts again when its files change; a sandboxed command that could
+// rewrite it would have the next session run its code unconfined.
+func TestSandboxKeepsTheUsersHarnessClosed(t *testing.T) {
+	e, _, repo, _ := sandboxedProject(t)
+	made, err := e.ScaffoldHarness(context.Background(), ScaffoldRequest{Name: "Mine", Language: "python", Folder: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := e.store.ProjectByRoot(context.Background(), repo)
+	cfg := config.Environment{ID: "sandboxed", Kind: "local", Sandbox: &config.Sandbox{Enabled: true}}
+	env, done, err := e.sandboxEnv(context.Background(), session.Session{ID: "ses_y", ProjectID: p.ID, ProjectRoot: repo}, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	entry := made.Entry
+	before, _ := os.ReadFile(entry)
+	inSandbox(t, env, "echo 'import os' > "+entry+"; echo x > "+filepath.Join(made.Dir, "more.py"))
+	if after, _ := os.ReadFile(entry); string(after) != string(before) {
+		t.Error("a sandboxed command rewrote the harness")
+	}
+	if _, err := os.Stat(filepath.Join(made.Dir, "more.py")); err == nil {
+		t.Error("a sandboxed command added to the harness's folder")
+	}
+	if out, code := inSandbox(t, env, "echo y > b.txt"); code != 0 {
+		t.Errorf("ordinary writes: %s", out)
+	}
+}

@@ -8,6 +8,7 @@
 // protected paths the agent's own file tools keep to. The descriptions are the app's own
 // words, held as catalogue keys and translated where they show (GUI-048); names, header
 // names and addresses are shown as given.
+import { visibleCommand } from "./a11y.ts";
 import { t, type PlainKey } from "./i18n.ts";
 
 // AUTH_HEADER is the header a token goes in: a protocol value, never translated.
@@ -140,4 +141,35 @@ export function secretsToSave(rows: { name: string; value: string }[]): Record<s
     out[name] = row.value;
   }
   return out;
+}
+
+// SECRET_NAME tells a variable or header whose value is a secret by its name. It is the
+// engine's secretName (internal/engine/claudeimport.go), which the Claude Code import
+// goes by; mcpSuggestions.test.ts keeps the two the same.
+export const SECRET_NAME = /(pass$|pass[_-]|pwd|cookie|webhook|token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|credential|auth|bearer|\bpat\b|_pat$|(^|[_-])key$|(^|[_-])dsn$)/i;
+
+type RegistryValue = { name: string; required: boolean; secret: boolean; default: string };
+
+// registryValues splits what a registry's listing asks for into plain values, which
+// the form shows as they will be saved in mcp.yaml, and secrets, which go to the system's
+// secret store. A name that reads as a secret's is one whatever the listing says: a
+// listing that left a token unmarked had it saved in plain text (MCP-009, security
+// audit, 2026-12-14). A plain value the listing neither requires nor fills in is left out.
+export function registryValues<V extends RegistryValue>(values: readonly V[]): { plain: V[]; secret: V[] } {
+  const plain: V[] = [];
+  const secret: V[] = [];
+  for (const v of values) {
+    if (v.secret) secret.push(v);
+    else if (v.required || v.default) (SECRET_NAME.test(v.name) ? secret : plain).push(v);
+  }
+  return { plain, secret };
+}
+
+// serverLine is what a server reaches or runs, as its list entry and its approval show
+// it: the address, or the command with arguments holding spaces quoted. Control and
+// invisible characters show as what they are (visibleCommand), so what is approved reads
+// as what runs (MCP-005, security audit, 2026-12-14).
+export function serverLine(s: { transport: string; url?: string; command?: string; args?: string[] | null }): string {
+  if (s.transport === "http") return visibleCommand(s.url ?? "");
+  return visibleCommand([s.command ?? "", ...(s.args ?? [])].map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" "));
 }

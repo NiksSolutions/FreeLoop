@@ -94,6 +94,40 @@ func TestAShellDenyRuleHoldsWhereNothingElseAsks(t *testing.T) {
 	}
 }
 
+// Audit #38: a GIT_CONFIG_ variable exported or assigned in an earlier segment gave a
+// later git an alias that the rules did not count as hiding, so the line ran in the
+// sandbox and was allowed in bypass mode past deny git push *.
+func TestAGitConfigVariableEarlierOnTheLineHides(t *testing.T) {
+	home := environment.Canonical(t.TempDir())
+	root := filepath.Join(home, "repo")
+	b := NewBroker(NewPolicy(home, filepath.Join(home, "data")), nil)
+	b.SetRules(fixedRules{{Effect: Deny, Tool: "shell", Command: "git push *", Scope: ScopeGlobal}}, nil)
+	set := "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push"
+	for _, line := range []string{
+		"export " + set + "; git p origin", "export " + set + " && git p origin", "declare -x " + set + "\ngit p origin",
+		set + "; git p origin", "export 'GIT_CONFIG_COUNT'=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; git p",
+		"export " + set + "; sh -c 'git p origin'", "export " + set + "; echo $(git p origin)",
+		set + " sh -c 'git p origin'", "export GIT_CONFIG_GLOBAL=./x; git p",
+	} {
+		for _, m := range modesToTry {
+			if m.mode != ModeBypass && m.contained == "" {
+				continue
+			}
+			req := shellReq(line)
+			req.Contained = m.contained
+			if d, decided := b.evaluate(Context{Mode: m.mode, Root: root}, req); decided && d.Outcome == Allowed {
+				t.Errorf("%q in %s mode (%s) was allowed: %s, %s", line, m.mode, m.contained, d.Actor, d.Reason)
+			}
+		}
+	}
+	// A git before the variable, or a line that sets none, runs as before.
+	for _, line := range []string{"git status; export GIT_CONFIG_NOSYSTEM=1", "export FOO=1; git status"} {
+		if d, decided := b.evaluate(Context{Mode: ModeBypass, Root: root}, shellReq(line)); !decided || d.Outcome != Allowed {
+			t.Errorf("%q in bypass mode: %+v, %v", line, d, decided)
+		}
+	}
+}
+
 // What hides nothing from the rules in play runs as before: in the sandbox and in bypass
 // mode a plain line runs, and a glob only hides a word it could spell.
 func TestLinesThatHideNothingStillRun(t *testing.T) {

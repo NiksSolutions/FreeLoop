@@ -63,7 +63,8 @@ export default function ClaudeImport({ onDone, onError }: Props) {
     try {
       const n = await EngineService.ApplyClaudeImport(picked.filter((k) => !k.startsWith("skill:")));
       const names = picked.filter((k) => k.startsWith("skill:")).map((k) => k.slice(6));
-      const done = names.length > 0 && skills ? ((await EngineService.InstallSkills(skills.dir, names)) ?? []) : [];
+      const seen = Object.fromEntries((skills?.cands ?? []).filter((c) => names.includes(c.name)).map((c) => [c.name, c.digest]));
+      const done = names.length > 0 && skills ? ((await EngineService.InstallSkills(skills.dir, seen)) ?? []) : [];
       setResult({ items: n, skills: done.length });
       load();
       onDone?.();

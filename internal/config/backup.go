@@ -107,7 +107,17 @@ func keepLocalOnly(dir string, content []byte) ([]byte, error) {
 	if err != nil {
 		return content, nil
 	}
-	if now, _ := parse(current); !now.Network.LocalOnly {
+	now, issues := parse(current)
+	if Unreadable(issues) {
+		// The app runs on the last copy that could be read, as Load does, so
+		// that copy says whether it is on now (audit #31).
+		if good, err := os.ReadFile(filepath.Join(dir, LastGoodFileName)); err == nil {
+			if prev, prevIssues := parse(good); !Unreadable(prevIssues) {
+				now = prev
+			}
+		}
+	}
+	if !now.Network.LocalOnly {
 		return content, nil
 	}
 	next, issues := parse(content)

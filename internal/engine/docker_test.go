@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +170,40 @@ func TestDockerWorktreeGit(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(common, "hooks", "pre-commit")); err == nil {
 		t.Error("a hook was planted")
+	}
+}
+
+// Audit #50: with a planted .git/commondir the container got no read-only part of
+// .git at all, so it could write the repository's own config and hooks, which
+// outlast the planted file. Now .git is read-only whole, as the sandbox closes it.
+func TestDockerClosesAPlantedGitDir(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	repo := gitRepo(t)
+	host, err := e.localEnv(repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dotGit := filepath.Join(host.Root(), ".git")
+	opts := environment.DockerOptions{Root: host.Root()}
+	e.gitMounts(ctx, host, &opts)
+	if !slices.Contains(opts.ReadOnly, filepath.Join(dotGit, "config")) || slices.Contains(opts.ReadOnly, dotGit) {
+		t.Fatalf("a plain repository: %v", opts.ReadOnly)
+	}
+	evil := filepath.Join(repo, ".git", "evil")
+	for _, d := range []string{"objects", "refs"} {
+		os.MkdirAll(filepath.Join(evil, d), 0o755)
+	}
+	os.WriteFile(filepath.Join(evil, "config"), []byte("[core]\n\trepositoryformatversion = 0\n"), 0o644)
+	os.WriteFile(filepath.Join(repo, ".git", "commondir"), []byte("evil\n"), 0o644)
+	opts = environment.DockerOptions{Root: host.Root()}
+	e.gitMounts(ctx, host, &opts)
+	if !slices.Contains(opts.ReadOnly, dotGit) {
+		t.Errorf("a planted common directory left .git writable: %v", opts.ReadOnly)
+	}
+	if len(opts.Mounts) != 0 {
+		t.Errorf("a planted common directory was mounted: %v", opts.Mounts)
 	}
 }
 

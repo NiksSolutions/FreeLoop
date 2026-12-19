@@ -195,14 +195,15 @@ func (e *Engine) CheckSkillUpdate(ctx context.Context, name string) (SkillCandid
 	return SkillCandidate{}, fmt.Errorf("the repository no longer has a skill named %s", name)
 }
 
-// UpdateSkill installs the latest commit of a git-installed skill's ref;
-// the version it replaces is kept for RollbackSkill.
-func (e *Engine) UpdateSkill(ctx context.Context, name string) error {
+// UpdateSkill installs the latest commit of a git-installed skill's ref, if its
+// files are still those CheckSkillUpdate showed with seen, their Digest; the
+// version it replaces is kept for RollbackSkill.
+func (e *Engine) UpdateSkill(ctx context.Context, name, seen string) error {
 	g, err := e.installedFromGit(name)
 	if err != nil {
 		return err
 	}
-	_, err = e.InstallSkills(ctx, gitSourceString(g), []string{name})
+	_, err = e.InstallSkills(ctx, gitSourceString(g), map[string]string{name: seen})
 	return err
 }
 

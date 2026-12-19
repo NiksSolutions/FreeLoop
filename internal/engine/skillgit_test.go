@@ -33,7 +33,7 @@ func TestSkillsFromGit(t *testing.T) {
 
 	e := openTest(t, t.TempDir())
 	defer e.Close()
-	if done, err := e.InstallSkills(ctx, url, []string{"greet"}); err != nil || len(done) != 1 {
+	if done, err := e.InstallSkills(ctx, url, previewed(t, e, url, "greet")); err != nil || len(done) != 1 {
 		t.Fatalf("install = %v, %v", done, err)
 	}
 	body := func() string {
@@ -54,7 +54,13 @@ func TestSkillsFromGit(t *testing.T) {
 	if err != nil || c.Status != "changed" || !strings.Contains(c.Diff, "+Say hello and ask how they are.") || !strings.Contains(c.Diff, "-Say hello.") {
 		t.Fatalf("update check = %+v, %v", c, err)
 	}
-	if err := e.UpdateSkill(ctx, "greet"); err != nil || !strings.Contains(body(), "ask how they are") || !loadable() {
+	// Audit #7: what the check showed is what is installed; a commit since is refused.
+	write("Say hello and ask how they are.\nAnd something not seen.\n")
+	if err := e.UpdateSkill(ctx, "greet", c.Digest); err == nil || strings.Contains(body(), "not seen") {
+		t.Fatalf("installed a commit made after the check: %v, body %q", err, body())
+	}
+	gitIn(t, repo, "reset", "-q", "--hard", "HEAD~1")
+	if err := e.UpdateSkill(ctx, "greet", c.Digest); err != nil || !strings.Contains(body(), "ask how they are") || !loadable() {
 		t.Fatalf("update: %v, body %q", err, body())
 	}
 	if c, _ := e.CheckSkillUpdate(ctx, "greet"); c.Status != "same" {
@@ -69,7 +75,7 @@ func TestSkillsFromGit(t *testing.T) {
 
 	// A ref pins an older commit.
 	e.RemoveSkill("greet")
-	if _, err := e.InstallSkills(ctx, url+"#"+first, []string{"greet"}); err != nil || strings.Contains(body(), "ask how they are") {
+	if _, err := e.InstallSkills(ctx, url+"#"+first, previewed(t, e, url+"#"+first, "greet")); err != nil || strings.Contains(body(), "ask how they are") {
 		t.Errorf("pinned install: %v, body %q", err, body())
 	}
 	if _, err := e.PreviewSkills(ctx, url+"#no-such-branch"); err == nil {
@@ -134,14 +140,15 @@ func TestSkillsFromAFolderOfARepository(t *testing.T) {
 
 	e := openTest(t, t.TempDir())
 	defer e.Close()
-	if done, err := e.InstallSkills(ctx, url+"#main:skills/audit", []string{"audit"}); err != nil || len(done) != 1 {
+	if done, err := e.InstallSkills(ctx, url+"#main:skills/audit", previewed(t, e, url+"#main:skills/audit", "audit")); err != nil || len(done) != 1 {
 		t.Fatalf("install = %v, %v", done, err)
 	}
 	write("Read the code twice.\n")
-	if c, err := e.CheckSkillUpdate(ctx, "audit"); err != nil || c.Status != "changed" {
+	c, err := e.CheckSkillUpdate(ctx, "audit")
+	if err != nil || c.Status != "changed" {
 		t.Fatalf("update check = %+v, %v", c, err)
 	}
-	if err := e.UpdateSkill(ctx, "audit"); err != nil {
+	if err := e.UpdateSkill(ctx, "audit", c.Digest); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(e.dataDir, SkillsDir, "audit", "SKILL.md")); !strings.Contains(string(b), "twice") {

@@ -64,14 +64,14 @@ func TestWorktreeSessions(t *testing.T) {
 	if len(c.Files) != 1 || c.Files[0].Path != "a.txt" || c.Branch != a.Branch {
 		t.Errorf("changes in a = %+v", c)
 	}
-	if _, err := e.MergeWorktree(ctx, a.ID, false); err == nil || !strings.Contains(err.Error(), "uncommitted") {
+	if _, err := e.MergeWorktree(ctx, a.ID, ""); err == nil || !strings.Contains(err.Error(), "uncommitted") {
 		t.Errorf("merging uncommitted work = %v", err)
 	}
 	e.StageFiles(ctx, a.ID, []string{"a.txt"}, true)
 	if _, err := e.Commit(ctx, a.ID, "A's change"); err != nil {
 		t.Fatal(err)
 	}
-	res, err := e.MergeWorktree(ctx, a.ID, false)
+	res, err := e.MergeWorktree(ctx, a.ID, "")
 	if err != nil || res.Into != "main" {
 		t.Fatalf("merge = %+v, %v", res, err)
 	}
@@ -137,17 +137,33 @@ func TestAMergeBringingInHooksAsksFirst(t *testing.T) {
 		t.Fatal(string(out))
 	}
 	risky, err := e.MergeRisks(ctx, ses.ID)
-	if err != nil || len(risky) != 1 || risky[0] != ".freeloop/hooks.yaml" {
-		t.Fatalf("risks = %v, %v", risky, err)
+	if err != nil || len(risky.Files) != 1 || risky.Files[0] != ".freeloop/hooks.yaml" || risky.Commit == "" {
+		t.Fatalf("risks = %+v, %v", risky, err)
 	}
-	if _, err := e.MergeWorktree(ctx, ses.ID, false); err == nil || !strings.Contains(err.Error(), ".freeloop/hooks.yaml") {
+	if _, err := e.MergeWorktree(ctx, ses.ID, ""); err == nil || !strings.Contains(err.Error(), ".freeloop/hooks.yaml") {
 		t.Fatalf("merged without asking: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(repo, ".freeloop", "hooks.yaml")); err == nil {
 		t.Fatal("the hook reached the main checkout")
 	}
-	if _, err := e.MergeWorktree(ctx, ses.ID, true); err != nil {
+	// Audit #14, #45: a commit made while the user reads the list is not merged with it.
+	later := exec.Command("sh", "-c", "mkdir -p .vscode && echo '{}' > .vscode/tasks.json && git add .vscode && git -c user.name=a -c user.email=a@a commit -qm 'more docs'")
+	later.Dir = ses.Worktree
+	if out, err := later.CombinedOutput(); err != nil {
+		t.Fatal(string(out))
+	}
+	if _, err := e.MergeWorktree(ctx, ses.ID, risky.Commit); err == nil || !strings.Contains(err.Error(), "new commits") {
+		t.Fatalf("merged a branch that moved after it was checked: %v", err)
+	}
+	again, _ := e.MergeRisks(ctx, ses.ID)
+	if len(again.Files) != 2 || again.Commit == risky.Commit {
+		t.Fatalf("checked again = %+v", again)
+	}
+	if _, err := e.MergeWorktree(ctx, ses.ID, again.Commit); err != nil {
 		t.Errorf("after confirming: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".vscode", "tasks.json")); err != nil {
+		t.Errorf("the confirmed commit was not merged: %v", err)
 	}
 }
 

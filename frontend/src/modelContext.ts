@@ -41,24 +41,31 @@ export const PURPOSE_LABEL: Record<string, PlainKey> = {
 export const PURPOSE_ORDER = ["turn", "compaction", "commit_message", "pull_request", "handoff"];
 
 // sections splits a system prompt at its top-level headings ("# Safety"); what comes
-// before the first heading is the introduction.
+// before the first heading is the introduction. A repository's file, between its
+// <project_instructions> tags, never splits: a heading of its own would otherwise
+// show what follows it without the repository's mark (audit #30). The engine escapes
+// a closing tag inside the file, so only the app's own ends the block.
 export function sections(system: string): PromptSection[] {
   const out: PromptSection[] = [];
+  const repository = (title: string) => /^Project instructions|^Instructions for /.test(title);
   let title = t("modelSees.introduction");
   let lines: string[] = [];
+  let inFile = false;
   const flush = () => {
     const text = lines.join("\n").trim();
-    if (text) out.push({ title, text, chars: text.length, fromRepository: /^Project instructions|^Instructions for /.test(title) });
+    if (text) out.push({ title, text, chars: text.length, fromRepository: repository(title) });
   };
   for (const line of system.split("\n")) {
-    const heading = /^# (.+)$/.exec(line);
+    const heading = inFile ? null : /^# (.+)$/.exec(line);
     if (heading) {
       flush();
       title = heading[1].trim();
       lines = [];
-    } else {
-      lines.push(line);
+      continue;
     }
+    lines.push(line);
+    if (inFile) inFile = line !== "</project_instructions>";
+    else inFile = repository(title) && /^<project_instructions[\s>]/.test(line);
   }
   flush();
   return out;

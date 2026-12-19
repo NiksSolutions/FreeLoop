@@ -94,6 +94,30 @@ func TestARestoredBackupKeepsNoMCPApproval(t *testing.T) {
 	}
 }
 
+// Audit #48: an approved server's args or variables merged at the fingerprint's
+// separator hashed the same, so they started as approved.
+func TestMCPSettingsCannotHoldTheFingerprintsSeparators(t *testing.T) {
+	approved := MCPServer{ID: "x", Transport: "stdio", Command: "srv", Args: []string{"a", "b"}, Env: map[string]string{"A": "x", "B": "y"}}
+	if err := approved.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, mutate := range map[string]func(*MCPServer){
+		"args":    func(s *MCPServer) { s.Args = []string{"a\x01b"} },
+		"env":     func(s *MCPServer) { s.Env = map[string]string{"A": "x\x01B=y"} },
+		"command": func(s *MCPServer) { s.Command = "srv\x00" },
+		"headers": func(s *MCPServer) {
+			s.Transport, s.Command, s.Args, s.Env = "http", "", nil, nil
+			s.URL, s.Headers = "https://mcp.example.com/", map[string]string{"X\x01": "1"}
+		},
+	} {
+		s := approved
+		mutate(&s)
+		if err := s.Validate(); err == nil || !strings.HasPrefix(err.Error(), name+":") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestAProjectProfileCannotWiden(t *testing.T) {
 	for _, body := range []string{"name: p\nmcpServers: [off]\n", "name: p\nharness: claude-code\n", "name: p\nfallback: {provider: x, model: y}\n"} {
 		if _, issue := ParseProjectProfile("p", []byte(body), nil, "repo"); issue == nil {
@@ -135,5 +159,30 @@ func TestImportKeepsLocalOnly(t *testing.T) {
 	}
 	if got, _, _ := Load(fresh); !got.Network.LocalOnly {
 		t.Error("a backup's local-only mode was dropped")
+	}
+}
+
+// Audit #31: with config.yaml unreadable the app runs on the last good copy,
+// local-only mode on, and a restore turned it off.
+func TestImportKeepsLocalOnlyOfTheLastGoodCopy(t *testing.T) {
+	dir := t.TempDir()
+	c := Default()
+	c.Network.LocalOnly = true
+	if err := Save(dir, c); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Load(dir); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, FileName), []byte("version: 1\nnetwork: [\n"), 0o600)
+	if now, _, _ := Load(dir); !now.Network.LocalOnly {
+		t.Fatal("the app does not run on the last good copy")
+	}
+	bundle, _ := json.Marshal(Bundle{Format: BundleFormat, Version: 1, Files: map[string]string{FileName: "version: 1\nui:\n  theme: dark\n"}})
+	if _, err := ImportBundle(dir, bundle); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := Load(dir); !got.Network.LocalOnly || got.UI.Theme != "dark" {
+		t.Errorf("after the restore: localOnly %v, theme %q", got.Network.LocalOnly, got.UI.Theme)
 	}
 }

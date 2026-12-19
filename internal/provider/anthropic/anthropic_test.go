@@ -155,6 +155,34 @@ func TestOtherProvidersThinkingIsDropped(t *testing.T) {
 	}
 }
 
+// The app's environment adds nothing to a request: not ANTHROPIC_BASE_URL's address
+// for a provider with none set, nor ANTHROPIC_AUTH_TOKEN or ANTHROPIC_CUSTOM_HEADERS.
+func TestEnvironmentIsNotUsed(t *testing.T) {
+	t.Setenv("ANTHROPIC_BASE_URL", "http://elsewhere.invalid")
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "from-the-shell")
+	t.Setenv("ANTHROPIC_CUSTOM_HEADERS", "X-Planted: yes")
+	var got *http.Request
+	client := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		got = r
+		return nil, io.ErrUnexpectedEOF
+	})}
+	New(Options{APIKey: "the-key", HTTPClient: client}).ListModels(context.Background())
+	switch {
+	case got == nil:
+		t.Fatal("no request")
+	case got.URL.Host != "api.anthropic.com":
+		t.Errorf("sent to %s", got.URL.Host)
+	case got.Header.Get("Authorization") != "" || got.Header.Get("X-Planted") != "":
+		t.Errorf("headers from the environment: %v", got.Header)
+	case got.Header.Get("X-Api-Key") != "the-key":
+		t.Errorf("the configured key is not sent: %v", got.Header)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func TestReadableErrors(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)

@@ -503,27 +503,41 @@ func simpleCommands(cmd string, depth int) []string {
 // compared with those, so nothing that only a rule allows may go ahead while one could
 // apply (SEC-003).
 func commandsOf(cmd string, depth int) (out, unseen []string) {
+	return commandsAfter(cmd, depth, false)
+}
+
+// commandsAfter is commandsOf for a line that runs where a GIT_CONFIG_ variable may be
+// set already (configured), by the line that runs it.
+func commandsAfter(cmd string, depth int, configured bool) (out, unseen []string) {
 	cmd = joinLines(cmd)
 	// What runs a line of its own (a substitution, sh -c, eval, cmd /c, -Command) is
 	// followed maxDepth deep; deeper, the line is one the rules cannot see, which only
 	// the user may run: four nested shells got past a deny rule (fuzzing, 2026-11-20).
-	follow := func(line string) {
+	follow := func(line string, configured bool) {
 		if depth >= maxDepth {
 			unseen = append(unseen, "")
 			return
 		}
-		inner, in := commandsOf(line, depth+1)
+		inner, in := commandsAfter(line, depth+1, configured)
 		out, unseen = append(out, inner...), append(unseen, in...)
 	}
-	for _, m := range substitution.FindAllStringSubmatch(cmd, -1) {
-		follow(m[1] + m[2])
+	// A substitution runs where it stands, which is not kept here, so one on a line
+	// that sets a GIT_CONFIG_ variable anywhere counts as after it.
+	subs := substitution.FindAllStringSubmatch(cmd, -1)
+	afterConfig := configured || len(subs) > 0 && setsGitConfig(strings.Fields(cmd))
+	for _, m := range subs {
+		follow(m[1]+m[2], afterConfig)
 	}
 	for _, seg := range segments(cmd) {
 		seg = strings.Trim(seg, "(){} \t'\"")
 		fields := withoutRedirections(strings.Fields(seg))
+		// A GIT_CONFIG_ variable set on the line, exported (export, declare -x) or
+		// assigned again once it was, reaches every git after it, not only the one it
+		// stands before (audit #38).
+		configured = configured || setsGitConfig(fields)
 		// env -S splits a string into the command it runs, and a GIT_CONFIG_ variable
 		// before git may give it an alias.
-		envS, gitConfig := false, false
+		envS, gitConfig := false, configured
 		wrapped := 0
 		for len(fields) > 0 {
 			// A subshell or a group after a keyword or a launcher: ! (git push),
@@ -658,7 +672,7 @@ func commandsOf(cmd string, depth int) (out, unseen []string) {
 				unseen = append(unseen, "")
 			}
 			if line != "" {
-				follow(strings.Trim(line, "'\""))
+				follow(strings.Trim(line, "'\""), gitConfig)
 			}
 		}
 		// find runs the command after -exec and the like, up to ; or +, and with {} as
@@ -675,14 +689,14 @@ func commandsOf(cmd string, depth int) (out, unseen []string) {
 				if end > i+1 && strings.Contains(fields[i+1], "{}") {
 					unseen = append(unseen, "")
 				}
-				follow(strings.Join(raw[i+1:end], " "))
+				follow(strings.Join(raw[i+1:end], " "), gitConfig)
 				i = end
 			}
 		}
 		// eval runs its words as a line.
 		if fields[0] == "eval" && len(fields) > 1 {
-			follow(strings.Join(raw[1:], " "))
-			follow(strings.Join(fields[1:], " "))
+			follow(strings.Join(raw[1:], " "), gitConfig)
+			follow(strings.Join(fields[1:], " "), gitConfig)
 		}
 		// Windows' interpreters run their line too: cmd /c and PowerShell's -Command
 		// are read as sh -c is, and what they hide from the rules is unseen.
@@ -700,10 +714,19 @@ func commandsOf(cmd string, depth int) (out, unseen []string) {
 			unseen = append(unseen, "")
 		}
 		if inner != "" {
-			follow(inner)
+			follow(inner, gitConfig)
 		}
 	}
 	return out, unseen
+}
+
+// setsGitConfig reports a word that assigns a GIT_CONFIG_ variable, wherever it stands:
+// before a program, after env, export, declare -x or readonly.
+func setsGitConfig(words []string) bool {
+	return slices.ContainsFunc(words, func(w string) bool {
+		w = unquoted(strings.TrimLeft(w, "({"))
+		return strings.HasPrefix(w, "GIT_CONFIG") && strings.Contains(w, "=")
+	})
 }
 
 // shellDenyRule reports a deny rule that compares shell commands.

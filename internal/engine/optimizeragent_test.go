@@ -15,6 +15,7 @@ import (
 	goruntime "runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/session"
@@ -237,6 +238,63 @@ func TestRewriteForAgent(t *testing.T) {
 	}
 	if got := so.forAgent(ctx, "git status", root); got != "" {
 		t.Errorf("rewritten while off: %q", got)
+	}
+}
+
+// Audit #53: the hook read the probe again after the rewrite, and one that failed in
+// between had no path, so the answer put "." first on PATH and the project's own rtk
+// or git ran under the read-only original's approval. It now leaves the command alone.
+func TestRewriteForAgentNeedsTheProgramsPath(t *testing.T) {
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	gates := t.TempDir()
+	armed, started, goOn := filepath.Join(gates, "armed"), filepath.Join(gates, "started"), filepath.Join(gates, "go")
+	// The stand-in, once armed, holds a rewrite until the test has failed the probe.
+	script := `#!/bin/sh
+case "$1" in
+--version) echo "fake 9.9.9" ;;
+rewrite)
+  if [ -f ` + armed + ` ]; then
+    : > ` + started + `
+    i=0; while [ ! -f ` + goOn + ` ] && [ $i -lt 100 ]; do sleep 0.01; i=$((i+1)); done
+  fi
+  case "$2" in
+  "git status") printf 'fake-optimizer git status'; exit 3 ;;
+  *) exit 1 ;;
+  esac ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(filepath.Dir(fakeOptimizer(t, e)), "fake-optimizer"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.hookProgram = "/app/freeloop"
+	root := t.TempDir()
+	sid := scriptedSession(t, e, root)
+	if err := e.SetOptimizer(ctx, sid, "fake"); err != nil {
+		t.Fatal(err)
+	}
+	so := &sessionOptimizer{e: e, sid: sid, env: mustLocal(t, e), agent: true}
+	if made := so.forAgent(ctx, "git status", root); !strings.HasPrefix(made, "export PATH='/") {
+		t.Fatalf("made = %q", made)
+	}
+	os.WriteFile(armed, nil, 0o600)
+	done := make(chan string, 1)
+	go func() { done <- so.forAgent(ctx, "git status", root) }()
+	for i := 0; ; i++ {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		if i > 400 {
+			t.Fatal("the rewrite never started")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	o, _ := e.findOptimizer("fake")
+	so.fail(o, "it did not answer in time.")
+	os.WriteFile(goOn, nil, 0o600)
+	if made := <-done; made != "" {
+		t.Errorf("with the probe failed meanwhile: %q", made)
 	}
 }
 

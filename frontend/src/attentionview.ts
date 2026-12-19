@@ -22,6 +22,15 @@ export function moved(list: readonly Timed[], current: string | null, by: number
   return list[Math.min(list.length - 1, Math.max(0, (i < 0 ? 0 : i) + by))].requestId;
 }
 
+// keyAnswers says whether the current request's card answers an approval key pressed
+// on target: only while the card shows (shows, by approvalShows; issue 107), and never
+// for a key pressed inside another request's card, such as ⌘↩ in its note, which meant
+// that request (security audit, 2026-12-14).
+export function keyAnswers(target: unknown, card: unknown, shows: boolean): boolean {
+  const home = (target as { closest?: (selector: string) => unknown } | null)?.closest?.(".attention-request") ?? null;
+  return shows && (home === null || home === card);
+}
+
 export type EditPreview = { oldText: string; newText: string };
 
 // editPreview finds the change in a tool call's input, in the spellings the

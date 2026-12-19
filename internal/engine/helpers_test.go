@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
@@ -860,6 +863,33 @@ func TestAHelpersModeIsNeverLooserThanItsParent(t *testing.T) {
 	}
 	if m := modeOf("accept_edits", ""); m != "accept_edits" {
 		t.Errorf("the parent's own profile: %s", m)
+	}
+}
+
+// Audit #51: a helper of a planning session could run on an external agent with no
+// read-only mode the app can set, whose own tools change files out of the broker's
+// sight, while its card said plan mode. It is refused, as a review on one is.
+func TestAPlanningHelperNeedsTheAgentsPlanMode(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	exe, _ := os.Executable()
+	os.MkdirAll(filepath.Join(dir, config.PresetsDir), 0o700)
+	os.WriteFile(filepath.Join(dir, config.PresetsDir, "ref.yaml"),
+		[]byte("name: Reference agent\ncommand: "+exe+"\nenv:\n  "+acptest.EnvVar+": \"1\"\n"), 0o600)
+	e := openTest(t, dir)
+	defer e.Close()
+	approvePending(t, e)
+	if _, err := e.SaveProfile(config.Profile{ID: "ext", Name: "Ext", Harness: "ref"}); err != nil {
+		t.Fatal(err)
+	}
+	parent := askingLeadSession(t, e, &lead{}, "plan")
+	allowHelpers(t, e, parent.ID)
+	_, err := (sessionSubagents{e: e, sid: parent.ID}).Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Hello.", Profile: "ext"})
+	if err == nil || !strings.Contains(err.Error(), "plan entry") {
+		t.Errorf("a planning helper on an agent with no plan mode: %v", err)
+	}
+	if helpers := e.subagentsOf(ctx, parent.ID); len(helpers) != 0 {
+		t.Errorf("helpers = %+v", helpers)
 	}
 }
 

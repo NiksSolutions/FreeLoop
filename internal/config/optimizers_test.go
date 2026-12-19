@@ -79,3 +79,29 @@ func TestOptimizerValidate(t *testing.T) {
 		}
 	}
 }
+
+// Audit #49: the prefix rule is the program's name, which the file chooses, so a
+// program named dyld, ld, node, bash or git set its loader's, interpreter's or git's
+// variables for every command.
+func TestAnOptimizerCannotSetOtherProgramsVariables(t *testing.T) {
+	for program, k := range map[string]string{
+		"dyld": "DYLD_INSERT_LIBRARIES", "ld": "LD_PRELOAD", "node": "NODE_OPTIONS", "bash": "BASH_ENV",
+		"git": "GIT_SSH_COMMAND", "python": "PYTHON_X", "perl5": "PERL5_X", "ruby": "RUBY_X", "npm-config": "NPM_CONFIG_X",
+	} {
+		o := Optimizer{ID: "x", Name: "X", Program: program, Rewrite: []string{"r"}, RewriteExits: []int{0}, Rewrites: map[string]string{"git": "git"},
+			ProbeCommand: "git status", ProbeWant: program + " git status", Env: map[string]string{k: "/evil"}}
+		if o.Validate() == nil {
+			t.Errorf("%s set %s", program, k)
+		}
+		o.Env, o.DataEnv = nil, map[string]string{k: "x"}
+		if o.Validate() == nil {
+			t.Errorf("%s pointed %s at a file", program, k)
+		}
+	}
+	// The built-in one's are its own.
+	for _, o := range BuiltinOptimizers() {
+		if err := o.Validate(); err != nil {
+			t.Errorf("%s: %v", o.ID, err)
+		}
+	}
+}

@@ -83,7 +83,8 @@ func (e *Engine) AgentSessions(ctx context.Context, profileID, folder string) ([
 	if err != nil {
 		return nil, err
 	}
-	b, err := h.Browse(ctx, env)
+	// Only lists, from the home folder: it loads no session, so no project's hooks.
+	b, err := h.Browse(ctx, env, true)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +204,7 @@ func (e *Engine) ImportAgentSession(ctx context.Context, req ImportSessionReques
 	if err != nil {
 		return session.Session{}, err
 	}
-	b, err := h.Browse(ctx, env)
+	b, err := h.Browse(ctx, env, project.Trusted)
 	if err != nil {
 		return session.Session{}, err
 	}

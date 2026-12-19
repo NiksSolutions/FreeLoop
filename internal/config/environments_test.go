@@ -27,6 +27,30 @@ func TestEnvironmentsRoundTrip(t *testing.T) {
 	}
 }
 
+// Audit #47: taking sshAgent: false out of an approved environment gave its commands
+// the SSH agent back, and the approval still held. One that shares the agent keeps
+// the fingerprint it had, so its approval stays.
+func TestKeepingTheSSHAgentAwayIsApproved(t *testing.T) {
+	off, on := false, true
+	shared := Environment{ID: "work", Name: "Work", Kind: "local", Env: map[string]string{"A": "1"}}
+	kept := shared
+	kept.SSHAgent = &off
+	if kept.Fingerprint() == shared.Fingerprint() {
+		t.Error("sshAgent: false is not part of the fingerprint")
+	}
+	before := commandFingerprint("environment", struct {
+		ID, Kind, DefaultMode, Image, Setup, Health string
+		Devcontainer                                bool
+		Env, Secrets                                map[string]string
+		Sandbox                                     *Sandbox
+	}{shared.ID, shared.Kind, shared.DefaultMode, shared.Image, shared.Setup, shared.Health, shared.Devcontainer, shared.Env, shared.Secrets, shared.Sandbox})
+	explicit := shared
+	explicit.SSHAgent = &on
+	if shared.Fingerprint() != before || explicit.Fingerprint() != before {
+		t.Error("an environment that shares the SSH agent lost its approval")
+	}
+}
+
 func TestEnvironmentValidation(t *testing.T) {
 	ok := Environment{ID: "a", Name: "A", Kind: "local"}
 	for name, mutate := range map[string]func(*Environment){

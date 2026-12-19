@@ -201,30 +201,41 @@ type MergeResult struct {
 	Message string `json:"message"`
 }
 
+// MergeCheck is what a merge would bring in, for the user to confirm: the
+// branch's commit, and the files in it that can run commands (MergeRisks).
+type MergeCheck struct {
+	Commit string   `json:"commit"`
+	Files  []string `json:"files"`
+}
+
 // MergeRisks lists the files a session's branch would bring into the main
 // checkout that something outside a session acts on: the project's hooks and
-// settings, editors' tasks, other agents' configuration.
-func (e *Engine) MergeRisks(ctx context.Context, sid string) ([]string, error) {
+// settings, editors' tasks, other agents' configuration. Its commit is the one
+// MergeWorktree is given when the user confirmed them.
+func (e *Engine) MergeRisks(ctx context.Context, sid string) (MergeCheck, error) {
+	none := MergeCheck{Files: []string{}}
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	if ses.Worktree == "" {
-		return []string{}, nil
+		return none, nil
 	}
 	project, err := e.store.GetProject(ctx, ses.ProjectID)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	main, err := e.projectGit(ctx, project)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	into, ok := git(ctx, main, "symbolic-ref", "--quiet", "--short", "HEAD")
-	if !ok {
-		return []string{}, nil
+	tip, found := git(ctx, main, "rev-parse", "--verify", "--quiet", ses.OwnBranch()+"^{commit}")
+	if !ok || !found {
+		return none, nil
 	}
-	return mergeRisks(ctx, main, strings.TrimSpace(into), ses.OwnBranch()), nil
+	tip = strings.TrimSpace(tip)
+	return MergeCheck{Commit: tip, Files: mergeRisks(ctx, main, strings.TrimSpace(into), tip)}, nil
 }
 
 func mergeRisks(ctx context.Context, main environment.Environment, into, branch string) []string {
@@ -261,8 +272,11 @@ func actedOnFile(name string) bool {
 // checkout must have no uncommitted changes to tracked files; a merge that
 // conflicts is aborted and its files listed. Hooks do not run. A merge bringing
 // in files something outside a session acts on, a sandboxed agent cannot write
-// them but can commit them, needs confirmed: see MergeRisks.
-func (e *Engine) MergeWorktree(ctx context.Context, sid string, confirmed bool) (MergeResult, error) {
+// them but can commit them, needs confirming: seen is the commit of the MergeCheck
+// the user confirmed, and only that commit is merged; a branch moved since, while
+// the user read the list, is refused (SEC-001). Empty, the branch is merged as it
+// is if it brings in none of them.
+func (e *Engine) MergeWorktree(ctx context.Context, sid string, seen string) (MergeResult, error) {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
 		return MergeResult{}, err
@@ -295,12 +309,18 @@ func (e *Engine) MergeWorktree(ctx context.Context, sid string, confirmed bool) 
 		return MergeResult{}, errors.New("the main checkout is on the session's own branch")
 	}
 	res := MergeResult{Into: into, Branch: ses.OwnBranch()}
-	if !confirmed {
-		if risky := mergeRisks(ctx, main, into, ses.OwnBranch()); len(risky) > 0 {
-			return res, fmt.Errorf("this merge changes %s, which can run commands on your Mac; check them and confirm", strings.Join(risky, ", "))
-		}
+	tip, err := gitOK(ctx, main, "rev-parse", "--verify", "--quiet", ses.OwnBranch()+"^{commit}")
+	if err != nil {
+		return res, fmt.Errorf("the session's branch %s is not there: %w", ses.OwnBranch(), err)
 	}
-	if _, err := gitOK(ctx, main, "merge", "--no-ff", "--no-edit", ses.OwnBranch()); err != nil {
+	tip = strings.TrimSpace(tip)
+	if seen != "" && seen != tip {
+		return res, errors.New("the session's branch has new commits since you checked it; merge again to check them")
+	}
+	if risky := mergeRisks(ctx, main, into, tip); len(risky) > 0 && seen == "" {
+		return res, fmt.Errorf("this merge changes %s, which can run commands on your Mac; check them and confirm", strings.Join(risky, ", "))
+	}
+	if _, err := gitOK(ctx, main, "merge", "--no-ff", "--no-edit", "-m", fmt.Sprintf("Merge branch '%s'", ses.OwnBranch()), tip); err != nil {
 		conflicts, _ := git(ctx, main, "diff", "--name-only", "--diff-filter=U", "--ignore-submodules=dirty")
 		gitOK(ctx, main, "merge", "--abort")
 		if files := strings.Fields(conflicts); len(files) > 0 {

@@ -205,7 +205,8 @@ func command(c *rpc.Client, args []string, out io.Writer) error {
 			case s.Missing:
 				state = "folder gone"
 			}
-			fmt.Fprintf(out, "%s  %s  %s  %s  %s\n", s.ID, s.UpdatedAt.Local().Format("2006-01-02 15:04"), state, oneLine(s.Folder), oneLine(s.Title))
+			// The ID is the agent's own, as is everything else here (audit #41).
+			fmt.Fprintf(out, "%s  %s  %s  %s  %s\n", oneLine(s.ID), s.UpdatedAt.Local().Format("2006-01-02 15:04"), state, oneLine(s.Folder), oneLine(s.Title))
 		}
 		return nil
 	case "prompt":
@@ -238,7 +239,8 @@ func command(c *rpc.Client, args []string, out io.Writer) error {
 		for _, r := range pending {
 			var opts []string
 			for _, o := range r.Options {
-				opts = append(opts, o.ID)
+				// An external agent names its own options (audit #41).
+				opts = append(opts, oneLine(o.ID))
 			}
 			fmt.Fprintf(out, "%s  %s  %s  [%s]\n", r.ID, r.SessionID, oneLine(r.Title), strings.Join(opts, " "))
 		}
@@ -398,7 +400,7 @@ func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 			case event.PermissionRequested:
 				fmt.Fprintf(out, "\n[waiting for approval: %s; freeloop approve %v]\n", oneLine(fmt.Sprint(d["title"])), d["requestId"])
 			case event.Error:
-				fmt.Fprintf(out, "\n[error: %v]\n", d["message"])
+				fmt.Fprintf(out, "\n[error: %s]\n", oneLine(fmt.Sprint(d["message"])))
 			case event.TurnEnded:
 				fmt.Fprintln(out)
 				if r, _ := d["stopReason"].(string); r != "" && r != "end_turn" {

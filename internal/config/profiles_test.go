@@ -112,3 +112,15 @@ func TestProfileOptimizer(t *testing.T) {
 		t.Errorf("optimizer: off in YAML gave %q, %+v", p.Optimizer, issue)
 	}
 }
+
+// Audit #32: a repository's profile handed the session, at an account limit, to a
+// profile of the user's it chose.
+func TestAProjectProfileCannotContinueOnLimit(t *testing.T) {
+	_, issue := ParseProjectProfile("p", []byte("name: P\nonLimit: other\n"), nil, "repo")
+	if issue == nil || issue.Field != "onLimit" || issue.Line != 2 {
+		t.Errorf("a project profile's onLimit: %+v", issue)
+	}
+	if _, issue := ParseProfile("p", []byte("name: P\nonLimit: other\n"), nil); issue != nil {
+		t.Errorf("the user's own profile: %+v", issue)
+	}
+}

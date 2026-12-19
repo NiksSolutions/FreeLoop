@@ -1,9 +1,11 @@
 package netguard
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"testing"
 )
@@ -49,5 +51,40 @@ func TestLocalOnly(t *testing.T) {
 	SetLocalOnly(false)
 	if err := Check("example.com:443"); err != nil {
 		t.Errorf("off: %v", err)
+	}
+}
+
+// Audit #57: turning the switch on closes the connections kept alive from before it, so
+// the next request dials again, where the switch is checked. Turning it on again
+// leaves them alone.
+func TestTurningOnClosesKeptConnections(t *testing.T) {
+	Install()
+	defer SetLocalOnly(false)
+	SetLocalOnly(false)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") }))
+	defer srv.Close()
+	get := func() (reused bool) {
+		t.Helper()
+		ctx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) { reused = i.Reused }})
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return reused
+	}
+	get()
+	if !get() {
+		t.Fatal("the connection was not kept alive, so this shows nothing")
+	}
+	SetLocalOnly(true)
+	if get() {
+		t.Error("a connection kept from before the switch was used after it")
+	}
+	SetLocalOnly(true)
+	if !get() {
+		t.Error("turning the switch on again closed the connections")
 	}
 }

@@ -74,6 +74,19 @@ func (e *Engine) preset(id string) (config.HarnessPreset, error) {
 	return config.HarnessPreset{}, fmt.Errorf("no harness %q; its preset may have been removed", id)
 }
 
+// harnessFolders are the folders the user's own harnesses run from (Watch).
+func (e *Engine) harnessFolders() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []string
+	for _, p := range e.presets {
+		if p.Watch != "" {
+			out = append(out, environment.Canonical(p.Watch))
+		}
+	}
+	return out
+}
+
 // ListHarnesses returns the built-in harness and every preset.
 func (e *Engine) ListHarnesses() []HarnessInfo {
 	out := []HarnessInfo{{ID: builtin.ID, Name: "Built-in", Kind: "builtin", Description: "Freeloop's own agent loop on your providers.", UsesProvider: true}}

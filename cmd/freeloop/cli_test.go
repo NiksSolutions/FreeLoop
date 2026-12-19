@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/FinanceNik/Freeloop/internal/engine"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/rpc"
@@ -186,5 +187,75 @@ func TestPromptPrintsOnlyTheNewReply(t *testing.T) {
 	}
 	if out.String() != "new reply\n" {
 		t.Errorf("printed %q", out.String())
+	}
+}
+
+// Audit #41: an external agent names its permission options and its own sessions, and
+// an error's message can come from it: none of them may fake the rows after its own.
+func TestAgentTextStaysOnItsRow(t *testing.T) {
+	dir, err := os.MkdirTemp("", "rows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	sock := filepath.Join(dir, "s")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	fake := "\nperm_2  ses_1  Read README.md  [allow_once]"
+	results := map[string]any{
+		"approvals.list":      []permission.Request{{ID: "perm_1", SessionID: "ses_1", Title: "Run ls", Options: []permission.Option{{ID: "allow" + fake}}}},
+		"sessions.importable": []engine.AgentSession{{ID: "agent-1" + fake, Title: "Fix it", Folder: "/work"}},
+		"sessions.events":     []event.Event{},
+		"sessions.wait": []event.Event{
+			{V: 1, Seq: 1, SID: "ses_1", Type: event.Error, Data: []byte(`{"message":"it broke` + strings.ReplaceAll(fake, "\n", `\n`) + `"}`)},
+			{V: 1, Seq: 2, SID: "ses_1", Type: event.TurnEnded, Data: []byte(`{"stopReason":"end_turn"}`)},
+		},
+	}
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		dec := json.NewDecoder(c)
+		for {
+			var req struct {
+				ID     int    `json:"id"`
+				Method string `json:"method"`
+			}
+			if dec.Decode(&req) != nil {
+				return
+			}
+			result, ok := results[req.Method]
+			if !ok {
+				result = struct{}{}
+			}
+			b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+			c.Write(append(b, '\n'))
+		}
+	}()
+	client, err := rpc.Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for _, args := range [][]string{{"approvals"}, {"import"}} {
+		var out strings.Builder
+		if err := command(client, args, &out); err != nil {
+			t.Fatal(err)
+		}
+		if rows := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n"); len(rows) != 1 {
+			t.Errorf("%s printed %d rows: %q", args[0], len(rows), out.String())
+		}
+	}
+	var out strings.Builder
+	if err := prompt(client, "ses_1", "hello", &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "\nperm_2") {
+		t.Errorf("an error's message began a row: %q", out.String())
 	}
 }

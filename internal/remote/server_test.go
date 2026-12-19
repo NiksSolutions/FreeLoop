@@ -164,8 +164,10 @@ func pairOnly(t *testing.T, s *Server, p *phone) {
 // SEC-020: one code takes at most five wrong tries and is then replaced by a new one,
 // and wrong codes are slowed, each pause longer than the one before, rather than
 // closing the window: anything that reaches the port could otherwise keep the user
-// from ever pairing, without knowing the code. While a pause lasts no code is looked
-// at, the right one included. Settings says how many wrong codes were tried.
+// from ever pairing, without knowing the code. While a pause lasts a wrong code is
+// refused and not counted, and the right one still pairs, so wrong codes sent as each
+// pause ends cannot keep the user out either (audit #40). Settings says how many wrong
+// codes were tried.
 func TestWrongPairingCodesDoNotCloseTheWindow(t *testing.T) {
 	_, s, p := started(t)
 	var skew atomic.Int64
@@ -184,7 +186,7 @@ func TestWrongPairingCodesDoNotCloseTheWindow(t *testing.T) {
 		if resp, _ := try("AAAA-BBBB-CCCC-DDDD-EEEE"); resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("wrong code %d: %d", i+1, resp.StatusCode)
 		}
-		resp, out := try(first)
+		resp, out := try("ZZZZ-YYYY-XXXX-WWWW-VVVV")
 		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
 		if resp.StatusCode != http.StatusTooManyRequests || wait < 1 || out["error"] == nil {
 			t.Fatalf("a try during the pause after wrong code %d: %d %v, wait %q", i+1, resp.StatusCode, out, resp.Header.Get("Retry-After"))
@@ -206,12 +208,9 @@ func TestWrongPairingCodesDoNotCloseTheWindow(t *testing.T) {
 	if resp, _ := try(first); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("the replaced code: %d", resp.StatusCode)
 	}
-	if resp, _ := try(st.Pairing.Code); resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("the new code during a pause: %d", resp.StatusCode)
-	}
-	skew.Add(int64(pairPauseMax))
+	// The code shown pairs during the pause that wrong code began.
 	if resp, out := try(st.Pairing.Code); resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("the new code: %d %v", resp.StatusCode, out)
+		t.Fatalf("the new code during a pause: %d %v", resp.StatusCode, out)
 	}
 	if st := s.Status(); st.Pairing == nil || st.Pairing.Phone != "Mine" || st.Pairing.Wrong != pairTries+1 {
 		t.Errorf("after the new code: %+v", st.Pairing)

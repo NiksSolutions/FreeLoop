@@ -207,6 +207,10 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 		c.Write = append(c.Write, extra.Root())
 		e.protectFolder(ctx, extra, &c, true)
 	}
+	// A harness of the user's runs from its folder on this computer, outside any
+	// sandbox, and starts again when the folder changes: a command that could write
+	// it would have its code run unconfined (audit #54).
+	c.Protected = append(c.Protected, e.harnessFolders()...)
 	// What is read in any folder, there too, but not in installed code (OQ-060).
 	c.ProtectedNames, c.Installed = permission.ReadFromSubfolders, environment.InstalledDirs
 	sid := ses.ID

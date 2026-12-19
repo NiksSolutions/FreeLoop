@@ -2,7 +2,13 @@
 # Docker. Ubuntu 22.04 for the oldest common glibc, so the binary runs on it and
 # anything newer; WebKitGTK 4.1 (Wails' gtk3 build tag), which Ubuntu 22.04+,
 # Debian 12+ and Fedora ship. Go and Node are pinned to what the Mac build uses.
-FROM ubuntu:22.04
+# The image is pinned by the digest of its multi-architecture index (amd64 and arm64
+# among it), as every download below is by its SHA-256: it holds apt's keys, the
+# compiler and the libraries the AppImage carries, and the tag alone moves (security
+# audit, 2026-12-14). To move it, read the Docker-Content-Digest header of
+# registry-1.docker.io/v2/library/ubuntu/manifests/22.04, asked with Accept for an OCI
+# image index and a Docker manifest list, and check that the index lists both.
+FROM ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
 
 ENV DEBIAN_FRONTEND=noninteractive
 # The source indexes (deb-src) of the same archive and pockets are fetched with the

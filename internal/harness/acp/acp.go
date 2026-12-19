@@ -141,8 +141,8 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 		mode = permission.ModeAsk
 	}
 	if p.Trusted == nil || !p.Trusted() {
-		if found := repoHooks(p.Env.FS(), h.Preset.RepoHooks); len(found) > 0 {
-			return nil, fmt.Errorf("%s would run this project's hooks by itself, without asking: %s. Trust the project to let them run, or remove them", h.Preset.Name, strings.Join(found, ", "))
+		if err := untrustedHooks(p.Env.FS(), h.Preset); err != nil {
+			return nil, err
 		}
 	}
 	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, env: p.Env, mode: mode, terms: map[string]*terminal{}}
@@ -175,6 +175,15 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 	s.reportOptions(ns.ConfigOptions)
 	s.restoreOptions(ctx)
 	return s, nil
+}
+
+// untrustedHooks refuses to start an agent in a project the user has not trusted
+// while it would run the project's hooks by itself (SEC-006).
+func untrustedHooks(fsys environment.FileSystem, preset config.HarnessPreset) error {
+	if found := repoHooks(fsys, preset.RepoHooks); len(found) > 0 {
+		return fmt.Errorf("%s would run this project's hooks by itself, without asking: %s. Trust the project to let them run, or remove them", preset.Name, strings.Join(found, ", "))
+	}
+	return nil
 }
 
 // repoHooks lists the project's files from which an agent would run hooks by itself
@@ -1569,6 +1578,16 @@ func (s *session) sessionMeta() map[string]any {
 	}
 	claude["options"] = options
 	return map[string]any{"claudeCode": claude}
+}
+
+// hooksOff is what session/fork and session/load carry when only browsing a
+// project the user has not trusted: Claude Code runs none of its hooks as it copies
+// or loads a session there, as sessionMeta tells it for a session (SEC-006).
+func (s *session) hooksOff() map[string]any {
+	if !s.preset.ReportsCalls() || s.p.Trusted != nil && s.p.Trusted() {
+		return nil
+	}
+	return map[string]any{"claudeCode": map[string]any{"options": map[string]any{"settings": map[string]any{"disableAllHooks": true}}}}
 }
 
 // explain turns the protocol's "authentication required" (-32000) into

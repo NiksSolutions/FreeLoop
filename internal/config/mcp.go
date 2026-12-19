@@ -106,6 +106,20 @@ func (s MCPServer) Validate() error {
 			return fieldErr("secrets", "%s must be a keychain:// reference, never a value", k)
 		}
 	}
+	// The fingerprint parts what it hashes with \x00 and \x01, so a value holding one
+	// could pass for two that the user approved, as args ["a\x01b"] for [a, b]
+	// (MCP-005, audit #48).
+	parts := map[string][]string{"command": {s.Command}, "args": s.Args, "url": {s.URL}, "oauthClientId": {s.OAuthClientID}}
+	for field, m := range map[string]map[string]string{"env": s.Env, "secrets": s.Secrets, "headers": s.Headers} {
+		for k, v := range m {
+			parts[field] = append(parts[field], k, v)
+		}
+	}
+	for _, field := range slices.Sorted(maps.Keys(parts)) {
+		if slices.ContainsFunc(parts[field], func(v string) bool { return strings.ContainsAny(v, "\x00\x01") }) {
+			return fieldErr(field, "holds a control character (\\x00 or \\x01) a server's settings cannot hold")
+		}
+	}
 	return nil
 }
 

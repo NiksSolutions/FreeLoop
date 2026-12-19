@@ -43,9 +43,10 @@ const (
 	// pairTries is how many wrong codes one code takes (SEC-020); then a new code
 	// replaces it, and the window stays open.
 	pairTries = 5
-	// After a wrong code no code is looked at for pairPause, doubled with each wrong
-	// code of the window up to pairPauseMax: a guesser can neither try many nor
-	// replace the code faster than the user can type it, and cannot close the window.
+	// After a wrong code, wrong codes are refused uncounted for pairPause, doubled with
+	// each wrong code of the window up to pairPauseMax, while the right one still pairs:
+	// a guesser can neither replace the code faster than the user can type it nor
+	// close the window, and the code's 100 bits are not guessed by sending faster.
 	pairPause    = time.Second
 	pairPauseMax = time.Minute
 	maxBody      = 64 << 10
@@ -101,7 +102,7 @@ type pairing struct {
 	code    string
 	expires time.Time
 	// tries counts the wrong codes sent against this code, wrong those of the window,
-	// and no code is looked at before calm.
+	// and before calm a wrong code is refused uncounted.
 	tries int
 	wrong int
 	calm  time.Time
@@ -259,7 +260,7 @@ func newCode() string {
 	return codeEncoding.EncodeToString(b)[:20]
 }
 
-// pause is how long no code is looked at after the window's wrong-th wrong code.
+// pause is how long wrong codes are refused uncounted after the window's wrong-th one.
 func pause(wrong int) time.Duration {
 	return min(pairPause<<min(wrong-1, 8), pairPauseMax)
 }
@@ -601,13 +602,15 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "another phone is already waiting for this code"})
 		return
 	}
-	if wait := p.calm.Sub(s.now()); wait > 0 {
-		// Not looked at, so it is no try: a guesser gets no more by sending faster.
-		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "wrong codes were sent just now; wait a moment, then send the code Freeloop shows"})
-		return
-	}
 	if subtle.ConstantTimeCompare([]byte(normalCode(body.Code)), []byte(p.code)) != 1 {
+		if wait := p.calm.Sub(s.now()); wait > 0 {
+			// Not counted, so a guesser gets no more by sending faster, nor a new code;
+			// and the right code still pairs during a pause, so wrong codes sent as each
+			// one ends cannot keep the user out (audit #40).
+			w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "wrong codes were sent just now; wait a moment, then send the code Freeloop shows"})
+			return
+		}
 		p.tries++
 		p.wrong++
 		p.calm = s.now().Add(pause(p.wrong))

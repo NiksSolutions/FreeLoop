@@ -63,10 +63,10 @@ func TestImportAndInstallSkills(t *testing.T) {
 		!slices.Equal(status["commit-msg"].Scripts, []string{"scripts/x.sh"}) {
 		t.Fatalf("preview = %+v", cands)
 	}
-	if done, err := e.InstallSkills(ctx, src, []string{"commit-msg"}); err != nil || !slices.Equal(done, []string{"commit-msg"}) {
+	if done, err := e.InstallSkills(ctx, src, previewed(t, e, src, "commit-msg")); err != nil || !slices.Equal(done, []string{"commit-msg"}) {
 		t.Fatalf("install = %v, %v", done, err)
 	}
-	if _, err := e.InstallSkills(ctx, src, []string{"broken"}); err == nil {
+	if _, err := e.InstallSkills(ctx, src, previewed(t, e, src, "broken")); err == nil {
 		t.Error("an invalid skill installed")
 	}
 	installed := filepath.Join(dir, SkillsDir, "commit-msg")
@@ -92,7 +92,7 @@ func TestImportAndInstallSkills(t *testing.T) {
 			t.Errorf("unchanged re-import = %+v", c)
 		}
 	}
-	if done, _ := e.InstallSkills(ctx, src, []string{"commit-msg"}); len(done) != 0 {
+	if done, _ := e.InstallSkills(ctx, src, previewed(t, e, src, "commit-msg")); len(done) != 0 {
 		t.Errorf("an identical skill was rewritten: %v", done)
 	}
 	writeFiles(t, src, map[string]string{"commit-msg/SKILL.md": "---\nname: commit-msg\ndescription: Write commit messages.\n---\nBody v2\n", "commit-msg/new.md": "n"})
@@ -101,7 +101,7 @@ func TestImportAndInstallSkills(t *testing.T) {
 	if len(cands) != 1 || cands[0].Status != "changed" || !slices.Equal(cands[0].Changes, []string{"~ SKILL.md", "+ new.md", "- references/a"}) {
 		t.Fatalf("changed preview = %+v", cands)
 	}
-	e.InstallSkills(ctx, filepath.Join(src, "commit-msg"), []string{"commit-msg"})
+	e.InstallSkills(ctx, filepath.Join(src, "commit-msg"), previewed(t, e, filepath.Join(src, "commit-msg"), "commit-msg"))
 	if _, err := os.Stat(filepath.Join(installed, "references", "a")); !os.IsNotExist(err) {
 		t.Error("a file removed upstream stayed in the store")
 	}
@@ -125,7 +125,7 @@ func TestImportAndInstallSkills(t *testing.T) {
 	if err != nil || len(cands) != 1 || cands[0].Name != "zipped" || cands[0].Status != "new" {
 		t.Fatalf("zip preview = %+v, %v", cands, err)
 	}
-	if _, err := e.InstallSkills(ctx, filepath.Join(zdir, "download.zip"), []string{"zipped"}); err != nil {
+	if _, err := e.InstallSkills(ctx, filepath.Join(zdir, "download.zip"), previewed(t, e, filepath.Join(zdir, "download.zip"), "zipped")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.PreviewSkills(ctx, filepath.Join(zdir, "evil.zip")); err == nil {
@@ -137,4 +137,17 @@ func TestImportAndInstallSkills(t *testing.T) {
 	if list, _ := e.ListSkills(ctx, ""); len(list.Skills) != 1 {
 		t.Errorf("after remove = %+v", list.Skills)
 	}
+}
+
+// previewed is what a preview of src showed of the named skills, for InstallSkills.
+func previewed(t *testing.T, e *Engine, src string, names ...string) map[string]string {
+	t.Helper()
+	cands, _ := e.PreviewSkills(context.Background(), src)
+	seen := map[string]string{}
+	for _, c := range cands {
+		if slices.Contains(names, c.Name) {
+			seen[c.Name] = c.Digest
+		}
+	}
+	return seen
 }

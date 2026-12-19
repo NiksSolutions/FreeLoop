@@ -52,6 +52,9 @@ type SkillCandidate struct {
 	// Diff shows the text changes of a changed skill against the
 	// installed copy, file by file (SKL-006).
 	Diff string `json:"diff,omitempty"`
+	// Digest is of the files previewed; installing takes it back and installs
+	// those files alone (SKL-005).
+	Digest string `json:"digest"`
 }
 
 type bundle struct {
@@ -309,6 +312,7 @@ func digest(files map[string][]byte) string {
 
 // compare fills a candidate's status against the installed copy.
 func (e *Engine) compare(b *bundle) {
+	b.cand.Digest = digest(b.files)
 	if b.cand.Status == "invalid" {
 		return
 	}
@@ -370,10 +374,13 @@ func (e *Engine) PreviewSkills(ctx context.Context, src string) ([]SkillCandidat
 	return out, nil
 }
 
-// InstallSkills copies the named skills from src into the store with their
+// InstallSkills copies the skills seen names from src into the store with their
 // provenance, replacing changed ones; skills already identical are left as
-// they are. It returns the names written.
-func (e *Engine) InstallSkills(ctx context.Context, src string, names []string) ([]string, error) {
+// they are. It returns the names written. Each name's value is the Digest its
+// preview showed: src is read again, and a skill whose files are no longer those,
+// a repository's branch moved on or a folder changed, is refused, not installed
+// unseen (SKL-005, SKL-006).
+func (e *Engine) InstallSkills(ctx context.Context, src string, seen map[string]string) ([]string, error) {
 	bundles, err := e.readSource(src)
 	if err != nil {
 		return nil, err
@@ -381,10 +388,14 @@ func (e *Engine) InstallSkills(ctx context.Context, src string, names []string) 
 	var done []string
 	for i := range bundles {
 		b := &bundles[i]
-		if !slices.Contains(names, b.cand.Name) {
+		want, ok := seen[b.cand.Name]
+		if !ok {
 			continue
 		}
 		e.compare(b)
+		if b.cand.Digest != want {
+			return done, fmt.Errorf("%s changed since it was previewed; preview it again", b.cand.Name)
+		}
 		switch b.cand.Status {
 		case "invalid":
 			return done, fmt.Errorf("%s: %s", b.cand.Name, b.cand.Issue)

@@ -15,6 +15,14 @@ var ErrStalled = errors.New("the provider stopped responding")
 // reply was finished, so what arrived may be only part of it.
 var ErrStreamEnded = errors.New("the provider's stream ended before the reply finished")
 
+// ErrTooLarge is a response that passed MaxResponse.
+var ErrTooLarge = errors.New("the provider's reply passed 256 MB, so it was stopped")
+
+// MaxResponse is how many bytes one response may bring, a stream included. A reply is
+// a few megabytes at most; without a limit an endpoint that never stops sending
+// would grow the app's memory until it fails (audit #39). Tests shorten it.
+var MaxResponse int64 = 256 << 20
+
 // StallTimeout is how long a request may go without a byte. Hosted providers send
 // keep-alives far more often; a local model loading from disk is the slow case,
 // which is why this is minutes. Without it one silent stream would hold its slot
@@ -72,11 +80,22 @@ type stallBody struct {
 	cancel context.CancelCauseFunc
 	timer  *time.Timer
 	idle   time.Duration
+	read   int64
 }
 
 func (b *stallBody) Read(p []byte) (int, error) {
+	if b.read > MaxResponse {
+		return 0, ErrTooLarge
+	}
 	n, err := b.ReadCloser.Read(p)
 	if n > 0 {
+		// Each byte starts the stall timer over, so only a count ends a reply that
+		// never stops (audit #39).
+		if b.read += int64(n); b.read > MaxResponse {
+			b.timer.Stop()
+			b.cancel(ErrTooLarge)
+			return n, ErrTooLarge
+		}
 		b.timer.Reset(b.idle)
 	}
 	if err != nil && err != io.EOF && errors.Is(context.Cause(b.ctx), ErrStalled) {

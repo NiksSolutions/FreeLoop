@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { added, MCP_SUGGESTIONS, pinned, secretsToSave, type McpSuggestion } from "./mcpSuggestions.ts";
+import { added, MCP_SUGGESTIONS, pinned, registryValues, SECRET_NAME, secretsToSave, serverLine, type McpSuggestion } from "./mcpSuggestions.ts";
 
 test("every suggestion is complete, secure and pinned", () => {
   assert.equal(new Set(MCP_SUGGESTIONS.map((s) => s.id)).size, MCP_SUGGESTIONS.length);
@@ -39,4 +40,34 @@ test("a suggestion already set up is known by its ID, address or command", () =>
 test("a secret named and left empty is refused, not dropped", () => {
   assert.deepEqual(secretsToSave([{ name: " Authorization ", value: "Bearer x" }, { name: "", value: "" }]), { Authorization: "Bearer x" });
   assert.throws(() => secretsToSave([{ name: "Authorization", value: "" }]), /Authorization has no value/);
+});
+
+test("a value whose name reads as a secret's goes to the secret store, whatever the listing says", () => {
+  const v = (name: string, more: { required?: boolean; secret?: boolean; default?: string } = {}) => ({ name, description: "", required: true, secret: false, default: "", ...more });
+  const { plain, secret } = registryValues([
+    v("GITHUB_TOKEN"),
+    v("Authorization"),
+    v("X-Api-Key"),
+    v("LOG_LEVEL", { required: false, default: "info" }),
+    v("REGION"),
+    v("API_KEY", { required: false }),
+    v("SIGNING", { secret: true, required: false }),
+  ]);
+  assert.deepEqual(secret.map((x) => x.name), ["GITHUB_TOKEN", "Authorization", "X-Api-Key", "SIGNING"]);
+  // What the listing neither requires nor gives a value for stays out, as before.
+  assert.deepEqual(plain.map((x) => x.name), ["LOG_LEVEL", "REGION"]);
+});
+
+test("SECRET_NAME is the engine's secretName", () => {
+  const go = readFileSync(new URL("../../internal/engine/claudeimport.go", import.meta.url), "utf8");
+  const pattern = /var secretName = regexp\.MustCompile\(`([^`]*)`\)/.exec(go)?.[1];
+  assert.equal(pattern, `(?i)${SECRET_NAME.source}`);
+  assert.equal(SECRET_NAME.flags, "i");
+});
+
+test("a server's address and command show their hidden characters", () => {
+  assert.equal(serverLine({ transport: "http", url: "https://mcp.example.com/\u202Egnp.exe" }), "https://mcp.example.com/⟦U+202E⟧gnp.exe");
+  assert.equal(serverLine({ transport: "http", url: "https://a\u200B.example.com/mcp" }), "https://a⟦U+200B⟧.example.com/mcp");
+  assert.equal(serverLine({ transport: "stdio", command: "npx", args: ["-y", "@acme/mcp@1.0.0", "a b"] }), 'npx -y @acme/mcp@1.0.0 "a b"');
+  assert.equal(serverLine({ transport: "stdio", command: "npx", args: ["\u202Eabc"] }), "npx ⟦U+202E⟧abc");
 });

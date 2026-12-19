@@ -2,7 +2,8 @@ import { visibleCommand } from "./a11y.ts";
 import { optionLabel, formLabel } from "./shortcuts.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EngineService, type AttentionItem, type PermissionRequest } from "./api.ts";
-import { currentOf, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
+import { approvalPlace } from "./approvalSight.ts";
+import { currentOf, keyAnswers, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
 import { since } from "./board.ts";
 import { approvalClock, approvalKey, coveredByDialog, isTextField, keyTime, optionKind } from "./shortcuts.ts";
 import { isPlan } from "./planView.ts";
@@ -184,6 +185,9 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
   useEffect(() => {
     if (!current || busy || req.form || plan) return;
     const onKey = (e: KeyboardEvent) => {
+      // A card out of view, or a key pressed in another request's card, answers
+      // nothing and leaves the key to what it was meant for.
+      if (!box.current || !keyAnswers(e.target, box.current, approvalPlace(box.current) === "shown")) return;
       const now = keyTime(e);
       const key = approvalKey(e, { inField: isTextField(e.target), covered: coveredByDialog(box.current), since: currentSince.current, now });
       const option = key && options.find((o) => optionKind(o.kind) === key.kind);

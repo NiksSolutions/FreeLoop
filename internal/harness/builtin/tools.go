@@ -1,12 +1,15 @@
 package builtin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -107,6 +110,42 @@ func num(desc string) map[string]any  { return map[string]any{"type": "integer",
 func flag(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
 
 // decode unmarshals input and checks that every required string is set.
+// onlyFields refuses a key that is none of v's fields, and two keys for one field,
+// which JSON matches without regard to case. The approval shows the input as it is
+// sent, and a key the tool ignores or overwrites could make it show one change
+// while the tool makes another: old_string and new_string on a write_file that
+// writes its content (GUI-006, SEC-001).
+func onlyFields(m map[string]any, v any) error {
+	t := reflect.TypeOf(v)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Kind() != reflect.Struct {
+		return nil
+	}
+	var names []string
+	for f := range t.Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "-" || !f.IsExported() {
+			continue
+		}
+		names = append(names, cmp.Or(name, f.Name))
+	}
+	seen := map[string]string{}
+	// In order, so a refusal names the same key each time.
+	for _, key := range slices.Sorted(maps.Keys(m)) {
+		i := slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, key) })
+		if i < 0 {
+			return fmt.Errorf("invalid input: unknown field %q", key)
+		}
+		if other, ok := seen[names[i]]; ok {
+			return fmt.Errorf("invalid input: %q and %q are the same field", other, key)
+		}
+		seen[names[i]] = key
+	}
+	return nil
+}
+
 func decode(input json.RawMessage, v any, required ...string) error {
 	if len(input) == 0 || !json.Valid(input) {
 		return errors.New("the tool input is not valid JSON (it may have been cut off)")
@@ -116,6 +155,9 @@ func decode(input json.RawMessage, v any, required ...string) error {
 	}
 	var m map[string]any
 	json.Unmarshal(input, &m)
+	if err := onlyFields(m, v); err != nil {
+		return err
+	}
 	for _, r := range required {
 		if s, ok := m[r].(string); !ok || s == "" {
 			return fmt.Errorf("missing required field %q", r)

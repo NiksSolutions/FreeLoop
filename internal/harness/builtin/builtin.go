@@ -12,6 +12,7 @@ import (
 	stdlog "log"
 	"math/rand/v2"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -690,7 +691,6 @@ func (s *session) runTool(ctx context.Context, c provider.Part, mode permission.
 		return fail(prepErr.Error(), "failed")
 	}
 
-	s.discover(prepared.paths, kind == permission.KindSearch || c.ToolName == "list_dir")
 	d := s.p.Broker.Request(ctx, permission.Context{Mode: mode, Root: s.env.Root()}, permission.Request{
 		SessionID: s.p.SessionID, ToolCallID: c.ToolCallID, Tool: cmp.Or(prepared.permTool, c.ToolName), Kind: kind,
 		Title: title, Input: c.Input, Paths: prepared.paths, Command: prepared.command, Options: prepared.options,
@@ -723,6 +723,11 @@ func (s *session) runTool(ctx context.Context, c provider.Part, mode permission.
 			msg += ": " + d.Reason
 		}
 		return fail(msg+". Do not retry the same call; choose another approach or ask the user.", "failed")
+	}
+	// Only a call the broker allowed finds instruction files: a refused one names a
+	// folder the session may not look into (audit #35).
+	if d.Outcome == permission.Allowed {
+		s.discover(prepared.paths, kind == permission.KindSearch || c.ToolName == "list_dir")
 	}
 
 	s.p.Emit(event.ToolCallUpdate, map[string]any{"toolCallId": c.ToolCallID, "status": "in_progress"})
@@ -826,11 +831,12 @@ func (s *session) systemPrompt(mode permission.Mode) string {
 }
 
 // projectInstructions adds the project's instruction file and those found in the
-// folders a tool call touched.
+// folders a tool call touched. One a deny rule refuses to read is left out, as a
+// search leaves it out (audit #35).
 func (s *session) projectInstructions(sb *strings.Builder) {
 	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
 		// A link that leads out of the project is not followed silently.
-		if !s.env.Contains(name) {
+		if !s.env.Contains(name) || s.hidden(name) {
 			continue
 		}
 		b, err := s.env.FS().ReadFile(name)
@@ -844,8 +850,11 @@ func (s *session) projectInstructions(sb *strings.Builder) {
 	nested := slices.Clone(s.nested)
 	s.mu.Unlock()
 	for _, file := range nested {
+		if !s.env.Contains(file) || s.hidden(file) {
+			continue
+		}
 		b, err := s.env.FS().ReadFile(file)
-		if err != nil || !s.env.Contains(file) {
+		if err != nil {
 			continue
 		}
 		dir := strings.TrimSuffix(file, "/AGENTS.md")
@@ -872,10 +881,14 @@ func folderInstructions(sb *strings.Builder, env environment.Environment, folder
 }
 
 // instructionText is an instruction file as the prompt holds it: trimmed, with
-// Windows' line endings made plain ones.
+// Windows' line endings made plain ones, and a closing tag of its own escaped, so
+// nothing in the file reads as outside its block, to the model or to the window's
+// "What the model sees" (audit #30).
 func instructionText(b []byte) string {
-	return strings.TrimSpace(strings.ReplaceAll(string(b), "\r\n", "\n"))
+	return closingTag.ReplaceAllString(strings.TrimSpace(strings.ReplaceAll(string(b), "\r\n", "\n")), `<\/$1`)
 }
+
+var closingTag = regexp.MustCompile(`(?i)</(\s*project_instructions)`)
 
 const basePrompt = `You are the built-in coding agent of Freeloop, working in the user's project. Help with software engineering tasks: read and search code, make changes, and run commands to check your work.
 

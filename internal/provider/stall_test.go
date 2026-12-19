@@ -1,10 +1,12 @@
 package provider
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -103,5 +105,39 @@ func TestALoadingServerHasLongerForItsFirstByte(t *testing.T) {
 	start = time.Now()
 	if _, err := read(LoadingClient(), "/silent"); !errors.Is(err, ErrStalled) || time.Since(start) < LoadTimeout {
 		t.Errorf("a silent server: %v after %s", err, time.Since(start))
+	}
+}
+
+// Audit #39: a response that never stops ends once it passes MaxResponse, with an error
+// that says why, and is not sent again: every provider's client goes through here.
+func TestAnEndlessResponseEnds(t *testing.T) {
+	defer func(m int64) { MaxResponse = m }(MaxResponse)
+	MaxResponse = 1 << 20
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		chunk := bytes.Repeat([]byte("data: {\"delta\":\"x\"}\n\n"), 1024)
+		for sent := 0; sent < 4<<20; sent += len(chunk) {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
+		}
+	}))
+	defer srv.Close()
+	for name, client := range map[string]*http.Client{"key": KeyClient(), "loading": LoadingClient()} {
+		resp, err := client.Get(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if !errors.Is(err, ErrTooLarge) || n > MaxResponse+64<<10 {
+			t.Errorf("%s: read %d bytes, then %v", name, n, err)
+		}
+	}
+	if !strings.Contains(ErrTooLarge.Error(), "256 MB") {
+		t.Errorf("the error does not say the limit: %v", ErrTooLarge)
+	}
+	if retry, _ := Retryable(ErrTooLarge); retry {
+		t.Error("a reply too large is sent again")
 	}
 }

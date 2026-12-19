@@ -635,6 +635,12 @@ func (s *sessionOptimizer) forAgent(ctx context.Context, command, dir string) st
 		return ""
 	}
 	p := s.probe(ctx, o, false)
+	// The probe can have failed since Rewrite read it, and a failed one has no path:
+	// its folder would be ".", which puts the project's own programs first on PATH
+	// (HRN-019, audit #53).
+	if p.reason != "" || !filepath.IsAbs(p.path) {
+		return ""
+	}
 	exports := []string{"PATH=" + shellQuote(s.bashPath(filepath.Dir(p.path))) + `:"$PATH"`}
 	for _, name := range slices.Sorted(maps.Keys(rw.Env)) {
 		exports = append(exports, name+"="+shellQuote(rw.Env[name]))

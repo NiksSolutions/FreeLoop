@@ -44,6 +44,10 @@ func NewPolicy(home, appDataDir string) *Policy {
 		filepath.Join(home, ".git-credentials"),
 		filepath.Join(home, ".config", "gh"),
 		filepath.Join(home, ".config", "gcloud"),
+		// rclone's remotes and the 1Password CLI's sign-ins, as on Windows (audit #36).
+		filepath.Join(home, ".config", "rclone"),
+		filepath.Join(home, ".config", "op"),
+		filepath.Join(home, ".1password"),
 		filepath.Join(home, ".docker", "config.json"),
 		filepath.Join(home, ".kube"),
 		filepath.Join(home, ".azure"),
@@ -55,6 +59,8 @@ func NewPolicy(home, appDataDir string) *Policy {
 		filepath.Join(lib, "Application Support", "Microsoft Edge"),
 		filepath.Join(lib, "Application Support", "Arc"),
 		filepath.Join(lib, "Application Support", "Firefox"),
+		// 1Password's app and its CLI share their store here.
+		filepath.Join(lib, "Group Containers", "2BUA8C4S2C.com.1password"),
 	}
 	// Linux's equivalents: the keyrings, the browsers' profiles with their cookies and saved
 	// logins, including the Snap and Flatpak copies, and the password managers' stores.

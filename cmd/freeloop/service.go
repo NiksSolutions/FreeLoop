@@ -421,8 +421,8 @@ func (s *EngineService) PreviewSkills(ctx context.Context, src string) ([]engine
 	return s.eng.PreviewSkills(ctx, src)
 }
 
-func (s *EngineService) InstallSkills(ctx context.Context, src string, names []string) ([]string, error) {
-	return s.eng.InstallSkills(ctx, src, names)
+func (s *EngineService) InstallSkills(ctx context.Context, src string, seen map[string]string) ([]string, error) {
+	return s.eng.InstallSkills(ctx, src, seen)
 }
 
 func (s *EngineService) RemoveSkill(name string) error {
@@ -944,12 +944,12 @@ func (s *EngineService) SaveProfileYAML(id, text string) error {
 
 // MergeWorktree and SetProjectWorktreeDefault handle session worktrees
 // (SES-010).
-func (s *EngineService) MergeWorktree(ctx context.Context, sessionID string, confirmed bool) (engine.MergeResult, error) {
-	return s.eng.MergeWorktree(ctx, sessionID, confirmed)
+func (s *EngineService) MergeWorktree(ctx context.Context, sessionID, seen string) (engine.MergeResult, error) {
+	return s.eng.MergeWorktree(ctx, sessionID, seen)
 }
 
 // MergeRisks lists the files a merge would bring in that can run commands.
-func (s *EngineService) MergeRisks(ctx context.Context, sessionID string) ([]string, error) {
+func (s *EngineService) MergeRisks(ctx context.Context, sessionID string) (engine.MergeCheck, error) {
 	return s.eng.MergeRisks(ctx, sessionID)
 }
 
@@ -1459,8 +1459,8 @@ func (s *EngineService) CheckSkillUpdate(ctx context.Context, name string) (engi
 	return s.eng.CheckSkillUpdate(ctx, name)
 }
 
-func (s *EngineService) UpdateSkill(ctx context.Context, name string) error {
-	return s.eng.UpdateSkill(ctx, name)
+func (s *EngineService) UpdateSkill(ctx context.Context, name, seen string) error {
+	return s.eng.UpdateSkill(ctx, name, seen)
 }
 
 func (s *EngineService) RollbackSkill(name string) error {

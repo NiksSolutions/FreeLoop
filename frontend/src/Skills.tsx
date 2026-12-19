@@ -93,7 +93,8 @@ export default function Skills({ projects, providers, configVersion, onConfigCha
   const install = () => {
     if (!preview) return;
     setBusy(true);
-    EngineService.InstallSkills(preview.src, preview.picked)
+    // Each with the files it was previewed with: changed since, it is refused.
+    EngineService.InstallSkills(preview.src, Object.fromEntries(preview.cands.filter((c) => preview.picked.includes(c.name)).map((c) => [c.name, c.digest])))
       .then((done) => {
         setInstalled((done ?? []).length > 0 ? t("skills.installed", { names: joinNames(done ?? []) }) : t("skills.upToDate"));
         setPreview(null);
@@ -144,7 +145,7 @@ export default function Skills({ projects, providers, configVersion, onConfigCha
       });
   };
   const applyUpdate = (name: string) =>
-    EngineService.UpdateSkill(name)
+    EngineService.UpdateSkill(name, update?.name === name ? (update.cand?.digest ?? "") : "")
       .then(() => {
         setUpdate(null);
         load();

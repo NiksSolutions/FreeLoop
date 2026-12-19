@@ -169,16 +169,33 @@ func (o Optimizer) Validate() error {
 		if !varName.MatchString(k) || !strings.HasPrefix(k, prefix) {
 			return fmt.Errorf("env: %q must be a variable name starting with %s", k, prefix)
 		}
+		if othersVar(k) {
+			return fmt.Errorf("env: %s changes how other programs run, so an optimizer cannot set it", k)
+		}
 	}
 	for k, file := range o.DataEnv {
 		if !varName.MatchString(k) || !strings.HasPrefix(k, prefix) {
 			return fmt.Errorf("dataEnv: %q must be a variable name starting with %s", k, prefix)
+		}
+		if othersVar(k) {
+			return fmt.Errorf("dataEnv: %s changes how other programs run, so an optimizer cannot set it", k)
 		}
 		if file == "" || file == "." || file == ".." || file != filepath.Base(file) {
 			return fmt.Errorf("dataEnv: %s must name a file, without a path", k)
 		}
 	}
 	return nil
+}
+
+// othersVar reports a variable that changes how a loader, a shell, git or an
+// interpreter runs. The program's name is the file's to choose, so one named ld, dyld,
+// node, git or bash would pass the prefix rule with LD_PRELOAD, DYLD_INSERT_LIBRARIES,
+// NODE_OPTIONS, GIT_SSH_COMMAND or BASH_ENV (HRN-019, audit #49).
+func othersVar(k string) bool {
+	k = strings.ToUpper(k)
+	return k == "PATH" || k == "ZDOTDIR" || k == "ENV" || slices.ContainsFunc(
+		[]string{"LD_", "DYLD_", "GIT_", "NODE_", "BASH_", "PYTHON", "PERL5", "RUBY", "NPM_CONFIG_"},
+		func(p string) bool { return strings.HasPrefix(k, p) })
 }
 
 // varPrefix is what the names of its variables start with: RTK_ for rtk. PATH,

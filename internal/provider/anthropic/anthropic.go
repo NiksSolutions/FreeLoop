@@ -40,8 +40,11 @@ type Provider struct {
 // New returns a provider for opts.
 func New(opts Options) *Provider {
 	// The harness retries with its own backoff and tells the user
-	// (PRV-010); the SDK's retries would stack under it.
-	ro := []option.RequestOption{option.WithAPIKey(opts.APIKey), option.WithMaxRetries(0)}
+	// (PRV-010); the SDK's retries would stack under it. Only what is configured
+	// here is sent, and only where it says: the SDK would otherwise take an
+	// address, a bearer token, headers or a profile from the app's environment and
+	// the vendor's own files (HRN-008, SEC-004).
+	ro := []option.RequestOption{option.WithoutEnvironmentDefaults(), option.WithAPIKey(opts.APIKey), option.WithMaxRetries(0)}
 	if opts.BaseURL != "" {
 		ro = append(ro, option.WithBaseURL(opts.BaseURL))
 	}

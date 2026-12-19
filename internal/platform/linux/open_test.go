@@ -58,6 +58,20 @@ func TestEditorArgvNeverRunsAFile(t *testing.T) {
 	if got := EditorArgv(dlink); !opens(got, dir) {
 		t.Errorf("a link to a .desktop file: %v", got)
 	}
+	// Audit #21: what a desktop could hand to Wine or Java, or text that is not.
+	for name, body := range map[string]string{"setup.exe": "MZ", "a.msi": "x", "x.lnk": "x", "app.jnlp": "<jnlp/>", "notes": "x", "image.png": "x", "fake.txt": "MZ\x90\x00\x03"} {
+		p := filepath.Join(dir, name)
+		os.WriteFile(p, []byte(body), 0o644)
+		if got := EditorArgv(p); !opens(got, dir) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	for _, name := range []string{"Makefile", "main.GO", ".gitignore", "LICENSE"} {
+		p := write(t, dir, name, 0o644)
+		if got := EditorArgv(p); !opens(got, p) {
+			t.Errorf("%s is text: %v", name, got)
+		}
+	}
 	// Not a file at all, or not there.
 	if got := EditorArgv(dir); !opens(got, filepath.Dir(dir)) {
 		t.Errorf("a folder: %v", got)

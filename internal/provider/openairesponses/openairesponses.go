@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 
@@ -57,6 +58,13 @@ func New(opts Options) *Provider {
 		base = DefaultBaseURL
 	}
 	ro = append(ro, option.WithBaseURL(strings.TrimSuffix(base, "/")+"/"))
+	// The SDK adds OPENAI_ORG_ID, OPENAI_PROJECT_ID and OPENAI_CUSTOM_HEADERS from
+	// the app's environment to every request, wherever it goes, and its switch for
+	// that is internal: they are taken off again, so only what is configured here is
+	// sent (SEC-004).
+	for _, h := range environmentHeaders() {
+		ro = append(ro, option.WithHeaderDel(h))
+	}
 	for k, v := range opts.Headers {
 		ro = append(ro, option.WithHeader(k, v))
 	}
@@ -66,6 +74,17 @@ func New(opts Options) *Provider {
 	}
 	ro = append(ro, option.WithHTTPClient(client))
 	return &Provider{id: opts.ID, client: sdk.NewClient(ro...)}
+}
+
+// environmentHeaders are the headers the SDK takes from the app's environment.
+func environmentHeaders() []string {
+	out := []string{"OpenAI-Organization", "OpenAI-Project"}
+	for _, line := range strings.Split(os.Getenv("OPENAI_CUSTOM_HEADERS"), "\n") {
+		if name, _, ok := strings.Cut(line, ":"); ok {
+			out = append(out, strings.TrimSpace(name))
+		}
+	}
+	return out
 }
 
 func (p *Provider) ID() string          { return p.id }

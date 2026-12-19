@@ -81,8 +81,17 @@ func Install() {
 	})
 }
 
-// SetLocalOnly turns the switch on or off.
-func SetLocalOnly(on bool) { localOnly.Store(on) }
+// SetLocalOnly turns the switch on or off. Turned on, it closes the default
+// transport's idle connections: one kept alive to another host would carry the
+// next request there without a dial, which is where the switch is checked (audit
+// #57). A connection busy with a request, an HTTP/2 one included, is not closed.
+func SetLocalOnly(on bool) {
+	if was := localOnly.Swap(on); on && !was {
+		if t, ok := http.DefaultTransport.(interface{ CloseIdleConnections() }); ok {
+			t.CloseIdleConnections()
+		}
+	}
+}
 
 // LocalOnly reports the switch.
 func LocalOnly() bool { return localOnly.Load() }

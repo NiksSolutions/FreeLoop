@@ -78,6 +78,30 @@ func TestKeyringsBrowsersAndPasswordStoresAreProtected(t *testing.T) {
 	}
 }
 
+// Audit #36: rclone's and 1Password's stores were closed on Windows only.
+func TestRcloneAndOnePasswordAreProtected(t *testing.T) {
+	home := environment.Canonical(t.TempDir())
+	p := NewPolicy(home, filepath.Join(home, ".local", "share", "freeloop"))
+	for _, rel := range []string{
+		".config/rclone/rclone.conf", ".config/op/config", ".1password/config",
+		"Library/Group Containers/2BUA8C4S2C.com.1password/Library/Application Support/1Password/Data/1password.sqlite",
+	} {
+		path := filepath.Join(home, filepath.FromSlash(rel))
+		if p.readRefusal(path) == "" {
+			t.Errorf("%s is readable", rel)
+		}
+		if p.writeRefusal([]string{filepath.Join(home, "repo")}, path) == "" {
+			t.Errorf("%s is writable", rel)
+		}
+	}
+	// Neighbours stay open.
+	for _, rel := range []string{".config/opencode/x", ".1password-notes", "Library/Group Containers/other/x"} {
+		if why := p.readRefusal(filepath.Join(home, filepath.FromSlash(rel))); why != "" {
+			t.Errorf("%s refused: %s", rel, why)
+		}
+	}
+}
+
 // Windows' credential stores, DPAPI's keys and the browsers under AppData are closed
 // on every system, and so are the ones under a moved %APPDATA% (NFR-XPLAT-003).
 func TestWindowsSecretsAreProtected(t *testing.T) {

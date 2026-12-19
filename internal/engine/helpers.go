@@ -439,6 +439,17 @@ func (e *Engine) startHelper(ctx context.Context, parentID string, hr harness.He
 		model = e.profileModel(prof)
 	}
 	req.Mode, req.chosenMode = string(mode), chosen && mode == next.Mode
+	// An external agent's own tools do not pass through the app, so in plan mode only
+	// its own plan mode keeps it read-only, as for a review (HRN-023, audit #51).
+	if mode == permission.ModePlan && prof.Harness != "" && prof.Harness != builtin.ID {
+		preset, err := e.runnablePreset(prof.Harness)
+		if err != nil {
+			return session.Session{}, err
+		}
+		if preset.Modes[string(permission.ModePlan)] == "" {
+			return session.Session{}, fmt.Errorf("%s has no read-only mode the app can set, so it cannot be a helper in plan mode; add a plan entry to its preset's modes", preset.Name)
+		}
+	}
 	// Before the user is asked: a start that may not happen asks nothing.
 	if err := e.helperRoom(ctx, parent.ID, profileID); err != nil {
 		return session.Session{}, err

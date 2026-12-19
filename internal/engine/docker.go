@@ -213,8 +213,12 @@ func (e *Engine) gitMounts(ctx context.Context, host *environment.Local, opts *e
 	common = strings.TrimSpace(common)
 	own, _ := git(ctx, host, "rev-parse", "--path-format=absolute", "--git-dir")
 	own = strings.TrimSpace(own)
-	// A planted .git must not mount another repository into the container.
+	// A planted .git must not mount another repository into the container, and is
+	// read-only there whole, as the sandbox closes it: the container could otherwise
+	// write the repository's own config and hooks, which outlast the planted file
+	// (audit #50).
 	if movedCommonDir(ctx, host) || plantedGitFile(host, own) {
+		opts.ReadOnly = append(opts.ReadOnly, filepath.Join(host.Root(), ".git"))
 		return
 	}
 	if !environment.Within(common, opts.Root) && !slices.ContainsFunc(opts.Mounts, func(m string) bool { return environment.Within(common, m) }) {

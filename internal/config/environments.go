@@ -56,8 +56,8 @@ type Environment struct {
 	RemoteDir string `yaml:"remoteDir,omitempty" json:"remoteDir"`
 	// SSHAgent false keeps SSH_AUTH_SOCK from the commands, agents and terminals of
 	// a local environment, so they cannot use the user's SSH keys (git over SSH
-	// then needs another way in). Unset is true. Only taking access away, it is not
-	// part of what an approval covers.
+	// then needs another way in). Unset is true. An approval covers it when false,
+	// so taking the line out asks again.
 	SSHAgent *bool `yaml:"sshAgent,omitempty" json:"sshAgent"`
 }
 
@@ -75,12 +75,16 @@ func (e Environment) Fingerprint() string {
 			Env, Secrets                                          map[string]string
 		}{e.ID, e.Kind, e.DefaultMode, e.Setup, e.Health, e.Host, e.RemoteDir, e.Env, e.Secrets})
 	}
+	// The SSH agent kept away is in only when it is, so that an environment that shares
+	// it keeps the approval it has, and one that stops keeping it away asks again
+	// (audit #47).
 	return commandFingerprint("environment", struct {
 		ID, Kind, DefaultMode, Image, Setup, Health string
 		Devcontainer                                bool
 		Env, Secrets                                map[string]string
 		Sandbox                                     *Sandbox
-	}{e.ID, e.Kind, e.DefaultMode, e.Image, e.Setup, e.Health, e.Devcontainer, e.Env, e.Secrets, e.Sandbox})
+		NoSSHAgent                                  bool `json:",omitempty"`
+	}{e.ID, e.Kind, e.DefaultMode, e.Image, e.Setup, e.Health, e.Devcontainer, e.Env, e.Secrets, e.Sandbox, !e.ShareSSHAgent()})
 }
 
 // Sandbox is how a local environment's commands are confined.

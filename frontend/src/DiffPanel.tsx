@@ -180,10 +180,11 @@ export default function DiffPanel({ session, gitKey, agentEdits, onReview, onErr
                 disabled={busy}
                 onClick={() =>
                   act(
-                    EngineService.MergeRisks(session.id).then(async (risky) => {
-                      const list = risky ?? [];
+                    EngineService.MergeRisks(session.id).then(async (check) => {
+                      const list = check.files ?? [];
                       if (list.length > 0 && !(await ask(t("diff.merge.risky", { files: list.join("\n") })))) return;
-                      const r = await EngineService.MergeWorktree(session.id, list.length > 0);
+                      // What was confirmed is that commit's files: the engine merges it alone.
+                      const r = await EngineService.MergeWorktree(session.id, list.length > 0 ? check.commit : "");
                       setMerged(r.message);
                       setMerging(false);
                     }),

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentOf, editPreview, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
+import { currentOf, editPreview, keyAnswers, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
 
 const r = (id: string, at: string) => ({ requestId: id, createdAt: at });
 
@@ -41,4 +41,18 @@ test("only an edit call's input reads as a change to a file", () => {
   assert.equal(proposedEdit("other", { channel: "dev", content: "hello" }), null);
   assert.equal(proposedEdit(undefined, { path: "a", content: "x" }), null);
   assert.equal(proposedEdit("edit", { path: "a" }), null);
+});
+
+test("an approval key answers the current request only on screen, and not from another request's card", () => {
+  const card = {};
+  const other = {};
+  const inside = (home: unknown) => ({ closest: (s: string) => (s === ".attention-request" ? home : null) });
+  assert.equal(keyAnswers(inside(null), card, true), true);
+  assert.equal(keyAnswers(null, card, true), true);
+  assert.equal(keyAnswers(inside(card), card, true), true);
+  // ⌘↩ in another request's note meant that request.
+  assert.equal(keyAnswers(inside(other), card, true), false);
+  // A card out of view takes no key.
+  assert.equal(keyAnswers(inside(card), card, false), false);
+  assert.equal(keyAnswers(null, card, false), false);
 });

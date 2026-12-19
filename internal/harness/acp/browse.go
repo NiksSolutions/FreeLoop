@@ -26,13 +26,22 @@ type Browser struct {
 	s *session
 }
 
-// Browse starts the agent. The caller closes the Browser.
-func (h Harness) Browse(ctx context.Context, env environment.Environment) (*Browser, error) {
+// Browse starts the agent. In a project the user has not trusted it refuses to
+// start while the agent would run the project's hooks by itself, and Claude Code is
+// told to run none as it copies or loads a session there, as for a session
+// (SEC-006). The caller closes the Browser.
+func (h Harness) Browse(ctx context.Context, env environment.Environment, trusted bool) (*Browser, error) {
 	sp, ok := env.(environment.Spawner)
 	if !ok {
 		return nil, errors.New("acp: this environment cannot start processes")
 	}
-	s := &session{preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, env: env, browsing: true, terms: map[string]*terminal{}}
+	if !trusted {
+		if err := untrustedHooks(env.FS(), h.Preset); err != nil {
+			return nil, err
+		}
+	}
+	p := harness.Params{Trusted: func() bool { return trusted }}
+	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, env: env, browsing: true, terms: map[string]*terminal{}}
 	ctx, cancel := context.WithTimeout(ctx, StartTimeout)
 	defer cancel()
 	if _, err := s.start(ctx, sp); err != nil {
@@ -85,7 +94,7 @@ func (b *Browser) CanFork() bool { return b.s.caps.SessionCapabilities.Fork != n
 
 // Fork copies a session in the agent's own store and returns the copy's ID.
 func (b *Browser) Fork(ctx context.Context, id string) (string, error) {
-	res, err := b.s.conn.UnstableForkSession(ctx, sdk.UnstableForkSessionRequest{SessionId: sdk.SessionId(id), Cwd: b.s.env.Root()})
+	res, err := b.s.conn.UnstableForkSession(ctx, sdk.UnstableForkSessionRequest{SessionId: sdk.SessionId(id), Cwd: b.s.env.Root(), Meta: b.s.hooksOff()})
 	if err != nil {
 		return "", fmt.Errorf("%s: copy the session: %w", b.s.preset.Name, err)
 	}
@@ -103,7 +112,7 @@ func (b *Browser) Replay(ctx context.Context, id string, emit func(event.Type, m
 		s.replay = nil
 		s.mu.Unlock()
 	}()
-	if _, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), McpServers: s.mcpServers()}); err != nil {
+	if _, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), McpServers: s.mcpServers(), Meta: s.hooksOff()}); err != nil {
 		return fmt.Errorf("%s: load the session: %w", s.preset.Name, err)
 	}
 	return nil

@@ -5,7 +5,7 @@ import { ask } from "./ask.ts";
 import { Browser } from "@wailsio/runtime";
 import { EngineService, type MCPServer, type MCPServerInfo, type RegistryOption, type RegistryServer } from "./api.ts";
 import McpRegistry from "./McpRegistry.tsx";
-import { added as alreadyAdded, AUTH_HEADER, MCP_SUGGESTIONS, secretsToSave, type McpSuggestion } from "./mcpSuggestions.ts";
+import { added as alreadyAdded, AUTH_HEADER, MCP_SUGGESTIONS, registryValues, secretsToSave, serverLine, type McpSuggestion } from "./mcpSuggestions.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 
@@ -63,10 +63,11 @@ function toForm(s?: MCPServerInfo): Form {
 }
 
 // registryForm fills in the add-server form from a registry's listing. Values it
-// marks secret become secrets to fill in, which go to the system's secret store.
+// marks secret, or whose names read as a secret's (registryValues), become secrets to
+// fill in, which go to the system's secret store. One only its name marks keeps the
+// listing's value, so a name taken for a secret's by mistake loses nothing.
 export function registryForm(server: RegistryServer, option: RegistryOption): Form {
-  const plain = (option.transport === "http" ? (option.headers ?? []) : (option.variables ?? [])).filter((v) => !v.secret && (v.required || v.default));
-  const secret = (option.transport === "http" ? (option.headers ?? []) : (option.variables ?? [])).filter((v) => v.secret);
+  const { plain, secret } = registryValues((option.transport === "http" ? option.headers : option.variables) ?? []);
   const sep = option.transport === "http" ? ": " : "=";
   return {
     ...toForm(),
@@ -78,7 +79,7 @@ export function registryForm(server: RegistryServer, option: RegistryOption): Fo
     url: option.url,
     env: option.transport === "http" ? "" : plain.map((v) => `${v.name}${sep}${v.default}`).join("\n"),
     headers: option.transport === "http" ? plain.map((v) => `${v.name}${sep}${v.default}`).join("\n") : "",
-    added: secret.map((v) => ({ name: v.name, value: "" })),
+    added: secret.map((v) => ({ name: v.name, value: v.secret ? "" : v.default })),
   };
 }
 
@@ -131,12 +132,6 @@ function approvalValues(s: MCPServerInfo): string[] {
     ...(s.secretNames ?? []).map((n) => t("mcp.approve.secret", { name: n })),
     ...(http && s.oauthClientId ? [t("mcp.approve.oauthClient", { id: visibleCommand(s.oauthClientId) })] : []),
   ];
-}
-
-// commandLine shows what a stdio server runs, quoting arguments with spaces, with
-// control and invisible characters shown (visibleCommand).
-function commandLine(s: MCPServer): string {
-  return visibleCommand([s.command, ...(s.args ?? [])].map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" "));
 }
 
 // The states a server reports, as their words; others (sign_in has its own) show as given.
@@ -344,7 +339,7 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
                 {s.signedIn && <span className="muted"> · {t("mcp.signedIn")}</span>}
                 {!s.enabled && <span className="muted"> · {t("mcp.offByDefault")}</span>}
               </div>
-              <code className="mcp-cmd">{s.transport === "http" ? s.url : commandLine(s)}</code>
+              <code className="mcp-cmd">{serverLine(s)}</code>
               {s.source && <div className="muted">{t("mcp.importedFrom", { source: s.source })}</div>}
               {s.status.state === "running" && (
                 <details>
@@ -379,7 +374,7 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
               {s.needsApproval && (
                 <div className="banner warn mcp-approve">
                   <strong>{t("mcp.approve.title")}</strong> {s.transport === "http" ? t("mcp.approve.connect") : t("mcp.approve.run")}
-                  <pre>{s.transport === "http" ? s.url : commandLine(s)}</pre>
+                  <pre>{serverLine(s)}</pre>
                   {approvalValues(s).length > 0 && (
                     <>
                       <div className="muted">{t(s.transport === "http" ? "mcp.approve.withHeaders" : "mcp.approve.withVariables")}</div>

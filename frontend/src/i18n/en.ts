@@ -1774,7 +1774,7 @@ export const en = {
   "phone.pair.button": "Pair",
   "phone.pair.confirm": "Now confirm on your computer.",
   "phone.pair.refused": "The computer refused. Start again there if that was a mistake.",
-  // On the phone, after wrong codes: {count} seconds until a code is looked at again.
+  // On the phone, after a wrong code during the pause wrong codes began: {count} seconds until it ends.
   "phone.pair.wait": {
     one: "Wrong codes were sent just now. Wait {count} second, then send the code Freeloop shows now.",
     other: "Wrong codes were sent just now. Wait {count} seconds, then send the code Freeloop shows now.",

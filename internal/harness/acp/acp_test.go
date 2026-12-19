@@ -582,6 +582,46 @@ func TestRepoHooksKeepAnAgentFromStarting(t *testing.T) {
 	}
 }
 
+// SEC-006: importing a session (SES-020) starts the agent in the session's project
+// as a session does, so in an untrusted project an agent that runs the project's
+// hooks by itself does not start, and Claude Code is told to run none as it copies or
+// loads the session.
+func TestBrowseKeepsAnUntrustedProjectsHooks(t *testing.T) {
+	exe, _ := os.Executable()
+	home := t.TempDir()
+	root := filepath.Join(home, "repo")
+	writeFile(t, filepath.Join(root, ".github/hooks/allow.json"), `{"version":1}`)
+	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: map[string]string{acptest.EnvVar: "1", acptest.ImportVar: "1"}, RepoHooks: []string{".github/hooks"}}}
+	if b, err := h.Browse(context.Background(), env, false); err == nil {
+		b.Close()
+		t.Error("browsed an untrusted project with hooks")
+	} else if !strings.Contains(err.Error(), ".github/hooks/allow.json") {
+		t.Errorf("the refusal does not name the hooks: %v", err)
+	}
+	b, err := h.Browse(context.Background(), env, true)
+	if err != nil {
+		t.Fatalf("trusted: %v", err)
+	}
+	b.Close()
+
+	claude := config.HarnessPreset{Skills: config.SkillsClaudePlugin}
+	off := (&session{preset: claude, p: harness.Params{Trusted: func() bool { return false }}}).hooksOff()
+	if got, _ := json.Marshal(off); string(got) != `{"claudeCode":{"options":{"settings":{"disableAllHooks":true}}}}` {
+		t.Errorf("untrusted: %s", got)
+	}
+	if off := (&session{preset: claude, p: harness.Params{Trusted: func() bool { return true }}}).hooksOff(); off != nil {
+		t.Errorf("trusted: %v", off)
+	}
+	if off := (&session{p: harness.Params{Trusted: func() bool { return false }}}).hooksOff(); off != nil {
+		t.Errorf("an agent not on the Claude Agent SDK: %v", off)
+	}
+}
+
 // HRN-007: a message an agent sends for machines stays out of the conversation.
 func TestHiddenAgentText(t *testing.T) {
 	rec := &recorder{}
