@@ -106,11 +106,11 @@
   line-height: 1.45;
 }
 
+/* A long line wraps in the panel's width rather than scrolling sideways, which hid
+   the start of the line numbers and the end of every change. */
 .diff-line {
   display: grid;
-  grid-template-columns: 3.2em 3.2em max-content;
-  min-width: 100%;
-  width: max-content;
+  grid-template-columns: 3.2em 3.2em minmax(0, 1fr);
 }
 
 .diff-no {
@@ -120,9 +120,12 @@
   user-select: none;
 }
 
+/* Indentation is kept; a wrapped line goes on under the code, past its + or -. */
 .diff-text {
-  white-space: pre;
-  padding-right: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0 8px 0 1ch;
+  text-indent: -1ch;
 }
 
 .diff-line.diff-add {
@@ -141,6 +144,7 @@
 .diff-line.diff-hunk .diff-text,
 .diff-line.diff-meta .diff-text {
   padding-left: 4px;
+  text-indent: 0;
 }
 
 .commit-message {

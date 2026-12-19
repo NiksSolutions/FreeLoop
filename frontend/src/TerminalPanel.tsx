@@ -211,8 +211,11 @@ function TerminalView({ id, onError }: { id: string; onError: (err: unknown) => 
       if (shownTo >= 0) show(out);
       else early.push(out);
     });
+    // Closed before the screen came: xterm's disposed renderer throws on a fit.
+    let gone = false;
     EngineService.TerminalScreen(id)
       .then((scr) => {
+        if (gone) return;
         shownTo = scr.offset;
         show(scr);
         early.forEach(show);
@@ -222,6 +225,7 @@ function TerminalView({ id, onError }: { id: string; onError: (err: unknown) => 
       .catch(failed);
     const input = term.onData((d) => EngineService.WriteTerminal(id, d).catch(() => {}));
     return () => {
+      gone = true;
       off();
       input.dispose();
       observer.disconnect();

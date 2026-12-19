@@ -3241,7 +3241,8 @@ await step("a run works on two issues at once and merges them", async () => {
   check("the run's own session and the merge session stay", rows().some((r) => r.includes("AFK run: pile")) && rows().some((r) => /Merge 00[89]/.test(r)), rows().filter((r) => /AFK|Merge/.test(r)).map((r) => r.slice(0, 40)).join(" | "));
   // An archived session still opens from its card, to read.
   withText("button", "Open its session", card("008")).click();
-  const opened = await until("the archived session", () => /AFK 008/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane(), 8000).catch(() => null);
+  // Its title comes before its transcript: wait for the run's note in it too.
+  const opened = await until("the archived session", () => /AFK 008/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane().textContent.includes("Started by an AFK run") && activePane(), 8000).catch(() => null);
   check("a card opens its archived session", !!opened && opened.textContent.includes("Started by an AFK run"), activePane().querySelector(".session-titleline h2")?.textContent);
 
   // QA done on both, so nothing of this run is left in Needs attention for what follows.
@@ -3308,6 +3309,13 @@ await step("the Diff tab draws a trusted project's changed files", async () => {
   const failed = document.querySelector(".pane-failed");
   check("the Diff tab lists the changed files", !failed && all(".diff-files li").length > 0, failed?.textContent.slice(0, 300) ?? document.querySelector("#panel-body")?.textContent.slice(0, 200));
   check("and offers a second agent's review, with a profile chosen", !failed && !!document.querySelector(".agent-review select")?.value, failed?.textContent.slice(0, 120) ?? document.querySelector(".agent-review")?.textContent.slice(0, 160));
+  // A long line wraps in the panel rather than scrolling the diff sideways, which hid
+  // the start of the line numbers and the end of each change.
+  document.querySelector(".diff-files .diff-path")?.click();
+  const text = await until("a file's diff", () => document.querySelector(".diff-view .diff-line.diff-add .diff-text, .diff-view .diff-line.diff-ctx .diff-text"), 8000).catch(() => null);
+  if (text) text.textContent += " " + "wrapped".repeat(200) + " and the end of it";
+  const view = document.querySelector(".diff-view");
+  check("a long line in a diff wraps, and the diff does not scroll sideways", !!text && view.scrollWidth <= view.clientWidth + 1 && text.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(text).lineHeight), view && `${view.scrollWidth} in ${view.clientWidth}`);
   withText(".panel-tabs [role=tab]", "Approvals")?.click();
 });
 
