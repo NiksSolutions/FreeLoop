@@ -211,7 +211,7 @@ func recorded(t *testing.T, e *Engine, parent, sid string, want []string) bool {
 	t.Helper()
 	var states []string
 	told := false
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for {
 		states, told = nil, false
 		for _, d := range helperEvents(t, e, parent) {
@@ -238,7 +238,7 @@ func recorded(t *testing.T, e *Engine, parent, sid string, want []string) bool {
 // until waits for ok.
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for !ok() {
 		if time.Now().After(deadline) {
 			t.Fatalf("waited too long for %s", what)

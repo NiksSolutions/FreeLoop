@@ -48,7 +48,7 @@ func waitIdle(t *testing.T, ch <-chan event.Event, sids ...string) {
 	for _, s := range sids {
 		left[s] = true
 	}
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testWait)
 	for len(left) > 0 {
 		select {
 		case ev := <-ch:

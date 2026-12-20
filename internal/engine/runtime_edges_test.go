@@ -43,7 +43,7 @@ func typesOf(evs []event.Event) []string {
 // waitNotBusy waits for a session's runtime to let go of its last turn.
 func waitNotBusy(t *testing.T, e *Engine, sid string) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(testWait); ; time.Sleep(5 * time.Millisecond) {
 		e.mu.Lock()
 		r := e.runtimes[sid]
 		e.mu.Unlock()

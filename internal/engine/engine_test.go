@@ -48,7 +48,7 @@ func next(t *testing.T, ch <-chan event.Event) event.Event {
 	select {
 	case ev := <-ch:
 		return ev
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("no event published")
 		return event.Event{}
 	}
@@ -184,10 +184,15 @@ func TestCloseEndsSubscriptions(t *testing.T) {
 	cancel() // must not panic
 }
 
+// testWait is how long a helper waits for what a test expects to happen. It is no
+// budget: what happens ends the wait at once, and the tests run in parallel, on CI's
+// Windows runner too, where 10 s was once not enough for a turn.
+const testWait = time.Minute
+
 // waitFor reads events until one matches or the deadline passes.
 func waitFor(t *testing.T, ch <-chan event.Event, match func(event.Event) bool) event.Event {
 	t.Helper()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(testWait)
 	for {
 		select {
 		case ev := <-ch:

@@ -17,7 +17,7 @@ import (
 // after its turn_ended.
 func waitTurnOver(t *testing.T, e *Engine, sid string) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); e.turnRunning(sid); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(testWait); e.turnRunning(sid); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("%s is still in a turn", sid)
 		}
