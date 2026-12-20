@@ -45,6 +45,7 @@ func tarGz(t *testing.T, files map[string]string) []byte {
 }
 
 func TestProgramFromArchive(t *testing.T) {
+	t.Parallel()
 	got, err := programFromArchive(tarGz(t, map[string]string{"./rtk": "the program", "README.md": "x"}), "rtk")
 	if err != nil || string(got) != "the program" {
 		t.Errorf("got %q, %v", got, err)
@@ -63,6 +64,7 @@ func TestProgramFromArchive(t *testing.T) {
 // The download is kept only when it is the build the app knows, and goes only
 // into the app's own folder.
 func TestInstallOptimizerChecksTheDownload(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -117,6 +119,7 @@ func TestInstallOptimizerChecksTheDownload(t *testing.T) {
 }
 
 func TestAgentsThatTakeAnOptimizer(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	if e.agentTakesOptimizer("claude-code", config.Environment{}) {
@@ -137,6 +140,7 @@ func TestAgentsThatTakeAnOptimizer(t *testing.T) {
 // The plugin's hook is the only thing written for the agent, and only where it can
 // work; it names this session.
 func TestPluginCarriesTheOptimizerHook(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	e.hookProgram = "/app/free loop"

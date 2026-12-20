@@ -8,6 +8,7 @@ import (
 
 // Tags are cleaned, kept in the index, and survive a restart (SES-013).
 func TestTags(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

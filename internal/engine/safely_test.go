@@ -11,6 +11,7 @@ import (
 
 // NFR-REL-003: a bug in background work is logged with its stack and kept to itself,
 // as one in a turn is: the app and every other session go on.
+// Serial: it reads the process's log.
 func TestABackgroundPanicIsKeptToItself(t *testing.T) {
 	e := openTest(t, t.TempDir())
 	defer e.Close()

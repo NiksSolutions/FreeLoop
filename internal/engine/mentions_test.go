@@ -14,6 +14,7 @@ import (
 )
 
 func TestMentionPaths(t *testing.T) {
+	t.Parallel()
 	got := mentionPaths(`@a.go, see @"docs/my notes.md" and mail me@example.com; again @a.go. (@b/c.ts)` + "\n@d")
 	want := []string{"a.go", "docs/my notes.md", "d"}
 	if !reflect.DeepEqual(got, want) {
@@ -22,6 +23,7 @@ func TestMentionPaths(t *testing.T) {
 }
 
 func TestEmbedMentions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -67,6 +69,7 @@ func TestEmbedMentions(t *testing.T) {
 }
 
 func TestContextLimit(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	p, err := e.SaveProvider(SaveProviderRequest{Name: "Work", Type: "openai_compat", Preset: "custom", BaseURL: "http://127.0.0.1:1/v1"})
@@ -121,6 +124,7 @@ func TestContextLimit(t *testing.T) {
 }
 
 func TestModelFlags(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	p, err := e.SaveProvider(SaveProviderRequest{Name: "Local", Type: "ollama", BaseURL: "http://127.0.0.1:1"})

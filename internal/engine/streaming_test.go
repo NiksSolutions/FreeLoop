@@ -57,6 +57,7 @@ func (p *pacedProvider) Stream(ctx context.Context, _ provider.ChatRequest) (<-c
 // within 50 ms of arriving from the provider. The window's own drawing is on top and
 // is measured by hand in the packaged app.
 func TestStreamedWordsArriveQuickly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

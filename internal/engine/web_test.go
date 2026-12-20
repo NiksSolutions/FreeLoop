@@ -68,6 +68,7 @@ func TestWebFetch(t *testing.T) {
 
 // web_search uses the configured endpoint, with the key from the Keychain.
 func TestWebSearch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -101,6 +102,7 @@ func TestWebSearch(t *testing.T) {
 // Every fetch asks, "Allow always" covers that exact address only, plan
 // mode refuses, and a to-do list asks nothing and reaches the transcript.
 func TestWebToolsThroughTheBroker(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

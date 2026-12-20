@@ -83,6 +83,7 @@ func TestGitForWindowsInstall(t *testing.T) {
 // The installer runs silently into the user's own Programs folder, which it would
 // not choose by itself when silent.
 func TestGitInstallerArgv(t *testing.T) {
+	t.Parallel()
 	got := gitInstallerArgv(`C:\Users\a\AppData\Local\freeloop\tools\Git.exe`, `C:\Users\a\AppData\Local`)
 	for _, want := range []string{"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", `/DIR=C:\Users\a\AppData\Local\Programs\Git`} {
 		if !slices.Contains(got, want) {

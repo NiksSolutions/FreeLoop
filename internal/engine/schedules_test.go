@@ -14,6 +14,7 @@ import (
 // A due schedule starts one tagged session with its prompt, records the
 // run, and does not run again until its next time (SES-012).
 func TestSchedules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

@@ -20,6 +20,7 @@ import (
 )
 
 func TestParseStatus(t *testing.T) {
+	t.Parallel()
 	st := parseStatus("# branch.oid 1234abcd\n# branch.head feature/x\n# branch.upstream origin/feature/x\n1 .M N... 100644 100644 100644 a b go.mod\n? new.txt\n")
 	if !st.Repo || st.Head != "1234abcd" || st.Branch != "feature/x" || st.Dirty != 2 {
 		t.Errorf("status = %+v", st)
@@ -52,6 +53,7 @@ func gitRepo(t *testing.T) string {
 }
 
 func TestGitAgainstARealRepo(t *testing.T) {
+	t.Parallel()
 	dir := gitRepo(t)
 	home := t.TempDir()
 	env, err := environment.NewLocal(environment.LocalOptions{Root: dir, Guard: permission.NewPolicy(home, filepath.Join(home, "d")).Guard(dir)})
@@ -342,6 +344,7 @@ func TestAnUnreadDiffCommitIsRecordedWithoutARuntime(t *testing.T) {
 // OQ-046: the query a git asks of its system config, here a stand-in for Git for
 // Windows' file, prints what systemGitFrom reads; a missing file sets nothing.
 func TestSystemGitConfigReadByGit(t *testing.T) {
+	t.Parallel()
 	dir := gitRepo(t)
 	home := t.TempDir()
 	env, err := environment.NewLocal(environment.LocalOptions{Root: dir, Guard: permission.NewPolicy(home, filepath.Join(home, "d")).Guard(dir)})

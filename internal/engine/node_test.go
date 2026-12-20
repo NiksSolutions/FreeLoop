@@ -189,6 +189,7 @@ func login(e *Engine, l loginNode) {
 // the app's; without either, it says what is there and what it needs, and that the
 // app can download one.
 func TestAgentNode(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	if l := parseLoginNode("npx\nv18.19.1\n"); !l.npx || l.version != "v18.19.1" || l.major != 18 {
@@ -259,6 +260,7 @@ func TestAgentNode(t *testing.T) {
 // command, on the app's Node.js when the agent runs on it, without starting the
 // agent; an error that says the agent is not signed in offers it.
 func TestSignInAgent(t *testing.T) {
+	t.Parallel()
 	if goruntime.GOOS == "windows" {
 		t.Skip("the sign-in command here is a POSIX shell's")
 	}
@@ -335,6 +337,7 @@ func TestSignInAgent(t *testing.T) {
 // app's own on this machine, not from the project, whose .npmrc and node_modules npx
 // would otherwise take. Other agents, and any agent in a container, start as before.
 func TestAnAgentNpxStartsRunsFromTheAppsFolder(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	project := t.TempDir()

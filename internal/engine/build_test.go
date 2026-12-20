@@ -12,6 +12,7 @@ import (
 // whether they run the same code: the one the build task linked in, else Go's own
 // record, with a mark when the files had changes that were not committed.
 func TestBuildSaysItsCommit(t *testing.T) {
+	t.Parallel()
 	vcs := func(rev, modified string) []debug.BuildSetting {
 		return []debug.BuildSetting{{Key: "vcs.revision", Value: rev}, {Key: "vcs.modified", Value: modified}}
 	}

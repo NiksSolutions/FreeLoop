@@ -12,6 +12,7 @@ import (
 // NFR-PERF-004, the engine's share: ten sessions that each ran a turn and
 // went idle keep little heap and no goroutines per session. The whole app,
 // window included, is measured by scripts/memcheck.sh (make memcheck).
+// Serial: it measures the whole process's memory.
 func TestIdleSessionsMemory(t *testing.T) {
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())

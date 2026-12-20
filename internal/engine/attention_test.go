@@ -14,6 +14,7 @@ import (
 // the list alone; a session whose turn failed is listed with its error until
 // it is dismissed.
 func TestAttentionListsWaitingAndFailedSessions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

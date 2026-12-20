@@ -15,6 +15,7 @@ import (
 )
 
 func TestProblemReportCarriesWhatAnIssueNeedsAndNoSecrets(t *testing.T) {
+	t.Parallel()
 	dir, home := t.TempDir(), t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: home, Dev: true, WatchInterval: -1,
 		SystemInfo: func() string { return "macOS 15.1 (24B83), Mac15,3, Apple M3, 16 GB" }})
@@ -78,12 +79,18 @@ func TestProblemReportCarriesWhatAnIssueNeedsAndNoSecrets(t *testing.T) {
 // stand, so an app that seems stuck can be seen from its report; without addresses
 // or values, and within a bound.
 func TestProblemReportSaysWhatTheAppIsDoing(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
-	started, release := make(chan struct{}), make(chan struct{})
+	// Many parked at one place, so their group comes first: the report is bounded and
+	// holds every goroutine of the process, other tests' too.
+	release := make(chan struct{})
 	defer close(release)
-	go parkedForTheReport(started, release)
-	<-started
+	for range 50 {
+		started := make(chan struct{})
+		go parkedForTheReport(started, release)
+		<-started
+	}
 	got, err := e.ProblemReport(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +122,7 @@ func parkedForTheReport(started, release chan struct{}) {
 // GUI-046: a report says how far behind the transcripts each count is, so one that
 // stopped moving can be seen from the report.
 func TestProblemReportSaysHowFarTheCountsAreBehind(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	ses, _ := demoSession(t, e, "behind", "ask")

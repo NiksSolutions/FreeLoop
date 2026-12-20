@@ -65,6 +65,7 @@ var afkAllowMerge = []string{"git add *", "git commit *", config.MergeCommand}
 // needs a merge, gets one merge session, run as an issue's session in the run's
 // worktree. Both end ready for QA on the run's branch.
 func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	independent(t, root, "", "")
@@ -264,6 +265,7 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 // WFL-007: two issues that change the same file conflict; the merge session resolves
 // it and commits, and the run counts the merge from git.
 func TestParallelRunMergeSessionResolvesAConflict(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	independent(t, root, scripted.ShareMarker, scripted.ShareMarker)
@@ -303,6 +305,7 @@ func TestParallelRunMergeSessionResolvesAConflict(t *testing.T) {
 // is a failed merge, whatever it says: the run stops with the reason, and the issue
 // keeps its branch, worktree and session.
 func TestParallelRunStopsAtAMergeNotDone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	independent(t, root, scripted.LeaveMergeMarker, scripted.LeaveMergeMarker)
@@ -354,6 +357,7 @@ func TestParallelRunStopsAtAMergeNotDone(t *testing.T) {
 // WFL-007: merges go one at a time, in the order the reviews ended: with three
 // independent issues, the second merge session starts when the first's merge counts.
 func TestParallelRunMergesOneAtATime(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	writeIssue(t, root, "003-sort", "title: Sort drafts\nstatus: open\ntype: afk\nprd: drafts")
@@ -400,6 +404,7 @@ func TestParallelRunMergesOneAtATime(t *testing.T) {
 // the run; otherwise the merge session's request waits for the user, and the issue
 // is merged once they allow it. A run of one issue at a time is given no such rule.
 func TestParallelRunMergeAsksUnlessAllowed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	independent(t, root, "", "")
@@ -460,6 +465,7 @@ func TestParallelRunMergeAsksUnlessAllowed(t *testing.T) {
 // WFL-007: an issue blocked by another starts only after its blocker was reviewed and
 // is in the run's branch, in a worktree that has the blocker's change.
 func TestParallelRunStartsABlockedIssueFromItsBlockersWork(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow, AtOnce: 2})
@@ -506,6 +512,7 @@ func TestParallelRunStartsABlockedIssueFromItsBlockersWork(t *testing.T) {
 // WFL-007: a run works on one issue at a time unless told otherwise, and on no fewer
 // than one and no more than the queue's limit.
 func TestParallelRunNumberIsWithinTheQueuesLimit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	plan, err := e.PrepareAFK(ctx, root, "")
@@ -542,6 +549,7 @@ func TestParallelRunNumberIsWithinTheQueuesLimit(t *testing.T) {
 
 // WFL-007: the cap counts the issues started, also when several work at once.
 func TestParallelRunCapCountsIssuesStarted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	writeIssue(t, root, "003-sort", "title: Sort drafts\nstatus: open\ntype: afk\nblockedBy: [002-search]\nprd: drafts")
@@ -582,6 +590,7 @@ func TestParallelRunCapCountsIssuesStarted(t *testing.T) {
 // also with an issue ready and a place free; the issue in flight finishes, is
 // reviewed and merged; then the run stops with the failed issue's reason.
 func TestParallelRunWindsDownAfterAFailedIssue(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	writeIssue(t, root, "003-sort", "title: Sort drafts\nstatus: open\ntype: afk\nprd: drafts")
@@ -628,6 +637,7 @@ func TestParallelRunWindsDownAfterAFailedIssue(t *testing.T) {
 // failure while it winds down does not replace the first reason. Each failed issue
 // keeps its branch.
 func TestParallelRunKeepsItsFirstReason(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	writeIssue(t, root, "003-sort", "title: Sort drafts\nstatus: open\ntype: afk\nprd: drafts\n---\n\n"+scripted.LeaveMergeMarker)
@@ -715,6 +725,7 @@ func runNow(t *testing.T, e *Engine, id string) config.AFKRun {
 // WFL-007, PRV-017: a reached budget winds the run down: its issues that have not
 // started are not started, and with nothing in flight it stops, saying which budget.
 func TestParallelRunWindsDownAtAReachedBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, run := noLoopRun(t, "", nil)
 	e.moveQueue()
@@ -751,6 +762,7 @@ func TestParallelRunWindsDownAtAReachedBudget(t *testing.T) {
 // where it was. An issue whose session has not started when the run winds down is
 // taken back, not started.
 func TestParallelRunPausedStartsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, run := noLoopRun(t, "", nil)
 	if _, err := e.PauseAFK(ctx, run.ID, true); err != nil {
@@ -802,6 +814,7 @@ func TestParallelRunPausedStartsNothing(t *testing.T) {
 // WFL-007: stopping a run of several issues at once ends it on the spot and stops
 // the turn of every session of it that is going on.
 func TestParallelRunStopStopsItsSessions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	// Each session asks the user something first, and waits there.
@@ -862,6 +875,7 @@ func TestParallelRunStopStopsItsSessions(t *testing.T) {
 // with its worktree kept, and its step says so; a step that was not merged, as every
 // step of a run of one issue at a time, is not archived.
 func TestParallelRunKeepsAWorktreeWithUncommittedWork(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, run := noLoopRun(t, "", nil)
 	e.moveQueue()
@@ -929,6 +943,7 @@ func afkWorkflowFile(t *testing.T, e *Engine, id, name, afk string) {
 // starts it, works on that many. A number above the queue's limit is brought down to
 // it, and the plan says what the workflow asked for.
 func TestParallelRunTakesTheWorkflowsNumber(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	independent(t, root, "", "")

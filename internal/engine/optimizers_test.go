@@ -19,6 +19,7 @@ import (
 )
 
 func TestValidRewrite(t *testing.T) {
+	t.Parallel()
 	rtk := config.BuiltinOptimizers()[0]
 	for _, c := range []struct {
 		original, rewritten string
@@ -109,6 +110,7 @@ func TestValidRewrite(t *testing.T) {
 // HRN-019: a line the check would refuse, a tool it may not rewrite, or something
 // the program changes the meaning of, never reaches the program.
 func TestRewritable(t *testing.T) {
+	t.Parallel()
 	o := config.BuiltinOptimizers()[0]
 	for cmd, want := range map[string]bool{
 		"git status":                 true,
@@ -736,6 +738,7 @@ func TestOptimizerHangIsNotRepeated(t *testing.T) {
 // HRN-019: what an unconfined session's commands kept is out of a sandboxed
 // session's reach.
 func TestOptimizerDataIsApartFromTheSandbox(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	ses := session.Session{ID: "ses_1", ProjectID: "prj_1"}

@@ -82,6 +82,7 @@ func running(e *Engine, sid string) bool {
 // since it started; restarting an idle agent stops it at once and says so in the
 // transcript; its next start loads the session with the server.
 func TestRestartTheAgentWhenIdle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses, exe := loadingAgentSession(t, "accept_edits")
 	defer e.Close()
@@ -122,6 +123,7 @@ func TestRestartTheAgentWhenIdle(t *testing.T) {
 // SES-026: a restart asked for during a turn stops nothing in it: the agent's waiting
 // request stays, the turn goes on once answered, and the agent stops when it ends.
 func TestRestartWaitsForTheTurn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses, _ := loadingAgentSession(t, "ask")
 	defer e.Close()
@@ -158,6 +160,7 @@ func TestRestartWaitsForTheTurn(t *testing.T) {
 // SES-026: the built-in agent looks its servers and skills up on every call, so there
 // is nothing to restart.
 func TestTheBuiltInAgentNeedsNoRestart(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	ses, _ := demoSession(t, e, "Built-in", "ask")
@@ -173,6 +176,7 @@ func TestTheBuiltInAgentNeedsNoRestart(t *testing.T) {
 // the session's folder, and one into its .git is refused. A folder added while it runs
 // marks the agent changed, and its restart carries the new list.
 func TestAnExternalAgentTakesTheFolders(t *testing.T) {
+	t.Parallel()
 	for _, declares := range []bool{true, false} {
 		ctx := context.Background()
 		dir := t.TempDir()

@@ -17,6 +17,7 @@ import (
 )
 
 func TestAttachedFiles(t *testing.T) {
+	t.Parallel()
 	got, err := attachedFiles([]FileInput{{Name: "/some/where/notes\n.md", Text: "hello"}}, 0)
 	if err != nil || len(got) != 1 || got[0].Path != "notes.md" || got[0].URI != "attachment:notes.md" || got[0].Text != "hello" {
 		t.Fatalf("got %+v, %v", got, err)
@@ -39,6 +40,7 @@ func TestAttachedFiles(t *testing.T) {
 
 // A file reaches the model's prompt, and the transcript names it.
 func TestPromptWithAttachedFile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -65,6 +67,7 @@ func TestPromptWithAttachedFile(t *testing.T) {
 }
 
 func TestOpenProjectFolderUsesTheSessionsFolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -93,6 +96,7 @@ func TestOpenProjectFolderUsesTheSessionsFolder(t *testing.T) {
 // A rule added in a session lasts as long as it, across a restart, and removing it
 // does too.
 func TestSessionRulesLastAcrossARestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -132,6 +136,7 @@ func TestSessionRulesLastAcrossARestart(t *testing.T) {
 }
 
 func TestEffortIsTheSessions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -167,6 +172,7 @@ func TestEffortIsTheSessions(t *testing.T) {
 }
 
 func TestBuiltinOptionsListTheModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -191,6 +197,7 @@ func TestBuiltinOptionsListTheModel(t *testing.T) {
 
 // An agent that has not run yet cannot say; once it has, the transcript can.
 func TestAgentOptionsComeFromItsLastReport(t *testing.T) {
+	t.Parallel()
 	report := []byte(`{"configOptions":[
 		{"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"default","options":[{"value":"bypassPermissions","name":"Bypass"}]},
 		{"id":"fast","name":"Fast","type":"boolean","currentValue":true},
@@ -211,6 +218,7 @@ func TestAgentOptionsComeFromItsLastReport(t *testing.T) {
 }
 
 func TestExternalSessionWaitsToBeAsked(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -240,6 +248,7 @@ func (p *effortProvider) Capabilities(string) provider.ModelCaps {
 // The built-in agent's next model call uses the chosen effort, and so does the next
 // run after a restart.
 func TestBuiltinEffortReachesTheModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

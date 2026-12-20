@@ -32,6 +32,7 @@ func (passConfiner) Confine(_ environment.Confinement, argv []string) ([]string,
 // run it outside the sandbox; or swap the file for a link, which the next session
 // then wrote through (security review, 2026-11-13).
 func TestSandboxGitConfigStaysWithConfinedCommands(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home := environment.Canonical(t.TempDir())
 	repo := filepath.Join(home, "code", "repo")

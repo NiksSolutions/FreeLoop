@@ -37,6 +37,7 @@ func nestedRepo(t *testing.T, repo string) (marker string) {
 // Review finding: a checkpoint's git add started git in a nested repository,
 // whose config ran a program on the Mac, with no trust and no click.
 func TestCheckpointsLeaveNestedRepositoriesOut(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	marker := nestedRepo(t, repo)
@@ -69,6 +70,7 @@ func TestCheckpointsLeaveNestedRepositoriesOut(t *testing.T) {
 // Review finding: the panel's status and diff did the same, and .gitmodules
 // can override the config that turns it off.
 func TestPanelRunsNothingInANestedRepository(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	marker := nestedRepo(t, repo)
@@ -97,6 +99,7 @@ func TestPanelRunsNothingInANestedRepository(t *testing.T) {
 // Review findings: config-based hooks and a promisor remote got past the
 // keys the panel refuses, and .git/commondir past the read-only .git/config.
 func TestPanelRefusesMoreOfARepositorysConfig(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -149,6 +152,7 @@ func TestPanelRefusesMoreOfARepositorysConfig(t *testing.T) {
 // Windows the push gets the system's Git Credential Manager (OQ-046), never one a
 // repository names.
 func TestPushRefusesRewrittenTransports(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -171,6 +175,7 @@ func TestPushRefusesRewrittenTransports(t *testing.T) {
 // Review finding: the compare page ran git in an untrusted project, where its
 // config could still reach a program.
 func TestDiffStatNeedsTrust(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -192,6 +197,7 @@ func TestDiffStatNeedsTrust(t *testing.T) {
 
 // Review finding: the checks page had no trust gate either.
 func TestPullRequestChecksNeedTrust(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -205,6 +211,7 @@ func TestPullRequestChecksNeedTrust(t *testing.T) {
 // Review finding: a reviewer on an agent the app cannot put in plan mode is
 // not read-only, whatever the page says.
 func TestReviewNeedsAReadOnlyMode(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -230,6 +237,7 @@ func TestReviewNeedsAReadOnlyMode(t *testing.T) {
 // Review finding: a deny rule did not hold for an @ mention, so the task tool
 // or text in a diff or an issue could attach a file the rule refuses.
 func TestMentionsHonourDenyRules(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	ses, root := demoSession(t, e, "", "ask")
@@ -251,6 +259,7 @@ func TestMentionsHonourDenyRules(t *testing.T) {
 // Review finding: a title was cut before redaction, and the piece of a secret
 // it kept no longer matched.
 func TestCutSecretsAreRedacted(t *testing.T) {
+	t.Parallel()
 	const secret = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOP"
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -281,6 +290,7 @@ func TestCutSecretsAreRedacted(t *testing.T) {
 // Review finding: a worktree copy followed a repository's symlink out of the
 // project, and made private files readable by all.
 func TestWorktreeCopyStaysInside(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	base := t.TempDir()
@@ -314,6 +324,7 @@ func TestWorktreeCopyStaysInside(t *testing.T) {
 
 // Review finding: the search key followed a redirect to another host.
 func TestSearchKeyStaysWithItsHost(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -345,6 +356,7 @@ func TestSearchKeyStaysWithItsHost(t *testing.T) {
 // Review finding: an import kept secrets in plain text when their names did
 // not look like one, or when they were command-line arguments.
 func TestImportFindsMoreSecrets(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"OPENAI_KEY", "STRIPE_KEY", "KEY", "SENTRY_DSN", "API_TOKEN"} {
 		if !secretValue(name, "v") {
 			t.Errorf("%s is not taken for a secret", name)
@@ -384,6 +396,7 @@ func plantPromisor(t *testing.T, repo, marker, missing string) {
 
 // Adding a folder reads its first commit, before it is trusted.
 func TestAddingAProjectRunsNothingFromItsConfig(t *testing.T) {
+	t.Parallel()
 	repo := gitRepo(t)
 	os.WriteFile(filepath.Join(repo, "b.txt"), []byte("b"), 0o644)
 	gitIn(t, repo, "add", ".")
@@ -402,6 +415,7 @@ func TestAddingAProjectRunsNothingFromItsConfig(t *testing.T) {
 
 // The automatic refresh runs in a trusted project with no click.
 func TestGitRefreshRunsNothingFromTheConfig(t *testing.T) {
+	t.Parallel()
 	repo := gitRepo(t)
 	marker := filepath.Join(t.TempDir(), "ran")
 	plantPromisor(t, repo, marker, strings.TrimSpace(gitIn(t, repo, "rev-parse", "HEAD^{tree}")))
@@ -423,6 +437,7 @@ func TestGitRefreshRunsNothingFromTheConfig(t *testing.T) {
 // A moved common directory leaves .git/config untouched, so the config scan
 // alone sees nothing.
 func TestGitRefreshRefusesAMovedCommonDir(t *testing.T) {
+	t.Parallel()
 	repo := gitRepo(t)
 	head := strings.TrimSpace(gitIn(t, repo, "rev-parse", "HEAD"))
 	marker := filepath.Join(t.TempDir(), "ran")

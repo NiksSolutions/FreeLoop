@@ -57,6 +57,7 @@ func next(t *testing.T, ch <-chan event.Event) event.Event {
 // M0 definition of done: an event appended through the engine lands in the
 // session's JSONL file and reaches subscribers.
 func TestAppendedEventIsPersistedThenPublished(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -111,6 +112,7 @@ func TestAppendedEventIsPersistedThenPublished(t *testing.T) {
 }
 
 func TestDefaultTitle(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	ses, _ := demoSession(t, e, "", "bypass")
@@ -126,6 +128,7 @@ func TestDefaultTitle(t *testing.T) {
 }
 
 func TestAppendErrors(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -138,6 +141,7 @@ func TestAppendErrors(t *testing.T) {
 }
 
 func TestSlowSubscriberDoesNotBlock(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -159,6 +163,7 @@ func TestSlowSubscriberDoesNotBlock(t *testing.T) {
 }
 
 func TestConfigIssuesDoNotFailOpen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("ui: [broken\n"), 0o600)
 	e := openTest(t, dir)
@@ -169,6 +174,7 @@ func TestConfigIssuesDoNotFailOpen(t *testing.T) {
 }
 
 func TestCloseEndsSubscriptions(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	ch, cancel := e.Subscribe()
 	e.Close()
@@ -195,6 +201,7 @@ func waitFor(t *testing.T, ch <-chan event.Event, match func(event.Event) bool) 
 }
 
 func TestPromptRunsTheAgentLoop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -235,6 +242,7 @@ func TestPromptRunsTheAgentLoop(t *testing.T) {
 }
 
 func TestCancelAndRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -268,6 +276,7 @@ func TestCancelAndRecovery(t *testing.T) {
 	}
 }
 
+// Serial: it times itself.
 func TestPromptQueueAndCancel(t *testing.T) {
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
@@ -294,6 +303,7 @@ func TestPromptQueueAndCancel(t *testing.T) {
 
 // GUI-004: cancel stops a turn within 1 s while a provider's HTTP stream is still
 // sending, and the request to the provider ends with it.
+// Serial: it times itself.
 func TestCancelStopsAStreamingProvider(t *testing.T) {
 	var once sync.Once
 	gone := make(chan struct{})
@@ -342,6 +352,7 @@ func TestCancelStopsAStreamingProvider(t *testing.T) {
 // Quitting stops a running turn and says so, since the agent reports it as
 // any other cancel.
 func TestQuitSaysWhyTheTurnStopped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -373,6 +384,7 @@ func hasNotice(t *testing.T, e *Engine, sid, msg string) bool {
 }
 
 func TestProvidersKeepKeysInTheKeychain(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	mem := secrets.NewMemory()
 	e, err := Open(Options{DataDir: dir, Secrets: mem, Home: t.TempDir()})
@@ -417,6 +429,7 @@ func TestProvidersKeepKeysInTheKeychain(t *testing.T) {
 }
 
 func TestBypassNeedsOptIn(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	ses, _ := demoSession(t, e, "", "")
@@ -436,6 +449,7 @@ func TestBypassNeedsOptIn(t *testing.T) {
 // first edit asks in ask mode, the user switches to accept-edits while it
 // waits, and the next edit goes ahead without asking.
 func TestAModeChangeHoldsFromTheNextToolCall(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -491,6 +505,7 @@ func TestAModeChangeHoldsFromTheNextToolCall(t *testing.T) {
 // and to how that call was approved, each with its time: by the user, by a rule
 // (named), by the mode, and a shell command's by the user.
 func TestEachFileChangeShowsItsCallAndApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -604,6 +619,7 @@ func TestEachFileChangeShowsItsCallAndApproval(t *testing.T) {
 // stopRuntime removed it started a turn on the stopped runtime, which
 // nothing could cancel. It now fails and asks the user to send it again.
 func TestPromptRacingAStop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -648,6 +664,7 @@ func TestPromptRacingAStop(t *testing.T) {
 // GUI-004: a message sent while a turn runs waits, and goes out as the next turn once
 // that one ends, without the user sending it again.
 func TestAQueuedMessageGoesOutWhenTheTurnEnds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

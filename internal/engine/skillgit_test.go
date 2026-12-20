@@ -96,6 +96,7 @@ func TestSkillsFromGit(t *testing.T) {
 // SKL-006: the address of a skill as a browser shows it names its repository, ref
 // and folder, and #ref:folder says the same for any repository.
 func TestParseGitSource(t *testing.T) {
+	t.Parallel()
 	for src, want := range map[string]gitSource{
 		"https://github.com/cloudflare/security-audit-skill":                                          {URL: "https://github.com/cloudflare/security-audit-skill"},
 		"https://github.com/cloudflare/security-audit-skill/":                                         {URL: "https://github.com/cloudflare/security-audit-skill"},
@@ -123,6 +124,7 @@ func TestParseGitSource(t *testing.T) {
 // reads that folder again; a repository that keeps its skills in skills/ needs no
 // folder named.
 func TestSkillsFromAFolderOfARepository(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q", "-b", "main")

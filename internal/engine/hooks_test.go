@@ -38,6 +38,7 @@ func hookEvents(t *testing.T, e *Engine, sid string) []HookRanData {
 // exiting 0 changes nothing; project hooks are inert until the project is
 // trusted; a session_start hook can stop a session from starting.
 func TestHooks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -121,6 +122,7 @@ func TestHooks(t *testing.T) {
 // Stop also stops a post_tool_use hook: the turn does not wait out the
 // hook's timeout.
 func TestStopEndsPostToolUseHook(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -170,6 +172,7 @@ func TestStopEndsPostToolUseHook(t *testing.T) {
 // A session started from several places at once starts once: its
 // session_start hooks run a single time.
 func TestSessionStartsOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -209,6 +212,7 @@ func TestSessionStartsOnce(t *testing.T) {
 // request says which hook failed and how. Exit 2 still denies and exit 0 still lets
 // the mode decide.
 func TestFailedGuardHookAsks(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, command, mode string
 		// want is in the request's reason; "" when nobody is asked.
@@ -282,6 +286,7 @@ func TestFailedGuardHookAsks(t *testing.T) {
 // until approved; distrusting ends the approval, and trusting again approves what
 // is there then.
 func TestProjectHooksRunAsApproved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	mem := secrets.NewMemory()
@@ -391,6 +396,7 @@ func TestProjectHooksRunAsApproved(t *testing.T) {
 // the profile cannot be looked up, or the session has no runtime, the call asks and says
 // why, as for a hook that failed, where it used to run none and go ahead (SEC-003, EXT-005).
 func TestGuardHooksFailClosedWhenTheyCannotBeLookedUp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

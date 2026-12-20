@@ -20,6 +20,7 @@ import (
 // container (uname says Linux), its file writes land in the project, and
 // deleting the session removes the container. Skipped without Docker.
 func TestDockerSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	docker := linuxDocker(t)
 	cache, _ := os.UserCacheDir()
@@ -119,6 +120,7 @@ func (allowAllGuard) CheckWrite(string) error { return nil }
 // plant what the user's own git on the host would run. Skipped without
 // Docker.
 func TestDockerWorktreeGit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	linuxDocker(t)
 	cache, _ := os.UserCacheDir()
@@ -177,6 +179,7 @@ func TestDockerWorktreeGit(t *testing.T) {
 // .git at all, so it could write the repository's own config and hooks, which
 // outlast the planted file. Now .git is read-only whole, as the sandbox closes it.
 func TestDockerClosesAPlantedGitDir(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -211,6 +214,7 @@ func TestDockerClosesAPlantedGitDir(t *testing.T) {
 // session's port and the environment's variables, and the setup's files are
 // there when the session's own commands run. Skipped without Docker.
 func TestDockerWorktreeScripts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	docker := linuxDocker(t)
 	cache, _ := os.UserCacheDir()
@@ -263,6 +267,7 @@ func TestDockerWorktreeScripts(t *testing.T) {
 // writes an ordinary file in it and cannot write its .git config and hooks or its
 // .freeloop. Skipped without Docker.
 func TestDockerSessionTakesAnAddedFolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	linuxDocker(t)
 	cache, _ := os.UserCacheDir()

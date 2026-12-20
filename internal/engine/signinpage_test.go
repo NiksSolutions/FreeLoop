@@ -14,6 +14,7 @@ import (
 // loopback server the moment the code arrives. Closing it outright cut the page off
 // (CI saw EOF on the redirect back).
 func TestSignInPageReachesTheBrowser(t *testing.T) {
+	t.Parallel()
 	for i := range 300 {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {

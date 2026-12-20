@@ -29,6 +29,7 @@ func waitTurnOver(t *testing.T, e *Engine, sid string) {
 // turn, naming it; the preview names those that changed files since the checkpoint, and
 // after the rewind each of them has a notice saying which session rewound its files.
 func TestRewindInASharedFolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

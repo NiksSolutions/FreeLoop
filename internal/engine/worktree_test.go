@@ -18,6 +18,7 @@ import (
 // main checkout; archive removes a clean worktree and keeps a dirty one;
 // unarchive brings it back.
 func TestWorktreeSessions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	gitIn(t, repo, "config", "user.name", "t")
@@ -118,6 +119,7 @@ func TestWorktreeSessions(t *testing.T) {
 // A sandboxed agent cannot write .freeloop, but it can commit it, in ways the
 // status check does not see (security review, 2026-11-02).
 func TestAMergeBringingInHooksAsksFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -169,6 +171,7 @@ func TestAMergeBringingInHooksAsksFirst(t *testing.T) {
 
 // A merge asks about these however they are spelled and however deep they are.
 func TestActedOnFile(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]bool{
 		".freeloop/hooks.yaml": true, ".FREELOOP/hooks.yaml": true, ".VSCODE/tasks.json": true, "sub/.envrc": true, "sub/.vscode/tasks.json": true,
 		"HEAD": true, "sub/head": true, ".gitmodules": true, ".pre-commit-conﬁg.yaml": true, ".mise.toml": true,
@@ -183,6 +186,7 @@ func TestActedOnFile(t *testing.T) {
 // Worktrees are beside the data folder, except on Windows, where a data folder in
 // the roaming AppData puts them in the local one.
 func TestWorktreesRootFor(t *testing.T) {
+	t.Parallel()
 	if got := worktreesRootFor("darwin", "/Users/a/Library/Application Support/freeloop", "", ""); got != filepath.Join("/Users/a/Library/Application Support", "freeloop-worktrees") {
 		t.Errorf("darwin: %q", got)
 	}
@@ -197,6 +201,7 @@ func TestWorktreesRootFor(t *testing.T) {
 // SES-010: a session whose creation fails after its worktree was made leaves neither
 // the worktree nor its branch behind.
 func TestAFailedCreateSessionRemovesItsWorktree(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())

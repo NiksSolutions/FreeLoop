@@ -70,6 +70,7 @@ func runShell(t *testing.T, e *Engine, req CreateSessionRequest, command string)
 // A restored allow rule or a widened sandbox could otherwise let the model's
 // command write outside the project with no question.
 func TestRestoredSettingsDoNotWeaken(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
 		t.Skip(err)
 	}
@@ -118,6 +119,7 @@ func TestRestoredSettingsDoNotWeaken(t *testing.T) {
 // A restored permissions.allowBypass makes bypass selectable with no one having
 // said so.
 func TestRestoredBypassIsNotAllowed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -135,6 +137,7 @@ func TestRestoredBypassIsNotAllowed(t *testing.T) {
 
 // A restored profile's or environment's start mode writes files unasked.
 func TestRestoredModeDoesNotAskLess(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, files := range map[string]map[string]string{
 		"profile":     {config.ProfilesDir + "/default.yaml": "name: Default\nmode: accept_edits\n"},
@@ -182,6 +185,7 @@ func TestRestoreKeepsLocalOnly(t *testing.T) {
 // A restore that leaves out a deny rule or a blocking hook says so: nothing waits
 // for approval then, and what the user refused would go unnoticed.
 func TestRestoreSaysWhatGuardsWent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -210,6 +214,7 @@ func TestRestoreSaysWhatGuardsWent(t *testing.T) {
 
 // A deny rule in a restored file applies at once: it only tightens.
 func TestRestoredDenyRuleApplies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -230,6 +235,7 @@ func TestRestoredDenyRuleApplies(t *testing.T) {
 // same one in a file that reaches further, and a mark from elsewhere counts for
 // nothing. The rule stays listed, and can be deleted, while it waits.
 func TestApprovingARestoredRule(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other := openTest(t, t.TempDir())
 	defer other.Close()
@@ -301,6 +307,7 @@ func TestApprovingARestoredRule(t *testing.T) {
 // What the user adds in the app applies at once; a form sending back what waits
 // for approval approves nothing.
 func TestRulesWrittenInTheApp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -366,6 +373,7 @@ func TestRulesWrittenInTheApp(t *testing.T) {
 // Bypass: turned on in Settings it works, a form sending back a restored switch
 // does not approve it, and turning it off ends the approval.
 func TestBypassApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -427,6 +435,7 @@ func TestBypassApproval(t *testing.T) {
 // Docker image and setup command, a sandbox turned off or widened, variables. A
 // file saying what a built-in one says needs nothing.
 func TestRestoredEnvironmentsWait(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, c := range map[string]struct{ id, file string }{
 		"docker setup":  {"planted", "name: Planted\nkind: docker\nimage: alpine\nsetup: touch /tmp/ran\n"},
@@ -477,6 +486,7 @@ func TestRestoredEnvironmentsWait(t *testing.T) {
 
 // Writing an environment in the app approves it; saving one that waits does not.
 func TestEnvironmentsWrittenInTheApp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -507,6 +517,7 @@ func TestEnvironmentsWrittenInTheApp(t *testing.T) {
 // What a Mac holds when this version first starts stays as it was, once, on its
 // own Keychain item: a hook already waiting is not approved by it.
 func TestExistingSettingsAreAdoptedOnce(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	mem := secrets.NewMemory()
 	open := func() *Engine {
@@ -541,6 +552,7 @@ func TestExistingSettingsAreAdoptedOnce(t *testing.T) {
 
 // Deleting an allow rule ends its approval: a backup bringing it back has to ask.
 func TestDeletingARuleEndsItsApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -623,6 +635,7 @@ func plantedServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 
 // Nothing goes to an address a backup planted until the user approves it.
 func TestRestoredAddressesWait(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	providerFile := func(url string) string {
 		// With headers, since a test server is on this computer, which needs no approval.
@@ -736,6 +749,7 @@ func TestRestoredAddressesWait(t *testing.T) {
 // need no approval. An address that only looks local, or headers on a vendor's
 // address, do.
 func TestWhichProviderAddressesWait(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -775,6 +789,7 @@ func TestWhichProviderAddressesWait(t *testing.T) {
 
 // What a Mac has when this version first starts keeps working, on its own item.
 func TestExistingAddressesAreAdopted(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	mem := secrets.NewMemory()
 	open := func() *Engine {
@@ -931,6 +946,7 @@ func TestRestorePreview(t *testing.T) {
 
 // A file that changed after the preview is not what the user agreed to.
 func TestRestoreRefusesAChangedBackup(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -950,6 +966,7 @@ func TestRestoreRefusesAChangedBackup(t *testing.T) {
 
 // A bad backup says so in the preview, with nothing changed.
 func TestPreviewOfABadBackup(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -1027,6 +1044,7 @@ func TestOptimizerChosenInTheApp(t *testing.T) {
 // Approving all approves what the user saw, in one go: nothing that arrived since,
 // and nothing at all if any of it changed.
 func TestApproveAll(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

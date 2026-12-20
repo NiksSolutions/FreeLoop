@@ -44,6 +44,7 @@ func TestTheLoginShellIsReadAgainAfterAFailure(t *testing.T) {
 }
 
 func TestACancelledCallerStillGetsTheLoginShell(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	host, err := e.localEnv(t.TempDir(), nil)

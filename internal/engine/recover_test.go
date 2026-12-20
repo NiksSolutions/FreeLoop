@@ -49,6 +49,7 @@ func lastSeq(t *testing.T, e *Engine, sid string) int64 {
 // the transcript's end whatever the row says; a session at rest is left alone, and a
 // second start changes nothing more.
 func TestRecoverClosesATurnTheRowLost(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -109,6 +110,7 @@ func TestRecoverClosesATurnTheRowLost(t *testing.T) {
 // long session at rest costs a read of its end and is not written to, and a long one
 // left in a turn is read back to that turn's start, not from its first line.
 func TestRecoverReadsTheTranscriptsEnds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -162,6 +164,7 @@ func TestRecoverReadsTheTranscriptsEnds(t *testing.T) {
 // start, so its card does not show it running for ever; one that finished is left as
 // it is (found in a hard kill of the app, checklist item 15).
 func TestRecoverEndsTheToolCallsAKillCutOff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

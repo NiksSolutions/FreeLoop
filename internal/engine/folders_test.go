@@ -31,6 +31,7 @@ func policyIn(t *testing.T, e *Engine, sid, mode, tool, path string) PolicyCheck
 // accept-edits, a secret-named file asks, and its .git and .freeloop are never written,
 // bypass included.
 func TestAnAddedFolderIsInsideTheSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -93,6 +94,7 @@ func TestAnAddedFolderIsInsideTheSession(t *testing.T) {
 // place never read or inside one, the whole disk, the home folder itself, the session's
 // own folder or one inside it, a file, a folder that is not there.
 func TestAddingAFolderIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -138,6 +140,7 @@ func TestAddingAFolderIsRefused(t *testing.T) {
 // holding a copy of one (issue 100). A sandboxed one takes them (096), one on an
 // external agent (099) and one in a container (100).
 func TestSomeSessionsTakeNoFolderYet(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -198,6 +201,7 @@ func TestSomeSessionsTakeNoFolderYet(t *testing.T) {
 
 // ENV-011: after Remove the folder is outside again, at the next call.
 func TestRemovingAFolderRefusesTheNextWrite(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -226,6 +230,7 @@ func TestRemovingAFolderRefusesTheNextWrite(t *testing.T) {
 // ENV-011: the transcript records the folders, so they hold after the engine is closed
 // and opened again.
 func TestAddedFoldersSurviveARestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -250,6 +255,7 @@ func TestAddedFoldersSurviveARestart(t *testing.T) {
 // ENV-011: the built-in agent's prompt names the session's folders, and takes an added
 // folder's AGENTS.md only where that folder is a trusted project of its own.
 func TestThePromptNamesTheFoldersAndTrustedInstructions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -290,6 +296,7 @@ func TestThePromptNamesTheFoldersAndTrustedInstructions(t *testing.T) {
 // ENV-011: only the user's call adds a folder: a project's .freeloop/ naming one, or a
 // profile, adds nothing.
 func TestOnlyTheAppAddsAFolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -315,6 +322,7 @@ func TestOnlyTheAppAddsAFolder(t *testing.T) {
 // ENV-011: git stays with the session's own folder: the Diff tab lists its changes and
 // none of an added folder's.
 func TestTheDiffStaysWithTheSessionsFolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -358,6 +366,7 @@ func noticesIn(t *testing.T, e *Engine, sid string) string {
 // session and to no other project's; forgotten, the next session does not get it, while
 // a session that has it keeps it. Nothing is written in the project for it.
 func TestARememberedFolderJoinsTheProjectsNextSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -410,6 +419,7 @@ func TestARememberedFolderJoinsTheProjectsNextSession(t *testing.T) {
 // read, is left out of the next session with a note; one an external agent cannot take
 // is not added, and its session says so.
 func TestARememberedFolderThatNoLongerPassesIsLeftOut(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -443,6 +453,7 @@ func TestARememberedFolderThatNoLongerPassesIsLeftOut(t *testing.T) {
 // with its .freeloop and git's config and hooks read-only as the session's are, and is
 // labelled with its folders, so a container made with others is made again.
 func TestADockerSessionMountsItsFolders(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

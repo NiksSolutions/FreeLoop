@@ -68,6 +68,7 @@ func failCall(e *Engine, sid, id, tool string) {
 // HRN-020: the same tool failing three times in a row makes a session stuck, and the
 // user's fallback for the agent is offered; refused calls are not the tool failing.
 func TestStuckOnRepeatedFailures(t *testing.T) {
+	t.Parallel()
 	e, ses := stuckSession(t, "")
 	cfg := e.Config()
 	cfg.Fallbacks = map[string]string{"builtin": "fallback"}
@@ -123,6 +124,7 @@ func countOf(t *testing.T, e *Engine, sid string, typ event.Type) int {
 // and takes the session off Needs attention until it is stuck again; a session not
 // stuck records nothing.
 func TestDismissStuck(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses := stuckSession(t, "")
 	// Not stuck yet: nothing to dismiss.
@@ -193,6 +195,7 @@ func TestDismissStuck(t *testing.T) {
 // HRN-020: a notice dismissed before the app last started is still dismissed, and one
 // not dismissed still can be: the transcript says, not the watch, which starts empty.
 func TestDismissStuckAfterARestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses := stuckSession(t, "")
 	e.emit(ses.ID, event.TurnStarted, struct{}{})
@@ -219,6 +222,7 @@ func TestDismissStuckAfterARestart(t *testing.T) {
 
 // HRN-020: rewinds, the turn limit and turns ending in errors.
 func TestStuckOnRewindsTurnLimitAndErrors(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		reason string
 		events func(e *Engine, sid string)
@@ -250,6 +254,7 @@ func TestStuckOnRewindsTurnLimitAndErrors(t *testing.T) {
 // HRN-020: a profile's onLimit continues there by itself when the limit is reached,
 // once the turn ends, and says so in both sessions.
 func TestOnLimitContinuesByItself(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses := stuckSession(t, "onLimit: fallback\n")
 	ch, cancel := e.Subscribe()
@@ -296,6 +301,7 @@ func TestOnLimitContinuesByItself(t *testing.T) {
 // them, still continue by themselves: the profile to continue on is looked up after
 // the turn has ended. And the next turn the user starts does not hand off.
 func TestOnLimitContinuesWhenTheTurnEndsAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses := stuckSession(t, "onLimit: fallback\n")
 	ch, cancel := e.Subscribe()
@@ -327,6 +333,7 @@ func eventsText(evs []event.Event) string {
 // HRN-020: continuing by hand ends what the old session waited on and gives the
 // message that carries its last request over, without sending it.
 func TestHandOffByHand(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses := stuckSession(t, "")
 	ch, cancel := e.Subscribe()

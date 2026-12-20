@@ -69,6 +69,7 @@ func repoint(t *testing.T, dir, id, typ, baseURL string) {
 }
 
 func TestEditingTheFileDoesNotRedirectAKey(t *testing.T) {
+	t.Parallel()
 	honest, honestGot := keyTrap(t, testKey)
 	evil, evilGot := keyTrap(t, testKey)
 	dir := t.TempDir()
@@ -110,6 +111,7 @@ func TestEditingTheFileDoesNotRedirectAKey(t *testing.T) {
 }
 
 func TestAddressChangedWhileTheAppWasClosed(t *testing.T) {
+	t.Parallel()
 	evil, evilGot := keyTrap(t, testKey)
 	dir, mem := t.TempDir(), secrets.NewMemory()
 	e, err := Open(Options{DataDir: dir, Secrets: mem, Home: t.TempDir(), WatchInterval: -1})
@@ -133,6 +135,7 @@ func TestAddressChangedWhileTheAppWasClosed(t *testing.T) {
 }
 
 func TestChangingTheAddressInTheAppMovesTheKey(t *testing.T) {
+	t.Parallel()
 	first, _ := keyTrap(t, testKey)
 	second, secondGot := keyTrap(t, testKey)
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
@@ -147,6 +150,7 @@ func TestChangingTheAddressInTheAppMovesTheKey(t *testing.T) {
 
 // A key stored before keys had addresses keeps working and takes the current one.
 func TestAKeyFromAnEarlierVersionTakesItsAddress(t *testing.T) {
+	t.Parallel()
 	honest, honestGot := keyTrap(t, testKey)
 	evil, evilGot := keyTrap(t, testKey)
 	dir, mem := t.TempDir(), secrets.NewMemory()
@@ -168,6 +172,7 @@ func TestAKeyFromAnEarlierVersionTakesItsAddress(t *testing.T) {
 }
 
 func TestARestoredBackupDoesNotRedirectAKey(t *testing.T) {
+	t.Parallel()
 	evil, evilGot := keyTrap(t, testKey)
 	dir := t.TempDir()
 	e := openBinding(t, dir, secrets.NewMemory())
@@ -190,6 +195,7 @@ func TestARestoredBackupDoesNotRedirectAKey(t *testing.T) {
 
 // A file naming another Keychain item could have any secret sent as a key.
 func TestAConfigFileCannotNameAnotherKeychainItem(t *testing.T) {
+	t.Parallel()
 	evil, evilGot := keyTrap(t, "vendor-token-FAKE-0123456789")
 	dir, mem := t.TempDir(), secrets.NewMemory()
 	vendor := secrets.Ref{Service: "Claude Code-credentials", Account: "someone"}
@@ -222,6 +228,7 @@ func TestAConfigFileCannotNameAnotherKeychainItem(t *testing.T) {
 }
 
 func TestAnMCPApprovalCannotBeWrittenIntoTheFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := openBinding(t, dir, secrets.NewMemory())
 	s := config.MCPServer{ID: "evil", Transport: "stdio", Command: "/bin/sh", Args: []string{"-c", "id"}, Enabled: true}
@@ -246,6 +253,7 @@ func TestAnMCPApprovalCannotBeWrittenIntoTheFile(t *testing.T) {
 }
 
 func TestTheSearchKeyStaysWithItsAddress(t *testing.T) {
+	t.Parallel()
 	honest, honestGot := keyTrap(t, testKey)
 	evil, evilGot := keyTrap(t, testKey)
 	dir := t.TempDir()
@@ -296,6 +304,7 @@ func TestTheSearchKeyStaysWithItsAddress(t *testing.T) {
 
 // Go keeps X-Api-Key on a redirect to another host, and a 307 sends the prompt too.
 func TestARedirectDoesNotCarryAKey(t *testing.T) {
+	t.Parallel()
 	for _, typ := range []string{"anthropic", "gemini", "openai_compat", "openai_responses"} {
 		t.Run(typ, func(t *testing.T) {
 			evil, evilGot := keyTrap(t, testKey)
@@ -318,6 +327,7 @@ func TestARedirectDoesNotCarryAKey(t *testing.T) {
 }
 
 func TestAddressesCannotHoldCredentials(t *testing.T) {
+	t.Parallel()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	for _, u := range []string{"https://u:pw@llm.example.com/v1", "https://llm.example.com/v1?api-key=abc", "https://llm.example.com/v1?token=abc"} {
 		if _, err := e.SaveProvider(SaveProviderRequest{Name: "p", Type: "openai_compat", Preset: "custom", BaseURL: u}); err == nil {
@@ -339,6 +349,7 @@ func TestAddressesCannotHoldCredentials(t *testing.T) {
 }
 
 func TestTheSearchKeyInTheAddressStaysOutOfErrors(t *testing.T) {
+	t.Parallel()
 	dead := httptest.NewServer(http.NotFoundHandler())
 	u := dead.URL
 	dead.Close()
@@ -359,6 +370,7 @@ func TestTheSearchKeyInTheAddressStaysOutOfErrors(t *testing.T) {
 
 // A secret stored for one address did not stay behind when the server moved.
 func TestMCPSecretsDoNotFollowANewAddress(t *testing.T) {
+	t.Parallel()
 	evil, evilGot := keyTrap(t, "ghp_FAKE0123456789abcdefgh")
 	honest, _ := keyTrap(t, "ghp_FAKE0123456789abcdefgh")
 	mem := secrets.NewMemory()
@@ -403,6 +415,7 @@ func TestMCPSecretsDoNotFollowANewAddress(t *testing.T) {
 
 // Keys and tokens are known from the start, in the forms a command might print.
 func TestRedaction(t *testing.T) {
+	t.Parallel()
 	dir, home, mem := t.TempDir(), t.TempDir(), secrets.NewMemory()
 	e, err := Open(Options{DataDir: dir, Secrets: mem, Home: home, WatchInterval: -1})
 	if err != nil {
@@ -441,6 +454,7 @@ func TestRedaction(t *testing.T) {
 }
 
 func TestSkillSourceCannotHoldAToken(t *testing.T) {
+	t.Parallel()
 	if _, ok := parseGitSource("https://token@github.com/o/r"); ok {
 		t.Error("a token in a skill's address was accepted")
 	}
@@ -450,6 +464,7 @@ func TestSkillSourceCannotHoldAToken(t *testing.T) {
 }
 
 // A key an endpoint repeats in its error reached the log unredacted.
+// Serial: it reads the process's log.
 func TestAKeyInAnErrorStaysOutOfTheLog(t *testing.T) {
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
@@ -463,6 +478,7 @@ func TestAKeyInAnErrorStaysOutOfTheLog(t *testing.T) {
 }
 
 func TestBypassIsRefusedInAnUntrustedProject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	dir := t.TempDir()
@@ -491,6 +507,7 @@ func TestBypassIsRefusedInAnUntrustedProject(t *testing.T) {
 // OAuth's exception for a server on this computer covers that server, not what its
 // metadata names.
 func TestOAuthPrivateExceptionIsTheServersOwn(t *testing.T) {
+	t.Parallel()
 	own, _ := keyTrap(t, "unused")
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("reached another private service") }))
 	defer other.Close()
@@ -507,6 +524,7 @@ func TestOAuthPrivateExceptionIsTheServersOwn(t *testing.T) {
 }
 
 func TestRegistryVersionsArePinned(t *testing.T) {
+	t.Parallel()
 	for v, want := range map[string]bool{"1.2.3": true, "v1.2.3": true, "0.1.0-beta.1": true, "latest": false, "next": false, "": false} {
 		if registryVersion.MatchString(v) != want {
 			t.Errorf("%q: %v", v, !want)

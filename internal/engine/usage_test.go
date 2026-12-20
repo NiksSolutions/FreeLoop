@@ -20,6 +20,7 @@ import (
 // estimate uses the price table, including prices added after the calls,
 // and a model without a price is reported as unpriced.
 func TestUsageCosts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -116,6 +117,7 @@ func TestUsageCosts(t *testing.T) {
 // usage event against its session, and a skill's test, which has no session, books
 // its tokens to the day; the Usage page's totals count both.
 func TestAppCallsRecordUsage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -179,6 +181,7 @@ func TestAppCallsRecordUsage(t *testing.T) {
 // PRV-008: a day's usage is priced by the price that held on that day, so a price
 // that changes does not re-price what was already spent.
 func TestUsagePricedByItsDay(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

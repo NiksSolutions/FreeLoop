@@ -14,6 +14,7 @@ import (
 // GUI-008: approvals, failures and finished turns become notices naming
 // the session; muted projects and the settings in config.yaml silence them.
 func TestNotices(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	notices := make(chan Notice, 16)
 	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), Dev: true,

@@ -109,6 +109,7 @@ func hasTool(req provider.ChatRequest, name string) bool {
 // mcp__test__* approves them, its secret is redacted, and a change to the
 // configuration needs a new approval.
 func TestMCPServersInSessions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -209,6 +210,7 @@ func TestMCPServersInSessions(t *testing.T) {
 // MCP-001: a stdio server and a Streamable HTTP server, each enabled and then
 // approved in the app, show their tools within 5 s.
 func TestMCPServersShowTheirToolsWithinFiveSeconds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -247,6 +249,7 @@ func TestMCPServersShowTheirToolsWithinFiveSeconds(t *testing.T) {
 // which restarts with it; a secret removed changes the configuration, so the server
 // stops and asks again.
 func TestMCPChangedSecretRestartsTheServer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -289,6 +292,7 @@ func TestMCPChangedSecretRestartsTheServer(t *testing.T) {
 }
 
 func TestMCPToolNames(t *testing.T) {
+	t.Parallel()
 	if got := mcpToolName("github", "create.issue"); got != "mcp__github__create_issue" {
 		t.Errorf("name = %q", got)
 	}
@@ -302,6 +306,7 @@ func TestMCPToolNames(t *testing.T) {
 // both stay callable under names of their own, whatever order the server
 // lists them in, and a rule lands only on the tool it names.
 func TestMCPToolNameCollision(t *testing.T) {
+	t.Parallel()
 	for _, tools := range [][]string{{"read.file", "read_file"}, {"read_file", "read.file"}} {
 		names := mcpToolNames("srv", tools)
 		plain := names[slices.Index(tools, "read_file")]
@@ -395,6 +400,7 @@ func TestMCPToolNameCollision(t *testing.T) {
 // that call, asked even when a rule allows the tool; the answers go back to
 // the server, which finishes the call with them, and declining tells it so.
 func TestMCPInputRequests(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -479,6 +485,7 @@ func TestMCPInputRequests(t *testing.T) {
 // Security audit, 2026-12-14: a server added in the form under an ID already taken is
 // refused, so it never replaces that server and is never handed its secrets.
 func TestAnAddedServerDoesNotReplaceOne(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	if _, err := e.SaveMCPServer(SaveMCPServerRequest{Server: config.MCPServer{ID: "github", Name: "GitHub", Transport: "stdio", Command: "npx", Args: []string{"github-mcp"}}, Secrets: map[string]string{"TOKEN": "tok-1234567890ab"}, New: true}); err != nil {

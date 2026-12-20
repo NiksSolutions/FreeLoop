@@ -82,6 +82,7 @@ func readyVoice(t *testing.T, e *Engine, mode string) {
 // GUI-050: a dictation runs whisper-cli with the recording on its stdin, and the
 // words come back without the marks for what was not speech.
 func TestDictationTurnsARecordingIntoText(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	if _, err := e.StartDictation("nl"); err == nil {
@@ -127,6 +128,7 @@ func TestDictationTurnsARecordingIntoText(t *testing.T) {
 }
 
 func TestDictationSaysWhyTheModelFailed(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	readyVoice(t, e, "broken")
@@ -141,6 +143,7 @@ func TestDictationSaysWhyTheModelFailed(t *testing.T) {
 }
 
 func TestWAVsAreChecked(t *testing.T) {
+	t.Parallel()
 	if d, err := checkWAV(wav16k(32000)); err != nil || d != 2*time.Second {
 		t.Fatalf("%v %v", d, err)
 	}
@@ -161,6 +164,7 @@ func TestWAVsAreChecked(t *testing.T) {
 }
 
 func TestDictatedTextLeavesOutWhatWasNotSpeech(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"\n Make the button blue.":         "Make the button blue.",
 		" [BLANK_AUDIO]":                   "",
@@ -179,6 +183,7 @@ func TestDictatedTextLeavesOutWhatWasNotSpeech(t *testing.T) {
 }
 
 func TestSpeechFilesKeepsOnlyTheProgram(t *testing.T) {
+	t.Parallel()
 	var tgz bytes.Buffer
 	gz := gzip.NewWriter(&tgz)
 	tw := tar.NewWriter(gz)
@@ -316,6 +321,7 @@ func TestVoiceDownloadIsPinned(t *testing.T) {
 // The pins name a build for every system Freeloop is made for, but the Mac, whose
 // build the app bundles.
 func TestSpeechIsPinnedForEverySystem(t *testing.T) {
+	t.Parallel()
 	sp := config.BuiltinSpeech()
 	for _, key := range []string{"linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"} {
 		p, ok := sp.Programs[key]

@@ -13,6 +13,7 @@ import (
 // folder is read where it leads: it is read through an environment on its own folder,
 // and a link out of that folder is not followed from the name (issue 113).
 func TestAChosenFileThatIsALinkIsReadWhereItLeads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

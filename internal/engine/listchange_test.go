@@ -15,6 +15,7 @@ import (
 // providers.yaml and mcp.yaml are lists, each read, changed and written whole: two
 // changes at once, such as two models starred in a row, must both be kept.
 func TestProviderAndMCPChangesAtOnceAreAllKept(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	p, err := e.SaveProvider(SaveProviderRequest{Name: "Local", Type: "ollama", BaseURL: "http://127.0.0.1:1"})
@@ -64,6 +65,7 @@ func TestProviderAndMCPChangesAtOnceAreAllKept(t *testing.T) {
 // providers.yaml and mcp.yaml edited by hand a moment ago, before the watch applied
 // them, are not written over by the next change made in the app (SET-001).
 func TestHandEditsOfTheListsAreNotWrittenOver(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {

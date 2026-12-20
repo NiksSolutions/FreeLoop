@@ -12,6 +12,7 @@ import (
 // A title the user chose stays when the agent names the session; a title Freeloop
 // chose gives way to the agent's (SES-004; found by the user on 2026-12-07).
 func TestAChosenTitleStays(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

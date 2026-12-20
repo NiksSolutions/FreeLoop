@@ -38,6 +38,7 @@ func agentsAlive(t *testing.T) int {
 // as a test: ten sessions on the reference agent each hold a process until the idle
 // time passes, then none does. Takes about a minute, the least time a setting allows.
 func TestMemcheckIdleStop(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("FREELOOP_MEMCHECK") != "1" {
 		t.Skip("run by scripts/memcheck.sh")
 	}

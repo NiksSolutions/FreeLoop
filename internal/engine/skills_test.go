@@ -39,6 +39,7 @@ func lastToolResult(req provider.ChatRequest) string {
 // project are listed by name and description only, load_skill reads them
 // and their files on demand, and switches at every scope take effect.
 func TestSkills(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -177,6 +178,7 @@ func TestSkills(t *testing.T) {
 // SKL-004: a skill's script runs through the shell tool and the broker like any
 // command: it asks, and once a rule allows it, it runs without asking.
 func TestASkillScriptAsksUnlessARuleAllowsIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

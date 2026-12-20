@@ -20,6 +20,7 @@ var tinyPNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAA
 // SES-015: a picture is stored once, named in the transcript, sent to the
 // model with its bytes, and loaded from the store again after a restart.
 func TestImagesInPrompts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

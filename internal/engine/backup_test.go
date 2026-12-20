@@ -17,6 +17,7 @@ import (
 // asking for the keys the Keychain does not have, and the profiles; the
 // backup holds no secret.
 func TestConfigBackupRestore(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := openTest(t, t.TempDir())
 	defer a.Close()
@@ -56,6 +57,7 @@ func TestConfigBackupRestore(t *testing.T) {
 // config.yaml between that change's read and its write, which put the old file back
 // (issue 091's locks).
 func TestARestoreWaitsForAChangeUnderWay(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})

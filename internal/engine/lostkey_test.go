@@ -14,6 +14,7 @@ import (
 // start does not adopt what the files hold. Everything waits for a yes again,
 // whatever a file asks for, and Settings says why.
 func TestLostApprovalKeyAdoptsNothing(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	marks := t.TempDir()
 	old := filepath.Join(marks, "old")

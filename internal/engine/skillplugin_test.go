@@ -41,6 +41,7 @@ func agentSaid(t *testing.T, e *Engine, sid string) string {
 // skills imported from ~/.claude/skills), and not switched-off ones. An
 // agent whose preset does not take skills gets none.
 func TestExternalAgentSkills(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

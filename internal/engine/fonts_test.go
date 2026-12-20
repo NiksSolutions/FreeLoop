@@ -10,6 +10,7 @@ import (
 )
 
 func TestFontsFollowTheFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {

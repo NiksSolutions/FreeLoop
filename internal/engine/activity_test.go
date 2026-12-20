@@ -39,6 +39,7 @@ func find(counts []store.ActivityCount, kind, name string) store.ActivityCount {
 // GUI-021: a transcript's tools, decisions and turns. Waiting for an approval is
 // not running, and a denied call is not a failure.
 func TestFoldActivity(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 10, 12, 9, 0, 0, 0, time.Local)
 	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
 	events := []event.Event{
@@ -136,6 +137,7 @@ func TestFoldActivity(t *testing.T) {
 // GUI-021: past sessions count from the first look, a session that moves on is
 // counted again without doubling, and a deleted one's work stays.
 func TestActivityReport(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -194,6 +196,7 @@ func TestActivityReport(t *testing.T) {
 // GUI-021: every activity fold moves on, even one that starts with its budget spent,
 // as one that waited for another report does; a session that cannot be read is said
 // once and stepped over, so it neither holds back the sessions after it nor counts as left.
+// Serial: it reads the process's log.
 func TestActivityFoldAlwaysMovesOn(t *testing.T) {
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
@@ -250,6 +253,7 @@ func TestActivityFoldAlwaysMovesOn(t *testing.T) {
 // GUI-021: a rule from a repeated approval covers exactly that command, and the
 // report then says so.
 func TestAllowRepeated(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

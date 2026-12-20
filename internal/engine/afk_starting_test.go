@@ -77,6 +77,7 @@ func containsTag(tags []string, tag string) bool {
 // WFL-005: a save of the step that fails stops the run with the reason and queues
 // nothing.
 func TestAFKRunStopsWhenTheStepCannotBeSaved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	failSaves(e, func(all config.AFKRuns) bool { return startingStep(all) != nil })
@@ -101,6 +102,7 @@ func TestAFKRunStopsWhenTheStepCannotBeSaved(t *testing.T) {
 
 // WFL-005, WFL-006: a save of the review step that fails makes no review.
 func TestAFKRunStopsWhenTheReviewCannotBeSaved(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	failSaves(e, func(all config.AFKRuns) bool {
@@ -129,6 +131,7 @@ func freeze(e *Engine) func() {
 // WFL-005: a run reloaded with a step left Starting, whose task was never made,
 // queues the issue once.
 func TestAFKRunReloadedBeforeTheTaskWasMade(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	thaw := freeze(e)
@@ -153,6 +156,7 @@ func TestAFKRunReloadedBeforeTheTaskWasMade(t *testing.T) {
 // WFL-005: the task was made but its record lost (the save that cleared Starting
 // failed): the run finds the task rather than queue the issue again.
 func TestAFKRunReloadedAfterTheTaskWasMade(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	var failed atomic.Int32
@@ -183,6 +187,7 @@ func TestAFKRunReloadedAfterTheTaskWasMade(t *testing.T) {
 
 // WFL-006: the review was made but its record lost: the run finds it.
 func TestAFKRunReloadedAfterTheReviewWasMade(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	var failed atomic.Int32
@@ -212,6 +217,7 @@ func TestAFKRunReloadedAfterTheReviewWasMade(t *testing.T) {
 
 // WFL-006: the run was cut off before the review was made: it makes one.
 func TestAFKRunReloadedBeforeTheReviewWasMade(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	// No record of a review is saved until released, so the run stays at its first

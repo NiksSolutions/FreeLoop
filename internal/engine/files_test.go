@@ -12,6 +12,7 @@ import (
 // shows text, says when a file is binary or cut short, and refuses paths
 // outside the session's folder.
 func TestFileTree(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -62,6 +63,7 @@ func TestFileTree(t *testing.T) {
 }
 
 func TestViewPDF(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -111,6 +113,7 @@ func TestViewPDF(t *testing.T) {
 // A repository's link to a file elsewhere on this computer is not shown in the Files panel,
 // nor opened, nor listed into.
 func TestFilesStayInTheSessionFolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

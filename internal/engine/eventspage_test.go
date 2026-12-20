@@ -10,6 +10,7 @@ import (
 // Engine.Events takes a limit and never returns more than it (NFR-PERF-002, issue 041);
 // a reader that follows a page's last seq gets every event once.
 func TestEventsNeverReturnMoreThanTheLimit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

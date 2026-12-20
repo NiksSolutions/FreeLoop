@@ -35,6 +35,7 @@ func modelContexts(t *testing.T, e *Engine, sid string) []event.ModelContextData
 // the tools, the model; a secret in it is redacted; and the app's own calls for the
 // session, such as a commit message, say what else they sent.
 func TestWhatTheModelSeesIsRecorded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

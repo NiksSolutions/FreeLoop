@@ -17,6 +17,7 @@ import (
 // a merge session, confined to the run's worktree, still merges an issue's branch
 // into the run's branch there, as an issue's session commits in its own.
 func TestParallelRunMergesInTheSandbox(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
 		t.Skip(err)

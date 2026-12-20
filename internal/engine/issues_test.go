@@ -11,6 +11,7 @@ import (
 // SES-017: a trusted project's open issues come from gh (a fake here),
 // and one becomes a first message with its body and comments.
 func TestIssues(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

@@ -53,6 +53,7 @@ func mergeSessions(t *testing.T, e *Engine) []session.Session {
 // WFL-007: steps saved as starting whose tasks were made, the save of them lost, find
 // their tasks and run on; one whose task was never made is queued once.
 func TestParallelRunStartingStepsAreQueuedOnce(t *testing.T) {
+	t.Parallel()
 	e, run := noLoopRun(t, "", nil)
 	var lose atomic.Bool
 	lose.Store(true)
@@ -103,6 +104,7 @@ func TestParallelRunStartingStepsAreQueuedOnce(t *testing.T) {
 // session started for it; an archive whose save was lost is done again, also for the
 // run's last issue, on whose tick the run ended.
 func TestParallelRunFindsWhatWasDoneBeforeALostSave(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	lost := map[string]bool{}
@@ -159,6 +161,7 @@ func TestParallelRunFindsWhatWasDoneBeforeALostSave(t *testing.T) {
 // WFL-007: a merge whose step cannot be saved is not started: a second merge session
 // would be a second paid one. Once the save works there is one.
 func TestParallelRunStartsNoMergeItCannotRecord(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	independent(t, root, "", "")
@@ -190,6 +193,7 @@ func TestParallelRunStartsNoMergeItCannotRecord(t *testing.T) {
 // finds that session cut off and the issue not merged, starts one more merge
 // session, and counts the merge from git; there is no third.
 func TestParallelRunFinishesAMergeTheAppWasStoppedUnder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir, home, mem := t.TempDir(), t.TempDir(), secrets.NewMemory()
 	e, err := Open(Options{DataDir: dir, Secrets: mem, Home: home, WatchInterval: -1})
@@ -293,6 +297,7 @@ func TestParallelRunFinishesAMergeTheAppWasStoppedUnder(t *testing.T) {
 // the merge session that began it was cut off. The run starts one merge session, once,
 // which finishes that merge; a second merge cut off is a failed merge.
 func TestParallelRunFinishesAMergeLeftInProgress(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, run := noLoopRun(t, scripted.ShareMarker, afkAllowMerge)
 	e.moveQueue()
@@ -406,6 +411,7 @@ func TestParallelRunFinishesAMergeLeftInProgress(t *testing.T) {
 // while the app closes cannot, leaves the run as it is; only a project that is not
 // there stops it.
 func TestRunIsNotStoppedByATickWhileTheAppCloses(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, atOnce := range []int{1, 2} {
 		dir, home, mem := t.TempDir(), t.TempDir(), secrets.NewMemory()

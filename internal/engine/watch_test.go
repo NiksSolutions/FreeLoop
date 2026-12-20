@@ -16,6 +16,7 @@ import (
 // SET-001: hand edits to the config files reach the engine within 2 s, and
 // a broken file is reported, not fatal; fixing it clears the report.
 func TestHotReload(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	changes := make(chan ConfigChange, 16)
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: 20 * time.Millisecond,
@@ -108,6 +109,7 @@ func hasIssue(e *Engine, file string) bool {
 // Review finding: a config.yaml that could not be read was replaced by
 // defaults on reload and overwritten by the next save.
 func TestUnreadableConfigIsKept(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := openTest(t, dir)
 	defer e.Close()
@@ -138,6 +140,7 @@ func TestUnreadableConfigIsKept(t *testing.T) {
 // writes it) never applies, not even to a permission check between polls; and a
 // rules.yaml with errors never shrinks the deny rules in force.
 func TestAHalfSavedFileIsNotApplied(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {

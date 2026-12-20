@@ -83,6 +83,7 @@ func wantAsking(t *testing.T, e *Engine, sid string) {
 // SEC-001: turning bypass off ends it, in a session that is running and in one
 // that only has the mode stored, rather than only refusing it from then on.
 func TestTurningBypassOffEndsIt(t *testing.T) {
+	t.Parallel()
 	for _, started := range []bool{true, false} {
 		e := openBinding(t, t.TempDir(), secrets.NewMemory())
 		ses, _ := bypassSession(t, e, started)
@@ -98,6 +99,7 @@ func TestTurningBypassOffEndsIt(t *testing.T) {
 // SEC-001, SECURITY.md row 11: bypass is not available in an untrusted project,
 // so taking the trust back takes bypass with it.
 func TestRevokingTrustEndsBypass(t *testing.T) {
+	t.Parallel()
 	for _, started := range []bool{true, false} {
 		e := openBinding(t, t.TempDir(), secrets.NewMemory())
 		ses, root := bypassSession(t, e, started)
@@ -110,6 +112,7 @@ func TestRevokingTrustEndsBypass(t *testing.T) {
 
 // The setting can go while the app is closed, and a rebuilt index forgets trust.
 func TestBypassDoesNotSurviveARestartWithoutTheSetting(t *testing.T) {
+	t.Parallel()
 	dir, mem := t.TempDir(), secrets.NewMemory()
 	e := openFor(t, dir, mem)
 	ses, _ := bypassSession(t, e, false)
@@ -126,6 +129,7 @@ func TestBypassDoesNotSurviveARestartWithoutTheSetting(t *testing.T) {
 
 // Whatever a sweep missed, a session does not start in a bypass that does not hold.
 func TestASessionDoesNotStartInABypassThatDoesNotHold(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	ses, _ := bypassSession(t, e, false)
@@ -140,6 +144,7 @@ func TestASessionDoesNotStartInABypassThatDoesNotHold(t *testing.T) {
 
 // Allowed and trusted, a session keeps the bypass it was put in across a restart.
 func TestBypassThatHoldsIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	dir, mem := t.TempDir(), secrets.NewMemory()
 	e := openFor(t, dir, mem)
 	ses, _ := bypassSession(t, e, false)
@@ -157,6 +162,7 @@ func TestBypassThatHoldsIsLeftAlone(t *testing.T) {
 
 // SEC-001: auto mode needs an agent that has one and a project the user trusts.
 func TestAutoNeedsAnAgentWithItAndATrustedProject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	withScript(e, "s", scripted.Step{Text: "hi"})
@@ -195,6 +201,7 @@ func TestAutoNeedsAnAgentWithItAndATrustedProject(t *testing.T) {
 // Taking the trust back ends auto mode the way it ends bypass, and a new session
 // never starts in it.
 func TestRevokingTrustEndsAutoAndNothingStartsInIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	ses, root := bypassSession(t, e, false)

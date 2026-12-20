@@ -36,6 +36,7 @@ func sentText(t *testing.T, e *Engine, sid string) string {
 // WFL-002: a new session takes the default workflow, recorded in its transcript; a
 // profile's off beats the default, and the session's own choice beats both.
 func TestWorkflowPrecedence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	if _, err := e.SetDefaultWorkflow(ctx, config.BuiltinWorkflowID); err != nil {
@@ -75,6 +76,7 @@ func TestWorkflowPrecedence(t *testing.T) {
 // plan mode and sends the stage's prompt with what followed the command. Installing
 // writes only into the app's own store, with its source, and once.
 func TestRunStageSendsItsPrompt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProfileID: "main", Workflow: config.BuiltinWorkflowID})
@@ -164,6 +166,7 @@ func TestRunStageSendsItsPrompt(t *testing.T) {
 // WFL-001: a workflow file is used only once approved as it is, and an edit ends the
 // approval.
 func TestWorkflowFileNeedsApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	dir := filepath.Join(e.dataDir, config.WorkflowsDir)

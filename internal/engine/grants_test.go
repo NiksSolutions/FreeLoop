@@ -14,6 +14,7 @@ import (
 // made when it was set up. One written into the app's files behind its back, or with a
 // mark copied from another, does not start; one that grants nothing needs no mark.
 func TestGrantsFromFilesNeedTheAppsMark(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	if _, err := e.SetQueue(false, 5); err != nil {

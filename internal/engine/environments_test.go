@@ -62,6 +62,7 @@ func waitIdle(t *testing.T, ch <-chan event.Event, sids ...string) {
 }
 
 func TestEnvironmentSecretsReachCommandsButNotTheTranscript(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	mem := secrets.NewMemory()
@@ -138,6 +139,7 @@ func TestEnvironmentSecretsReachCommandsButNotTheTranscript(t *testing.T) {
 // ENV-003: three sessions on three repos run at once, each with its own
 // working directory and variables.
 func TestThreeSessionsThreeReposConcurrently(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -203,6 +205,7 @@ func TestThreeSessionsThreeReposConcurrently(t *testing.T) {
 // SES-001: ten sessions each running a shell command at once finish, and no
 // transcript holds another's output, folder or marker.
 func TestTenSessionsRunCommandsWithoutCrossTalk(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -263,6 +266,7 @@ func TestTenSessionsRunCommandsWithoutCrossTalk(t *testing.T) {
 }
 
 func TestGitStateFollowsTheSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -302,6 +306,7 @@ func TestGitStateFollowsTheSession(t *testing.T) {
 }
 
 func TestProjectsFingerprintAndRelink(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -332,6 +337,7 @@ func TestProjectsFingerprintAndRelink(t *testing.T) {
 // SEC-002: an environment's rules apply to its sessions; a deny there wins
 // over a global allow, and saving the environment from the form keeps them.
 func TestEnvironmentScopeRules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -372,6 +378,7 @@ func TestEnvironmentScopeRules(t *testing.T) {
 // A local environment can keep the user's SSH agent from what it runs; the setting
 // is saved and read back, and is left out when it is the default.
 func TestAnEnvironmentCanKeepTheSSHAgentOut(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	off := false

@@ -15,6 +15,7 @@ import (
 // session on it gets the agent's reply; when the agent's files change, an
 // idle session's agent restarts on its next message.
 func TestScaffoldHarness(t *testing.T) {
+	t.Parallel()
 	if hostRun("python3", "--version") != nil {
 		t.Skip("no python3")
 	}

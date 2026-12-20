@@ -16,6 +16,7 @@ import (
 // PRV-017: a budget adds up the priced usage of its period, for every session or one
 // profile's, says what it leaves out, warns once per level, and holds the queue.
 func TestBudgets(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	// The schedule loop checks budgets too, on its own goroutine.
@@ -80,6 +81,7 @@ func TestBudgets(t *testing.T) {
 // show (a subagent's model, say), has no calls of its own; its tokens still cost, in the
 // day's total and in a budget.
 func TestAnAdjustmentAloneStillCosts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _ := queueEngine(t)
 	cfg := e.Config()
@@ -109,6 +111,7 @@ func TestAnAdjustmentAloneStillCosts(t *testing.T) {
 // PRV-017: a task that names no profile is held by the budget of the profile its
 // session will get, here the app's default.
 func TestABudgetHoldsATaskByItsRealProfile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	cfg := e.Config()
@@ -136,6 +139,7 @@ func TestABudgetHoldsATaskByItsRealProfile(t *testing.T) {
 // PRV-017: a deleted session's spend stays in its profile's budget, which still holds
 // the queue.
 func TestADeletedSessionsSpendStaysInItsBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	cfg := e.Config()
@@ -172,6 +176,7 @@ func TestADeletedSessionsSpendStaysInItsBudget(t *testing.T) {
 // PRV-017, HRN-012: a session switched to another profile goes on as a new session, and
 // each profile's budget counts its own part, also once the sessions are deleted.
 func TestASwitchedSessionChargesEachProfileItsOwnPart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	if err := e.SaveProfileYAML("other", "name: Other\nprovider: s\nmodel: m\n"); err != nil {

@@ -135,6 +135,7 @@ func TestStopDuringTheCheckpointEndsTheTurnAtOnce(t *testing.T) {
 // NFR-REL-002, issue 080: the runtime of an agent that exited is stopped before the
 // session hears of it, and stopping it later leaves alone a runtime started since.
 func TestAnExitedAgentsRuntimeIsStoppedAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses := referenceAgentSession(t, t.TempDir())
 	defer e.Close()
@@ -173,6 +174,7 @@ func TestAnExitedAgentsRuntimeIsStoppedAtOnce(t *testing.T) {
 // new one, since a scheduled, AFK or phone prompt has nobody to send it again; while
 // the app quits it does not, and the session's status stays as it was.
 func TestAPromptThatMeetsTheIdleStopStartsANewRuntime(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -211,6 +213,7 @@ func TestAPromptThatMeetsTheIdleStopStartsANewRuntime(t *testing.T) {
 // Issue 080: a start that fails because the app quits leaves the session's status
 // as it was.
 func TestAStartRefusedAtQuitLeavesTheStatus(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -233,6 +236,7 @@ func TestAStartRefusedAtQuitLeavesTheStatus(t *testing.T) {
 // GUI-004, issue 080: queued messages that are dropped are said in the session, how
 // many and why: by Stop, by quitting, and by a stop of the runtime.
 func TestDroppedQueuedMessagesAreSaid(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

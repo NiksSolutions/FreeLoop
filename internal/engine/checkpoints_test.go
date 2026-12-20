@@ -55,6 +55,7 @@ func (b *byPrompt) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 // where the checkpoint was; the rewind keeps a snapshot of the files it
 // replaced, and a restart rebuilds the rewound context.
 func TestCheckpointsAndRewind(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -142,6 +143,7 @@ func TestCheckpointsAndRewind(t *testing.T) {
 // checkpoint's length no longer points into it: rewinding restores the
 // files and leaves the context alone instead of cutting the wrong messages.
 func TestRewindAfterHistoryResetKeepsContext(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -207,6 +209,7 @@ func TestRewindAfterHistoryResetKeepsContext(t *testing.T) {
 // added, and that turned checkpoints off. Neither folder goes in, whatever the project
 // ignores or takes back with a !, since a rewind must never change them.
 func TestSnapshotLeavesOutClaudeWhateverIsIgnored(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, ignore := range []string{
 		"",
@@ -260,6 +263,7 @@ func TestSnapshotLeavesOutClaudeWhateverIsIgnored(t *testing.T) {
 // A turn's end is sent before its session is free, so a rewind right after it waits
 // for that moment, as switching profiles does; a turn still running is refused.
 func TestRewindWaitsForATurnThatIsEnding(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

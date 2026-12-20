@@ -17,6 +17,7 @@ import (
 // the price that held on its day, so a price change does not reprice what was spent
 // before it.
 func TestRunCostPricesEachDay(t *testing.T) {
+	t.Parallel()
 	prices := []config.Price{
 		{Model: "m", From: "2026-12-01", Input: 4},
 		{Model: "m", Input: 2},
@@ -44,6 +45,7 @@ func TestRunCostPricesEachDay(t *testing.T) {
 // it works and which names no model, used nothing, so it does not make a priced run
 // unpriced; a call naming no model after a change counts under the new one.
 func TestRunCostReadsUsageAsTheUsagePageDoes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -94,6 +96,7 @@ func afterTick(at time.Time) {
 // deleted session's spend stays in them, as in the budgets (PRV-017), though its
 // transcript is gone.
 func TestRunCostFromUsagePerDayIsTheTranscripts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	// gemini-4-argon's price doubles on 2026-12-01 (config.listPrices).
@@ -241,6 +244,7 @@ func TestRunCostFromUsagePerDayIsTheTranscripts(t *testing.T) {
 // planning session's transcript for the calls before the run began, also when first
 // asked after the session went on; once, and its planning stays that.
 func TestRunCostPlanningOfAnEarlierRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -283,6 +287,7 @@ func TestRunCostPlanningOfAnEarlierRun(t *testing.T) {
 // the run, never again in the fork, and not at all when only the fork is; the fork's
 // own calls count.
 func TestRunCostCountsAForksCopiedUsageOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -341,6 +346,7 @@ func TestRunCostCountsAForksCopiedUsageOnce(t *testing.T) {
 // Merges says how much of the Issues it was. Nothing is counted twice in the total, and
 // a run of one issue at a time has no merges.
 func TestRunCostCountsMergeSessionsInTheIssuesWork(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

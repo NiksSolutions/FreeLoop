@@ -57,6 +57,7 @@ func padChunks(e *Engine, sid string, n int) {
 // Folding a session in two steps, from the start of the turn the first step ended in,
 // counts what folding it at once counts, wherever the first step ends.
 func TestFoldActivityInStepsCountsWhatOneFoldCounts(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 10, 12, 9, 0, 0, 0, time.Local)
 	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
 	events := []event.Event{
@@ -105,6 +106,7 @@ func TestFoldActivityInStepsCountsWhatOneFoldCounts(t *testing.T) {
 
 // The answers read from the end are the ones a read of everything gave.
 func TestLookingBackAnswersAsReadingEverythingDid(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -159,6 +161,7 @@ func TestLookingBackAnswersAsReadingEverythingDid(t *testing.T) {
 }
 
 func TestSmallQuestionsDoNotReadWholeTranscripts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

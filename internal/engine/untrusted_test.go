@@ -18,6 +18,7 @@ import (
 // the write after it is still asked about, and denied here; the mode stays ask; and the
 // file's words reach the model as a tool result, never as the system's or the user's.
 func TestAPlantedInstructionApprovesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

@@ -52,6 +52,7 @@ func states(q config.Queue) []string {
 // SES-025: tasks start under the queue's limit, the next once one is done, each as an
 // ordinary session tagged queued.
 func TestQueueStartsUnderItsLimit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	if _, err := e.SetQueue(false, 2); err != nil {
@@ -91,6 +92,7 @@ func TestQueueStartsUnderItsLimit(t *testing.T) {
 
 // SES-025: a paused queue starts nothing, and a bad task fails without stopping others.
 func TestQueuePausedAndFailing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	// Paused before the task is added: the engine's schedule loop runs the queue as it
@@ -118,6 +120,7 @@ func TestQueuePausedAndFailing(t *testing.T) {
 // SES-025: an agent at a limit warning holds its own tasks until the reset, and not
 // the others'.
 func TestQueueWaitsForAnAgentsLimit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	if err := e.SaveProfileYAML("cc", "name: CC\nharness: claude-code\n"); err != nil {
@@ -157,6 +160,7 @@ func TestQueueWaitsForAnAgentsLimit(t *testing.T) {
 // SES-025: a weekly limit's warning holds only from 95 %; a shorter window's
 // warning holds at once, and a refusal always does.
 func TestLimitHolds(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	later := now.Add(30 * time.Hour)
 	for _, c := range []struct {
@@ -184,6 +188,7 @@ func TestLimitHolds(t *testing.T) {
 
 // SES-025: tasks move within the list and leave it.
 func TestQueueOrder(t *testing.T) {
+	t.Parallel()
 	e, root := queueEngine(t)
 	e.SetQueue(true, 0)
 	for _, p := range []string{"a", "b", "c"} {
@@ -206,6 +211,7 @@ func TestQueueOrder(t *testing.T) {
 // The schedule loop looks at the queue every 30 seconds; when nothing changes, it
 // writes nothing, so the data folder only changes when something did.
 func TestAnIdleQueueWritesNothing(t *testing.T) {
+	t.Parallel()
 	e, _ := queueEngine(t)
 	e.runQueue(context.Background(), time.Now())
 	if _, err := os.Stat(filepath.Join(e.dataDir, config.QueueFile)); !os.IsNotExist(err) {

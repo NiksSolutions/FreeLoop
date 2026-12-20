@@ -24,6 +24,7 @@ import (
 // Keychain, rules convert or say why not, importing twice changes nothing,
 // and Claude Code's files are untouched.
 func TestClaudeImport(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home, dir := t.TempDir(), t.TempDir()
 	store := secrets.NewMemory()
@@ -136,6 +137,7 @@ func TestClaudeImport(t *testing.T) {
 // stdio server gets the secret in its env back from the Keychain, and a remote one the
 // secret in its header.
 func TestImportedServersRunWithoutEdits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home, dir := t.TempDir(), t.TempDir()
 	store := secrets.NewMemory()
@@ -203,6 +205,7 @@ func TestImportedServersRunWithoutEdits(t *testing.T) {
 // writes them without the ./, and they deny reading .env and what is under secrets/; a
 // rule already saved with ./ in rules.yaml holds too.
 func TestImportedDotSlashRulesMatch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home, dir := t.TempDir(), t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: home, Dev: true})

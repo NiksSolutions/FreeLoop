@@ -48,6 +48,7 @@ func (s *slow) Stream(ctx context.Context, req provider.ChatRequest) (<-chan pro
 // OQ-013: a provider's cap holds across sessions, and a session that waits
 // for a slot is shown as queued.
 func TestProviderConcurrencyCap(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -99,6 +100,7 @@ func TestProviderConcurrencyCap(t *testing.T) {
 // idle once answered, not running: no turn runs. A pull request's text is asked for
 // through the same call.
 func TestASuggestionThatWaitedLeavesTheSessionIdle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -159,6 +161,7 @@ func TestASuggestionThatWaitedLeavesTheSessionIdle(t *testing.T) {
 // ends its turn with the stall error once the retries run out (PRV-010), and the
 // provider's slots are free again. The retries' own waits make this take seconds.
 func TestASilentOllamaEndsTheTurn(t *testing.T) {
+	t.Parallel()
 	defer func(s, l time.Duration) { provider.StallTimeout, provider.LoadTimeout = s, l }(provider.StallTimeout, provider.LoadTimeout)
 	provider.StallTimeout, provider.LoadTimeout = 50*time.Millisecond, 100*time.Millisecond
 	var chats atomic.Int32

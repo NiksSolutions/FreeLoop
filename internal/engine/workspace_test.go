@@ -9,6 +9,7 @@ import (
 
 // GUI-017: the workspace survives a restart; a malformed one is refused.
 func TestWorkspaceIsKept(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := openTest(t, dir)
 	if w := e.Workspace(); w.Layout != 1 || len(w.Panes) != 1 {

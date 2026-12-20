@@ -252,6 +252,7 @@ func until(t *testing.T, what string, ok func() bool) {
 // have no helper tools, their agents are not stopped, and the parent's transcript
 // records each one's start and its settling.
 func TestHelpersWorkAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -314,6 +315,7 @@ func TestHelpersWorkAtTheSameTime(t *testing.T) {
 // HRN-023: a wait for named helpers returns when all have settled, a wait for any
 // when one has, and at its timeout it says who still works.
 func TestHelpersWait(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -374,6 +376,7 @@ func TestHelpersWait(t *testing.T) {
 // HRN-023: a helper that asks the user has settled as waiting, and works again once
 // answered.
 func TestHelperWaitingForTheUserHasSettled(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -404,6 +407,7 @@ func TestHelperWaitingForTheUserHasSettled(t *testing.T) {
 // HRN-023: stopping the parent's turn while it waits ends the wait and leaves the
 // helpers working.
 func TestStoppingAWaitLeavesTheHelpersWorking(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -436,6 +440,7 @@ func TestStoppingAWaitLeavesTheHelpersWorking(t *testing.T) {
 // HRN-023: a follow-up reaches the same helper, and the wait after it returns the
 // second answer; the parent's transcript records the helper working again.
 func TestHelperFollowUp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -465,6 +470,7 @@ func TestHelperFollowUp(t *testing.T) {
 // HRN-023: a follow-up to a helper whose turn runs waits for that turn's end, and a
 // wait meanwhile does not take the first turn's answer for the follow-up's.
 func TestHelperFollowUpWaitsForTheTurn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -511,6 +517,7 @@ func TestHelperFollowUpWaitsForTheTurn(t *testing.T) {
 
 // HRN-023: stopping a helper cancels its turn, and the wait returns it as stopped.
 func TestHelperStop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -538,6 +545,7 @@ func TestHelperStop(t *testing.T) {
 // HRN-023: a session sends to, waits for and stops only its own helpers: not another
 // session's, not a review, not one archived, not a session that is no helper.
 func TestHelpersAreTheirSessionsOwn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -577,6 +585,7 @@ func TestHelpersAreTheirSessionsOwn(t *testing.T) {
 
 // HRN-023: the built-in agent sends a follow-up and stops a helper through its tools.
 func TestHelperToolsFollowUpAndStop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -609,6 +618,7 @@ func TestHelperToolsFollowUpAndStop(t *testing.T) {
 // agent's own tool card, saying which model and mode the helper would get; the
 // helper exists only once allowed. The request is in Needs attention like any.
 func TestStartingAHelperAsks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -641,6 +651,7 @@ func TestStartingAHelperAsks(t *testing.T) {
 
 // HRN-023: allowed for the session, a second start does not ask.
 func TestAHelperAllowedForTheSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -674,6 +685,7 @@ func TestAHelperAllowedForTheSession(t *testing.T) {
 
 // HRN-023: denied, no helper exists and the agent is told so, with the user's reason.
 func TestADeniedHelper(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -702,6 +714,7 @@ func TestADeniedHelper(t *testing.T) {
 
 // HRN-023: a deny rule for helpers refuses a start without asking, in every mode.
 func TestADenyRuleRefusesHelpers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -735,6 +748,7 @@ func TestADenyRuleRefusesHelpers(t *testing.T) {
 
 // HRN-023: a planning parent's start asks, and its helper only reads.
 func TestAPlanningParentsHelperAsksAndOnlyReads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -777,6 +791,7 @@ func cheapProfile(t *testing.T, e *Engine, mode string) *lead {
 // the start's card says so; with none it is the parent's. The start tool lists the
 // profiles, and an unknown one is refused with the list.
 func TestAHelperOnAnotherProfile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -835,6 +850,7 @@ func TestAHelperOnAnotherProfile(t *testing.T) {
 // HRN-023: a helper's mode is the parent's or its profile's, whichever is tighter.
 // Unattended only where the user chose it is TestSubagentsBypassOnlyByChoice's.
 func TestAHelpersModeIsNeverLooserThanItsParent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -870,6 +886,7 @@ func TestAHelpersModeIsNeverLooserThanItsParent(t *testing.T) {
 // read-only mode the app can set, whose own tools change files out of the broker's
 // sight, while its card said plan mode. It is refused, as a review on one is.
 func TestAPlanningHelperNeedsTheAgentsPlanMode(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	exe, _ := os.Executable()
@@ -896,6 +913,7 @@ func TestAPlanningHelperNeedsTheAgentsPlanMode(t *testing.T) {
 // HRN-023: the parent's session rules are the helper's from its start, so a command
 // allowed for the parent's session does not ask in the helper.
 func TestAHelperHasItsParentsSessionRules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -924,6 +942,7 @@ func TestAHelperHasItsParentsSessionRules(t *testing.T) {
 // HRN-023, HRN-014: the user's choice of model and mode for the session's helpers holds
 // for helpers on the parent's profile, named or not, and not for another profile's.
 func TestTheUsersChoiceForHelpersHoldsOnTheParentsProfile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -955,6 +974,7 @@ func TestTheUsersChoiceForHelpersHoldsOnTheParentsProfile(t *testing.T) {
 // a start over it is refused before anything is asked, saying the cap and who works,
 // and accepted once one has settled. A value below 1 is not saved.
 func TestACapOnHelpersAtOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -1015,6 +1035,7 @@ func TestACapOnHelpersAtOnce(t *testing.T) {
 // HRN-023: a start whose profile a budget holds is refused with the budget's reason,
 // before anything is asked.
 func TestABudgetHoldsAHelper(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -1068,6 +1089,7 @@ func reports(t *testing.T, e *Engine, sid string) []string {
 // settles with the parent idle, the parent gets one turn with its name, state and
 // answer, and the panel's list marks the answer as given.
 func TestAHelperReportsToAnIdleParent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -1099,6 +1121,7 @@ func TestAHelperReportsToAnIdleParent(t *testing.T) {
 // the parent's wait takes it, and nothing follows. Without a wait, the report follows
 // the turn as a turn of its own.
 func TestAHelperSettlingInAParentsTurn(t *testing.T) {
+	t.Parallel()
 	for _, waits := range []bool{true, false} {
 		ctx := context.Background()
 		e := openTest(t, t.TempDir())
@@ -1140,6 +1163,7 @@ func TestAHelperSettlingInAParentsTurn(t *testing.T) {
 // HRN-023: a helper waiting for the user is reported as waiting, once; answered, its
 // end is reported as well.
 func TestAHelperWaitingForTheUserIsReportedOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -1171,6 +1195,7 @@ func TestAHelperWaitingForTheUserIsReportedOnce(t *testing.T) {
 // HRN-023: the app stopped under a working helper: started again, the parent is told
 // once that the helper stopped.
 func TestAHelperCutOffIsReportedOnceAfterARestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir, home, mem := t.TempDir(), t.TempDir(), secrets.NewMemory()
 	e, err := Open(Options{DataDir: dir, Secrets: mem, Home: home, WatchInterval: -1, ScheduleInterval: -1, Dev: true})
@@ -1210,6 +1235,7 @@ func TestAHelperCutOffIsReportedOnceAfterARestart(t *testing.T) {
 // helper's session, not one in a container, not one whose profile turns helpers off,
 // and none while the socket is not served.
 func TestTheAppsHelperServerForAnAgentsSession(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	e.hookProgram = "/apps/freeloop"
@@ -1242,6 +1268,7 @@ func TestTheAppsHelperServerForAnAgentsSession(t *testing.T) {
 // HRN-023: a profile with helpers off gives the built-in agent no helper tools, and
 // the socket's calls for its sessions are refused.
 func TestAProfileTurnsHelpersOff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -1277,6 +1304,7 @@ func TestAProfileTurnsHelpersOff(t *testing.T) {
 // running; it is done once the helper has settled and the turn that reports it has
 // ended.
 func TestAQueuedTaskWaitsForItsHelpers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	l := &lead{gate: make(chan struct{}), steps: [][]provider.Part{
@@ -1335,6 +1363,7 @@ func TestAQueuedTaskWaitsForItsHelpers(t *testing.T) {
 // is not done, here waiting for the user; once it is, the run goes on, and the run's
 // cost counts the helper with the issue.
 func TestAnAFKRunWaitsForAnIssuesHelper(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkProject(t, openTest(t, t.TempDir()))
 	defer e.Close()
@@ -1408,6 +1437,7 @@ func TestAnAFKRunWaitsForAnIssuesHelper(t *testing.T) {
 
 // HRN-023: stopping a run stops its sessions' helpers.
 func TestStoppingARunStopsItsHelpers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkProject(t, openTest(t, t.TempDir()))
 	defer e.Close()
@@ -1447,6 +1477,7 @@ func TestStoppingARunStopsItsHelpers(t *testing.T) {
 // names the session it works for; the session's helpers' cost is priced apart, for
 // its cost line.
 func TestAHelpersRequestNamesItsParent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -1503,6 +1534,7 @@ func TestAHelpersRequestNamesItsParent(t *testing.T) {
 // HRN-023: the demo agent's [helpers] prompt starts two helpers on the demo, waits for
 // them and says what they found, as the app check drives it.
 func TestTheDemoStartsTwoHelpers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

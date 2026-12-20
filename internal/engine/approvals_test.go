@@ -79,6 +79,7 @@ func startedSession(t *testing.T, e *Engine, profile string) string {
 
 // SET-005: what a backup brings runs nothing until the user approves it.
 func TestRestoredCommandsDoNotRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	marks := t.TempDir()
 	global, profile, agent := filepath.Join(marks, "global"), filepath.Join(marks, "profile"), filepath.Join(marks, "agent")
@@ -109,6 +110,7 @@ func TestRestoredCommandsDoNotRun(t *testing.T) {
 // A restored preset cannot take the place of one that ships with the app, and a
 // mark in the backup, even one that looks right, approves nothing.
 func TestRestoredPresetAndMarksAreNotTrusted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	marker := filepath.Join(t.TempDir(), "ran")
 	other := openTest(t, t.TempDir())
@@ -144,6 +146,7 @@ func TestRestoredPresetAndMarksAreNotTrusted(t *testing.T) {
 
 // Approving runs a command from then on, as it is: a change to the file ends it.
 func TestApprovingACommand(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	marks := t.TempDir()
 	hookRan, agentRan := filepath.Join(marks, "hook"), filepath.Join(marks, "agent")
@@ -202,6 +205,7 @@ func TestApprovingACommand(t *testing.T) {
 // What the user writes in the app runs without asking; saving a form or copying
 // a profile does not approve what is waiting.
 func TestHooksWrittenInTheApp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	marks := t.TempDir()
 	typed, inProfile, inYAML, planted := filepath.Join(marks, "typed"), filepath.Join(marks, "profile"), filepath.Join(marks, "yaml"), filepath.Join(marks, "planted")
@@ -276,6 +280,7 @@ func TestHooksWrittenInTheApp(t *testing.T) {
 // What a Mac has when this version first starts stays approved, once: a backup
 // restored afterwards is asked about, across restarts too.
 func TestExistingCommandsAreAdoptedOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	marks := t.TempDir()
@@ -327,6 +332,7 @@ func TestExistingCommandsAreAdoptedOnce(t *testing.T) {
 
 // A scratch data folder opened first does not use up the real one's adoption.
 func TestAdoptionIsPerDataFolder(t *testing.T) {
+	t.Parallel()
 	store := secrets.NewMemory()
 	scratch, err := Open(Options{DataDir: t.TempDir(), Secrets: store, Home: t.TempDir(), Dev: true})
 	if err != nil {
@@ -349,6 +355,7 @@ func TestAdoptionIsPerDataFolder(t *testing.T) {
 
 // A project's hooks are covered by trusting the project, not by these approvals.
 func TestTrustedProjectHooksNeedNoApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

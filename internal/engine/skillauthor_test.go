@@ -16,6 +16,7 @@ import (
 // without a description is flagged; a test run shows whether the model
 // picked the skill for a sample prompt.
 func TestSkillAuthoring(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

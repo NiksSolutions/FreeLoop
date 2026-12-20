@@ -14,6 +14,7 @@ import (
 // same message; the comparison shows each run's changes and reply, and
 // keeping one archives the other.
 func TestCompare(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	gitIn(t, repo, "config", "user.name", "t")

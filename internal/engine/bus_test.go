@@ -11,6 +11,7 @@ import (
 // publisher, and finds a Missed marker after the events it has, even when nothing is
 // published after the loss; once it reads, events come through again.
 func TestASubscriberThatFellBehindLearnsOfIt(t *testing.T) {
+	t.Parallel()
 	b := newBus()
 	ch, cancel := b.subscribe(4)
 	defer cancel()

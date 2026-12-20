@@ -13,6 +13,7 @@ import (
 // GUI-051: the first commit in the window costs what was spent since the commit
 // before it, not everything the session spent before the window.
 func TestWorkCostFirstCommitInTheWindowCountsOnlyItsOwnWork(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

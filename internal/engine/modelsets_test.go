@@ -19,6 +19,7 @@ import (
 // gone or has no key is kept and reported unavailable, a workflow picks a set without
 // its file or approval changing, and deleting a set clears it from its workflows.
 func TestModelSets(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	twoProviders(t, e)
@@ -111,6 +112,7 @@ func TestModelSets(t *testing.T) {
 // effort before its prompt, with a notice, and not again once there; a model that
 // cannot be had stops the stage, which can then run on the session's own model.
 func TestPlanningStageSwitchesToTheSetsModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	twoProviders(t, e)
@@ -201,6 +203,7 @@ func TestPlanningStageSwitchesToTheSetsModel(t *testing.T) {
 // Planning model and effort; one that only takes the default workflow, or whose
 // profile runs an external agent, starts on its profile's.
 func TestWorkflowSessionStartsOnThePlanningModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	twoProviders(t, e)
@@ -252,6 +255,7 @@ func TestWorkflowSessionStartsOnThePlanningModel(t *testing.T) {
 // WFL-014: a planning stage typed while a turn runs is refused, rather than switch
 // the model and mode under the turn; it changes nothing, and goes once the turn ends.
 func TestAPlanningStageWaitsForTheTurn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	twoProviders(t, e)
@@ -334,6 +338,7 @@ func agentProfile(t *testing.T, e *Engine) {
 // it started with when the set is edited, says them, and is refused a model its
 // profile cannot have.
 func TestAFKRunStartsFromTheSet(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	twoProviders(t, e)
@@ -380,6 +385,7 @@ func TestAFKRunStartsFromTheSet(t *testing.T) {
 // WFL-014: the planning model is for planning: a run's issues and reviews that name no
 // model run on their profile's, as the AFK dialog says, not on the set's planning model.
 func TestAFKRunIsNotOnThePlanningModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	twoProviders(t, e)
@@ -410,6 +416,7 @@ func TestAFKRunIsNotOnThePlanningModel(t *testing.T) {
 // began), Issues and Reviews by model, each issue's into its session and review with
 // its commit; unpriced usage is said, never counted as nothing.
 func TestRunCost(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root, run, planning, ch := pricedRun(t)
 	before, err := e.RunCost(ctx, run.ID)
@@ -492,6 +499,7 @@ func pricedRun(t *testing.T) (*Engine, string, config.AFKRun, session.Session, <
 // WFL-015: the usage report and its export say which run, issue and commit a row is
 // of, and a pull request drafted from a run's branch carries the run's cost line.
 func TestRunCostInUsageAndPullRequest(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _, run, planning, _ := pricedRun(t)
 	rep, err := e.UsageReport(ctx, 1)

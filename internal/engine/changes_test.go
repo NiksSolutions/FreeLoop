@@ -36,6 +36,7 @@ func fileState(c Changes, path string) (ChangedFile, bool) {
 // GUI-005: changes against the base commit, per-file diffs, stage, commit
 // with a message that lands in git log, and discard.
 func TestDiffPanel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	gitIn(t, repo, "config", "user.name", "t")
@@ -149,6 +150,7 @@ func TestDiffPanel(t *testing.T) {
 // GUI-005: a project in a subfolder of a repository is refused, since git's paths
 // are the repository's and the panel's the project's.
 func TestDiffPanelRefusesASubfolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	sub := filepath.Join(repo, "sub")
@@ -170,6 +172,7 @@ func TestDiffPanelRefusesASubfolder(t *testing.T) {
 // system that ignores case as a Mac's and Windows' do, is the repository's top
 // folder all the same; its changes show.
 func TestDiffPanelTakesAProjectSpelledInAnotherCase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
@@ -205,6 +208,7 @@ func TestDiffPanelTakesAProjectSpelledInAnotherCase(t *testing.T) {
 // A repository whose own config names programs git would run is off limits
 // for the panel until projects are trusted (SEC-006).
 func TestDiffPanelRefusesCommandConfig(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -240,6 +244,7 @@ func TestDiffPanelRefusesCommandConfig(t *testing.T) {
 // container could write it through the bind-mounted .git, is found too:
 // neither the git state nor the diff panel runs it on the host.
 func TestWorktreeConfigFilterIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
@@ -277,6 +282,7 @@ func TestWorktreeConfigFilterIsRefused(t *testing.T) {
 // A file's name is never read as a git pattern: discarding, staging or unstaging a
 // file an agent named src/*.bak, :^nothing or :!zz touches that file and no other.
 func TestFileNamesAreNotGitPatterns(t *testing.T) {
+	t.Parallel()
 	if goruntime.GOOS == "windows" {
 		t.Skip("Windows file names cannot hold * or :")
 	}

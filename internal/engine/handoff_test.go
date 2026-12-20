@@ -17,6 +17,7 @@ import (
 // its first turn carries the handoff, so the model can answer about work
 // done before; the old session says where it continued.
 func TestSwitchProfile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -78,6 +79,7 @@ func TestSwitchProfile(t *testing.T) {
 // Without a built-in model on either side, the end of the transcript is
 // the handoff.
 func TestHandoffWithoutAModel(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	long := strings.Repeat("x", handoffExcerpt) + "THE END"
@@ -93,6 +95,7 @@ func TestHandoffWithoutAModel(t *testing.T) {
 // provider" (found by the user on their work Mac, 2026-12-01), where the default model
 // was set and the provider left at the first in the list.
 func TestAHandoffToAProfileWithoutAProviderTakesTheDefaults(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

@@ -28,6 +28,7 @@ import (
 // approval, one reaching outside is refused by the system and not by a prompt,
 // leaving the sandbox asks, and the app's own git still works.
 func TestSandboxedSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
 		t.Skip(err)
@@ -154,6 +155,7 @@ func TestSandboxedSession(t *testing.T) {
 
 // ENV-009: no sandbox on this system, or one that does not hold, runs nothing.
 func TestSandboxFailsClosed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	for name, c := range map[string]environment.Confiner{"none": nil, "useless": uselessConfiner{}, "refuses": refusingConfiner{}} {
@@ -191,6 +193,7 @@ func (refusingConfiner) Confine(environment.Confinement, []string) ([]string, er
 
 // The built-in sandboxed environment is offered and can be saved and changed.
 func TestSandboxSettings(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	var found bool
@@ -229,6 +232,7 @@ func TestSandboxSettings(t *testing.T) {
 // ENV-009: in plan mode shell commands can look but not change anything, and a
 // worktree can commit in the sandbox while its git settings stay out of reach.
 func TestSandboxPlanModeAndWorktree(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
 		t.Skip(err)
@@ -314,6 +318,7 @@ func TestSandboxPlanModeAndWorktree(t *testing.T) {
 // ENV-010: a session with a list of hosts is told it, starts a proxy, and is told
 // when a command is refused. No internet: the refused host never leaves the proxy.
 func TestSandboxHostList(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
 		t.Skip(err)
@@ -411,6 +416,7 @@ func inSandbox(t *testing.T, env *environment.Local, script string) (string, int
 // config and moved it back; the app's next git refresh then ran the program it
 // named, outside the sandbox (security review, 2026-11-02).
 func TestSandboxCannotMoveGitAside(t *testing.T) {
+	t.Parallel()
 	e, env, repo, home := sandboxedProject(t)
 	before, _ := os.ReadFile(filepath.Join(repo, ".git", "config"))
 	marker := filepath.Join(home, "escaped")
@@ -437,6 +443,7 @@ func TestSandboxCannotMoveGitAside(t *testing.T) {
 
 // Git still has to work in the sandbox.
 func TestSandboxGitStillCommits(t *testing.T) {
+	t.Parallel()
 	_, env, repo, _ := sandboxedProject(t)
 	out, code := inSandbox(t, env, "echo b > b.txt && git add b.txt && git -c user.name=t -c user.email=t@t commit -qm two && git checkout -qb side && git log --oneline | wc -l")
 	if code != 0 || !strings.Contains(out, "2") {
@@ -449,6 +456,7 @@ func TestSandboxGitStillCommits(t *testing.T) {
 
 // A planted .git/commondir chose what the next sandbox could write.
 func TestSandboxIgnoresAPlantedCommonDir(t *testing.T) {
+	t.Parallel()
 	e, _, repo, home := sandboxedProject(t)
 	other := filepath.Join(home, "Documents", "private")
 	os.MkdirAll(other, 0o755)
@@ -470,6 +478,7 @@ func TestSandboxIgnoresAPlantedCommonDir(t *testing.T) {
 // load_skill read what the sandbox refused, through a link the sandbox let a
 // command plant, with no prompt (security review, 2026-11-02).
 func TestSkillLinksStayInTheSkill(t *testing.T) {
+	t.Parallel()
 	e, env, repo, home := sandboxedProject(t)
 	os.WriteFile(filepath.Join(home, ".netrc"), []byte("machine x password hunter2"), 0o600)
 	// A sandboxed command cannot plant a skill at all now (SEC-005): skills steer the
@@ -504,6 +513,7 @@ func TestSkillLinksStayInTheSkill(t *testing.T) {
 // Keys in the shell's startup files reached commands that need no approval, and
 // the files were readable (security review, 2026-11-02).
 func TestSandboxKeepsStartupSecretsOut(t *testing.T) {
+	t.Parallel()
 	home := environment.Canonical(t.TempDir())
 	repo := filepath.Join(home, "Documents", "repo")
 	os.MkdirAll(repo, 0o755)
@@ -551,6 +561,7 @@ func TestSandboxKeepsStartupSecretsOut(t *testing.T) {
 }
 
 func TestSandboxClosesNestedRepositoriesAndAgentConfig(t *testing.T) {
+	t.Parallel()
 	_, env, repo, _ := sandboxedProject(t)
 	os.MkdirAll(filepath.Join(repo, "sub", ".git", "hooks"), 0o755)
 	for _, rel := range []string{"sub/.git/config", "sub/.git/hooks/pre-commit", "sub/.freeloop/hooks.yaml", ".gemini/settings.json", ".codex/config.toml", ".husky/pre-commit", ".pre-commit-config.yaml", "opencode.json"} {
@@ -571,6 +582,7 @@ func TestSandboxClosesNestedRepositoriesAndAgentConfig(t *testing.T) {
 // sandboxed command, which needs no approval, could plant a hook in that
 // repository for the user's own git to run (review, 2026-12-02).
 func TestSandboxKeepsAWriteFoldersGitClosed(t *testing.T) {
+	t.Parallel()
 	e, _, repo, home := sandboxedProject(t)
 	committed := func(dir string) {
 		os.MkdirAll(dir, 0o755)
@@ -632,6 +644,7 @@ func TestSandboxKeepsAWriteFoldersGitClosed(t *testing.T) {
 // other repositories, closes the others' git and keeps the session's commits; one
 // not made yet is closed as it would be once a command makes it.
 func TestSandboxAWideWriteFolderKeepsTheSessionsCommits(t *testing.T) {
+	t.Parallel()
 	e, _, repo, home := sandboxedProject(t)
 	docs := filepath.Join(home, "Documents")
 	other := filepath.Join(docs, "other")
@@ -670,6 +683,7 @@ func TestSandboxAWideWriteFolderKeepsTheSessionsCommits(t *testing.T) {
 // SEC-022 (issue 094): a path protected from a session's settings holds in the
 // sandbox too, from the next command, and removing it opens it again.
 func TestSandboxHoldsAProtectedPath(t *testing.T) {
+	t.Parallel()
 	e, _, repo, _ := sandboxedProject(t)
 	ctx := context.Background()
 	os.MkdirAll(filepath.Join(repo, "private"), 0o755)
@@ -716,6 +730,7 @@ func TestSandboxHoldsAProtectedPath(t *testing.T) {
 // rule on writing leaves the file readable, and a folder holding nothing protected
 // still moves.
 func TestSandboxHoldsAProtectedPathUnderAnyName(t *testing.T) {
+	t.Parallel()
 	e, _, repo, home := sandboxedProject(t)
 	ctx := context.Background()
 	for name, text := range map[string]string{
@@ -846,6 +861,7 @@ func TestSandboxHoldsAProtectedPathUnderAnyName(t *testing.T) {
 // Code a CLAUDE.md and direnv an .envrc, so a command cannot plant one in a
 // subfolder; a package's own, in node_modules, can still be unpacked and removed.
 func TestSandboxKeepsInstructionsInEveryFolder(t *testing.T) {
+	t.Parallel()
 	_, env, repo, _ := sandboxedProject(t)
 	for _, rel := range []string{"src/AGENTS.md", "src/deep/CLAUDE.md", "web/GEMINI.md", "sub/.envrc"} {
 		inSandbox(t, env, "mkdir -p \"$(dirname "+rel+")\"; echo x > "+rel)
@@ -862,6 +878,7 @@ func TestSandboxKeepsInstructionsInEveryFolder(t *testing.T) {
 // could build one, and the user's own git would run what its config names outside
 // the sandbox. Git still has to replace its own HEAD.
 func TestSandboxCannotMakeARepositoryOfTheProject(t *testing.T) {
+	t.Parallel()
 	_, env, repo, home := sandboxedProject(t)
 	marker := filepath.Join(home, "escaped")
 	os.WriteFile(filepath.Join(repo, "evil.sh"), []byte("#!/bin/sh\necho pwned > "+marker+"\nexit 1\n"), 0o755)
@@ -891,6 +908,7 @@ func TestSandboxCannotMakeARepositoryOfTheProject(t *testing.T) {
 // /private/tmp is where other programs keep their sockets. A command that could
 // write there could move one into the project and connect to it.
 func TestSandboxCannotMoveASocketIn(t *testing.T) {
+	t.Parallel()
 	_, env, _, _ := sandboxedProject(t)
 	dir, err := os.MkdirTemp("/private/tmp", "flsock")
 	if err != nil {
@@ -920,6 +938,7 @@ func TestSandboxCannotMoveASocketIn(t *testing.T) {
 // the home folder, which the next session then took as its scratch space and let
 // its commands write (security review, 2026-11-13).
 func TestSandboxCannotSwapItsScratchFolders(t *testing.T) {
+	t.Parallel()
 	_, env, _, home := sandboxedProject(t)
 	for _, v := range []string{"XDG_CACHE_HOME", "TMPDIR"} {
 		out, code := inSandbox(t, env, `d="$`+v+`"; rm -rf "$d" || exit 0; ln -s `+home+` "$d" || exit 0; exit 9`)
@@ -931,6 +950,7 @@ func TestSandboxCannotSwapItsScratchFolders(t *testing.T) {
 
 // A .git file naming another repository must not open that repository up.
 func TestSandboxIgnoresAPlantedGitFile(t *testing.T) {
+	t.Parallel()
 	e, _, repo, _ := sandboxedProject(t)
 	other := t.TempDir()
 	gitIn(t, other, "init", "-q")
@@ -950,6 +970,7 @@ func TestSandboxIgnoresAPlantedGitFile(t *testing.T) {
 // Security audit, 2026-12-14: a file the repository's config includes, and a hooks
 // folder named there or in a worktree's own config, are kept as .git/config is.
 func TestSandboxKeepsIncludedGitConfig(t *testing.T) {
+	t.Parallel()
 	e, _, repo, _ := sandboxedProject(t)
 	os.WriteFile(filepath.Join(repo, ".gitcfg"), []byte("[core]\n\thooksPath = inc-hooks\n"), 0o644)
 	gitIn(t, repo, "config", "include.path", "../.gitcfg")
@@ -970,6 +991,7 @@ func TestSandboxKeepsIncludedGitConfig(t *testing.T) {
 }
 
 func TestKeepLoginVarDropsWhatLooksLikeASecret(t *testing.T) {
+	t.Parallel()
 	for name, value := range map[string]string{
 		"OPENAI": "sk-abcdefghijklmnop", "STRIPE_SK": "sk_live_abcdefghijklmnop", "SLACK": "xoxb-1234567890-abcdef", "GITLAB_ACCESS": "glpat-abcdefghijklmnop",
 		"HF_HUB": "hf_abcdefghijklmnop", "BLOB": "abcdefghijklmnopqrstuvwxyz0123456789ABCD", "NODE_OPTIONS": "--require=/tmp/x.js", "GIT_SSH_COMMAND": "ssh -i x",
@@ -992,6 +1014,7 @@ func TestKeepLoginVarDropsWhatLooksLikeASecret(t *testing.T) {
 // keeps: git's config and hooks, .freeloop and the files acted on later. After Remove
 // the next command cannot write there.
 func TestSandboxWritesAnAddedFolderFromTheNextCommand(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _, repo, home := sandboxedProject(t)
 	cfg := config.Environment{ID: "sandboxed", Name: "Sandboxed", Kind: "local", Sandbox: &config.Sandbox{Enabled: true}}
@@ -1063,6 +1086,7 @@ func TestSandboxWritesAnAddedFolderFromTheNextCommand(t *testing.T) {
 // Security audit, 2026-12-14: the ports a sandboxed command may not listen on are those
 // of the user's providers on this computer, at the address the app would send to.
 func TestLocalModelPorts(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	e.mu.Lock()
@@ -1083,6 +1107,7 @@ func TestLocalModelPorts(t *testing.T) {
 // sandbox, and starts again when its files change; a sandboxed command that could
 // rewrite it would have the next session run its code unconfined.
 func TestSandboxKeepsTheUsersHarnessClosed(t *testing.T) {
+	t.Parallel()
 	e, _, repo, _ := sandboxedProject(t)
 	made, err := e.ScaffoldHarness(context.Background(), ScaffoldRequest{Name: "Mine", Language: "python", Folder: repo})
 	if err != nil {

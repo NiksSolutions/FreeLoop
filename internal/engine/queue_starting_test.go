@@ -53,6 +53,7 @@ func sessionCount(t *testing.T, e *Engine) int {
 // SES-025: a task is saved as starting, with its session's ID, before the session starts,
 // and the session starts outside queueMu.
 func TestQueueTaskIsSavedAsStartingFirst(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	if _, err := e.AddTask(config.Task{Prompt: "first", ProjectRoot: root, ProfileID: "main"}); err != nil {
@@ -90,6 +91,7 @@ func TestQueueTaskIsSavedAsStartingFirst(t *testing.T) {
 // SES-025: a save that fails after a task's session started does not start it again on
 // the next check, which finds the session and records it.
 func TestQueueTaskStartsOnceWhenTheSaveAfterFails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	if _, err := e.AddTask(config.Task{Prompt: "first", ProjectRoot: root, ProfileID: "main"}); err != nil {
@@ -119,6 +121,7 @@ func TestQueueTaskStartsOnceWhenTheSaveAfterFails(t *testing.T) {
 // the next start of the app finds it. A task saved as starting whose session was never
 // made waits again, and starts once.
 func TestQueueTaskStartedBeforeACrash(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	root := t.TempDir()
@@ -178,6 +181,7 @@ func TestQueueTaskStartedBeforeACrash(t *testing.T) {
 // SES-025: a queue.json the released beta wrote, which knows nothing of starting, loads
 // and moves on as before.
 func TestQueueFromTheBetaLoads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	ses, err := e.CreateSession(ctx, CreateSessionRequest{Title: "earlier", ProjectRoot: root, ProfileID: "main"})

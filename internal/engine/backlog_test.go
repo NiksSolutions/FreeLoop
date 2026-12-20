@@ -41,6 +41,7 @@ func backlogRepo(t *testing.T) string {
 // WFL-004: a trusted project's backlog is read, with what blocks what; an untrusted
 // one's is not.
 func TestBacklogNeedsTrust(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _ := queueEngine(t)
 	root := backlogRepo(t)
@@ -92,6 +93,7 @@ func TestBacklogNeedsTrust(t *testing.T) {
 // WFL-004, OQ-041: "Archive finished" removes done issues and finished PRDs from the
 // project in a commit of its own, which git history keeps, and leaves the rest.
 func TestArchiveBacklog(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _ := queueEngine(t)
 	root := backlogRepo(t)
@@ -136,6 +138,7 @@ func TestArchiveBacklog(t *testing.T) {
 // WFL-004: archive leaves a done issue an open issue still names in blockedBy, which would
 // otherwise wait on it for ever (a missing blocker blocks), and says which it kept and why.
 func TestArchiveKeepsWhatOpenIssuesWaitOn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _ := queueEngine(t)
 	root := backlogRepo(t)
@@ -192,6 +195,7 @@ func TestArchiveKeepsWhatOpenIssuesWaitOn(t *testing.T) {
 // Archive takes a done issue's name literally: one named 0*.md is no pattern that takes
 // the open issues with it.
 func TestArchiveTakesNamesLiterally(t *testing.T) {
+	t.Parallel()
 	if goruntime.GOOS == "windows" {
 		t.Skip("Windows file names cannot hold *")
 	}
@@ -227,6 +231,7 @@ func TestArchiveTakesNamesLiterally(t *testing.T) {
 // waits on and holds up, and the sessions that worked on it. The text is the file's body,
 // found by the issue's id in the project's backlog, and only in a trusted project.
 func TestIssueDetail(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _ := queueEngine(t)
 	root := backlogRepo(t)
@@ -297,6 +302,7 @@ func TestIssueDetail(t *testing.T) {
 // number, in a commit of its own, so a run can take it up at once; a removed one leaves
 // in a commit of its own that history keeps, unless another issue waits on it.
 func TestAddAndRemoveIssues(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _ := queueEngine(t)
 	root := backlogRepo(t)

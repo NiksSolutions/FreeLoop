@@ -19,6 +19,7 @@ import (
 
 // RFC 7386's own examples, and a number that must keep its digits.
 func TestMergePatch(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ doc, patch, want string }{
 		{`{"a":"b"}`, `{"a":"c"}`, `{"a":"c"}`},
 		{`{"a":"b"}`, `{"b":"c"}`, `{"a":"b","b":"c"}`},
@@ -43,6 +44,7 @@ func TestMergePatch(t *testing.T) {
 
 // Issue 091: a window sends what it changed, and what others changed meanwhile stays.
 func TestChangeSettingsKeepsWhatItDidNotChange(t *testing.T) {
+	t.Parallel()
 	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +92,7 @@ func TestChangeSettingsKeepsWhatItDidNotChange(t *testing.T) {
 
 // Changes from a window and the engine's own, made at once, are all kept.
 func TestSettingsChangesAtOnceAreAllKept(t *testing.T) {
+	t.Parallel()
 	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {
 		t.Fatal(err)
@@ -127,6 +130,7 @@ func TestSettingsChangesAtOnceAreAllKept(t *testing.T) {
 // SET-001: config.yaml edited by hand a moment ago, before the watch applied it, is not
 // written over by the next change made in the app.
 func TestAHandEditIsNotWrittenOver(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {
@@ -187,6 +191,7 @@ func FuzzMergePatch(f *testing.F) {
 // config.yaml broken by hand a moment ago is not written over by a change in the app,
 // which says why, and the settings in force stay as they were.
 func TestABrokenHandEditIsNotWrittenOver(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {

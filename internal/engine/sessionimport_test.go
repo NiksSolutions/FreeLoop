@@ -41,6 +41,7 @@ func eventsOf(t *testing.T, e *Engine, sid string) []event.Event {
 }
 
 func TestAgentSessionsList(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -79,6 +80,7 @@ func TestAgentSessionsList(t *testing.T) {
 // SES-020: the agent's copy is replayed into a new session, which then continues it.
 // A replay can ask for nothing and touch nothing.
 func TestImportAgentSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -207,6 +209,7 @@ func TestImportAgentSession(t *testing.T) {
 }
 
 func TestImportAgentSessionRefuses(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -251,6 +254,7 @@ func TestImportAgentSessionRefuses(t *testing.T) {
 
 // A session imported before the database was lost is still known as imported.
 func TestImportedFromSurvivesRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

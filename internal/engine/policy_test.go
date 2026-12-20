@@ -18,6 +18,7 @@ import (
 // SEC-018: the check says what the broker would do, in a project or a session,
 // with the rule, the scope and what else holds.
 func TestCheckPolicy(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -132,6 +133,7 @@ func TestCheckPolicy(t *testing.T) {
 }
 
 func TestPolicyOverview(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -155,6 +157,7 @@ func TestPolicyOverview(t *testing.T) {
 // macOS's data volume: reproduced on 2026-11-11, where the plain path was denied and the
 // other only asked, and in bypass mode was not asked at all (SEC-005).
 func TestCheckPolicyHoldsThroughTheDataVolume(t *testing.T) {
+	t.Parallel()
 	if goruntime.GOOS != "darwin" {
 		t.Skip("the data volume is macOS's")
 	}
@@ -178,6 +181,7 @@ func TestCheckPolicyHoldsThroughTheDataVolume(t *testing.T) {
 // environment's command is not said to be held by it, since the session would not
 // start there; the check and the overview judged by the file alone.
 func TestCheckPolicyWithoutAConfiner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

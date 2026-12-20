@@ -11,6 +11,7 @@ import (
 )
 
 func TestStylesFollowTheFolder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {
@@ -98,6 +99,7 @@ func TestStylesFollowTheFolder(t *testing.T) {
 // GUI-053: the app's own styles are listed beside the saved ones and stay as they
 // are; a file with one's ID takes its place until it is deleted.
 func TestBuiltinStylesStayAsTheyAre(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {
@@ -147,6 +149,7 @@ func TestBuiltinStylesStayAsTheyAre(t *testing.T) {
 }
 
 func TestStylesFolderIsMadeWhenMissing(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1})
 	if err != nil {

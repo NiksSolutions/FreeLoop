@@ -24,6 +24,7 @@ import (
 // failed setup holds the session until the user retries or skips it; the
 // archive command runs before the worktree goes.
 func TestWorktreeScripts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	gitIn(t, repo, "config", "user.name", "t")
@@ -259,6 +260,7 @@ func approveWorktreeScripts(t *testing.T, e *Engine) {
 // wait in Settings and the session says why, until approved as they are now.
 // Distrusting ends the approval.
 func TestChangedWorktreeScriptsWaitForApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	os.WriteFile(filepath.Join(repo, ".env"), []byte("SECRET=1\n"), 0o600)
@@ -380,6 +382,7 @@ func TestChangedWorktreeScriptsWaitForApproval(t *testing.T) {
 // Issue 064: a project trusted before its worktree scripts needed approval is asked
 // once: they wait, are not approved by a new start, and once approved stay so.
 func TestWorktreeScriptsOfAnEarlierTrustAreAskedOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	mem := secrets.NewMemory()

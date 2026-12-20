@@ -16,6 +16,7 @@ import (
 // limit of a week overlapping the month goes with it, and months before the first with
 // anything to say are left out, though the month in progress always shows.
 func TestSubscriptionValues(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local)
 	prices := []config.Price{{Model: "m", Input: 1_000_000}} // a dollar a token
 	row := func(day, agent, model string, tokens, unreported int64) store.UsageRow {
@@ -70,6 +71,7 @@ func TestSubscriptionValues(t *testing.T) {
 // PRV-016: the engine reads the subscriptions from the settings and today's work from
 // the store, under the agent's name from its preset.
 func TestSubscriptionsFromTheStore(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, _ := queueEngine(t)
 	if got, err := e.Subscriptions(ctx); err != nil || len(got) != 0 {

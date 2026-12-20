@@ -18,6 +18,7 @@ import (
 // before, in a transcript of its own; the model sees that history on the
 // fork's first turn; the copied model calls are not counted again.
 func TestForkSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -81,6 +82,7 @@ func TestForkSession(t *testing.T) {
 // A fork of a worktree session gets a worktree of its own, branched from
 // the source's committed work.
 func TestForkWorktreeSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	gitIn(t, repo, "config", "user.name", "t")
@@ -130,6 +132,7 @@ func TestForkWorktreeSession(t *testing.T) {
 // SES-009, SEC-001: a fork of a session in bypass starts in ask, and keeps
 // its own title when the source was titled from its first message.
 func TestForkResetsBypassAndKeepsItsTitle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

@@ -46,6 +46,7 @@ func screenFor(t *testing.T, ch <-chan TerminalOutput, id, want string) (string,
 // variables, streams to subscribers, keeps a scrollback for a view that
 // attaches later, leaves the transcript alone, and ends with the session.
 func TestSessionTerminal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -152,6 +153,7 @@ func TestSessionTerminal(t *testing.T) {
 // 2026-12-15). Its refusal then says to click Sign in, and offers it, rather than
 // naming a command for the user's own terminal.
 func TestTerminalOpensBeforeTheAgentSignsIn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -204,6 +206,7 @@ func TestTerminalOpensBeforeTheAgentSignsIn(t *testing.T) {
 // GUI-012's acceptance: in a Docker session the terminal is in the
 // container, at the session's folder.
 func TestDockerTerminal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	linuxDocker(t)
 	cache, _ := os.UserCacheDir()

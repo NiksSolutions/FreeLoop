@@ -165,6 +165,7 @@ func checkTour(t *testing.T, e *Engine, dataDir string) {
 }
 
 func TestDemoTourMeetsEachAnswerOfThePolicy(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := openTest(t, dir)
 	defer e.Close()
@@ -172,6 +173,7 @@ func TestDemoTourMeetsEachAnswerOfThePolicy(t *testing.T) {
 }
 
 func TestDemoTourWorksInReleaseBuildsAndStaysOutOfPickers(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: t.TempDir()})
 	if err != nil {
@@ -194,6 +196,7 @@ func TestDemoTourWorksInReleaseBuildsAndStaysOutOfPickers(t *testing.T) {
 // The demo is the built-in agent on the tour whatever the user's defaults say: a
 // default profile on an external agent once ran the demo's prompt on that agent.
 func TestDemoIgnoresTheDefaultProfile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := openTest(t, dir)
 	defer e.Close()
@@ -225,6 +228,7 @@ func TestDemoIgnoresTheDefaultProfile(t *testing.T) {
 }
 
 func TestRemoveOwnedRefusesWhatIsOutsideItsRoot(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	inside := filepath.Join(root, "demo")
 	os.MkdirAll(inside, 0o755)
@@ -249,6 +253,7 @@ func TestRemoveOwnedRefusesWhatIsOutsideItsRoot(t *testing.T) {
 // GUI-047: a scripted provider whose ID is showcase runs the help pages' ordinary work,
 // adding a login page, rather than the development demo, whatever it is named.
 func TestAShowcaseProviderRunsTheShowcase(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "providers.yaml"), []byte("version: 1\nproviders:\n  - id: showcase\n    name: Anthropic\n    type: scripted\n    defaultModel: claude-sonnet-5-5\n"), 0o600); err != nil {
 		t.Fatal(err)

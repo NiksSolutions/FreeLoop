@@ -13,6 +13,7 @@ import (
 // OQ-018: Gemini CLI uses the login its own settings choose, whoever starts it, so a
 // Google login there is told to the user. Nothing else is, and nothing else is read.
 func TestSignInWarning(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: home, Dev: true})
 	if err != nil {

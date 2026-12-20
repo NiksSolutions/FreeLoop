@@ -33,6 +33,7 @@ func (panicking) Close() error            { return nil }
 
 // A bug in one turn must not take down the app and every other session.
 func TestAPanicEndsOnlyItsTurn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -58,6 +59,7 @@ func TestAPanicEndsOnlyItsTurn(t *testing.T) {
 
 // NFR-REL-002: a crashed agent does not leave its session unusable.
 func TestAnExternalAgentIsStartedAgainAfterItExits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e, ses := referenceAgentSession(t, dir)
@@ -122,6 +124,7 @@ func stopEarlyIn(t *testing.T, e *Engine, ch <-chan event.Event, sid string) {
 
 // A session keeps what a rebuilt index needs beside its transcript.
 func TestASessionRecordsItsSettings(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := openTest(t, dir)
 	defer e.Close()
@@ -159,6 +162,7 @@ func referenceAgentSession(t *testing.T, dir string) (*Engine, session.Session) 
 // message, another session runs untouched, and the server shows as failed with its
 // last words.
 func TestAnMCPServerCrashEndsOnlyItsCall(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -236,6 +240,7 @@ func TestAnMCPServerCrashEndsOnlyItsCall(t *testing.T) {
 // agent runs on, so the server's tools are back for that turn, without the MCP page
 // or another session's start.
 func TestTheNextMessageStartsACrashedMCPServerAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

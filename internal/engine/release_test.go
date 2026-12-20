@@ -11,6 +11,7 @@ import (
 // OQ-053, issue 081: a session only read (viewed, exported, costed) does not keep its
 // transcript open: the watch lets it go once unused. One with a runtime stays open.
 func TestReadingASessionDoesNotKeepItsFileOpen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -44,6 +45,7 @@ func TestReadingASessionDoesNotKeepItsFileOpen(t *testing.T) {
 // Issue 081: deleting a session forgets its stuck watch and the record of its model
 // calls.
 func TestDeletingASessionForgetsItsState(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

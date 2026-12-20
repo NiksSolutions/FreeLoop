@@ -11,6 +11,7 @@ import (
 // GUI-027: a stored status with nothing behind it does not hold up quitting, and
 // a session in the middle of something does.
 func TestCheckQuit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	withScript(e, "s", scripted.Step{Text: "hi"})

@@ -90,6 +90,7 @@ func waitRun(t *testing.T, e *Engine, id string) config.AFKRun {
 // a fresh session of its own in the run's one worktree, with only the commands the
 // user allowed up front, and lists both for QA; the user's checkout is untouched.
 func TestAFKRunDoesTheIssuesInOrder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	plan, err := e.PrepareAFK(ctx, root, "")
@@ -213,6 +214,7 @@ func TestAFKRunDoesTheIssuesInOrder(t *testing.T) {
 // WFL-005: a session that ends without marking its issue done stops the run, which
 // says so, and the issue after it is not started.
 func TestAFKRunStopsAtAnIssueNotDone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	// The scripted agent marks an issue done by changing "status: open"; this one
@@ -235,6 +237,7 @@ func TestAFKRunStopsAtAnIssueNotDone(t *testing.T) {
 // WFL-005: the cap ends a run, a paused run starts nothing until resumed, and an
 // uncommitted backlog refuses to start one.
 func TestAFKRunCapPauseAndUncommitted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	dir := filepath.Join(e.dataDir, config.WorkflowsDir)
@@ -288,6 +291,7 @@ func TestAFKRunCapPauseAndUncommitted(t *testing.T) {
 
 // WFL-005: stopping a run takes its queued issue off the queue.
 func TestAFKRunStop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	if _, err := e.SetQueue(true, 0); err != nil {
@@ -343,6 +347,7 @@ func TestAFKRunStop(t *testing.T) {
 // is open again, with why, rather than left in Working or In review with nothing
 // to move it on.
 func TestAFKRunStopMidIssue(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, state := range []string{config.StepWorking, config.StepReviewing} {
 		// No schedule loop, which would follow the step's made-up sessions first.
@@ -389,6 +394,7 @@ func indent(s string) string {
 
 // WFL-006: /review has the workflow's review profile review the session's changes.
 func TestReviewStage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProfileID: "main", Workflow: config.BuiltinWorkflowID})
@@ -412,6 +418,7 @@ func TestReviewStage(t *testing.T) {
 // WFL-009: the plan offers the project's other check targets, and the user can allow
 // commands of their own, though never everything at once.
 func TestAFKRunOwnCommands(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	os.WriteFile(filepath.Join(root, "Makefile"), []byte("test:\n\tgo test ./...\ncheck-app:\n\t./check.sh\nbuild:\n\tgo build\n"), 0o644)
@@ -449,6 +456,7 @@ func TestAFKRunOwnCommands(t *testing.T) {
 // WFL-010: a run's issues and reviews can go to another model than the profile's,
 // switched through the session's own model option; one not offered is refused.
 func TestAFKRunOnAChosenModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	// A provider from the file, whose models the model option lists.
@@ -491,6 +499,7 @@ func TestAFKRunOnAChosenModel(t *testing.T) {
 // WFL-005: a run says how a session's last turn ended when its issue is not done, so a
 // stopped or failed turn is not called one that forgot to mark the issue.
 func TestAFKStopSaysHowTheTurnEnded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProfileID: "main"})
@@ -523,6 +532,7 @@ func TestAFKStopSaysHowTheTurnEnded(t *testing.T) {
 // can call unasked, its own provider's first; a provider without its key is left out,
 // a model none lists can be named, and the run's sessions move to that provider.
 func TestAFKModelsFromEveryProvider(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	twoProviders(t, e)
@@ -608,6 +618,7 @@ func twoProvidersBuilt(t *testing.T, e *Engine) {
 // WFL-012: a run's issues and reviews run at the efforts chosen for them; a model
 // without effort offers none and stores none, and an effort that is not one is refused.
 func TestAFKRunAtAChosenEffort(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	twoProviders(t, e)
@@ -711,6 +722,7 @@ func TestLeftoversThatCannotBeCommitted(t *testing.T) {
 // own commit left running on Windows can, delays the leftovers' commit rather than
 // failing it and stopping the run; a lock that stays still fails it, saying so.
 func TestLeftoversWaitForAnotherGitsLock(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -748,6 +760,7 @@ func TestLeftoversWaitForAnotherGitsLock(t *testing.T) {
 // WFL-006: a leftover commit that fails stops the run with git's message, before the
 // next issue starts on the changes and pays for them.
 func TestAFKRunStopsWhenLeftoversCannotBeCommitted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	// The agent's own commit fails too, so its changes are left.
@@ -770,6 +783,7 @@ func TestAFKRunStopsWhenLeftoversCannotBeCommitted(t *testing.T) {
 // starting, which would read the backlog there, where that run's issues are still
 // open, and do them again. Gone, or merged, it does not.
 func TestAFKPlanNamesAnUnmergedRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := afkEngine(t)
 	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: []string{"git add *", "git commit *"}})

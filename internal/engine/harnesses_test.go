@@ -24,6 +24,7 @@ import (
 // profile of its own; its session runs the agent in the project, gets the
 // session's MCP servers, and its edit is approved from the attention view.
 func TestExternalHarnessSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -98,6 +99,7 @@ func TestExternalHarnessSession(t *testing.T) {
 // file, asked and decided through the same broker into the same events. Only the
 // options differ, as each agent offers its own.
 func TestAnAgentsRequestLooksLikeABuiltInOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -193,6 +195,7 @@ func TestAnAgentsRequestLooksLikeABuiltInOne(t *testing.T) {
 // can, without recording the history it replays; otherwise it starts anew
 // and the transcript says so.
 func TestExternalSessionLoad(t *testing.T) {
+	t.Parallel()
 	for _, canLoad := range []bool{true, false} {
 		ctx := context.Background()
 		dir := t.TempDir()
@@ -252,6 +255,7 @@ func TestExternalSessionLoad(t *testing.T) {
 
 // A preset whose command is not installed says what to install.
 func TestMissingAgentCommand(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	if m := e.missingCommand("definitely-not-a-command-freeloop"); !strings.Contains(m, "not on your login PATH") {
@@ -268,6 +272,7 @@ func TestMissingAgentCommand(t *testing.T) {
 // An agent that is not signed in says so in plain words, with the preset's
 // own sign-in note, and the prompts queued behind it are not sent.
 func TestExternalAgentNotSignedIn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -320,6 +325,7 @@ func TestExternalAgentNotSignedIn(t *testing.T) {
 // one that does not is told nothing and the user is, before anything is
 // sent.
 func TestExternalAgentImages(t *testing.T) {
+	t.Parallel()
 	for _, reads := range []bool{true, false} {
 		ctx := context.Background()
 		dir := t.TempDir()
@@ -370,6 +376,7 @@ func TestExternalAgentImages(t *testing.T) {
 // it is, a mode they chose that the app does not allow leaves the session asking, and
 // a note sent back with "keep planning" reaches the agent as the next message.
 func TestAnExternalAgentsPlan(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -450,6 +457,7 @@ func TestAnExternalAgentsPlan(t *testing.T) {
 // call, and the answers go back to it. The app says it takes forms, without which
 // Claude Code leaves its AskUserQuestion off.
 func TestAnExternalAgentAsks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -502,6 +510,7 @@ func TestAnExternalAgentAsks(t *testing.T) {
 // PRV-008: a profile names the model an external agent runs on when the agent does
 // not say, and its turns are priced by it.
 func TestAnAgentsProfileNamesItsModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

@@ -15,6 +15,7 @@ import (
 // name.
 
 func TestGitBashPaths(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		`C:\Users\a\AppData\Local\freeloop\tools\rtk-1.1.0`: "/c/Users/a/AppData/Local/freeloop/tools/rtk-1.1.0",
 		`D:\`:                "/d/",
@@ -42,6 +43,7 @@ func TestGitBashPaths(t *testing.T) {
 }
 
 func TestLocatedProgram(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ goos, out, want string }{
 		{"darwin", "/opt/homebrew/bin/rtk\n", "/opt/homebrew/bin/rtk"},
 		{"linux", "welcome from .profile\n/usr/local/bin/rtk\n", "/usr/local/bin/rtk"},
@@ -65,6 +67,7 @@ func TestLocatedProgram(t *testing.T) {
 }
 
 func TestProgramNamesAndFolders(t *testing.T) {
+	t.Parallel()
 	if exeName("windows", "rtk") != "rtk.exe" || exeName("windows", "rtk.EXE") != "rtk.EXE" || exeName("linux", "rtk") != "rtk" {
 		t.Error("exeName")
 	}
@@ -99,6 +102,7 @@ func TestProgramNamesAndFolders(t *testing.T) {
 
 // OQ-044: Windows has no native sandbox; the form says so, and so does a session.
 func TestNoSandboxOnWindows(t *testing.T) {
+	t.Parallel()
 	if why := sandboxRefusal("windows", false); !strings.Contains(why, "Windows has no native sandbox") || !strings.Contains(why, "Docker") {
 		t.Errorf("sandboxRefusal(windows) = %q", why)
 	}
@@ -114,6 +118,7 @@ func TestNoSandboxOnWindows(t *testing.T) {
 }
 
 func TestGitOnWindows(t *testing.T) {
+	t.Parallel()
 	win := safeGitOn("windows", `D:\Windows`)
 	if !slices.Contains(win, `core.hooksPath=D:\Windows\System32\freeloop-no-hooks`) || slices.Contains(win, "core.hooksPath=/dev/null") {
 		t.Errorf("safeGitOn(windows) = %q", win)
@@ -158,6 +163,7 @@ func TestGitOnWindows(t *testing.T) {
 // Manager by its own path, and no other system setting (b). Any other helper, or none,
 // and it reads the system config with hooks off, as built on 2026-11-08 (a).
 func TestSystemGitConfigOnWindows(t *testing.T) {
+	t.Parallel()
 	gcm := `C:/Program\ Files/Git/mingw64/bin/git-credential-manager.exe`
 	own := `C:/Program\ Files\ \(x86\)/Git\ Credential\ Manager/git-credential-manager.exe`
 	// What git prints with -z: each entry is its key, a newline and its value, then a
@@ -220,6 +226,7 @@ func TestSystemGitConfigOnWindows(t *testing.T) {
 }
 
 func TestInstallHints(t *testing.T) {
+	t.Parallel()
 	if !strings.Contains(nodeHint("windows", 0), "winget") || !strings.Contains(nodeHint("darwin", 0), "brew") || strings.Contains(nodeHint("linux", 0), "brew") {
 		t.Errorf("nodeHint: %q %q %q", nodeHint("windows", 0), nodeHint("darwin", 0), nodeHint("linux", 0))
 	}
@@ -233,6 +240,7 @@ func TestInstallHints(t *testing.T) {
 }
 
 func TestAnonymizeWindowsHome(t *testing.T) {
+	t.Parallel()
 	in := `open C:\Users\Niklas\proj\a.go; git: C:/Users/Niklas/proj; bash: /c/Users/Niklas/proj; json: "C:\\Users\\Niklas\\x"; lower c:\users\niklas\y; other C:\Users\Nik`
 	got := anonymizeHome("windows", `C:\Users\Niklas`, in)
 	want := `open ~\proj\a.go; git: ~/proj; bash: ~/proj; json: "~\\x"; lower ~\y; other C:\Users\Nik`
@@ -247,6 +255,7 @@ func TestAnonymizeWindowsHome(t *testing.T) {
 // Windows drops the dots and spaces a name ends with, so .freeloop./hooks.yaml is
 // .freeloop\hooks.yaml there.
 func TestActedOnFileWindowsSpellings(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{".freeloop./hooks.yaml", ".gitmodules. ", `.vscode\settings.json`, ".github. /workflows/ci.yml"} {
 		if !actedOnFile(name) {
 			t.Errorf("%s is not acted on", name)
@@ -259,6 +268,7 @@ func TestActedOnFileWindowsSpellings(t *testing.T) {
 
 // RTK's Windows build is a .zip holding rtk.exe.
 func TestProgramFromZip(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	for name, body := range map[string]string{"LICENSE": "license", "rtk.exe": "MZ program"} {
@@ -296,6 +306,7 @@ func TestCachesFollowTheHome(t *testing.T) {
 // They are a file and a name, not a program, so they are passed; a backend git would
 // not read is not, and they do not change the choice between (a) and (b).
 func TestSystemGitKeepsTLS(t *testing.T) {
+	t.Parallel()
 	bundle := "C:/Program Files/Git/mingw64/etc/ssl/certs/ca-bundle.crt"
 	out := "core.autocrlf\ntrue\x00http.sslbackend\nopenssl\x00http.sslcainfo\n" + bundle + "\x00credential.helper\nmanager\x00"
 	got := systemGitFrom(out)

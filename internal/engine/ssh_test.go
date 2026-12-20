@@ -54,6 +54,7 @@ func sshSaid(t *testing.T, e *Engine, sid string) string {
 // through the broker, and the project here gets the changes it is meant to get and no
 // others. Deleting the session deletes the working copy.
 func TestSSHSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := sshtest.Start(t)
 	dir := t.TempDir()
@@ -143,6 +144,7 @@ func TestSSHSession(t *testing.T) {
 
 // A denied command does not run there.
 func TestSSHBrokerStillDecides(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := sshtest.Start(t)
 	dir := t.TempDir()
@@ -185,6 +187,7 @@ func TestSSHBrokerStillDecides(t *testing.T) {
 
 // An environment from a file runs nothing until approved, and a changed host ends that.
 func TestSSHEnvironmentNeedsApproval(t *testing.T) {
+	t.Parallel()
 	s := sshtest.Start(t)
 	dir := t.TempDir()
 	// Files already there at the first start are adopted once; this one arrives later.
@@ -219,6 +222,7 @@ func TestSSHEnvironmentNeedsApproval(t *testing.T) {
 
 // A host or folder that could be read as something else is refused where it is read.
 func TestSSHEnvironmentFileIsValidated(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []config.Environment{
 		{ID: "a", Name: "a", Kind: "ssh"},
 		{ID: "a", Name: "a", Kind: "ssh", Host: "-oProxyCommand=touch /tmp/pwned"},
@@ -280,6 +284,7 @@ func TestSSHRefusals(t *testing.T) {
 // Review, 2026-11-04: a file named as a pathspec made git die, and ignored files came
 // back. A name is only a name now.
 func TestSSHStrangeNameDoesNotOpenIgnoreRules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := sshtest.Start(t)
 	dir := t.TempDir()
@@ -319,6 +324,7 @@ func TestSSHStrangeNameDoesNotOpenIgnoreRules(t *testing.T) {
 
 // Review: any git failure sent the whole tree, what the project ignores among it.
 func TestSSHBrokenRepositorySendsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := sshtest.Start(t)
 	dir := t.TempDir()
@@ -346,6 +352,7 @@ func TestSSHBrokenRepositorySendsNothing(t *testing.T) {
 
 // Review: deleting a session connected to whatever host its file now names.
 func TestSSHDeleteGoesOnlyToAnApprovedMachine(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := sshtest.Start(t)
 	dir := t.TempDir()
@@ -378,6 +385,7 @@ func TestSSHDeleteGoesOnlyToAnApprovedMachine(t *testing.T) {
 // A .git that git rejects is not a plain folder: a worktree's whose checkout has gone
 // says "not a git repository", and everything it ignores would be sent.
 func TestSSHRejectedDotGitSendsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := sshtest.Start(t)
 	dir := t.TempDir()
@@ -407,6 +415,7 @@ func TestSSHRejectedDotGitSendsNothing(t *testing.T) {
 // A file reached through a link here stays there, says so, and leaves the rest of the
 // sync working: git refuses a whole batch for one such path.
 func TestSSHPathThroughALinkDoesNotStopTheSync(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := sshtest.Start(t)
 	dir := t.TempDir()

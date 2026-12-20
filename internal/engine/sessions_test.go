@@ -15,6 +15,7 @@ import (
 )
 
 func TestTitleFrom(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"\n  fix the   login bug\nmore detail": "fix the login bug",
 		"":                                     "",
@@ -27,6 +28,7 @@ func TestTitleFrom(t *testing.T) {
 }
 
 func TestAutoTitleRenameArchiveDelete(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -81,6 +83,7 @@ func TestAutoTitleRenameArchiveDelete(t *testing.T) {
 // PRV-006: the next turn after a switch uses the new model and provider;
 // the transcript and the session record show the switch.
 func TestSwitchModelMidSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -126,6 +129,7 @@ func TestSwitchModelMidSession(t *testing.T) {
 // SET-004: a session created with nothing chosen but its folder starts on the default
 // profile set in Settings, and so on its provider, model and mode.
 func TestANewSessionTakesTheDefaults(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

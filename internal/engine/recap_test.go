@@ -18,6 +18,7 @@ import (
 )
 
 func TestRecapOf(t *testing.T) {
+	t.Parallel()
 	said := func(typ event.Type, text string) event.Event {
 		data, _ := json.Marshal(event.MessageChunk{Content: event.ContentBlock{Type: "text", Text: text}})
 		return event.Event{Type: typ, Data: data}
@@ -41,6 +42,7 @@ func TestRecapOf(t *testing.T) {
 // SES-005: an archived session keeps nothing outside its transcript. An optimizer's
 // recall database holds full command output, beyond the transcript's redaction.
 func TestArchiveRemovesSessionData(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	withScript(e, "s", scripted.Step{Text: "hi"})
@@ -65,6 +67,7 @@ func TestArchiveRemovesSessionData(t *testing.T) {
 
 // GUI-029: the picture must be a PNG, however the call came.
 func TestSaveUsagePicture(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	path := filepath.Join(t.TempDir(), "usage.png")
@@ -90,6 +93,7 @@ func TestSaveUsagePicture(t *testing.T) {
 // SEC-006: the trust prompt names what a repository brings for the agents, and the
 // hooks trusting it would let Claude Code and Copilot CLI run.
 func TestTrustPromptNamesAgentConfig(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	root := t.TempDir()
@@ -131,6 +135,7 @@ func TestTrustPromptNamesAgentConfig(t *testing.T) {
 // HRN-008: a restored providers.yaml naming another app's Keychain item does not get
 // it read; the provider counts as missing its key.
 func TestRestoreReadsOnlyTheAppsOwnItem(t *testing.T) {
+	t.Parallel()
 	mem := secrets.NewMemory()
 	other := secrets.Ref{Service: "Claude Code-credentials", Account: "me"}
 	if err := mem.Set(other, "vendor token"); err != nil {

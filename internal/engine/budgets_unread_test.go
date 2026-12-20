@@ -50,6 +50,7 @@ func withBudgets(t *testing.T, e *Engine, budgets ...config.Budget) {
 // under a budget and the task says that is why, not a budget's name; the pass after
 // the read works again starts it.
 func TestQueueHoldsWhenBudgetSpendCannotBeRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openQueueEngine(t, dir)
@@ -98,6 +99,7 @@ func TestQueueHoldsWhenBudgetSpendCannotBeRead(t *testing.T) {
 // PRV-017: a read that fails holds only what a budget covers: a task of a profile no
 // budget is for starts.
 func TestQueueDoesNotHoldWithoutABudgetToReadFor(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openQueueEngine(t, dir)
@@ -118,6 +120,7 @@ func TestQueueDoesNotHoldWithoutABudgetToReadFor(t *testing.T) {
 // PRV-017, WFL-005: while what was spent cannot be read, a run queues no next issue
 // and does not stop; a task of it that waits keeps waiting, and the run says why.
 func TestAFKRunHoldsWhenBudgetSpendCannotBeRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openQueueEngine(t, dir)

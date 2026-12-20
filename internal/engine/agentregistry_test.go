@@ -202,6 +202,7 @@ func TestAgentRegistry(t *testing.T) {
 // HRN-015: a session on an agent from the registry starts by saying it was not
 // tried with Freeloop.
 func TestARegistryAgentsSessionSaysSo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

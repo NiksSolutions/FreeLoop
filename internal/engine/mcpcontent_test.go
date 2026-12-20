@@ -27,6 +27,7 @@ func lastUserText(req provider.ChatRequest) string {
 // a prompt runs as the user's message; servers the session does not use
 // are refused.
 func TestMCPResourcesAndPrompts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -99,6 +100,7 @@ func TestMCPResourcesAndPrompts(t *testing.T) {
 // MCP-007: the composer's plug is always there, so a session says which servers it
 // uses and whether they run, for the picker to say why it lists nothing.
 func TestSessionMCPServers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

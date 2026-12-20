@@ -17,6 +17,7 @@ import (
 // The version the app reports is the one every build file gives it. A release that
 // bumps one and not the others would tell its users to update forever.
 func TestAppVersionMatchesTheBuild(t *testing.T) {
+	t.Parallel()
 	// macOS takes only numbers in a bundle's versions, so a pre-release's bundle gives
 	// the release it comes before: 0.1.0 for 0.1.0-beta.1.
 	bundleVersion, _, _ := strings.Cut(AppVersion, "-")
@@ -59,6 +60,7 @@ func TestAppVersionMatchesTheBuild(t *testing.T) {
 }
 
 func TestVersionOrder(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		a, b  string
 		newer bool
@@ -135,6 +137,7 @@ func TestUpdateCheck(t *testing.T) {
 // A failing or odd answer leaves the app as it was, with the reason in
 // Settings.
 func TestUpdateCheckFailures(t *testing.T) {
+	t.Parallel()
 	for body, want := range map[string]string{
 		"404": "no release yet", `{"tag_name":"nightly","html_url":"https://github.com/x"}`: "not a version",
 		// GitHub names only a release as the latest, but a pre-release or a draft that

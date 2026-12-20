@@ -18,6 +18,7 @@ import (
 // that did not (an amend, a switch of branch) lists none, and an untrusted project
 // gets the commits without running anything that could read its config.
 func TestNewCommitsFollowAFastForwardOnly(t *testing.T) {
+	t.Parallel()
 	dir := gitRepo(t)
 	home := t.TempDir()
 	env, err := environment.NewLocal(environment.LocalOptions{Root: dir, Guard: permission.NewPolicy(home, filepath.Join(home, "d")).Guard(dir)})
@@ -60,6 +61,7 @@ func TestNewCommitsFollowAFastForwardOnly(t *testing.T) {
 // keeps spend that no commit followed apart, and says what a percent of a limit
 // bought.
 func TestWorkCostReport(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -124,6 +126,7 @@ func TestWorkCostReport(t *testing.T) {
 }
 
 func TestWeekOf(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{"2026-11-11": "2026-11-09", "2026-11-09": "2026-11-09", "2026-11-15": "2026-11-09", "2026-11-16": "2026-11-16"} {
 		d, _ := time.ParseInLocation(time.DateOnly, in, time.Local)
 		if got := weekOf(d.Add(13 * time.Hour)); got != want {

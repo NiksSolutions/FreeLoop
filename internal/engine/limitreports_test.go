@@ -12,6 +12,7 @@ import (
 // GUI-028: an agent's window for use beyond the plan is not shown beside the
 // limits, and still holds the agent's tasks when it refuses.
 func TestTheOverageWindowIsNotShown(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, root := queueEngine(t)
 	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProfileID: "main"})
@@ -44,6 +45,7 @@ func TestTheOverageWindowIsNotShown(t *testing.T) {
 // whole of a run of hours, the last two days of a run of days, and nothing from too
 // few reports or a run that has reset.
 func TestLimitPaces(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	at := func(h float64) time.Time { return now.Add(time.Duration(h * float64(time.Hour))) }
 	point := func(window string, resets, when, used float64) store.LimitPoint {

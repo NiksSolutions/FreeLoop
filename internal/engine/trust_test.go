@@ -22,6 +22,7 @@ import (
 // project deny overrides a global allow, and nothing in .freeloop/ can
 // loosen permissions.
 func TestProjectTrustAndSettings(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -126,6 +127,7 @@ func TestProjectTrustAndSettings(t *testing.T) {
 // next to them and commits from the panel leaves each as it was, to the byte and the
 // modification time.
 func TestInstructionFilesAreReadNeverWritten(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -210,6 +212,7 @@ func decided(t *testing.T, e *Engine, sid string, outcome permission.Outcome) bo
 // environment, profile or record cannot be loaded gets an error, and the broker asks,
 // rather than judging by the rules that are left.
 func TestScopedRulesFailClosed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -247,6 +250,7 @@ func TestScopedRulesFailClosed(t *testing.T) {
 // trust, not over a default environment the user chose, not to a session started
 // without the form. One the user does not have, or cannot use, is an issue.
 func TestProjectSettingsSuggestAnEnvironment(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -383,6 +387,7 @@ func TestProjectSettingsSuggestAnEnvironment(t *testing.T) {
 // A hook added after the prompt showed the project's list is not approved unseen, and
 // the list names every hook file a preset says its agent runs, Cortex Code's too.
 func TestTrustingTrustsWhatWasShown(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

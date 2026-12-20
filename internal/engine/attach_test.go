@@ -19,6 +19,7 @@ import (
 // one that is not text, is copied into the session's folder and goes as its path (the
 // user found the 256 KB limit too small, 2026-12-01).
 func TestAttachFilesTakesEachKind(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -97,6 +98,7 @@ func TestAttachFilesTakesEachKind(t *testing.T) {
 // A copy goes to the agent as its path, which the built-in agent's model reads as a
 // note, and the transcript names it; a path outside the attachments is refused.
 func TestACopiedFileGoesAsItsPath(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -149,6 +151,7 @@ func TestACopiedFileGoesAsItsPath(t *testing.T) {
 // An ACP agent gets a copy as a resource_link with its path and size, which every
 // agent takes, not its content.
 func TestAnAgentGetsACopyAsALink(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)

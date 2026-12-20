@@ -10,6 +10,7 @@ import (
 // Issue 046, NFR-PERF-001: a session opens at its end and reads what came before a
 // page at a time, and no read gives more than a page, however much is asked for.
 func TestEventsBeforeReadsBackAPageAtATime(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

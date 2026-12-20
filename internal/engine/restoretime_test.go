@@ -13,6 +13,7 @@ import (
 // NFR-PERF-003: 50 archived and 10 active sessions, each with a transcript of a few
 // hundred events, are back within 3 seconds of opening the data folder: the engine
 // open, the session list, and the newest session's events, as the window needs them.
+// Serial: it times itself against NFR-PERF-003.
 func TestRestoringSixtySessionsIsQuick(t *testing.T) {
 	if testing.Short() {
 		t.Skip("writes 18,000 events")

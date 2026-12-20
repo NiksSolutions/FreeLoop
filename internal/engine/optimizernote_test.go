@@ -13,6 +13,7 @@ import (
 // HRN-019: the model hears about an optimizer once, when it comes on, and not at all
 // without one, and the transcript does not show it as something the user said.
 func TestOptimizerNote(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openBinding(t, t.TempDir(), secrets.NewMemory())
 	withScript(e, "s", scripted.Step{Text: "one"}, scripted.Step{Text: "two"}, scripted.Step{Text: "three"})
@@ -55,6 +56,7 @@ func TestOptimizerNote(t *testing.T) {
 }
 
 func TestParseGain(t *testing.T) {
+	t.Parallel()
 	got, err := parseGain([]byte("[warn] No hook installed\n{\"summary\":{\"total_commands\":58,\"total_input\":113559,\"total_output\":113338,\"total_saved\":221}}\n"))
 	if err != nil {
 		t.Fatal(err)

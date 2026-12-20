@@ -34,6 +34,7 @@ func zipOf(t *testing.T, files map[string]string) []byte {
 // provenance, re-importing shows what changed and never duplicates, the
 // source stays untouched, and zips install after the same preview.
 func TestImportAndInstallSkills(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home, dir := t.TempDir(), t.TempDir()
 	e, err := Open(Options{DataDir: dir, Secrets: secrets.NewMemory(), Home: home, Dev: true})

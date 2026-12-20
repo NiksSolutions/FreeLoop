@@ -16,6 +16,7 @@ import (
 // Review finding: redaction ran per streamed chunk, so a secret the model
 // streamed across two chunks stayed in the transcript.
 func TestSecretSplitAcrossChunksIsRedacted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -51,6 +52,7 @@ func TestSecretSplitAcrossChunksIsRedacted(t *testing.T) {
 // Review finding: a secret's base64, hex or URL-encoded spelling streamed
 // across two chunks was held back by neither, so it was stored whole.
 func TestEncodedSecretSplitAcrossChunksIsRedacted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	const secret = "ghp_abcdef0123456789XYZ"
 	for name, form := range map[string]string{
@@ -93,6 +95,7 @@ func TestEncodedSecretSplitAcrossChunksIsRedacted(t *testing.T) {
 // Review finding: a provider key was only redacted after its provider had
 // been used in this run of the app.
 func TestStoredKeysAreRedactedFromStartup(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	mem := secrets.NewMemory()
@@ -116,6 +119,7 @@ func TestStoredKeysAreRedactedFromStartup(t *testing.T) {
 // Review finding: a repository's .git/config could make the app's own git
 // calls run a command.
 func TestGitCallsDoNotRunRepositoryCommands(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	marker := filepath.Join(t.TempDir(), "ran")

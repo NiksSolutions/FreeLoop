@@ -12,6 +12,7 @@ import (
 // SES-007: a phrase from a built-in session's tool result and from its
 // streamed reply is found, grouped under the session.
 func TestSearchAcrossSessions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

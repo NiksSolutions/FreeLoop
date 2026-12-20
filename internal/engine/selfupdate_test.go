@@ -129,6 +129,7 @@ func waitUpdate(t *testing.T, e *Engine) UpdateInfo {
 // only when the project signed the release under that version and the file is
 // the one listed, and hands that file to the platform to put in place.
 func TestUpdateInPlace(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	key, pub := updateKey("k")
 	f := newFakeRelease(t, "9.0.0")
@@ -170,6 +171,7 @@ func TestUpdateInPlace(t *testing.T) {
 
 // What is not the project's release, as signed, is never kept or installed.
 func TestUpdateRefusals(t *testing.T) {
+	t.Parallel()
 	key, pub := updateKey("k")
 	otherKey, _ := updateKey("o")
 	cases := map[string]struct {
@@ -295,6 +297,7 @@ func TestUpdateNotPossible(t *testing.T) {
 
 // The addresses a release file may come from.
 func TestReleaseDownload(t *testing.T) {
+	t.Parallel()
 	e := &Engine{}
 	for addr, want := range map[string]bool{
 		"https://github.com/NiksSolutions/FreeLoop/releases/download/v0.2.0/Freeloop.dmg": true,

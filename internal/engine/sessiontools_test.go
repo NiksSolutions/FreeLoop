@@ -14,6 +14,7 @@ import (
 // built-in agent looks them up on every call, so it gets what is on now; an external
 // agent gets what it started with, and before it starts what it would start with.
 func TestSessionToolsSaysWhatASessionGets(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e, agent := referenceAgentSession(t, dir)

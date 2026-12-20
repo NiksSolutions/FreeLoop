@@ -17,6 +17,7 @@ import (
 // protected for all sessions is a global rule another session obeys. Inside the
 // session's folder its path is relative to it, as Allow always writes one.
 func TestProtectAPathFromTheSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

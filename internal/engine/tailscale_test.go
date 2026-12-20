@@ -13,6 +13,7 @@ import (
 // GUI-052: a warning tailscale writes beside its answer, as Homebrew's command does when
 // its version is not the Mac app's, does not make a running tailnet look disconnected.
 func TestTailscaleWarningIsNotItsAnswer(t *testing.T) {
+	t.Parallel()
 	if goruntime.GOOS == "windows" {
 		t.Skip("a shell script stands in for tailscale")
 	}
@@ -47,6 +48,7 @@ esac
 // in the number, read as the phone being served, and the page never said that nothing
 // was.
 func TestServedOnTheTailnetMeansThisApp(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, status string
 		ours         bool

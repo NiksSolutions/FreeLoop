@@ -60,6 +60,7 @@ func (d *delegator) Stream(ctx context.Context, req provider.ChatRequest) (<-cha
 // to the parent, whose final reply comes back as the tool's result; the
 // subagent has no task tool; the transcript links to the subagent's.
 func TestSubagents(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -105,6 +106,7 @@ func TestSubagents(t *testing.T) {
 // stop when their task returns, and go with it: archiving the session
 // archives them and still removes the worktree, deleting it deletes them.
 func TestSubagentsGoWithTheirSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -303,6 +305,7 @@ func parentSaw(t *testing.T, e *Engine, sid string) string {
 // HRN-014: the agent proposes a model and a mode for its subagents, the form starts
 // on them, and the subagent runs on what the user sent; the parent hears which.
 func TestSubagentsRunOnTheUsersChoice(t *testing.T) {
+	t.Parallel()
 	p := &picker{propose: map[string]string{"model": "Claude Small 2", "mode": "accept_edits", "reason": "Tidy up."}}
 	var offered []string
 	e, parent, child := runPicker(t, p, "ask", false, func(f subagentFormSchema) (string, map[string]any) {
@@ -330,6 +333,7 @@ func TestSubagentsRunOnTheUsersChoice(t *testing.T) {
 // subagent the user put in it starts in it; without the choice a subagent of a
 // session in bypass asks, as before.
 func TestSubagentsBypassOnlyByChoice(t *testing.T) {
+	t.Parallel()
 	var modes []string
 	_, _, child := runPicker(t, &picker{propose: map[string]string{"mode": "bypass"}}, "ask", false, func(f subagentFormSchema) (string, map[string]any) {
 		for _, o := range f.Properties["permissions"].OneOf {
@@ -361,6 +365,7 @@ func TestSubagentsBypassOnlyByChoice(t *testing.T) {
 // HRN-014: while a session plans, its subagents only read, whatever the user chose
 // for them later.
 func TestSubagentsOfAPlanOnlyRead(t *testing.T) {
+	t.Parallel()
 	_, _, child := runPicker(t, &picker{propose: map[string]string{"mode": "accept_edits"}}, "plan", false, sendDefaults)
 	if child.Mode != "plan" {
 		t.Errorf("a subagent of a planning session is in %s mode", child.Mode)
@@ -369,6 +374,7 @@ func TestSubagentsOfAPlanOnlyRead(t *testing.T) {
 
 // HRN-023: the task tool's start asks as start_helper's does, on its tool card.
 func TestTaskAsks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

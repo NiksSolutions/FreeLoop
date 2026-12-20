@@ -30,6 +30,7 @@ func putIdleRuntime(e *Engine, sid string) *runtime {
 // OQ-053: a session idle past the time loses its agent, and a message to it starts
 // one again whose turn runs.
 func TestAnIdleSessionIsStoppedAndStartsAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e, ses := referenceAgentSession(t, t.TempDir())
 	defer e.Close()
@@ -83,6 +84,7 @@ func TestAnIdleSessionIsStoppedAndStartsAgain(t *testing.T) {
 
 // OQ-053: the time is a setting, and "never" a choice.
 func TestTheIdleTimeIsASetting(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	putIdleRuntime(e, "a")
@@ -110,6 +112,7 @@ func TestTheIdleTimeIsASetting(t *testing.T) {
 // OQ-053: a turn running, a queued message, a waiting approval and an open
 // terminal each keep the session's agent.
 func TestASessionWithWorkIsNeverStopped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -174,6 +177,7 @@ func TestASessionWithWorkIsNeverStopped(t *testing.T) {
 
 // OQ-053: what a stopped session held goes with it.
 func TestAStoppedSessionLetsGoOfWhatItHeld(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

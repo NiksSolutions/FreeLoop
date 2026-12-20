@@ -15,6 +15,7 @@ import (
 // and each tool call with its input, output and the edit as a diff; the
 // JSON export holds every event; both are written where the user chose.
 func TestExport(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -67,6 +68,7 @@ func TestExport(t *testing.T) {
 }
 
 func TestFenceOutlastsBackticks(t *testing.T) {
+	t.Parallel()
 	if got := fence("", "a ``` b"); !strings.HasPrefix(got, "````\n") {
 		t.Errorf("fence = %q", got)
 	}
@@ -76,6 +78,7 @@ func TestFenceOutlastsBackticks(t *testing.T) {
 // provider's key the user pasted into a message, nor an environment's secret a
 // command printed.
 func TestExportsHoldNoSecret(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

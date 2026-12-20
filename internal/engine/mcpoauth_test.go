@@ -186,6 +186,7 @@ func (f *fakeOAuth) browser(opened *int) func(string) error {
 // loopback redirect, and keeps the tokens in the Keychain, so a later start
 // needs no browser and refreshes an expired token; signing out forgets them.
 func TestMCPOAuthSignIn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFakeOAuth(t)
 	defer f.srv.Close()
@@ -264,6 +265,7 @@ func TestMCPOAuthSignIn(t *testing.T) {
 // A remote server's sign-in may not reach this computer or its network; a server
 // that is itself on one may.
 func TestOAuthClientRefusesPrivateAddresses(t *testing.T) {
+	t.Parallel()
 	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }))
 	defer local.Close()
 	if _, err := oauthClient("https://mcp.example.com/mcp").Get(local.URL); err == nil || !strings.Contains(err.Error(), "private address") {
@@ -284,6 +286,7 @@ func TestOAuthClientRefusesPrivateAddresses(t *testing.T) {
 // an https request to it would have been proxied, so with HTTPS_PROXY set and
 // HTTP_PROXY not, a plain http name rebound to a private address got through.
 func TestDirectConnectionIsCheckedWhenOnlyHTTPSIsProxied(t *testing.T) {
+	t.Parallel()
 	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("reached the private service") }))
 	defer private.Close()
 	httpsProxy, _ := url.Parse("http://192.0.2.1:3128")
@@ -311,6 +314,7 @@ func TestDirectConnectionIsCheckedWhenOnlyHTTPSIsProxied(t *testing.T) {
 // A proxy on this computer or its network still works: the connection to the
 // proxy itself is not refused.
 func TestProxiedRequestReachesAPrivateProxy(t *testing.T) {
+	t.Parallel()
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("proxied " + r.URL.Host)) }))
 	defer proxy.Close()
 	pu, _ := url.Parse(proxy.URL)
@@ -332,6 +336,7 @@ func TestProxiedRequestReachesAPrivateProxy(t *testing.T) {
 // Review finding: the token exchange, registration and refresh followed any
 // redirect, an https one to http included.
 func TestOAuthRedirectPolicy(t *testing.T) {
+	t.Parallel()
 	via := func(raw string) []*http.Request {
 		r, _ := http.NewRequest(http.MethodPost, raw, nil)
 		return []*http.Request{r}
@@ -363,6 +368,7 @@ func TestOAuthRedirectPolicy(t *testing.T) {
 }
 
 func TestSignInPageScheme(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]bool{
 		"https://auth.example.com/authorize?x=1": true, "http://127.0.0.1:9/authorize": true, "http://localhost/a": true,
 		"http://auth.example.com/authorize": false, "file:///etc/passwd": false, "javascript:alert(1)": false, "x-app://open": false, "https:///nohost": false,
@@ -382,6 +388,7 @@ func server(e *Engine) config.MCPServer {
 // Signing out while a sign-in waits on the browser ends the wait: nothing
 // is kept and the server does not come up afterwards.
 func TestSignOutEndsAWaitingSignIn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFakeOAuth(t)
 	defer f.srv.Close()
@@ -423,6 +430,7 @@ func TestSignOutEndsAWaitingSignIn(t *testing.T) {
 // still completes it, and the authorization server's error with the right
 // state ends it as a failure.
 func TestSignInCallbackIgnoresStrangers(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	const state = "the-state"
@@ -524,6 +532,7 @@ func readClientDocument(t *testing.T) clientDocument {
 // client_id is the address the app sends exactly, and it lists every redirect the app
 // can send: each of signInPorts, and a port-less one for servers that take any port.
 func TestTheClientMetadataDocument(t *testing.T) {
+	t.Parallel()
 	doc := readClientDocument(t)
 	if u, err := url.Parse(doc.ClientID); err != nil || doc.ClientID != clientMetadataURL || u.Scheme != "https" || u.Path == "" {
 		t.Errorf("client_id = %q, want %q", doc.ClientID, clientMetadataURL)
@@ -546,6 +555,7 @@ func TestTheClientMetadataDocument(t *testing.T) {
 // address as the app's client ID and a callback the document lists, and the app
 // registers nothing; a client ID the user entered still comes first.
 func TestMCPOAuthClientMetadataDocument(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFakeOAuth(t)
 	defer f.srv.Close()
@@ -597,6 +607,7 @@ func TestMCPOAuthClientMetadataDocument(t *testing.T) {
 // not under what the SDK was sending, and opens no browser; a client ID entered then
 // signs in.
 func TestASignInThatRegistersNoAppSaysWhatToDo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newFakeOAuth(t)
 	defer f.srv.Close()
@@ -636,6 +647,7 @@ func TestASignInThatRegistersNoAppSaysWhatToDo(t *testing.T) {
 // Each server gets its own of signInPorts while one is free, keeps it, and falls back to
 // any free port when the rest are held or busy.
 func TestCallbackPorts(t *testing.T) {
+	t.Parallel()
 	for _, p := range signInPorts {
 		if !loopbackFree(p) {
 			t.Skipf("port %d is in use on this computer", p)

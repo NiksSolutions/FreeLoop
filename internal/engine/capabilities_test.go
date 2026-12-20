@@ -33,6 +33,7 @@ func openPlain(t *testing.T, dir string) *Engine {
 }
 
 func TestOllamaToolSupportGatesSessions(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		switch {
@@ -82,6 +83,7 @@ func TestOllamaToolSupportGatesSessions(t *testing.T) {
 }
 
 func TestLocalModelIsProbedOnceAndCached(t *testing.T) {
+	t.Parallel()
 	var chats atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/chat/completions" {
@@ -120,6 +122,7 @@ func TestLocalModelIsProbedOnceAndCached(t *testing.T) {
 }
 
 func TestPresets(t *testing.T) {
+	t.Parallel()
 	e := openPlain(t, t.TempDir())
 	defer e.Close()
 	ids := []string{}
@@ -191,6 +194,7 @@ func TestPresets(t *testing.T) {
 // PRV-002: Test connection with a wrong key or a wrong address fails with a
 // readable error that names the provider; with the right ones it lists models.
 func TestTestProviderErrorsNameTheProvider(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/v1/models" && r.Header.Get("X-Api-Key") == "right-anthropic-key":
@@ -280,6 +284,7 @@ func TestTestProviderErrorsNameTheProvider(t *testing.T) {
 // PRV-003: a model pulled into Ollama is listed the next time the form asks, at
 // once, and a model ID typed by hand runs a session without a restart.
 func TestPulledAndTypedModels(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	pulled := []string{`{"model":"qwen3:8b"}`}
 	var chatModels []string
@@ -340,6 +345,7 @@ func TestPulledAndTypedModels(t *testing.T) {
 // the model's own length, and once the user sets a context limit for the model, that
 // limit, from a running session's next call.
 func TestOllamaRunsAModelWithItsWindow(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var windows []any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -387,6 +393,7 @@ func TestOllamaRunsAModelWithItsWindow(t *testing.T) {
 // PRV-004: one read_file call, streamed as Anthropic, OpenRouter and Ollama each send
 // it, leaves the same transcript but for the words and the call's ID.
 func TestOneReadFileCallReadsTheSameOnEachProvider(t *testing.T) {
+	t.Parallel()
 	anthropicStream := func(answered bool) string {
 		events := []string{
 			`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":120,"output_tokens":1}}}`,
@@ -542,6 +549,7 @@ func TestOneReadFileCallReadsTheSameOnEachProvider(t *testing.T) {
 // GUI-006: "Allow always" for a shell command creates a visible rule that
 // approves the next identical call; session rules survive a restart.
 func TestAllowAlwaysCreatesVisibleRules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -600,6 +608,7 @@ func TestAllowAlwaysCreatesVisibleRules(t *testing.T) {
 }
 
 func TestHandEditedRulesAreReloaded(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := openTest(t, dir)
 	defer e.Close()
@@ -622,6 +631,7 @@ func TestHandEditedRulesAreReloaded(t *testing.T) {
 // Review finding: a malformed rules.yaml dropped every rule and the next
 // "Allow always" rewrote the file with only the new rule.
 func TestBrokenRulesFileFailsClosedAndIsNotOverwritten(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	e := openTest(t, dir)
 	defer e.Close()

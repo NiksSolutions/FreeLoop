@@ -28,6 +28,7 @@ func toolNames(req provider.ChatRequest) []string {
 // HRN-003: two profiles that differ in model and tool set run side by side,
 // each session getting its own model, tools, prompt and rules.
 func TestProfilesRunSideBySide(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	e := openTest(t, dir)
@@ -116,6 +117,7 @@ func TestProfilesRunSideBySide(t *testing.T) {
 // that starts with one sends the command's prompt, with the rest appended;
 // the transcript keeps what the user typed.
 func TestProfileSlashCommands(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
@@ -159,6 +161,7 @@ func TestProfileSlashCommands(t *testing.T) {
 // 2026-12-09: only the built-in harness wrote a command out, so /review reached Claude
 // Code as typed, and a start replaced an agent's list with the profile's.
 func TestProfileSlashCommandsOnAnExternalAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()
 	exe, _ := os.Executable()
@@ -233,6 +236,7 @@ func TestProfileSlashCommandsOnAnExternalAgent(t *testing.T) {
 // GUI-009: the YAML editor reports problems with their line and saves a
 // valid file as written, comments included.
 func TestProfileYAMLEditor(t *testing.T) {
+	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
 	bad := "name: Quick\nmode: plan\ntools:\n  - read_file\n  - nope\n"

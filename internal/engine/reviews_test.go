@@ -16,6 +16,7 @@ import (
 // HRN-018: a reviewer gets the session's diff, in plan mode, in the same
 // folder, under the session; its reply becomes a message only on request.
 func TestReviewBySecondAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo := gitRepo(t)
 	e := openTest(t, t.TempDir())
