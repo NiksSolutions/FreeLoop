@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
+	"github.com/FinanceNik/Freeloop/internal/secrets"
 )
 
 // SES-008: the Markdown export shows the user's message, the agent's reply
@@ -80,7 +81,12 @@ func TestFenceOutlastsBackticks(t *testing.T) {
 func TestExportsHoldNoSecret(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	e := openTest(t, t.TempDir())
+	// No watch: it reloads providers.yaml after SaveProvider, which would drop the
+	// scripted provider put in after it, on a slow runner before the session starts.
+	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), Dev: true, WatchInterval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer e.Close()
 	ch, cancel := e.Subscribe()
 	defer cancel()
