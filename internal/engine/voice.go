@@ -277,22 +277,10 @@ func (e *Engine) fetchSpeech(ctx context.Context) error {
 	if environment.IsFile(e.speechModel()) {
 		return nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sp.Model.URL, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("download the speech model: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download the speech model: the server answered %s", resp.Status)
-	}
 	v.mu.Lock()
 	base := v.received
 	v.mu.Unlock()
-	err = environment.SaveDownload(e.speechModel(), resp.Body, sp.Model.Size, sp.Model.SHA256, func(n int64) {
+	err := saveFrom(ctx, http.DefaultClient, sp.Model.URL, e.speechModel(), sp.Model.Size, sp.Model.SHA256, "the speech model", func(n int64) {
 		v.mu.Lock()
 		v.received = base + n
 		v.mu.Unlock()

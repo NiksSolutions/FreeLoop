@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -51,6 +52,9 @@ func UnpackTree(dir, archive, top string) error {
 		} else {
 			err = t.untar(archive)
 		}
+	}
+	if err == nil {
+		err = linksStayIn(tmp)
 	}
 	if err != nil {
 		os.RemoveAll(tmp)
@@ -120,6 +124,23 @@ func RemoveFile(path string) error {
 		return fmt.Errorf("environment: %w", err)
 	}
 	return nil
+}
+
+// linksStayIn refuses a tree with a link that leads outside it once all of it is
+// there. Each link was checked by its own name, but one through another ("a" to
+// "b/..", with "b" a link to ".") leads elsewhere than its name says.
+func linksStayIn(root string) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			if real, err := filepath.EvalSymlinks(p); err == nil && !Within(real, root) {
+				return fmt.Errorf("%s links outside its folder", filepath.Base(p))
+			}
+		}
+		return nil
+	})
 }
 
 // tree writes an archive's entries under root.

@@ -161,20 +161,8 @@ func (e *Engine) InstallNode() error {
 func (e *Engine) fetchNode(ctx context.Context) error {
 	n := e.node
 	b := n.pin.Builds[config.AssetKey()]
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.URL, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("download Node.js: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download Node.js: the server answered %s", resp.Status)
-	}
 	archive := e.appCache("tools", path.Base(b.URL))
-	err = environment.SaveDownload(archive, resp.Body, b.Size, b.SHA256, func(got int64) {
+	err := saveFrom(ctx, http.DefaultClient, b.URL, archive, b.Size, b.SHA256, "Node.js", func(got int64) {
 		n.mu.Lock()
 		n.received = got
 		n.mu.Unlock()

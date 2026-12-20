@@ -1259,6 +1259,10 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 	root := project.Root
 	if r.Anchor != "" {
 		anchor, err := e.store.GetSession(ctx, r.Anchor)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			// Not known now, as above: the next tick reads again.
+			return
+		}
 		if err != nil || anchor.Worktree == "" || !environment.IsDir(anchor.Worktree) {
 			end(config.RunStopped, "Its worktree is gone.")
 			return

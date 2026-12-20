@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/big"
 	"net/http"
 	"net/url"
 	"strings"
@@ -60,9 +59,10 @@ func (s *Server) vapidKey() (*ecdsa.PrivateKey, error) {
 	default:
 		return nil, fmt.Errorf("read the push key: %w", err)
 	}
-	key, err := toECDSA(k)
+	// The same scalar in the form that signs the VAPID token (issue 029).
+	key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), k.Bytes())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the push key is damaged: %w", err)
 	}
 	s.mu.Lock()
 	s.vapid = key
@@ -74,15 +74,6 @@ func (s *Server) keptVapid() *ecdsa.PrivateKey {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.vapid
-}
-
-// toECDSA converts the key to the form that signs the VAPID token (issue 029).
-func toECDSA(k *ecdh.PrivateKey) (*ecdsa.PrivateKey, error) {
-	x, y := elliptic.Unmarshal(elliptic.P256(), k.PublicKey().Bytes()) //nolint:staticcheck // no ecdh-to-ecdsa conversion exists
-	if x == nil {
-		return nil, errors.New("push key: bad public point")
-	}
-	return &ecdsa.PrivateKey{PublicKey: ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}, D: new(big.Int).SetBytes(k.Bytes())}, nil
 }
 
 // vapidPublic is the public key as a browser's subscribe call takes it: the 65-byte

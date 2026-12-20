@@ -127,20 +127,8 @@ func (e *Engine) InstallGit() error {
 func (e *Engine) fetchGit(ctx context.Context) error {
 	g := e.git
 	b := g.pin.Builds[config.AssetKey()]
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.URL, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("download Git for Windows: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download Git for Windows: the server answered %s", resp.Status)
-	}
 	installer := e.appCache("tools", path.Base(b.URL))
-	err = environment.SaveDownload(installer, resp.Body, b.Size, b.SHA256, func(got int64) {
+	err := saveFrom(ctx, http.DefaultClient, b.URL, installer, b.Size, b.SHA256, "Git for Windows", func(got int64) {
 		g.mu.Lock()
 		g.received = got
 		g.mu.Unlock()

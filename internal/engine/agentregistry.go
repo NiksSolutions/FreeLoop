@@ -371,19 +371,7 @@ func (e *Engine) fetchAgent(ctx context.Context, a RegistryAgent) (string, error
 	download := dir + ".download"
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.Archive, nil)
-	if err != nil {
-		return "", err
-	}
-	res, err := agentDownloads().Do(req)
-	if err != nil {
-		return "", fmt.Errorf("download %s: %w", a.Name, err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("download %s: the server answered %s", a.Name, res.Status)
-	}
-	if err := environment.SaveDownload(download, res.Body, 0, a.SHA256, nil); err != nil {
+	if err := saveFrom(ctx, agentDownloads(), a.Archive, download, 0, a.SHA256, a.Name, nil); err != nil {
 		if errors.Is(err, environment.ErrNotPinned) {
 			return "", fmt.Errorf("the download of %s is not the file the registry names by its SHA-256, so it was not kept", a.Name)
 		}
@@ -391,6 +379,7 @@ func (e *Engine) fetchAgent(ctx context.Context, a RegistryAgent) (string, error
 	}
 	defer environment.RemoveFile(download)
 	program := filepath.Join(dir, filepath.FromSlash(a.Command))
+	var err error
 	if archiveKind(a.Archive) == "binary" {
 		program = filepath.Join(dir, path.Base(a.Command))
 		err = environment.InstallBinary(dir, download, path.Base(a.Command))

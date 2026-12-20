@@ -103,16 +103,6 @@ func (w *helperWatch) markTold(sid string) bool {
 	return true
 }
 
-// parentOf is the session a followed helper works for; empty when sid is none.
-func (w *helperWatch) parentOf(sid string) string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if t := w.of[sid]; t != nil {
-		return t.parent
-	}
-	return ""
-}
-
 // hasHelpers reports whether a followed helper works for session sid.
 func (w *helperWatch) hasHelpers(sid string) bool {
 	w.mu.Lock()

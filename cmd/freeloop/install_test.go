@@ -39,11 +39,10 @@ codesign --force --deep --sign - "$out" >/dev/null 2>&1
 `
 
 type installRig struct {
-	t        *testing.T
-	repo     string
-	home     string
-	build    string
-	scriptIn string
+	t     *testing.T
+	repo  string
+	home  string
+	build string
 }
 
 func newInstallRig(t *testing.T) *installRig {

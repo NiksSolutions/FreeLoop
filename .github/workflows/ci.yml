@@ -138,7 +138,7 @@ jobs:
       - name: Frontend tests
         run: make frontend-test
 
-  # The fuzz targets (SEC-002, SEC-003, SEC-005, SES-002) for three minutes each, weekly
+  # The fuzz targets (SEC-002, SEC-003, SEC-005, SES-002, HRN-015) for two or three minutes each, weekly
   # and from the Actions page. Their seeds, and every input that ever failed one (kept in
   # testdata/fuzz), run with the tests on every push. A failure keeps the input it found.
   fuzz:
@@ -151,12 +151,13 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Fuzz the rules, the protected paths, the transcripts and settings changes
+      - name: Fuzz the rules, the protected paths, the transcripts, settings changes and unpacking
         run: |
           for target in FuzzDenyRuleHoldsThroughWrappers FuzzRulesNeverPanic FuzzProtectedPathsHoldInAnyCase; do
             go test ./internal/permission/ -run '^$' -fuzz "^${target}\$" -fuzztime 3m || exit 1
           done
           go test ./internal/store/ -run '^$' -fuzz '^FuzzParseEvents$' -fuzztime 3m || exit 1
+          go test ./internal/environment/ -run '^$' -fuzz '^FuzzUnpackStaysInItsFolder$' -fuzztime 2m || exit 1
           go test ./internal/engine/ -run '^$' -fuzz '^FuzzMergePatch$' -fuzztime 2m
 
       - name: Keep the input that failed

@@ -207,3 +207,57 @@ func TestUnpackAnAgentsArchive(t *testing.T) {
 		t.Error("a name with a folder was taken")
 	}
 }
+
+// HRN-015, HRN-022: whatever an archive holds, folders, files and links in any order,
+// unpacking writes nothing outside its folder, as a tar or as a zip.
+func FuzzUnpackStaysInItsFolder(f *testing.F) {
+	f.Add([]byte{2, 1, 3, 2, 7, 3, 1, 25, 0})
+	f.Add([]byte{2, 0, 3, 2, 1, 3, 1, 9, 0})
+	f.Add([]byte{0, 4, 0, 1, 4, 0})
+	f.Add([]byte{2, 0, 11, 2, 1, 3}) // "a" to "b/..", "b" to ".": a way out once both are there
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 60 {
+			return
+		}
+		pieces := []string{"a", "b", "..", ".", "c"}
+		name := func(b byte) string {
+			n := pieces[int(b)%len(pieces)]
+			if b >= 5 {
+				n += "/" + pieces[int(b/5)%len(pieces)]
+			}
+			return n
+		}
+		var entries []entry
+		for i := 0; i+2 < len(data); i += 3 {
+			e := entry{name: name(data[i+1])}
+			switch data[i] % 3 {
+			case 0:
+				e.name += "/"
+			case 1:
+				e.body = "x"
+			case 2:
+				e.link = name(data[i+2])
+			}
+			entries = append(entries, e)
+		}
+		for _, archive := range []string{tarGz(t, entries), zipOf(t, entries)} {
+			root := t.TempDir()
+			dir := filepath.Join(root, "x", "y", "out")
+			os.MkdirAll(filepath.Join(root, "x", "y"), 0o700)
+			unpacked := UnpackTree(dir, archive, "") == nil
+			filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
+				if err != nil {
+					return nil
+				}
+				if !fi.IsDir() && !Within(filepath.Dir(p), dir) && filepath.Dir(p) != dir {
+					t.Errorf("%v: %s was written outside the folder", entries, p)
+				}
+				// And no link in what was kept leads out of it.
+				if real, err := filepath.EvalSymlinks(p); unpacked && fi.Mode()&os.ModeSymlink != 0 && err == nil && !Within(real, dir) {
+					t.Errorf("%v: %s leads outside the folder, to %s", entries, p, real)
+				}
+				return nil
+			})
+		}
+	})
+}

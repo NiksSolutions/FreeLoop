@@ -19,7 +19,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/environment/sshtest"
 )
 
-type hostGuard struct{ root string }
+type hostGuard struct{}
 
 func (g hostGuard) CheckRead(p string) error { return nil }
 func (g hostGuard) CheckWrite(p string) error {
@@ -493,7 +493,7 @@ func TestApplyTarLimits(t *testing.T) {
 }
 
 func TestValidSyncPath(t *testing.T) {
-	for _, bad := range []string{"", "/etc/passwd", "../x", "a/../b", "a//b", "./a", "a/.", "a\\b", "a\nb", "a\x00b", "a\x1b[31mb", "a‮b", "a​b", "\xff\xfe", strings.Repeat("a", 256), "a/"} {
+	for _, bad := range []string{"", "/etc/passwd", "../x", "a/../b", "a//b", "./a", "a/.", "a\\b", "a\nb", "a\x00b", "a\x1b[31mb", "a\u202eb", "a\u200bb", "\xff\xfe", strings.Repeat("a", 256), "a/"} {
 		if validSyncPath(bad) {
 			t.Errorf("%q accepted", bad)
 		}

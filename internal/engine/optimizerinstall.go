@@ -131,6 +131,26 @@ func fetchTool(ctx context.Context, url string) ([]byte, error) {
 	return b, nil
 }
 
+// saveFrom saves what url serves to file, checked against size (0 for unknown) and
+// sha as it arrives (environment.SaveDownload); what names the download in errors,
+// and got, when not nil, hears how much arrived. A file that is not the one pinned
+// fails with environment.ErrNotPinned, which each caller words for its download.
+func saveFrom(ctx context.Context, client *http.Client, url, file string, size int64, sha, what string, got func(int64)) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("download %s: %w", what, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download %s: the server answered %s", what, resp.Status)
+	}
+	return environment.SaveDownload(file, resp.Body, size, sha, got)
+}
+
 // programFromArchive returns the file named program from a .tar.gz, or from a
 // .zip, as Windows builds come (NFR-XPLAT-003).
 func programFromArchive(archive []byte, program string) ([]byte, error) {
