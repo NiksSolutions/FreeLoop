@@ -602,6 +602,14 @@ A session reached one folder, and the policy was written around one root. ENV-01
 
 Not covered: a folder may contain a never-readable place or the session's own folder; the floor still refuses inside those places, and a parent of the session's folder widens the session to it by the user's choice. Git, the Diff tab, checkpoints and rewind stay with the session's own folder, so a change in an added folder has no checkpoint to rewind to.
 
+## Accepted from the security audit of 2026-12-14
+
+The audit's other findings were fixed in 1.0.9 and 1.1.0. These three are accepted, low, as fixing them costs more than they risk:
+
+- **A subcommand xargs reads (finding 37).** `echo push | xargs git` builds git's subcommand from its input, which a deny rule on `git push` cannot see; a deny rule on a whole program, such as `rm`, still holds through xargs. Counting it as unseen would make every `… | xargs <program>` ask while any deny rule names that program, ordinary pipelines included. Who needs it closed can deny `xargs` itself, or run such sessions in the sandbox or Docker.
+- **Log lines from refused calls (finding 42).** Each engine call the window refuses from a framed page writes a log line, with no limit, so such a page can fill the log until older lines rotate away. It reaches nothing else; the log's last lines and a problem report still show what it did.
+- **Helpers started at the same moment (finding 52).** Two helper starts at once can both pass `helpersAtOnce`, so an agent can have a few more helpers than the setting says; each still starts under the session's policy and budgets, and asks as any session does.
+
 ## Review cadence
 
 This document is reviewed at every milestone boundary in [ROADMAP.md](ROADMAP.md) and whenever a scenario in the table gets a new control or a new scenario appears in an issue. Scenarios in the table have automated tests where a review wrote one, among them `TestAPlantedInstructionApprovesNothing` (`internal/engine/untrusted_test.go`), `TestCheckPolicy` and those in `internal/engine/security_test.go`; no list maps each row to a test, so a row without one rests on the reviews above (RISKS S-01).
