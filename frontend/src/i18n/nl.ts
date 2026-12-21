@@ -2281,10 +2281,11 @@ export const nl = translationOf<typeof en>()({
   "queue.paused": "Gepauzeerd.",
 
   "schedules.intro":
-    "Een planning start op vaste tijden een nieuwe sessie in een project met dezelfde prompt, zolang Freeloop open is. Elke run krijgt de tag #scheduled. Die vraagt om goedkeuring zoals elke sessie en wacht in ‘Vraagt aandacht’ tot er een antwoord komt; runs die zijn gemist terwijl de app gesloten was, worden samen één run zodra de app opent.",
+    "Een planning start op vaste tijden een nieuwe sessie in een project met dezelfde prompt, zolang Freeloop open is, of stuurt de prompt naar de sessie van de vorige run. Elke run krijgt de tag #scheduled. Die vraagt om goedkeuring zoals elke sessie en wacht in ‘Vraagt aandacht’ tot er een antwoord komt; runs die zijn gemist terwijl de app gesloten was, worden samen één run zodra de app opent.",
   "schedules.loading": "Laden…",
   "schedules.empty": "Nog geen planningen.",
   "schedules.afkRun": "AFK-run",
+  "schedules.continues": "gaat verder in zijn sessie",
   "schedules.next": "volgende run: {when}",
   "schedules.last": "laatste run: {when}",
   "schedules.off": "uit",
@@ -2307,6 +2308,11 @@ export const nl = translationOf<typeof en>()({
   "schedules.form.startsAfk": "Een AFK-run van de backlog",
   "schedules.form.prompt": "Prompt",
   "schedules.form.promptPlaceholder": "De tests uitvoeren en eventuele fouten samenvatten.",
+  "schedules.form.each": "Elke run",
+  "schedules.form.eachNew": "Start een nieuwe sessie",
+  "schedules.form.eachContinue": "Gaat verder in dezelfde sessie",
+  "schedules.form.eachContinueHint":
+    "Het gesprek groeit met elke run, en daarmee wat elke beurt kost; wat voor de sessie is toegestaan, geldt ook voor latere runs. Er start een nieuwe sessie als de vorige is gearchiveerd of verwijderd, naar een modus is gezet die meer toestaat, of als project, profiel, model of modus van deze planning is gewijzigd.",
   "schedules.form.allow": "Toestaan voor de sessies van de run",
   "schedules.form.allowHint":
     "De run doet de gerede AFK-issues van de backlog, elk in een nieuwe sessie, in een eigen worktree, met het profiel hieronder. Opdrachten die hier worden toegestaan, gelden alleen voor de sessies ervan; al het andere wacht in ‘Vraagt aandacht’.",

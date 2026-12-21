@@ -8,8 +8,9 @@ import { describe, REPEATS, weekdays, when } from "./schedules.ts";
 import { t } from "./i18n.ts";
 
 // Schedules lists scheduled and recurring sessions (SES-012) and edits
-// them. Each run is a new session tagged "scheduled"; approvals it needs
-// wait in Needs attention, since nothing approves itself.
+// them. Each run is a new session tagged "scheduled", or goes on in the last
+// run's session for a schedule set to continue it; approvals it needs wait in
+// Needs attention, since nothing approves itself.
 
 interface Props {
   projects: ProjectInfo[];
@@ -117,6 +118,7 @@ export default function Schedules({ projects, profiles, providers, harnesses, de
     return [
       s.afk ? t("schedules.afkRun") : "",
       describe(s),
+      !s.afk && s.continueSession ? t("schedules.continues") : "",
       s.enabled ? (next ? t("schedules.next", { when: next }) : "") : t("schedules.off"),
       last ? t("schedules.last", { when: last }) : "",
     ]
@@ -195,6 +197,16 @@ export default function Schedules({ projects, profiles, providers, harnesses, de
             <label>
               {t("schedules.form.prompt")}
               <textarea rows={4} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} placeholder={t("schedules.form.promptPlaceholder")} required />
+            </label>
+          )}
+          {!afk && (
+            <label>
+              {t("schedules.form.each")}
+              <select value={form.continueSession ? "continue" : "new"} onChange={(e) => setForm({ ...form, continueSession: e.target.value === "continue" })}>
+                <option value="new">{t("schedules.form.eachNew")}</option>
+                <option value="continue">{t("schedules.form.eachContinue")}</option>
+              </select>
+              {form.continueSession && <span className="muted">{t("schedules.form.eachContinueHint")}</span>}
             </label>
           )}
           {afk && (

@@ -2558,10 +2558,12 @@ export const en = {
 
   // The Schedules page (Schedules.tsx, schedules.ts).
   "schedules.intro":
-    "A schedule starts a new session in a project with the same prompt at set times, while Freeloop is open. Each run is tagged #scheduled. It asks for approvals like any session and waits in Needs attention until you answer; runs missed while the app was closed make one run when it opens.",
+    "A schedule starts a new session in a project with the same prompt at set times, while Freeloop is open, or sends the prompt to the session its last run had. Each run is tagged #scheduled. It asks for approvals like any session and waits in Needs attention until you answer; runs missed while the app was closed make one run when it opens.",
   "schedules.loading": "Loading…",
   "schedules.empty": "No schedules yet.",
   "schedules.afkRun": "AFK run",
+  // In a schedule's line: its runs go on in one session.
+  "schedules.continues": "continues its session",
   // {when} is schedules.at.*, a weekday and a time, or a date and a time.
   "schedules.next": "next {when}",
   "schedules.last": "last {when}",
@@ -2589,6 +2591,12 @@ export const en = {
   "schedules.form.startsAfk": "An AFK run of the backlog",
   "schedules.form.prompt": "Prompt",
   "schedules.form.promptPlaceholder": "Run the tests and summarise any failures.",
+  // What each run does: the choices below.
+  "schedules.form.each": "Each run",
+  "schedules.form.eachNew": "Starts a new session",
+  "schedules.form.eachContinue": "Continues the same session",
+  "schedules.form.eachContinueHint":
+    "The conversation grows with every run, and so does what each turn costs; what was allowed for the session holds for its later runs too. A new session starts when the last one was archived or deleted, was switched to a mode that allows more, or this schedule's project, profile, model or mode changed.",
   "schedules.form.allow": "Allow for the run's sessions",
   "schedules.form.allowHint":
     "The run does the backlog's ready AFK issues, one fresh session each, in a worktree of its own, on the profile below. Commands you allow here hold for its sessions only; anything else waits in Needs attention.",

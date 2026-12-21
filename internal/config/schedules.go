@@ -24,7 +24,7 @@ const (
 	RepeatWeekly   = "weekly"
 )
 
-// Schedule starts a new session with a prompt at set times (SES-012).
+// Schedule starts a session with a prompt at set times, or continues one (SES-012).
 type Schedule struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
@@ -43,6 +43,11 @@ type Schedule struct {
 	At      string `json:"at"`
 	Weekday int    `json:"weekday,omitempty"`
 	Enabled bool   `json:"enabled"`
+	// ContinueSession sends each run's prompt to the session the last run started or
+	// continued, rather than starting a new one (SES-012). ContinuedMode is the mode
+	// that session started in, set by the engine; empty, the next run starts anew.
+	ContinueSession bool   `json:"continueSession,omitempty"`
+	ContinuedMode   string `json:"continuedMode,omitempty"`
 	// AFK, when set, starts an AFK run of the project's backlog instead of a
 	// session (WFL-005), on ProfileID, with the commands the user allowed for its
 	// sessions when setting the schedule up.

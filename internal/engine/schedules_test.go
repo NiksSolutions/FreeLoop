@@ -95,3 +95,80 @@ func scheduledSessions(t *testing.T, e *Engine) []string {
 	}
 	return out
 }
+
+// SES-012: a schedule set to continue its session sends each run's prompt to the
+// session its last run had, titled with the schedule's name alone. A run starts a new
+// session when that one was put in a looser mode, was archived, or the schedule's
+// settings changed.
+func TestAScheduleContinuesItsSession(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	withScript(e, "s") // a reply to each prompt, and no tool to approve
+	s, err := e.SaveSchedule(config.Schedule{Name: "Daily notes", Prompt: "what changed since yesterday", ProjectRoot: t.TempDir(), ProviderID: "s",
+		Model: "m", Repeat: config.RepeatDaily, At: "09:00", Mode: "ask", ContinueSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompts := func(sid string) int {
+		evs, _ := e.Events(ctx, sid, 0, 0)
+		n := 0
+		for _, ev := range evs {
+			if ev.Type == event.UserMessageChunk && strings.Contains(string(ev.Data), "what changed since yesterday") {
+				n++
+			}
+		}
+		return n
+	}
+	run := func() string {
+		t.Helper()
+		sid, err := e.RunSchedule(ctx, s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sid
+	}
+
+	first := run()
+	until(t, "the first prompt", func() bool { return prompts(first) == 1 })
+	if again := run(); again != first {
+		t.Fatalf("the second run started %s, not going on in %s", again, first)
+	}
+	until(t, "the second prompt in the same session", func() bool { return prompts(first) == 2 })
+	if got := scheduledSessions(t, e); len(got) != 1 {
+		t.Errorf("%d scheduled sessions, want 1", len(got))
+	}
+	if ses, _ := e.store.GetSession(ctx, first); ses.Title != "Daily notes" {
+		t.Errorf("title %q", ses.Title)
+	}
+
+	// Put in a mode that lets more through, it is left to the person who did that.
+	waitTurnOver(t, e, first)
+	if err := e.SetMode(ctx, first, "accept_edits"); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the mode recorded", func() bool { ses, _ := e.store.GetSession(ctx, first); return ses.Mode == "accept_edits" })
+	second := run()
+	if second == first {
+		t.Fatal("a session put in accept_edits by hand was continued")
+	}
+	// Archived, it is left too.
+	waitTurnOver(t, e, second)
+	if err := e.ArchiveSession(ctx, second, true); err != nil {
+		t.Fatal(err)
+	}
+	third := run()
+	if third == second {
+		t.Fatal("an archived session was continued")
+	}
+	// Another model for the schedule: a new session on it.
+	waitTurnOver(t, e, third)
+	s.Model = "another"
+	if s, err = e.SaveSchedule(s); err != nil {
+		t.Fatal(err)
+	}
+	if fourth := run(); fourth == third {
+		t.Error("a schedule changed since was continued in its old session")
+	}
+}

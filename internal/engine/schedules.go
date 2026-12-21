@@ -12,11 +12,14 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/permission"
+	"github.com/FinanceNik/Freeloop/internal/session"
+	"github.com/FinanceNik/Freeloop/internal/store"
 )
 
 // Scheduled and recurring sessions (SES-012). While the app runs, a due
 // schedule starts a new session in its project, tagged "scheduled", and
-// sends it the schedule's prompt. The session is like any other: every
+// sends it the schedule's prompt; one set to continue its session sends the
+// prompt to the session its last run had. The session is like any other: every
 // side effect goes through the permission broker, and one that needs the
 // user waits in Needs attention, however long that takes (SEC-003).
 // Runs missed while the app was closed make one run when it opens.
@@ -82,11 +85,17 @@ func (e *Engine) SaveSchedule(s config.Schedule) (config.Schedule, error) {
 	if i < 0 {
 		now := time.Now().UTC()
 		s.ID = fmt.Sprintf("sch_%d", now.UnixNano())
-		s.CreatedAt, s.LastRun, s.LastSession, s.LastError = now, time.Time{}, "", ""
+		s.CreatedAt, s.LastRun, s.LastSession, s.LastError, s.ContinuedMode = now, time.Time{}, "", "", ""
 		list = append(list, s)
 	} else {
 		old := list[i]
 		s.CreatedAt, s.LastRun, s.LastSession, s.LastError = old.CreatedAt, old.LastRun, old.LastSession, old.LastError
+		// A session goes on as it was started: with another folder, profile, model or
+		// mode, the next run starts a new one.
+		s.ContinuedMode = old.ContinuedMode
+		if !s.ContinueSession || s.ProjectRoot != old.ProjectRoot || s.ProfileID != old.ProfileID || s.ProviderID != old.ProviderID || s.Model != old.Model || s.Mode != old.Mode {
+			s.ContinuedMode = ""
+		}
 		// Turned back on, it waits for its next time rather than running
 		// at once for the times it was off.
 		if s.Enabled && !old.Enabled {
@@ -170,8 +179,26 @@ func (e *Engine) runSchedule(ctx context.Context, s *config.Schedule, now time.T
 		}
 		return "", err
 	}
-	ses, err := e.CreateSession(ctx, CreateSessionRequest{
-		Title:       fmt.Sprintf("%s · %s", s.Name, now.Format("Jan 2 15:04")),
+	ses, ok, err := e.continued(ctx, *s)
+	if err != nil {
+		s.LastError = err.Error()
+		return "", err
+	}
+	if ok {
+		e.emit(ses.ID, event.Notice, event.NoticeData{Message: fmt.Sprintf("Continued by the schedule %q.", s.Name)})
+		if _, err := e.Prompt(ctx, ses.ID, s.Prompt); err != nil {
+			s.LastError = err.Error()
+			return ses.ID, err
+		}
+		return ses.ID, nil
+	}
+	// A session that goes on from run to run is the schedule's; one per run says when.
+	title := s.Name
+	if !s.ContinueSession {
+		title = fmt.Sprintf("%s · %s", s.Name, now.Format("Jan 2 15:04"))
+	}
+	ses, err = e.CreateSession(ctx, CreateSessionRequest{
+		Title:       title,
 		ProjectRoot: s.ProjectRoot,
 		ProfileID:   s.ProfileID,
 		ProviderID:  s.ProviderID,
@@ -182,7 +209,10 @@ func (e *Engine) runSchedule(ctx context.Context, s *config.Schedule, now time.T
 		s.LastError = err.Error()
 		return "", err
 	}
-	s.LastSession = ses.ID
+	s.LastSession, s.ContinuedMode = ses.ID, ""
+	if s.ContinueSession {
+		s.ContinuedMode = ses.Mode
+	}
 	e.SetTags(ctx, ses.ID, []string{ScheduledTag})
 	e.emit(ses.ID, event.Notice, event.NoticeData{Message: fmt.Sprintf("Started by the schedule %q.", s.Name)})
 	if _, err := e.Prompt(ctx, ses.ID, s.Prompt); err != nil {
@@ -190,6 +220,28 @@ func (e *Engine) runSchedule(ctx context.Context, s *config.Schedule, now time.T
 		return ses.ID, err
 	}
 	return ses.ID, nil
+}
+
+// continued is the session this run of s goes on in, when s continues its session:
+// the one its last run had, unless that is gone or archived, or was put in a mode
+// that lets more through than the one it started in. That was a person's choice for
+// the session, not the schedule's, so the run starts a new one instead.
+func (e *Engine) continued(ctx context.Context, s config.Schedule) (session.Session, bool, error) {
+	if !s.ContinueSession || s.LastSession == "" || s.ContinuedMode == "" {
+		return session.Session{}, false, nil
+	}
+	ses, err := e.store.GetSession(ctx, s.LastSession)
+	if errors.Is(err, store.ErrNotFound) {
+		return session.Session{}, false, nil
+	}
+	if err != nil {
+		return session.Session{}, false, err
+	}
+	m := permission.Mode(ses.Mode)
+	if ses.Status == session.StatusArchived || m.Unattended() || modeLooseness[m] > modeLooseness[permission.Mode(s.ContinuedMode)] {
+		return session.Session{}, false, nil
+	}
+	return ses, true, nil
 }
 
 func scheduleAllow(s config.Schedule) []string {

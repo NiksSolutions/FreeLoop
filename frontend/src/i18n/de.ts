@@ -2288,10 +2288,11 @@ export const de = translationOf<typeof en>()({
   "queue.paused": "Pausiert.",
 
   "schedules.intro":
-    "Ein Zeitplan startet zu festen Zeiten eine neue Sitzung in einem Projekt mit demselben Prompt, solange Freeloop geöffnet ist. Jeder Lauf bekommt das Tag #scheduled. Er fragt wie jede Sitzung nach Freigaben und wartet unter „Braucht Aufmerksamkeit“, bis eine Antwort kommt; Läufe, die verpasst wurden, während die App geschlossen war, ergeben beim Öffnen einen Lauf.",
+    "Ein Zeitplan startet zu festen Zeiten eine neue Sitzung in einem Projekt mit demselben Prompt, solange Freeloop geöffnet ist, oder schickt den Prompt an die Sitzung seines letzten Laufs. Jeder Lauf bekommt das Tag #scheduled. Er fragt wie jede Sitzung nach Freigaben und wartet unter „Braucht Aufmerksamkeit“, bis eine Antwort kommt; Läufe, die verpasst wurden, während die App geschlossen war, ergeben beim Öffnen einen Lauf.",
   "schedules.loading": "Wird geladen…",
   "schedules.empty": "Noch keine Zeitpläne.",
   "schedules.afkRun": "AFK-Lauf",
+  "schedules.continues": "setzt seine Sitzung fort",
   "schedules.next": "nächster Lauf: {when}",
   "schedules.last": "letzter Lauf: {when}",
   "schedules.off": "aus",
@@ -2314,6 +2315,11 @@ export const de = translationOf<typeof en>()({
   "schedules.form.startsAfk": "Einen AFK-Lauf des Backlogs",
   "schedules.form.prompt": "Prompt",
   "schedules.form.promptPlaceholder": "Die Tests ausführen und alle Fehlschläge zusammenfassen.",
+  "schedules.form.each": "Jeder Lauf",
+  "schedules.form.eachNew": "Startet eine neue Sitzung",
+  "schedules.form.eachContinue": "Setzt dieselbe Sitzung fort",
+  "schedules.form.eachContinueHint":
+    "Das Gespräch wächst mit jedem Lauf und damit auch, was jeder Zug kostet; was für die Sitzung erlaubt wurde, gilt auch für ihre späteren Läufe. Eine neue Sitzung beginnt, wenn die letzte archiviert oder gelöscht wurde, in einen Modus gewechselt hat, der mehr erlaubt, oder sich Projekt, Profil, Modell oder Modus dieses Zeitplans geändert haben.",
   "schedules.form.allow": "Für die Sitzungen des Laufs erlauben",
   "schedules.form.allowHint":
     "Der Lauf erledigt die bereiten AFK-Issues des Backlogs, je eine neue Sitzung, in einem eigenen Worktree, mit dem Profil unten. Hier erlaubte Befehle gelten nur für seine Sitzungen; alles andere wartet unter „Braucht Aufmerksamkeit“.",
