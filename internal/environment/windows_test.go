@@ -181,3 +181,32 @@ func TestWindowsShareOutsideTheProjectIsNotTouched(t *testing.T) {
 		}
 	}
 }
+
+// A command's group, found by its number, is its own: a stop for another command
+// under that number, as when Windows gave an ended command's number to a new one,
+// leaves it running.
+func TestWindowsAGroupIsItsOwnCommands(t *testing.T) {
+	skipUnlessWindows(t)
+	cmd := exec.Command("ping", "-n", "60", "127.0.0.1")
+	setProcessGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	if err := joinGroup(cmd); err != nil {
+		killProcessGroup(cmd)
+		cmd.Wait()
+		t.Fatal(err)
+	}
+	defer releaseGroup(pid)
+	killProcessGroup(&exec.Cmd{Process: cmd.Process})
+	time.Sleep(200 * time.Millisecond)
+	if !groupAlive(pid) {
+		t.Error("a stop for another command under the same number ended this one")
+	}
+	killProcessGroup(cmd)
+	cmd.Wait()
+	if groupAlive(pid) {
+		t.Error("its own stop left it running")
+	}
+}

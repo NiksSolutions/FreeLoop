@@ -20,8 +20,18 @@ import (
 
 var jobs struct {
 	mu sync.Mutex
-	// byPid holds each group's job, by the process that leads it.
-	byPid map[int]windows.Handle
+	// byPid holds each group by the process that leads it.
+	byPid map[int]group
+}
+
+// group is a job and a handle of its own to the process that leads it: while that is
+// open, Windows gives the process's number to no other, and it reuses numbers at
+// once. Without it, a group looked up after its command ended could be a new
+// command's, which a stop would end with exit code 1 and no output.
+type group struct {
+	job, proc windows.Handle
+	// cmd is the command that leads it, nil for a terminal's shell.
+	cmd *exec.Cmd
 }
 
 // setProcessGroup starts the command suspended, with no console window of its own:
@@ -42,7 +52,7 @@ func joinGroup(cmd *exec.Cmd) error {
 		return fmt.Errorf("open process %d: %w", pid, err)
 	}
 	defer windows.CloseHandle(h)
-	if err := addToNewJob(pid, h); err != nil {
+	if err := addToNewJob(pid, h, cmd); err != nil {
 		return err
 	}
 	if r, _, _ := procNtResumeProcess.Call(uintptr(h)); r != 0 {
@@ -52,10 +62,16 @@ func joinGroup(cmd *exec.Cmd) error {
 }
 
 // addToNewJob makes a job that ends its processes when its last handle closes, puts
-// process h in it and records it as the group pid leads.
-func addToNewJob(pid int, h windows.Handle) error {
+// process h in it and records it as the group pid leads, which cmd started.
+func addToNewJob(pid int, h windows.Handle, cmd *exec.Cmd) error {
+	self := windows.CurrentProcess()
+	var proc windows.Handle
+	if err := windows.DuplicateHandle(self, h, self, &proc, 0, false, windows.DUPLICATE_SAME_ACCESS); err != nil {
+		return fmt.Errorf("hold process %d: %w", pid, err)
+	}
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
+		windows.CloseHandle(proc)
 		return fmt.Errorf("create a job: %w", err)
 	}
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{
@@ -63,17 +79,19 @@ func addToNewJob(pid int, h windows.Handle) error {
 	}
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
 		windows.CloseHandle(job)
+		windows.CloseHandle(proc)
 		return fmt.Errorf("set up a job: %w", err)
 	}
 	if err := windows.AssignProcessToJobObject(job, h); err != nil {
 		windows.CloseHandle(job)
+		windows.CloseHandle(proc)
 		return fmt.Errorf("put process %d in a job: %w", pid, err)
 	}
 	jobs.mu.Lock()
 	if jobs.byPid == nil {
-		jobs.byPid = map[int]windows.Handle{}
+		jobs.byPid = map[int]group{}
 	}
-	jobs.byPid[pid] = job
+	jobs.byPid[pid] = group{job: job, proc: proc, cmd: cmd}
 	jobs.mu.Unlock()
 	return nil
 }
@@ -82,20 +100,23 @@ func addToNewJob(pid int, h windows.Handle) error {
 // main thread of a process it started suspended to itself.
 var procNtResumeProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtResumeProcess")
 
-func jobOf(pid int) (windows.Handle, bool) {
+func groupOf(pid int) (group, bool) {
 	jobs.mu.Lock()
 	defer jobs.mu.Unlock()
-	job, ok := jobs.byPid[pid]
-	return job, ok
+	g, ok := jobs.byPid[pid]
+	return g, ok
 }
 
-// killProcessGroup ends the command and everything it started.
+// killProcessGroup ends the command and everything it started. A group under its
+// number that another command leads is left alone: this one's has ended.
 func killProcessGroup(cmd *exec.Cmd) {
 	if cmd.Process == nil {
 		return
 	}
-	if job, ok := jobOf(cmd.Process.Pid); ok {
-		windows.TerminateJobObject(job, 1)
+	if g, ok := groupOf(cmd.Process.Pid); ok {
+		if g.cmd == cmd {
+			windows.TerminateJobObject(g.job, 1)
+		}
 		return
 	}
 	cmd.Process.Kill()
@@ -103,12 +124,12 @@ func killProcessGroup(cmd *exec.Cmd) {
 
 // groupAlive reports whether any process of the group led by pid still runs.
 func groupAlive(pid int) bool {
-	job, ok := jobOf(pid)
+	g, ok := groupOf(pid)
 	if !ok {
 		return false
 	}
 	var info jobAccounting
-	if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil {
+	if err := windows.QueryInformationJobObject(g.job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil {
 		return false
 	}
 	return info.ActiveProcesses > 0
@@ -125,12 +146,13 @@ type jobAccounting struct {
 // cannot be asked politely, so it is ended at once.
 func stopGroup(pid int) {
 	jobs.mu.Lock()
-	job, ok := jobs.byPid[pid]
+	g, ok := jobs.byPid[pid]
 	delete(jobs.byPid, pid)
 	jobs.mu.Unlock()
 	if ok {
-		windows.TerminateJobObject(job, 1)
-		windows.CloseHandle(job)
+		windows.TerminateJobObject(g.job, 1)
+		windows.CloseHandle(g.job)
+		windows.CloseHandle(g.proc)
 	}
 }
 
@@ -141,11 +163,12 @@ func releaseGroup(pid int) {
 		return
 	}
 	jobs.mu.Lock()
-	job, ok := jobs.byPid[pid]
+	g, ok := jobs.byPid[pid]
 	delete(jobs.byPid, pid)
 	jobs.mu.Unlock()
 	if ok {
-		windows.CloseHandle(job)
+		windows.CloseHandle(g.job)
+		windows.CloseHandle(g.proc)
 	}
 }
 

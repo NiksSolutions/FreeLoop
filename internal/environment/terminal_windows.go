@@ -141,7 +141,7 @@ func (t *conptyTerminal) start(program string, argv []string, dir string, env []
 	}
 	defer windows.CloseHandle(pi.Thread)
 	t.process, t.pid = pi.Process, int(pi.ProcessId)
-	if err := addToNewJob(t.pid, pi.Process); err != nil {
+	if err := addToNewJob(t.pid, pi.Process, nil); err != nil {
 		windows.TerminateProcess(pi.Process, 1)
 		windows.CloseHandle(pi.Process)
 		return err
@@ -187,8 +187,8 @@ func (t *conptyTerminal) wait() {
 		t.err = err
 	}
 	t.code = int(code)
-	windows.CloseHandle(t.process)
 	stopGroup(t.pid)
+	windows.CloseHandle(t.process)
 	windows.ClosePseudoConsole(t.hpc)
 	close(t.done)
 }
@@ -211,7 +211,12 @@ func (t *conptyTerminal) Resize(cols, rows int) error {
 
 func (t *conptyTerminal) Close() error {
 	t.once.Do(func() {
-		stopGroup(t.pid)
+		select {
+		case <-t.done:
+			// Its wait ended the group, and the number may be another command's now.
+		default:
+			stopGroup(t.pid)
+		}
 		select {
 		case <-t.done:
 		case <-time.After(2 * time.Second):
