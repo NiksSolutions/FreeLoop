@@ -22,9 +22,13 @@ import (
 // counts are right and whose output stopped early, and not every one comes at all.
 // A result's running total per model holds the rest, which is added as an adjustment:
 // those subagent calls, and calls of the agent's own that no message shows. With it
-// the tokens and the prices give the cost the agent reports, to the digit. The total
-// is of the agent's process, also after session/load (checked with adapter 0.99.1;
-// look again when the preset's version changes, since history in it would count twice).
+// the tokens and the prices give the cost the agent reports, to the digit. Since the
+// Claude Agent SDK 0.3.355 (adapter 0.119.2) a process that continues a saved session,
+// after session/load, starts from the total the session saved, so its first result
+// holds the turns before it, which were recorded when they ran (adapter 0.99.1 started
+// each process from nothing). That result is taken as the turns before, and only what
+// later ones add is counted: the calls no message showed in that first turn go
+// uncounted, rather than the whole history twice.
 
 const (
 	sdkMessageMethod = "_claude/sdkMessage"
@@ -86,7 +90,8 @@ type sdkMessage struct {
 	} `json:"event"`
 	// RateLimit is a rate_limit_event's report (limits.go).
 	RateLimit *sdkRateLimit `json:"rate_limit_info"`
-	// ModelUsage is a result's running total for the agent's process, per model.
+	// ModelUsage is a result's running total per model: of the agent's process, or of
+	// the session it continues.
 	ModelUsage map[string]struct {
 		Input      int64 `json:"inputTokens"`
 		Output     int64 `json:"outputTokens"`
@@ -117,6 +122,10 @@ type callLedger struct {
 	reported bool
 	// recorded is what was recorded per model.
 	recorded map[string]callTokens
+	// carried says the process continues a saved session whose first result has not
+	// come yet; before is what that result held beyond this process's calls.
+	carried bool
+	before  map[string]callTokens
 	// window is the context's size as the agent last gave it, and used how full it
 	// said it was (GUI-036).
 	window int
@@ -196,11 +205,23 @@ func (s *session) noteContext(m map[string]any) {
 // reconcile adds what a result counts and the calls did not show.
 func (s *session) reconcile(m sdkMessage) {
 	var adjust []event.UsageData
+	totals := resultTotals(m)
 	s.mu.Lock()
 	c := &s.calls
-	for key, u := range m.ModelUsage {
-		model, _, _ := strings.Cut(key, "[") // claude-sonnet-5[1m]
-		missing := callTokens{u.Input, u.Output, u.CacheRead, u.CacheWrite, u.Write1h}.above(c.recorded[model])
+	if c.carried {
+		// A result with nothing in it, as a crash's may be, says nothing of the turns before.
+		if len(totals) > 0 {
+			c.carried = false
+			c.before = map[string]callTokens{}
+			for model, t := range totals {
+				c.before[model] = t.above(c.recorded[model])
+			}
+		}
+		s.mu.Unlock()
+		return
+	}
+	for model, total := range totals {
+		missing := total.above(c.recorded[model].plus(c.before[model]))
 		if missing != (callTokens{}) {
 			c.add(model, missing)
 			adjust = append(adjust, event.UsageData{InputTokens: missing.input, OutputTokens: missing.output, CacheReadTokens: missing.read,
@@ -211,6 +232,22 @@ func (s *session) reconcile(m sdkMessage) {
 	for _, d := range adjust {
 		s.p.Emit(event.UsageUpdate, d)
 	}
+}
+
+// resultTotals is a result's running total per model, its 1M-context row, such as
+// claude-sonnet-5[1m], counted with the model's own, as the calls are; a model with
+// nothing is left out.
+func resultTotals(m sdkMessage) map[string]callTokens {
+	out := map[string]callTokens{}
+	for key, u := range m.ModelUsage {
+		t := callTokens{u.Input, u.Output, u.CacheRead, u.CacheWrite, u.Write1h}
+		if t == (callTokens{}) {
+			continue
+		}
+		model, _, _ := strings.Cut(key, "[")
+		out[model] = out[model].plus(t)
+	}
+	return out
 }
 
 func (c *callLedger) add(model string, t callTokens) {

@@ -371,6 +371,10 @@ func (s *session) load(ctx context.Context, id string) bool {
 		s.mu.Unlock()
 		if err == nil {
 			s.id = sdk.SessionId(id)
+			// The agent's first result holds the loaded session's earlier turns (calls.go).
+			s.mu.Lock()
+			s.calls.carried = true
+			s.mu.Unlock()
 			s.findModeSetting(loaded.Modes, loaded.ConfigOptions)
 			s.reportOptions(loaded.ConfigOptions)
 			return true

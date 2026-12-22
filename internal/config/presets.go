@@ -139,11 +139,11 @@ func BuiltinPresets() []HarnessPreset {
 		Letters:     "CC",
 		Description: "Use your Claude subscription or Anthropic account. Freeloop starts Claude Code, which signs in by itself.",
 		Command:     "npx",
-		Args:        []string{"-y", "@agentclientprotocol/claude-agent-acp@0.99.1"},
+		Args:        []string{"-y", "@agentclientprotocol/claude-agent-acp@0.119.2"},
 		// The adapter and Claude Code both need Node.js 22. Claude Code asks to sign
 		// in when it first starts.
 		Node:   22,
-		SignIn: []string{"npx", "-y", "@anthropic-ai/claude-code@2.1.332"},
+		SignIn: []string{"npx", "-y", "@anthropic-ai/claude-code@2.1.355"},
 		// Accept edits and bypass are the broker's to apply: in Claude Code's own
 		// acceptEdits and bypassPermissions it approves for itself, and wrote into .git/
 		// in bypass (SEC-005, SEC-015). Auto stays the agent's, as OQ-032 chose.

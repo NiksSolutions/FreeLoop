@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -461,6 +462,52 @@ func TestAgentLimits(t *testing.T) {
 	// A report with nothing in it does not end a session.
 	s.reportLimits(nil)
 	s.reportLimits(&sdkRateLimit{Status: "allowed"})
+}
+
+// PRV-008: a process that continues a saved session gets a first result that holds the
+// turns before it too (Claude Agent SDK 0.3.355), which were recorded when they ran, so
+// they are not added again; later results add only what no message showed. A result
+// with nothing in it, as a crash's may be, is not taken for the turns before, and a
+// 1M-context row counts with its model's.
+func TestUsageAfterALoad(t *testing.T) {
+	rec := &recorder{}
+	s := &session{p: harness.Params{SessionID: "x", Emit: rec.emit}, preset: config.HarnessPreset{Name: "Claude Code", Skills: config.SkillsClaudePlugin}, mode: permission.ModeAsk}
+	s.calls.carried = true
+	send := func(msg string) {
+		t.Helper()
+		if _, err := s.HandleExtensionMethod(context.Background(), sdkMessageMethod, json.RawMessage(`{"message":`+msg+`}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call := func(id string, in, out int) string {
+		return fmt.Sprintf(`{"type":"assistant","parent_tool_use_id":null,"message":{"id":%q,"model":"claude-opus-5-6","usage":{"input_tokens":%d,"output_tokens":%d}}}`, id, in, out)
+	}
+	result := func(in, out, in1m int) string {
+		return fmt.Sprintf(`{"type":"result","modelUsage":{"claude-opus-5-6":{"inputTokens":%d,"outputTokens":%d},"claude-opus-5-6[1m]":{"inputTokens":%d}}}`, in, out, in1m)
+	}
+	send(result(0, 0, 0))
+	send(call("a", 10, 5))
+	send(result(910, 505, 100)) // 1000 in and 500 out before the load
+	send(call("b", 20, 7))
+	send(result(935, 520, 105)) // 10 in and 8 out that no message showed
+	var adjust []event.UsageData
+	calls := 0
+	for _, e := range rec.events {
+		if e.Type != event.UsageUpdate {
+			continue
+		}
+		var d event.UsageData
+		json.Unmarshal(e.Data, &d)
+		if d.Adjustment {
+			adjust = append(adjust, d)
+		} else {
+			calls++
+		}
+	}
+	want := []event.UsageData{{InputTokens: 10, OutputTokens: 8, Model: "claude-opus-5-6", Adjustment: true}}
+	if calls != 2 || !slices.Equal(adjust, want) {
+		t.Errorf("%d calls, adjustments %+v, want %+v", calls, adjust, want)
+	}
 }
 
 // A turn the agent did not end after a cancel is ended by stopping the agent: it

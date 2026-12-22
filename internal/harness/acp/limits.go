@@ -14,7 +14,7 @@ import (
 // be used through it at all (HRN-008).
 
 // sdkRateLimit is a rate_limit_event's rate_limit_info (checked with Claude Code
-// through adapter 0.99.1). Utilization is a share of one in the windows, and matches
+// through adapter 0.99.1, and in adapter 0.119.2's code, which reads the same). Utilization is a share of one in the windows, and matches
 // what /usage prints as a percentage.
 type sdkRateLimit struct {
 	Status         string                    `json:"status"`
