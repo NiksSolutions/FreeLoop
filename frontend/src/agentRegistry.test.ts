@@ -24,6 +24,14 @@ test("the confirmation names exactly what runs", () => {
   });
 });
 
+// SECURITY.md row 23: the variables an entry sets are part of what runs, and adding the
+// agent saves them. They were shown nowhere (review of 2026-12-23).
+test("the confirmation names the variables an agent is started with", () => {
+  const a = { ...row, how: "npx", package: "auggie@1.0.0", args: ["--acp", "a b"], env: { AUGMENT_DISABLE_AUTO_UPDATE: "1", NODE_OPTIONS: "--require ./x.js", EMPTY: "" } };
+  assert.equal(runs(a).line, 'AUGMENT_DISABLE_AUTO_UPDATE=1 NODE_OPTIONS="--require ./x.js" EMPTY= npx -y auggie@1.0.0 --acp "a b"');
+  assert.equal(runs({ ...a, env: { A: "1\u202e" }, args: ["--x\ny"] }).line, 'A=1⟦U+202E⟧ npx -y auggie@1.0.0 "--x\\ny"');
+});
+
 test("the filter finds an agent by name or package, every word", () => {
   const a = { ...row, id: "qwen-code", package: "@qwen-code/qwen-code@0.2.0", description: "Alibaba's agent" };
   assert.ok(matches(a, "qwen"));

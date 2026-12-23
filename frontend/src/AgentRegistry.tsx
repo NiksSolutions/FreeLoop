@@ -1,6 +1,7 @@
 import { Browser } from "@wailsio/runtime";
 import { useEffect, useEffectEvent, useState } from "react";
 import { EngineService, type RegistryAgent } from "./api.ts";
+import { visibleCommand } from "./a11y.ts";
 import { action, matches, runs } from "./agentRegistry.ts";
 import { ask } from "./ask.ts";
 import { t } from "./i18n.ts";
@@ -56,7 +57,7 @@ export default function AgentRegistry({ onChanged, onClose, onError }: Props) {
   const add = async (a: RegistryAgent) => {
     const r = runs(a);
     const what = r.download ? `${r.line}\n${t("agents.registry.download", { archive: r.download.archive, sha: r.download.sha })}` : r.line;
-    if (!(await ask(t("agents.registry.ask", { name: a.name, version: a.version, runs: what, warning: t("agents.registry.untriedLong") })))) return;
+    if (!(await ask(t("agents.registry.ask", { name: visibleCommand(a.name), version: a.version, runs: what, warning: t("agents.registry.untriedLong") })))) return;
     setBusy(a.id);
     EngineService.AddRegistryAgent(a.id, a.digest)
       .then(() => {

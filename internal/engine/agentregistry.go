@@ -155,6 +155,10 @@ func plainCommand(cmd string) (string, bool) {
 // describe turns an entry into how it would run on goos/goarch, or why it cannot.
 func describe(en registryEntry, builtins []config.HarnessPreset, goos, goarch string) RegistryAgent {
 	a := RegistryAgent{ID: en.ID, Name: strings.TrimSpace(en.Name), Version: en.Version, Description: strings.TrimSpace(en.Description), Repository: en.Repository, License: en.License}
+	// The window opens it in the browser, so no other scheme, as for an MCP registry.
+	if !strings.HasPrefix(a.Repository, "https://") {
+		a.Repository = ""
+	}
 	pick := func(how string, d registryDist) {
 		a.How, a.Package, a.Archive, a.SHA256, a.Args, a.Env = how, d.Package, d.Archive, d.SHA256, d.Args, d.Env
 		if how == "binary" {

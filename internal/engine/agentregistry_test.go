@@ -226,3 +226,16 @@ func TestARegistryAgentsSessionSaysSo(t *testing.T) {
 		t.Error("the session does not say its agent was not tried with Freeloop")
 	}
 }
+
+// HRN-015: the link to an agent's repository opens in the browser, so an entry gives an
+// https address or none.
+func TestARegistryAgentsRepositoryIsHTTPS(t *testing.T) {
+	for given, want := range map[string]string{
+		"https://github.com/a/b": "https://github.com/a/b", "http://a.example": "", "file:///etc/passwd": "", "x-app://run": "", "": "",
+	} {
+		en := registryEntry{ID: "a", Name: "A", Version: "1.0.0", Repository: given}
+		if got := describe(en, nil, "darwin", "arm64").Repository; got != want {
+			t.Errorf("%q gives %q, want %q", given, got, want)
+		}
+	}
+}

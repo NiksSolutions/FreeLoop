@@ -1,5 +1,6 @@
 // What the agent registry's browser shows of each agent (HRN-015). Pure, so
 // agentRegistry.test.ts covers it.
+import { visibleCommand } from "./a11y.ts";
 
 export type RegistryRow = {
   name: string;
@@ -10,6 +11,7 @@ export type RegistryRow = {
   sha256?: string;
   command?: string;
   args?: string[] | null;
+  env?: Record<string, string | undefined> | null;
   unavailable?: string;
   builtIn: boolean;
   added?: string;
@@ -24,18 +26,21 @@ export function action(a: RegistryRow): "builtIn" | "unavailable" | "add" | "upd
   return a.unavailable ? "unavailable" : "add";
 }
 
-// runs is what adding the agent would run, as the confirmation shows it: the pinned
-// package, or the program with the download it comes from.
+// runs is what adding the agent would run, as the confirmation shows it: the variables
+// it sets, then the pinned package, or the program with the download it comes from. A
+// stranger wrote all of it, so a word with a space in it is quoted, and a line break or a
+// hidden character shows as what it is.
 export function runs(a: RegistryRow): { line: string; download?: { archive: string; sha: string } } {
-  const args = (a.args ?? []).join(" ");
-  const line = (parts: (string | undefined)[]) => parts.filter(Boolean).join(" ");
+  const word = (s: string) => (/[\s"'\\]/.test(s) || s === "" ? JSON.stringify(s) : s);
+  const env = Object.entries(a.env ?? {}).map(([k, v]) => `${k}=${v ? word(v) : ""}`);
+  const line = (...program: (string | undefined)[]) => visibleCommand([...env, ...program.filter(Boolean), ...(a.args ?? []).map(word)].join(" "));
   switch (a.how) {
     case "npx":
-      return { line: line(["npx -y", a.package, args]) };
+      return { line: line("npx -y", a.package) };
     case "uvx":
-      return { line: line(["uvx", a.package, args]) };
+      return { line: line("uvx", a.package) };
     default:
-      return { line: line([a.command, args]), download: { archive: a.archive ?? "", sha: a.sha256 ?? "" } };
+      return { line: line(a.command), download: { archive: visibleCommand(a.archive ?? ""), sha: a.sha256 ?? "" } };
   }
 }
 
