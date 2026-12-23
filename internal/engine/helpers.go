@@ -357,6 +357,13 @@ func (e *Engine) sendHelper(ctx context.Context, parent, id, text string) (harne
 	if strings.TrimSpace(text) == "" {
 		return harness.Helper{}, errors.New("the message is empty")
 	}
+	// One that has settled starts to work again, for which there must be room as for a
+	// new one; to one at work the message queues.
+	if e.helperNow(ctx, parent, id).State != harness.HelperWorking && !e.turnRunning(id) {
+		if err := e.helperRoom(ctx, parent, ses.ProfileID); err != nil {
+			return harness.Helper{}, err
+		}
+	}
 	if err := e.tightenHelper(ctx, parent, ses); err != nil {
 		return harness.Helper{}, err
 	}
@@ -516,7 +523,8 @@ func (e *Engine) startHelper(ctx context.Context, parentID string, hr harness.He
 	return child, nil
 }
 
-// helperRoom says why session parent may not start a helper on profile now: as many
+// helperRoom says why session parent may not have another helper work on profile now, a
+// new one or one that settled and is sent a follow-up: as many
 // of its helpers work as sessions.helpersAtOnce lets, or a budget holds the profile.
 // Helpers count against no queue's limit (the PRD's decision 16).
 func (e *Engine) helperRoom(ctx context.Context, parent, profileID string) error {

@@ -576,8 +576,8 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 	return run, nil
 }
 
-// PauseAFK pauses a run, which then starts no further issue, or resumes it. The
-// issue being worked on goes on.
+// PauseAFK pauses a run, which then starts no further issue, one it has queued already
+// included, or resumes it. The issue being worked on goes on.
 func (e *Engine) PauseAFK(ctx context.Context, id string, paused bool) (config.AFKRun, error) {
 	r, err := e.changeRun(id, func(r *config.AFKRun) error {
 		if !r.Active() {

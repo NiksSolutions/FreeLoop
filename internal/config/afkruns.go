@@ -237,6 +237,11 @@ func (r AFKRuns) Active(id string) bool {
 	return slices.ContainsFunc(r.Runs, func(run AFKRun) bool { return run.ID == id && run.Active() })
 }
 
+// Paused reports whether the run with id is paused.
+func (r AFKRuns) Paused(id string) bool {
+	return slices.ContainsFunc(r.Runs, func(run AFKRun) bool { return run.ID == id && run.State == RunPaused })
+}
+
 // LoadAFKRuns returns the runs; none when the file is missing.
 func LoadAFKRuns(dir string) (AFKRuns, error) {
 	b, err := os.ReadFile(filepath.Join(dir, AFKRunsFile))

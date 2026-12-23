@@ -1,6 +1,6 @@
 ---
 title: "A paused run still starts queued issues, and follow-ups pass the helpers' cap"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---

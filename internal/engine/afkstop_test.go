@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -171,5 +172,56 @@ func TestStoppedRunStopsASessionItsStepDoesNotName(t *testing.T) {
 				t.Errorf("still asking: %+v", p)
 			}
 		})
+	}
+}
+
+// WFL-005, SES-025: a paused run starts none of the issues it has queued already, and
+// says so, while other tasks start; resumed, they start in their order.
+func TestPausedRunStartsNoQueuedIssue(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, root, run := stillRun(t, 2, "Ask which name the work file should have before starting.")
+	if _, err := e.SetQueue(true, 1); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "both issues to be queued", func() bool { e.moveQueue(); return len(runNow(t, e, run.ID).Steps) == 2 })
+	if _, err := e.PauseAFK(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.AddTask(config.Task{Title: "another", Prompt: "hello", ProjectRoot: root, ProfileID: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.SetQueue(false, 1); err != nil {
+		t.Fatal(err)
+	}
+	e.moveQueue()
+	e.moveQueue()
+	if list := issueSessions(t, e); len(list) != 0 {
+		t.Fatalf("%d issues started in a paused run", len(list))
+	}
+	q, _ := e.Queue()
+	if len(q.Tasks) != 3 || q.Tasks[2].State == config.TaskWaiting {
+		t.Errorf("the task of no run waits with the paused one's: %+v", q.Tasks)
+	}
+	for _, s := range runNow(t, e, run.ID).Steps {
+		if s.Waiting != "the run is paused" {
+			t.Errorf("%s says it waits for %q", s.Issue, s.Waiting)
+		}
+	}
+	until(t, "the other task to end", func() bool {
+		e.runQueue(ctx, time.Now())
+		q, _ := e.Queue()
+		return q.Tasks[2].State == config.TaskDone
+	})
+	if _, err := e.PauseAFK(ctx, run.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	e.moveQueue()
+	e.moveQueue()
+	if list := issueSessions(t, e); len(list) != 1 || !strings.HasPrefix(list[0].Title, "AFK 001-store") {
+		t.Fatalf("resumed, these started: %+v", list)
+	}
+	if s := runNow(t, e, run.ID).Steps[1]; s.Waiting == "the run is paused" {
+		t.Errorf("a resumed run's issue says it is paused: %+v", s)
 	}
 }

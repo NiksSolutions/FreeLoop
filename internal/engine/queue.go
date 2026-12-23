@@ -195,7 +195,21 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 		configured := e.Config().Budgets
 		for i := range q.Tasks {
 			t := &q.Tasks[i]
-			if t.State != config.TaskWaiting || running >= q.RunLimit() {
+			if t.State != config.TaskWaiting {
+				continue
+			}
+			// A paused run starts none of its tasks; the queue goes on with the others,
+			// and with these, in their order, once it is resumed (WFL-005).
+			if t.RunID != "" && (runsErr != nil || runs.Paused(t.RunID)) {
+				if runsErr == nil && t.Note != runPausedNote {
+					t.Note, changed = runPausedNote, true
+				}
+				continue
+			}
+			if t.Note == runPausedNote {
+				t.Note, changed = "", true
+			}
+			if running >= q.RunLimit() {
 				continue
 			}
 			profile := e.taskProfile(ctx, *t).ID
@@ -416,6 +430,9 @@ func (e *Engine) limitNote(ctx context.Context, root, profileID string) string {
 	}
 	return ""
 }
+
+// runPausedNote is why a paused run's tasks wait.
+const runPausedNote = "the run is paused"
 
 // errRunEnded says a task was not started since its AFK run ended first, as when the
 // user stops the run while the task's session is being set up.
