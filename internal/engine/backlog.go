@@ -264,11 +264,8 @@ func (e *Engine) ArchiveBacklog(ctx context.Context, root, workflowID string) (A
 	if len(move) == 0 {
 		return res, errors.New("no finished file is committed as it is now; commit the backlog first")
 	}
-	if _, err := gitOK(ctx, env, append([]string{"rm", "--quiet", "--"}, move...)...); err != nil {
-		return res, err
-	}
 	msg := fmt.Sprintf("Archive %d finished backlog files\n\nThey stay in git history:\n\n%s\n", len(move), strings.Join(move, "\n"))
-	if _, err := gitOK(ctx, env, append([]string{"commit", "--quiet", "-m", msg, "--"}, move...)...); err != nil {
+	if err := removeBacklogFiles(ctx, env, msg, move...); err != nil {
 		return res, err
 	}
 	head, _ := git(ctx, env, "rev-parse", "--short", "HEAD")
@@ -276,8 +273,57 @@ func (e *Engine) ArchiveBacklog(ctx context.Context, root, workflowID string) (A
 	return res, nil
 }
 
+// addBacklogFile writes a new file of the backlog and commits it alone. When it cannot
+// be committed the file is taken back, so the folder is as it was: left there, it would
+// keep a run from starting, and a second try would make a second one.
+func addBacklogFile(ctx context.Context, env environment.Environment, rel string, b []byte, msg string) error {
+	if err := env.FS().WriteFile(rel, b); err != nil {
+		return err
+	}
+	_, err := gitOKWaiting(ctx, env, "add", "--", rel)
+	if err == nil {
+		_, err = gitOKWaiting(ctx, env, "commit", "--quiet", "-m", msg, "--", rel)
+	}
+	if err == nil {
+		return nil
+	}
+	// Also when the caller gave up, which may be why it failed.
+	undo := context.WithoutCancel(ctx)
+	if _, uerr := gitOKWaiting(undo, env, "rm", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", rel); uerr != nil {
+		return fmt.Errorf("%w (%s is still there: %v)", err, rel, uerr)
+	}
+	// Its folder may be ignored, which is one reason git takes no file there.
+	if _, uerr := gitOK(undo, env, "clean", "--force", "-x", "--quiet", "--", rel); uerr != nil {
+		return fmt.Errorf("%w (%s is still there: %v)", err, rel, uerr)
+	}
+	return err
+}
+
+// removeBacklogFiles removes committed files of the backlog in a commit of their own;
+// when it cannot be made they are put back.
+func removeBacklogFiles(ctx context.Context, env environment.Environment, msg string, rels ...string) error {
+	if _, err := gitOKWaiting(ctx, env, append([]string{"rm", "--quiet", "--"}, rels...)...); err != nil {
+		return err
+	}
+	return commitBacklogFiles(ctx, env, msg, rels...)
+}
+
+// commitBacklogFiles commits files of the backlog that were changed or removed and were
+// committed as they were before; when it cannot, they are put back.
+func commitBacklogFiles(ctx context.Context, env environment.Environment, msg string, rels ...string) error {
+	_, err := gitOKWaiting(ctx, env, append([]string{"commit", "--quiet", "-m", msg, "--"}, rels...)...)
+	if err == nil {
+		return nil
+	}
+	if _, uerr := gitOKWaiting(context.WithoutCancel(ctx), env, append([]string{"checkout", "--quiet", "HEAD", "--"}, rels...)...); uerr != nil {
+		return fmt.Errorf("%w (%s could not be put back: %v)", err, strings.Join(rels, ", "), uerr)
+	}
+	return err
+}
+
 // changeBacklog is what changing a project's backlog in git needs: its workflow, the
-// backlog as it is, and the project as an environment git may run in.
+// backlog as it is with the project's run, and the project as an environment git may
+// run in.
 func (e *Engine) changeBacklog(ctx context.Context, root, workflowID string) (config.Workflow, BacklogInfo, environment.Environment, error) {
 	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(root))
 	if err != nil {
@@ -301,6 +347,7 @@ func (e *Engine) changeBacklog(ctx context.Context, root, workflowID string) (co
 	if why := blocked(ctx, env); why != "" {
 		return w, info, nil, errors.New(why)
 	}
+	info.Run = e.lastRun(project.ID)
 	return w, info, env, nil
 }
 
@@ -342,13 +389,7 @@ func (e *Engine) AddIssue(ctx context.Context, root, workflowID string, n NewIss
 	if _, err := env.FS().Stat(rel); err == nil {
 		return backlog.Issue{}, fmt.Errorf("%s is there already", rel)
 	}
-	if err := env.FS().WriteFile(rel, b); err != nil {
-		return backlog.Issue{}, err
-	}
-	if _, err := gitOK(ctx, env, "add", "--", rel); err != nil {
-		return backlog.Issue{}, err
-	}
-	if _, err := gitOK(ctx, env, "commit", "--quiet", "-m", "Add backlog issue "+id, "--", rel); err != nil {
+	if err := addBacklogFile(ctx, env, rel, b, "Add backlog issue "+id); err != nil {
 		return backlog.Issue{}, err
 	}
 	return backlog.ParseIssue(rel, b), nil
@@ -371,7 +412,7 @@ func (e *Engine) RemoveIssue(ctx context.Context, root, workflowID, issueID stri
 		return errors.New("a done issue leaves with Archive")
 	}
 	if r := info.Run; r != nil && r.Active() && slices.ContainsFunc(r.Steps, func(s config.AFKStep) bool { return s.Issue == issueID && s.State != config.StepFailed }) {
-		return errors.New("an AFK run is working on it; stop the run first")
+		return fmt.Errorf("the AFK run started %s has it; stop the run first", r.StartedAt.Local().Format("2 January at 15:04"))
 	}
 	if len(it.Blocks) > 0 {
 		return fmt.Errorf("%s still waits on it", strings.Join(it.Blocks, ", "))
@@ -381,11 +422,7 @@ func (e *Engine) RemoveIssue(ctx context.Context, root, workflowID, issueID stri
 	if strings.TrimSpace(tracked) == "" || strings.TrimSpace(changed) != "" {
 		return fmt.Errorf("%s is not committed as it is; commit it first", it.Path)
 	}
-	if _, err := gitOK(ctx, env, "rm", "--quiet", "--", it.Path); err != nil {
-		return err
-	}
-	_, err = gitOK(ctx, env, "commit", "--quiet", "-m", "Remove backlog issue "+issueID+"\n\nIt stays in git history.", "--", it.Path)
-	return err
+	return removeBacklogFiles(ctx, env, "Remove backlog issue "+issueID+"\n\nIt stays in git history.", it.Path)
 }
 
 // projectOfWorktree finds the project a session's worktree folder belongs to.

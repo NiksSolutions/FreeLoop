@@ -352,13 +352,20 @@ func (e *Engine) runSessions(ctx context.Context) map[string]runWork {
 }
 
 // pullRequestCost is the line a pull request drafted from a run's branch carries:
-// what the run cost, by part and model. Empty for a session of no run.
+// what the run cost, by part and model. Empty for a session of no run. The session of a
+// run of several issues at once that holds its branch works on no issue, and its pull
+// request is the whole run's (WFL-007).
 func (e *Engine) pullRequestCost(ctx context.Context, sid string) string {
-	w, ok := e.runSessions(ctx)[sid]
-	if !ok {
+	run := e.runSessions(ctx)[sid].run
+	if all, err := e.runs(); err == nil && run == "" {
+		if i := slices.IndexFunc(all.Runs, func(r config.AFKRun) bool { return r.Anchor == sid }); i >= 0 {
+			run = all.Runs[i].ID
+		}
+	}
+	if run == "" {
 		return ""
 	}
-	rc, err := e.RunCost(ctx, w.run)
+	rc, err := e.RunCost(ctx, run)
 	if err != nil {
 		return ""
 	}

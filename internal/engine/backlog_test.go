@@ -338,3 +338,85 @@ func TestAddAndRemoveIssues(t *testing.T) {
 		t.Errorf("the removal was not committed: %s", st)
 	}
 }
+
+// GUI-016: an issue a run works on, or has queued, is not removed, and the refusal says
+// which run; one the run stopped at can be.
+func TestAnIssueOfARunIsNotRemoved(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, _ := queueEngine(t)
+	root := backlogRepo(t)
+	p, err := e.AddProject(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.SetProjectTrust(ctx, root, true)
+	at := time.Date(2026, 12, 23, 14, 5, 0, 0, time.Local)
+	run := config.AFKRun{ID: "afk_1", ProjectID: p.ID, ProjectRoot: p.Root, State: config.RunRunning, StartedAt: at, Steps: []config.AFKStep{{Issue: "002-search", TaskID: "task_1", State: config.StepWorking}}}
+	if err := config.SaveAFKRuns(e.dataDir, config.AFKRuns{Runs: []config.AFKRun{run}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RemoveIssue(ctx, root, "", "002-search"); err == nil || !strings.Contains(err.Error(), "23 December at 14:05") {
+		t.Errorf("an issue the run has was removed: %v", err)
+	}
+	run.Steps[0].State = config.StepFailed
+	if err := config.SaveAFKRuns(e.dataDir, config.AFKRuns{Runs: []config.AFKRun{run}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RemoveIssue(ctx, root, "", "002-search"); err != nil {
+		t.Errorf("an issue the run stopped at: %v", err)
+	}
+}
+
+// WFL-004, GUI-016: a change to the backlog that cannot be committed leaves the folder as
+// it was: no file of an issue not added, and the files not removed.
+func TestAFailedBacklogCommitLeavesTheFolderAsItWas(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, _ := queueEngine(t)
+	root := backlogRepo(t)
+	writeIssue(t, root, "001-store", "title: Store a draft\nstatus: done\ntype: afk")
+	gitIn(t, root, "commit", "-q", "-am", "done")
+	e.AddProject(ctx, root)
+	e.SetProjectTrust(ctx, root, true)
+	head := gitIn(t, root, "rev-parse", "HEAD")
+	// A branch git cannot move: its lock is there, as another git process leaves it.
+	branch := gitIn(t, root, "symbolic-ref", "HEAD")
+	lock := filepath.Join(root, ".git", filepath.FromSlash(branch)+".lock")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	add := NewIssue{Title: "Export", Type: "afk"}
+	_, addErr := e.AddIssue(ctx, root, "", add)
+	removeErr := e.RemoveIssue(ctx, root, "", "002-search")
+	_, archiveErr := e.ArchiveBacklog(ctx, root, "")
+	if addErr == nil || removeErr == nil || archiveErr == nil {
+		t.Fatalf("committed on a locked branch: add %v, remove %v, archive %v", addErr, removeErr, archiveErr)
+	}
+	if st := gitIn(t, root, "status", "--porcelain", "--untracked-files=all"); st != "" {
+		t.Errorf("left behind:\n%s", st)
+	}
+	info, _ := e.Backlog(ctx, root, "")
+	if info.Uncommitted || len(info.Issues) != 2 {
+		t.Errorf("backlog = %+v", info)
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, root, "rev-parse", "HEAD"); got != head {
+		t.Errorf("HEAD moved from %s to %s", head, got)
+	}
+	if is, err := e.AddIssue(ctx, root, "", add); err != nil || is.ID != "003-export" {
+		t.Errorf("tried again: %+v, %v", is, err)
+	}
+	// An ignored folder takes no new file, and keeps none.
+	if err := os.WriteFile(filepath.Join(root, ".git", "info", "exclude"), []byte("backlog/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.AddIssue(ctx, root, "", NewIssue{Title: "Ignored", Type: "afk"}); err == nil {
+		t.Error("an issue was added to a folder git ignores")
+	}
+	if _, err := os.Stat(filepath.Join(root, "backlog", "issues", "004-ignored.md")); !os.IsNotExist(err) {
+		t.Error("the ignored issue's file was left")
+	}
+}

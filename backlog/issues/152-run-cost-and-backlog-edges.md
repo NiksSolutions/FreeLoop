@@ -1,6 +1,6 @@
 ---
 title: "Runs and the Board: a missing cost line, an issue deleted under a run, a file left by a failed add"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---

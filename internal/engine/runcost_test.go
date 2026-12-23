@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -383,6 +384,19 @@ func TestRunCostCountsMergeSessionsInTheIssuesWork(t *testing.T) {
 	}
 	if ic := e.issueCost(ctx, run.Steps[0]); ic.Cost != 15 {
 		t.Errorf("the merged issue's own cost: %+v", ic)
+	}
+	// The run's own session, which holds its branch and works on no issue: a pull request
+	// drafted from it is the whole run's.
+	anchor, err := e.store.CreateSession(ctx, session.Session{Title: "AFK run", HarnessID: "builtin", ProviderID: "s", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Anchor = anchor.ID
+	if err := config.SaveAFKRuns(e.dataDir, config.AFKRuns{Runs: []config.AFKRun{run}}); err != nil {
+		t.Fatal(err)
+	}
+	if line := e.pullRequestCost(ctx, anchor.ID); !strings.Contains(line, "Issues $29.00 on m") || !strings.Contains(line, "Reviews $34.00 on m") || !strings.Contains(line, "total $63.00") {
+		t.Errorf("the run's own session: %q", line)
 	}
 	// One issue at a time: no merge sessions, so nothing under Merges.
 	run.AtOnce, run.Steps[0].MergeBefore, run.Steps[0].MergeID = 0, "", ""
