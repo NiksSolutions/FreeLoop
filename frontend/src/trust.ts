@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { t } from "./i18n.ts";
 
 // What the "Trust project" actions do next. The hooks a project would run are
@@ -19,17 +20,20 @@ type Worktree = { copy?: string[] | null; setup?: string; run?: string; archive?
 // from the repository's own settings, agent settings that tell the agent not to ask,
 // which the app's policy still overrules, and its worktree scripts (SES-016). Every
 // trust button shows these, and the engine trusts only what was shown (trustDigest).
+// The project's files wrote every value in them, so a line break or a character that
+// hides or reorders text shows as what it is, as in an approval (visibleCommand).
 export function trustLines(s: { hooks?: HookLine[] | null; agentConfig?: AgentFile[] | null; worktree?: Worktree | null }): string[] {
+  const v = visibleCommand;
   const out = (s.hooks ?? []).map((h) =>
-    h.match ? t("trust.hookMatching", { event: h.event, match: h.match, command: h.command }) : t("trust.hook", { event: h.event, command: h.command }),
+    h.match ? t("trust.hookMatching", { event: v(h.event), match: v(h.match), command: v(h.command) }) : t("trust.hook", { event: v(h.event), command: v(h.command) }),
   );
   for (const f of s.agentConfig ?? []) {
-    if ((f.hooks ?? []).length > 0) out.push(t("trust.agentHooks", { path: f.path, hooks: (f.hooks ?? []).join(", ") }));
-    if (f.allows) out.push(t("trust.agentAllows", { path: f.path }));
+    if ((f.hooks ?? []).length > 0) out.push(t("trust.agentHooks", { path: v(f.path), hooks: v((f.hooks ?? []).join(", ")) }));
+    if (f.allows) out.push(t("trust.agentAllows", { path: v(f.path) }));
   }
   const w = s.worktree;
-  if ((w?.copy ?? []).length > 0) out.push(t("trust.worktreeCopy", { files: (w?.copy ?? []).join(", ") }));
-  for (const step of ["setup", "run", "archive"] as const) if (w?.[step]) out.push(t("trust.worktreeScript", { step, command: w[step] }));
+  if ((w?.copy ?? []).length > 0) out.push(t("trust.worktreeCopy", { files: v((w?.copy ?? []).join(", ")) }));
+  for (const step of ["setup", "run", "archive"] as const) if (w?.[step]) out.push(t("trust.worktreeScript", { step, command: v(w[step]) }));
   return out;
 }
 
