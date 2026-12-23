@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -229,6 +230,11 @@ func (r *AFKRun) Current() *AFKStep {
 // AFKRuns are every run, oldest first.
 type AFKRuns struct {
 	Runs []AFKRun `json:"runs"`
+}
+
+// Active reports whether the run with id is there and going on.
+func (r AFKRuns) Active(id string) bool {
+	return slices.ContainsFunc(r.Runs, func(run AFKRun) bool { return run.ID == id && run.Active() })
 }
 
 // LoadAFKRuns returns the runs; none when the file is missing.

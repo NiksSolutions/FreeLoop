@@ -1225,6 +1225,19 @@ func (e *Engine) followReview(ctx context.Context, r config.AFKRun, s config.AFK
 	ses, err := e.store.GetSession(ctx, s.ReviewID)
 	note := ""
 	switch {
+	case err == nil && e.neverPrompted(ctx, s.ReviewID):
+		// The app was stopped after the review was made and before it was asked: it is
+		// made again, saved first as one that is, and the one never asked goes.
+		if err := e.trySetStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.ReviewID, st.Starting = "", true }); err != nil {
+			afkWarn(err)
+			return
+		}
+		if err := e.DeleteSession(ctx, ses.ID); err != nil {
+			afkWarn(err)
+		}
+		s.ReviewID, s.Starting = "", true
+		e.followReview(ctx, r, s, w)
+		return
 	case err != nil:
 		note = "Its review session is gone."
 	case ses.Status == session.StatusError:

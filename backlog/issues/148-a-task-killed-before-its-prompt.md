@@ -1,6 +1,6 @@
 ---
 title: "A task whose session was made but never prompted is running for ever"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---

@@ -15,6 +15,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
 	"github.com/FinanceNik/Freeloop/internal/store"
 )
@@ -123,14 +124,20 @@ func (e *Engine) SetQueue(paused bool, limit int) (config.Queue, error) {
 // A task is saved as starting, with the ID its session will have, before its session
 // starts, and sessions start outside queueMu. A task a pass finds still starting was
 // started by one that could not record it (the app stopped, or the save failed): it
-// runs if its session is there and waits again if not, so it never starts twice.
+// runs if its session is there and waits again if not, so it never starts twice. One
+// whose session never got its prompt, since the app stopped before it was sent, waits
+// again with that session, which then gets it. A task of an AFK run that has ended does
+// not start and holds no place.
 func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 	e.queueRun.Lock()
 	defer e.queueRun.Unlock()
 	changed := false
-	var start []config.Task
+	var start, unsent []config.Task
 	q, err := e.changeQueue(func(q *config.Queue) error {
 		running := 0
+		// Read under queueMu: a run is saved before its tasks are made, so a task here
+		// that names none of them is of none.
+		runs, runsErr := e.runs()
 		for i := range q.Tasks {
 			t := &q.Tasks[i]
 			if t.State != config.TaskRunning {
@@ -154,8 +161,22 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 				t.State, changed = state, true
 				continue
 			}
+			if e.neverPrompted(ctx, t.SessionID) {
+				t.State, t.StartedAt, changed = config.TaskWaiting, time.Time{}, true
+				continue
+			}
 			running++
 		}
+		q.Tasks = slices.DeleteFunc(q.Tasks, func(t config.Task) bool {
+			if t.State != config.TaskWaiting || t.RunID == "" || runsErr != nil || runs.Active(t.RunID) {
+				return false
+			}
+			if t.SessionID != "" {
+				unsent = append(unsent, t)
+			}
+			changed = true
+			return true
+		})
 		if q.Paused {
 			return nil
 		}
@@ -196,7 +217,7 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 				}
 				continue
 			}
-			t.State, t.Starting, t.SessionID, t.StartedAt, t.Note, changed = config.TaskRunning, true, session.NewID(time.Now()), now.UTC(), "", true
+			t.State, t.Starting, t.SessionID, t.StartedAt, t.Note, changed = config.TaskRunning, true, cmp.Or(t.SessionID, session.NewID(time.Now())), now.UTC(), "", true
 			start = append(start, *t)
 			running++
 		}
@@ -209,6 +230,9 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 	}
 	if changed {
 		e.notifyQueue(q)
+	}
+	for _, t := range unsent {
+		e.stoppedBeforeStart(t.SessionID, queued{text: t.Prompt}, errRunEnded.Error())
 	}
 	if len(start) == 0 {
 		return
@@ -283,6 +307,21 @@ func (e *Engine) taskState(ctx context.Context, sid string) string {
 		}
 	}
 	return config.TaskRunning
+}
+
+// neverPrompted reports a session the app made for a prompt it then did not send: it was
+// stopped in between. No turn runs in it and none ever began. Asked in that order, so a
+// turn that ends meanwhile is found in the transcript.
+func (e *Engine) neverPrompted(ctx context.Context, sid string) bool {
+	if ses, err := e.store.GetSession(ctx, sid); err != nil || ses.Status != session.StatusIdle || e.turnRunning(sid) {
+		return false
+	}
+	began := false
+	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
+		began = ev.Type == event.TurnStarted || ev.Type == event.TurnEnded
+		return began
+	})
+	return err == nil && !began
 }
 
 // taskAgent names the agent a task's session would run, as account limits name it.
@@ -392,10 +431,45 @@ func (e *Engine) runGate(t config.Task) error {
 	if err != nil {
 		return fmt.Errorf("The AFK run could not be read, so this session's prompt was not sent: %w", err)
 	}
-	if !slices.ContainsFunc(all.Runs, func(r config.AFKRun) bool { return r.ID == t.RunID && r.Active() }) {
+	if !all.Active(t.RunID) {
 		return errRunEnded
 	}
 	return nil
+}
+
+// resumeStart readies a session the app made and was stopped before it prompted: the
+// setup of a worktree of its own is run if it did not end, since it may have been cut off half
+// way. It returns the rules the session was given by then.
+func (e *Engine) resumeStart(ctx context.Context, ses session.Session, ownWorktree bool) ([]permission.Rule, error) {
+	evs, err := e.store.Events(ctx, ses.ID, 0)
+	if err != nil {
+		return nil, err
+	}
+	var rules []permission.Rule
+	var setup event.WorktreeSetupData
+	for _, ev := range evs {
+		switch ev.Type {
+		case event.WorktreeSetup:
+			if err := json.Unmarshal(ev.Data, &setup); err != nil {
+				return nil, err
+			}
+		case event.SessionRuleChanged:
+			var c sessionRuleChange
+			if err := json.Unmarshal(ev.Data, &c); err != nil {
+				return nil, err
+			}
+			if !c.Removed {
+				rules = append(rules, c.Rule)
+			}
+		}
+	}
+	e.setups.mu.Lock()
+	known := e.setups.runs[ses.ID] != nil
+	e.setups.mu.Unlock()
+	if ownWorktree && ses.Worktree != "" && !known && (setup.Status == "" || setup.Status == "running") {
+		e.startSetup(ses)
+	}
+	return rules, nil
 }
 
 // startTask starts a task's session, with the ID saved for it, and sends its prompt. A
@@ -417,13 +491,27 @@ func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
 		}
 		req.shareWorktree, req.Worktree = &anchor, false
 	}
-	ses, err := e.CreateSession(ctx, req)
-	if err != nil {
+	// The session made for it before the app stopped, which never got its prompt.
+	ses, err := e.store.GetSession(ctx, t.SessionID)
+	var given []permission.Rule
+	switch {
+	case err == nil:
+		if given, err = e.resumeStart(ctx, ses, req.Worktree); err != nil {
+			return ses.ID, err
+		}
+	case !errors.Is(err, store.ErrNotFound):
 		return "", err
+	default:
+		if ses, err = e.CreateSession(ctx, req); err != nil {
+			return "", err
+		}
 	}
 	e.SetTags(ctx, ses.ID, append([]string{QueuedTag}, t.Tags...))
 	// What the user allowed for an AFK run's sessions when starting it (WFL-005).
 	for _, r := range sessionRules(t.Allow) {
+		if slices.ContainsFunc(given, func(g permission.Rule) bool { return sameRule(g, r) }) {
+			continue
+		}
 		if err := e.AddSessionRule(ses.ID, r); err != nil {
 			return ses.ID, err
 		}
