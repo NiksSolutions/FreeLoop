@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { language, LANGUAGES, setLanguage, t, type Language } from "../i18n.ts";
-import { visibleCommand } from "../a11y.ts";
+import { visibleCommand, visibleText } from "../a11y.ts";
 import { Markdown } from "../Markdown.tsx";
 import { createBatcher } from "../eventBatch.ts";
-import { apply, viewOf, emptyTranscript, phoneName, transcriptFrom, type Item, type Transcript, type TranscriptEvent } from "../transcript.ts";
+import { apply, viewOf, emptyTranscript, hookFailedText, phoneName, transcriptFrom, type Item, type Transcript, type TranscriptEvent } from "../transcript.ts";
 import { MAX_IMAGES, room } from "../images.ts";
 import { prepareImage } from "../imageprep.ts";
 import { api, followSession, followSummary, PasskeyNeeded, passkeyCeremony, SlowDown, Unpaired, type Picture, type PhoneRequest, type Summary } from "./api.ts";
-import { applicationServerKey, deviceName, onceOptions, pairCode, pastedPictures, pushBody, sessionFromHash, pushSupported, toolCommand } from "./phone.ts";
+import { applicationServerKey, asks, deviceName, onceOptions, requestOf, pairCode, pastedPictures, pushBody, sessionFromHash, pushSupported, toolCommand } from "./phone.ts";
 import { cancelled, OldBrowser, passkeysSupported, type Challenge, type Need } from "./passkey.ts";
 
 // The phone app (GUI-052): what needs the user, the sessions, one session live with
@@ -313,11 +313,32 @@ function RequestCard({ req, onDone }: { req: PhoneRequest; onDone?: () => void }
       .catch((err) => (err instanceof PasskeyNeeded ? setHeld({ need: err.need, optionId }) : setError(String(err.message ?? err))))
       .finally(() => setBusy(false));
   };
+  const { change, input } = asks(req);
   return (
     <div className="phone-request">
       <strong>{visibleCommand(req.title || req.tool)}</strong>
       {req.command && <pre>{visibleCommand(req.command)}</pre>}
+      {req.detail && <pre className="phone-asks">{visibleText(req.detail)}</pre>}
       {(req.paths ?? []).length > 0 && <pre>{req.paths!.map(visibleCommand).join("\n")}</pre>}
+      {change && (
+        <pre className="phone-asks">
+          {change.map((l, i) => (
+            <div key={i} className={l.sign === "+" ? "phone-add" : l.sign === "-" ? "phone-del" : ""}>
+              {l.sign} {l.text}
+            </div>
+          ))}
+        </pre>
+      )}
+      {input &&
+        (change ? (
+          <details>
+            <summary className="phone-muted">{t("attention.input")}</summary>
+            <pre className="phone-asks">{input}</pre>
+          </details>
+        ) : (
+          <pre className="phone-asks">{input}</pre>
+        ))}
+      {req.hookFailed && <p className="phone-warn">{visibleCommand(hookFailedText(req.hookFailed))}</p>}
       {req.leavesSandbox && <p className="phone-warn">{t("phone.request.leavesSandbox")}</p>}
       {req.onLaptop || !allow ? (
         <p className="phone-note">{t("phone.request.onLaptop")}</p>
@@ -649,8 +670,7 @@ function PhoneItem({ item, sid }: { item: Item; sid: string }) {
         </div>
       );
     case "tool": {
-      const p = item.permission;
-      const waiting = p && !p.decided;
+      const request = requestOf(item);
       const command = toolCommand(item.input);
       const [mark, state] = item.status === "failed" ? ["✗", t("phone.tool.failed")] : item.status === "completed" ? ["✓", t("phone.tool.done")] : ["…", t("phone.tool.running")];
       // One line; tapping it shows the whole title and the command (issue 057).
@@ -668,11 +688,11 @@ function PhoneItem({ item, sid }: { item: Item; sid: string }) {
           </div>
         </details>
       );
-      if (!waiting) return call;
+      if (!request) return call;
       return (
         <div className="phone-call">
           {call}
-          <RequestCard req={{ requestId: p.requestId, sessionId: "", toolCallId: item.toolCallId, tool: item.tool, command: p.command, paths: p.paths, options: p.options, onLaptop: !!p.form }} />
+          <RequestCard req={request} />
         </div>
       );
     }

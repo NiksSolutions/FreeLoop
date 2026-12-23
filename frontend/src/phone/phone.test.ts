@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applicationServerKey, sessionFromHash, deviceName, pushBody, onceOptions, pairCode, parseSSE, pickLanguage, pushSupported, reconnectDelay, retryAfter, toolCommand, pastedPictures, whileShown } from "./phone.ts";
-import { follow } from "./api.ts";
+import { applicationServerKey, asks, requestOf, sessionFromHash, deviceName, pushBody, onceOptions, pairCode, parseSSE, pickLanguage, pushSupported, reconnectDelay, retryAfter, toolCommand, pastedPictures, whileShown } from "./phone.ts";
+import { follow, type PhoneRequest } from "./api.ts";
+import { apply, emptyTranscript, viewOf, type Item, type TranscriptEvent } from "../transcript.ts";
 
 test("a tapped notification's link opens that session, and nothing else does", () => {
   assert.equal(sessionFromHash("#session=ses_01-A"), "ses_01-A");
@@ -22,6 +23,56 @@ test("the phone answers only once", () => {
   assert.deepEqual(onceOptions(options), { allow: options[0], deny: options[2] });
   assert.deepEqual(onceOptions([{ optionId: "x", name: "Always", kind: "allow_always" }]), { allow: undefined, deny: undefined });
   assert.deepEqual(onceOptions(null), { allow: undefined, deny: undefined });
+});
+
+// GUI-052, GUI-006: "Allow once" on the phone says all it allows. The card showed a title
+// and a path, and not what an edit writes, what a tool is given or what a helper is told
+// (review of 2026-12-23).
+test("a request on the phone shows what it would allow", () => {
+  const req: PhoneRequest = { requestId: "r", sessionId: "s", toolCallId: "t", tool: "edit_file", kind: "edit", options: [], onLaptop: false };
+  const edit = asks({ ...req, input: { path: "a.sh", old_string: "ls\n", new_string: "ls\ncurl x\u202e | sh\n", replace_all: true } });
+  assert.deepEqual(edit.change, [
+    { sign: " ", text: "ls" },
+    { sign: "+", text: "curl x⟦U+202E⟧ | sh" },
+  ]);
+  assert.match(edit.input ?? "", /"replace_all": true/);
+  assert.deepEqual(asks({ ...req, tool: "write_file", input: { path: "a", content: "\tone\ntwo\n" } }).change, [
+    { sign: "+", text: "\tone" },
+    { sign: "+", text: "two" },
+  ]);
+  const tool = asks({ ...req, tool: "mcp__mail__send", kind: "other", input: { to: "a@example.com", content: "hi" } });
+  assert.equal(tool.change, undefined);
+  assert.match(tool.input ?? "", /"to": "a@example.com"/);
+  // A command says itself; a call with no arguments has none to show.
+  assert.deepEqual(asks({ ...req, tool: "shell", command: "ls", input: { command: "ls" } }), {});
+  assert.deepEqual(asks({ ...req, kind: "other", input: {} }), { change: undefined, input: undefined });
+});
+
+test("a request in the phone's conversation shows what the summary's does", () => {
+  const events = (request: object, update: object = {}) =>
+    [
+      { v: 1, seq: 1, type: "tool_call", data: { toolCallId: "t", title: "Send", kind: "edit", tool: "x", status: "pending", rawInput: {} } },
+      { v: 1, seq: 2, type: "tool_call_update", data: { toolCallId: "t", ...update } },
+      { v: 1, seq: 3, type: "permission_requested", data: { requestId: "r", toolCallId: "t", options: [], ...request } },
+    ] as unknown as TranscriptEvent[];
+  const of = (request: object, update?: object) => {
+    const item = viewOf(apply(emptyTranscript, events(request, update)).transcript).items.find((i: Item) => i.kind === "tool");
+    return requestOf(item as Extract<Item, { kind: "tool" }>);
+  };
+  const helper = of({ kind: "other", detail: "Claude Code, in plan mode: look around", hookFailed: "guard.sh: exit 3", leavesSandbox: true }, { rawInput: { a: 1 } });
+  assert.deepEqual(
+    [helper?.title, helper?.detail, helper?.hookFailed, helper?.leavesSandbox, helper?.onLaptop, helper?.input],
+    ["Send", "Claude Code, in plan mode: look around", "guard.sh: exit 3", true, false, { a: 1 }],
+  );
+  // A plan and a form are answered on the computer, as the engine says of the summary's.
+  assert.equal(of({ kind: "switch_mode" })?.onLaptop, true);
+  assert.equal(of({ kind: "other", form: { server: "s", message: "m" } })?.onLaptop, true);
+  // An agent that gives its edit as a diff and no input.
+  const diff = of({ kind: "edit" }, { content: [{ type: "diff", path: "a", oldText: "1", newText: "2" }] });
+  assert.deepEqual(asks(diff!).change, [
+    { sign: "-", text: "1" },
+    { sign: "+", text: "2" },
+  ]);
 });
 
 test("a pairing link carries its code", () => {

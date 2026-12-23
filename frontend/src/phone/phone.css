@@ -201,6 +201,17 @@ pre {
 .phone-warn {
   color: var(--danger);
 }
+/* What a request asks to do, however long: it scrolls, and the answers stay in reach. */
+.phone-asks {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+.phone-add {
+  color: var(--ok);
+}
+.phone-del {
+  color: var(--danger);
+}
 .phone-request {
   display: grid;
   gap: 8px;

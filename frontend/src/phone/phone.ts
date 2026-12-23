@@ -1,6 +1,10 @@
 // What the phone app (GUI-052) works out without the network. Pure, so node --test
 // covers it.
 import type { Language } from "../i18n.ts";
+import { visibleText } from "../a11y.ts";
+import { proposedEdit } from "../attentionview.ts";
+import { lineDiff, type Item } from "../transcript.ts";
+import type { PhoneRequest } from "./api.ts";
 
 // A request as the phone summary sends it.
 export interface PhoneOption {
@@ -14,6 +18,47 @@ export interface PhoneOption {
 export function onceOptions(options: readonly PhoneOption[] | null | undefined): { allow?: PhoneOption; deny?: PhoneOption } {
   const list = options ?? [];
   return { allow: list.find((o) => o.kind === "allow_once"), deny: list.find((o) => o.kind === "reject_once") };
+}
+
+// requestOf is the request a call in the conversation waits for, as the summary would
+// send it, or null: all that the card shows of one there, it shows here (GUI-052).
+export function requestOf(item: Extract<Item, { kind: "tool" }>): PhoneRequest | null {
+  const p = item.permission;
+  if (!p || p.decided) return null;
+  const diff = item.content.find((c) => c.type === "diff");
+  return {
+    requestId: p.requestId,
+    sessionId: "",
+    toolCallId: item.toolCallId,
+    tool: item.tool,
+    kind: p.kind ?? item.toolKind,
+    title: item.title,
+    command: p.command,
+    paths: p.paths,
+    input: item.input,
+    change: diff && { oldText: diff.oldText ?? "", newText: diff.newText ?? "" },
+    detail: p.detail,
+    hookFailed: p.hookFailed,
+    leavesSandbox: p.leavesSandbox,
+    options: p.options,
+    // As the engine says it of the summary's: a form, a plan.
+    onLaptop: !!p.form || (p.kind ?? item.toolKind) === "switch_mode",
+  };
+}
+
+// asks is what "Allow once" would allow beyond a request's title, command and paths: an
+// edit's change, line by line, and any other call's arguments as they are. Allowing from
+// the phone without them allowed what nobody had been shown (review of 2026-12-23). An
+// edit's change leaves out the rest of its input, such as replace_all, so that is there
+// too.
+export function asks(req: PhoneRequest): { change?: { sign: string; text: string }[]; input?: string } {
+  if (req.command) return {};
+  const edit = proposedEdit(req.kind, req.input) ?? req.change;
+  const given = !!req.input && typeof req.input === "object" && Object.keys(req.input).length > 0;
+  return {
+    change: edit && lineDiff(edit.oldText, edit.newText).map((l) => ({ sign: l.sign, text: visibleText(l.text) })),
+    input: given ? visibleText(JSON.stringify(req.input, null, 2)) : undefined,
+  };
 }
 
 // pairCode reads the code a pairing link carries after #pair=.

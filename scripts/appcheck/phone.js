@@ -240,6 +240,8 @@ await step("a request is answered from the phone, without the passkey again", as
   const card = await until("the agent's request", () => all(".phone-conversation .phone-request").find((c) => withText("button", "Allow once", c)), 20000).catch(() => null);
   check("the demo agent's request shows on the phone", !!card);
   if (!card) return;
+  // What it would allow, not only the file's name (review of 2026-12-23).
+  check("the card shows what the file would hold", card.textContent.includes("Written by the Freeloop scripted demo."), card.textContent.slice(0, 200));
   withText("button", "Allow once", card).click();
   const answered = await until("answered", () => !card.isConnected || !withText("button", "Allow once", card), 10000).catch(() => null);
   check("Allow once goes at once", !!answered, card.textContent.slice(0, 120));

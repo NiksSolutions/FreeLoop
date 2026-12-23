@@ -122,6 +122,10 @@ export interface PermissionState {
   options: PermissionOption[];
   command?: string;
   paths?: string[];
+  // The request's own kind; a plan's is switch_mode, whatever its call's.
+  kind?: string;
+  // The command asks to run outside the sandbox (ENV-009).
+  leavesSandbox?: boolean;
   // A guard hook that failed, which is why this is asked (EXT-005).
   hookFailed?: string;
   // Why "Allow always" would save no rule for this call (noRuleNote).
@@ -637,6 +641,8 @@ function newFold(): Fold {
           options: d.options ?? [],
           command: d.command,
           paths: d.paths ?? undefined,
+          kind: d.kind || undefined,
+          leavesSandbox: d.leavesSandbox || undefined,
           hookFailed: d.hookFailed || undefined,
           noRule: d.noRule || undefined,
           detail: d.detail || undefined,

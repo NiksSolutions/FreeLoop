@@ -48,9 +48,18 @@ export interface PhoneRequest {
   sessionId: string;
   toolCallId: string;
   tool: string;
+  kind?: string;
   title?: string;
   command?: string;
   paths?: string[];
+  // The call's arguments, an edit's text among them.
+  input?: unknown;
+  // An edit an external agent described as a diff instead (requestOf).
+  change?: { oldText: string; newText: string };
+  // What it asks beyond the call: a helper's agent, mode and task (HRN-023).
+  detail?: string;
+  // The guard hook that failed, when that is why it asks (EXT-005).
+  hookFailed?: string;
   leavesSandbox?: boolean;
   options: PhoneOption[];
   onLaptop: boolean;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { contrast, editMark, heardChange, kindMark, pickLabel, quietCommand, screenName, scrollMotion, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand } from "./a11y.ts";
+import { contrast, editMark, heardChange, kindMark, pickLabel, quietCommand, screenName, scrollMotion, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand, visibleText } from "./a11y.ts";
 import { setLanguage } from "./i18n.ts";
 import { appCss } from "./appCss.ts";
 
@@ -258,4 +258,8 @@ test("glass turns off for reduced transparency and keeps text readable", () => {
     }
   }
   assert.deepEqual(low, []);
+});
+
+test("a text shown with its lines keeps them, and shows what hides", () => {
+  assert.equal(visibleText("a\tb\r\nc\u200b\u202ed\re"), "a\tb\nc⟦U+200B⟧⟦U+202E⟧d⟦U+000D⟧e");
 });

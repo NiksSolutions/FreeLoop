@@ -167,8 +167,13 @@ export function quietCommand(title: string, roots: string[]): string {
 // space, so `echo ok #\ncurl x|sh` would look like a comment, and bidi and
 // zero-width characters can reorder or hide the rest. Each is shown as what it is.
 export function visibleCommand(s: string): string {
+  return visibleText(s.replace(/\r\n|\n|\r/g, " ⏎ ").replace(/\t/g, " ⇥ "));
+}
+
+// visibleText is visibleCommand for a text shown with its lines, in a pre: line breaks
+// and tabs stay, the rest shows as what it is.
+export function visibleText(s: string): string {
   return s
-    .replace(/\r\n|\n|\r/g, " ⏎ ")
-    .replace(/\t/g, " ⇥ ")
-    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => `⟦U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟧`);
+    .replace(/\r\n/g, "\n")
+    .replace(/(?![\n\t])[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => `⟦U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟧`);
 }
