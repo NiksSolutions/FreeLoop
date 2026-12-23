@@ -43,7 +43,7 @@ Set **Network** to **This computer only**, **This computer and the hosts listed 
 
 ## Docker
 
-Each session gets its own container, with the project folder shared at the same path. Commands and external agents run inside it, so they see the project and the image, not the rest of your files.
+Each session gets its own container, with the project folder shared at the same path. Commands and external agents run inside it, so they see the project and the image, not the rest of your files. A folder that holds something Freeloop never reads, such as your home folder with its SSH keys, can't be used in Docker.
 
 - Give an image, or use the project's `.devcontainer/devcontainer.json`, which needs the project to be trusted.
 - A **Setup command** runs once after the container is created, and a **Health check** runs before every session start.

@@ -43,7 +43,7 @@ Darin gilt für Befehle:
 
 ## Docker
 
-Jede Sitzung bekommt ihren eigenen Container, in dem der Projektordner unter demselben Pfad geteilt ist. Befehle und externe Agenten laufen darin, sehen also das Projekt und das Image, nicht die übrigen eigenen Dateien.
+Jede Sitzung bekommt ihren eigenen Container, in dem der Projektordner unter demselben Pfad geteilt ist. Befehle und externe Agenten laufen darin, sehen also das Projekt und das Image, nicht die übrigen eigenen Dateien. Ein Ordner, in dem etwas liegt, das Freeloop nie liest, etwa der Home-Ordner mit seinen SSH-Schlüsseln, lässt sich in Docker nicht verwenden.
 
 - Ein Image angeben oder die `.devcontainer/devcontainer.json` des Projekts nutzen; dafür muss das Projekt vertrauenswürdig sein.
 - Ein **Einrichtungsbefehl** läuft einmal, nachdem der Container erstellt wurde, und eine **Funktionsprüfung** vor jedem Sitzungsstart.

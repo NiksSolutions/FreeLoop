@@ -43,7 +43,7 @@ Daarbinnen geldt voor opdrachten:
 
 ## Docker
 
-Elke sessie krijgt een eigen container, waarin de projectmap op hetzelfde pad wordt gedeeld. Opdrachten en externe agents draaien daarin, dus ze zien het project en de image, niet de rest van de eigen bestanden.
+Elke sessie krijgt een eigen container, waarin de projectmap op hetzelfde pad wordt gedeeld. Opdrachten en externe agents draaien daarin, dus ze zien het project en de image, niet de rest van de eigen bestanden. Een map met iets erin dat Freeloop nooit leest, zoals de thuismap met de SSH-sleutels, is in Docker niet te gebruiken.
 
 - Een image opgeven, of de `.devcontainer/devcontainer.json` van het project gebruiken; daarvoor moet het project vertrouwd zijn.
 - Een **Inrichtingsopdracht** draait één keer nadat de container is gemaakt, en een **Statuscontrole** draait voor elke start van een sessie.
