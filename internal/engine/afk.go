@@ -405,15 +405,24 @@ func (e *Engine) unmergedRun(ctx context.Context, project session.Project) strin
 	if err != nil {
 		return ""
 	}
-	// By its full name, so a branch named like an option or a tag is still this one.
-	ref := "refs/heads/" + branch
-	if _, ok := git(ctx, env, "rev-parse", "--verify", "--quiet", ref); !ok {
-		return ""
-	}
-	if _, code, ok := gitCode(ctx, env, "merge-base", "--is-ancestor", ref, "HEAD"); ok && code == 1 {
+	if branchUnmerged(ctx, env, branch) {
 		return branch
 	}
 	return ""
+}
+
+// branchUnmerged reports a branch that is there and not in what env has checked out.
+func branchUnmerged(ctx context.Context, env environment.Environment, branch string) bool {
+	if branch == "" {
+		return false
+	}
+	// By its full name, so a branch named like an option or a tag is still this one.
+	ref := "refs/heads/" + branch
+	if _, ok := git(ctx, env, "rev-parse", "--verify", "--quiet", ref); !ok {
+		return false
+	}
+	_, code, ok := gitCode(ctx, env, "merge-base", "--is-ancestor", ref, "HEAD")
+	return ok && code == 1
 }
 
 // afkProfile is the profile a run's sessions use: id when it exists, else the
@@ -645,7 +654,7 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 				case s.MergeTask != "":
 					tasks = append(tasks, s.MergeTask)
 				case s.Starting:
-					starting = append(starting, mergeTitle(s.Issue, s.MergeRetried))
+					starting = append(starting, mergeTitle(s.Label(), s.MergeRetried))
 				}
 			case s.State == config.StepReviewing:
 				note = "the run was stopped during its review"
@@ -654,7 +663,7 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 			case s.TaskID != "":
 				tasks = append(tasks, s.TaskID)
 			case s.Starting:
-				starting = append(starting, "AFK "+s.Issue+": ")
+				starting = append(starting, issueTitle(*s))
 			}
 			s.State, s.Note, s.EndedAt = config.StepFailed, note, time.Now().UTC()
 		}
@@ -731,6 +740,13 @@ func (e *Engine) failRunNow(id, reason string) {
 
 func endRun(r *config.AFKRun, state, reason string) {
 	r.State, r.Reason, r.EndedAt = state, reason, time.Now().UTC()
+	// An issue sent back that the run did not come to is the user's again, with what they
+	// wrote, to send back once more (WFL-016).
+	for i := range r.Steps {
+		if s := &r.Steps[i]; s.State == config.StepSentBack {
+			s.State, s.Note = config.StepQA, strings.TrimSpace(s.Note+" "+notDoneAgain)
+		}
+	}
 	if !r.Parallel() {
 		return
 	}
@@ -848,16 +864,16 @@ func (e *Engine) setStep(id, issue string, fn func(r *config.AFKRun, s *config.A
 // run's task for the issue is the step's if the queue has it, and if not the step is
 // taken back so the issue is queued once, now. It says whether the step has its task.
 func (e *Engine) recoverStarting(r config.AFKRun, s config.AFKStep, q config.Queue) bool {
-	prefix := "AFK " + s.Issue + ": "
+	prefix := issueTitle(s)
 	if i := slices.IndexFunc(q.Tasks, func(t config.Task) bool { return t.RunID == r.ID && strings.HasPrefix(t.Title, prefix) }); i >= 0 {
 		task := q.Tasks[i].ID
 		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.TaskID, st.Starting = task, false })
 		return true
 	}
 	afkWarn(e.changeRunErr(r.ID, func(r *config.AFKRun) error {
-		r.Steps = slices.DeleteFunc(r.Steps, func(st config.AFKStep) bool {
-			return st.Starting && st.State == config.StepWorking && st.Issue == s.Issue && st.TaskID == ""
-		})
+		if st := r.Step(s.Issue); st != nil && st.Starting && st.TaskID == "" {
+			r.Drop(s)
+		}
 		return nil
 	}))
 	return false
@@ -1272,14 +1288,30 @@ func (e *Engine) followReview(ctx context.Context, r config.AFKRun, s config.AFK
 	e.KickRuns()
 }
 
-// nextIssue queues the next ready AFK issue, or ends the run. A run with issues in
-// progress, as one of several issues at once has, does not end for want of another.
+// issueTitle starts the title of a step's task and session.
+func issueTitle(s config.AFKStep) string { return "AFK " + s.Label() + ": " }
+
+// nextIssue queues the next ready AFK issue, one the user sent back first (WFL-016), or
+// ends the run. A run with issues in progress, as one of several issues at once has, does
+// not end for want of another.
 func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workflow, now time.Time) {
 	end := func(state, reason string) {
 		e.endRunNow(r.ID, state, reason)
 	}
 	busy := r.InProgress() > 0
-	if len(r.Steps) >= r.MaxIssues {
+	again := r.SentBack()
+	if slices.ContainsFunc(r.Steps, func(s config.AFKStep) bool { return s.State == config.StepMerging }) {
+		// It is opened again by a commit in the run's worktree, where a merge session is
+		// at work now.
+		again = nil
+	}
+	if again == nil && r.SentBackOnly {
+		if !busy {
+			end(config.RunFinished, "What you sent back is done again.")
+		}
+		return
+	}
+	if again == nil && r.Taken() >= r.MaxIssues {
 		if !busy {
 			end(config.RunFinished, fmt.Sprintf("It did its cap of %d issues.", r.MaxIssues))
 		}
@@ -1320,6 +1352,9 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		skip = func(id string) bool { return tried(id) || !e.blockersIn(ctx, root, r.Branch, info.Issues, id) }
 	}
 	next, ok := backlog.NextAFK(info.Issues, skip)
+	if again != nil {
+		next, ok = backlog.Item{}, true
+	}
 	if !ok && busy {
 		return
 	}
@@ -1355,14 +1390,33 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		end(config.RunStopped, err.Error())
 		return
 	}
+	if again != nil {
+		if err := e.reopenInRun(ctx, env, r, *again); err == nil {
+			info, err = e.projectBacklog(ctx, project, root, w)
+		}
+		i := slices.IndexFunc(info.Issues, func(it backlog.Item) bool { return it.ID == again.Issue })
+		if err == nil && i < 0 {
+			err = errors.New("its file is gone from the run's worktree")
+		}
+		if err != nil {
+			e.failRunNow(r.ID, fmt.Sprintf("%s was sent back and could not be opened again: %v", again.Issue, err))
+			return
+		}
+		next = info.Issues[i]
+	}
 	b, _ := env.FS().ReadFile(next.Path)
 	commits := cmp.Or(recentCommits(ctx, env), "(none)")
 	prompt := config.Render(w.AFK.Prompt, map[string]string{
 		"input": "", "backlog": w.BacklogDir(), "issues": backlog.Summary(info.Issues), "commits": commits,
 		"issue": next.Path, "issueText": strings.TrimSpace(backlog.Body(b)),
 	})
+	step := config.AFKStep{Issue: next.ID, Path: next.Path, Title: next.Title, State: config.StepWorking, Starting: true, StartedAt: now.UTC()}
+	if again != nil {
+		step.Again = again.Again + 1
+		prompt = strings.TrimSpace(prompt) + "\n\n" + sentBackPrompt
+	}
 	task := config.Task{
-		Title: fmt.Sprintf("AFK %s: %s", next.ID, next.Title), Prompt: strings.TrimSpace(prompt), ProjectRoot: project.Root, ProfileID: r.ProfileID,
+		Title: issueTitle(step) + next.Title, Prompt: strings.TrimSpace(prompt), ProjectRoot: project.Root, ProfileID: r.ProfileID,
 		Mode: r.Mode, EnvironmentID: r.EnvironmentID, Workflow: r.WorkflowID, Allow: slices.Clone(r.Allow), RunID: r.ID, Tags: []string{AFKTag},
 		ModelOption: r.ModelOption, Model: r.Model, EffortOption: r.EffortOption, Effort: r.Effort,
 	}
@@ -1378,7 +1432,13 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 	// The step is saved as starting before the task is made: a save that fails
 	// queues nothing, and a run cut off after it finds the task before it makes one.
 	if err := e.changeRunErr(r.ID, func(r *config.AFKRun) error {
-		r.Steps = append(r.Steps, config.AFKStep{Issue: next.ID, Path: next.Path, Title: next.Title, State: config.StepWorking, Starting: true, StartedAt: now.UTC()})
+		if s := r.SentBack(); step.Again > 0 {
+			if s == nil || s.Issue != step.Issue {
+				return errors.New("it is no longer sent back")
+			}
+			s.State = config.StepReopened
+		}
+		r.Steps = append(r.Steps, step)
 		return nil
 	}); err != nil {
 		e.failRunNow(r.ID, "Its next issue could not be recorded, so it was not started: "+err.Error())
@@ -1421,7 +1481,7 @@ func (e *Engine) afkAttention(ctx context.Context, names map[string]string) []At
 			if err != nil {
 				continue
 			}
-			qa := &QAItem{RunID: r.ID, Issue: s.Issue, Title: s.Title, Path: s.Path, ReviewID: s.ReviewID, Branch: r.Branch, Note: s.Note}
+			qa := &QAItem{RunID: r.ID, Issue: s.Issue, Title: s.Title, Path: s.Path, ReviewID: s.ReviewID, Branch: r.Branch, Note: s.Note, SentBack: s.SentBack}
 			if s.ReviewID != "" {
 				qa.Reply = e.lastReply(ctx, s.ReviewID)
 			}
@@ -1440,6 +1500,9 @@ type QAItem struct {
 	ReviewID string `json:"reviewId"`
 	Branch   string `json:"branch"`
 	Note     string `json:"note"`
+	// SentBack is what the user wrote when they sent it back, if the run ended before it
+	// was done again (WFL-016).
+	SentBack string `json:"sentBack"`
 	// Reply is the start of the review's answer.
 	Reply string `json:"reply"`
 }

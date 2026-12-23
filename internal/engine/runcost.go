@@ -97,8 +97,19 @@ func (e *Engine) runCost(ctx context.Context, r config.AFKRun) RunCost {
 		}
 	}
 	used := e.usedBy(ctx, slices.Concat(issues, reviews, merges))
-	for _, s := range r.Steps {
-		out.PerIssue = append(out.PerIssue, IssueCost{CostPart: used.cost(prices, stepSessionsWith(s, helpers)...), Issue: s.Issue, Commit: s.Commit})
+	// An issue the user sent back has a step for each time it was done (WFL-016).
+	for i, s := range r.Steps {
+		if s.Again > 0 {
+			continue
+		}
+		var sids []string
+		commit := ""
+		for _, st := range r.Steps[i:] {
+			if st.Issue == s.Issue {
+				sids, commit = append(sids, stepSessionsWith(st, helpers)...), cmp.Or(st.Commit, commit)
+			}
+		}
+		out.PerIssue = append(out.PerIssue, IssueCost{CostPart: used.cost(prices, sids...), Issue: s.Issue, Commit: commit})
 	}
 	out.Issues = used.cost(prices, slices.Concat(issues, merges)...)
 	out.Merges = used.cost(prices, merges...)
@@ -124,9 +135,18 @@ func stepSessionsWith(s config.AFKStep, helpers map[string][]string) []string {
 	return out
 }
 
-// issueCost is the cost of a run's step for an issue.
-func (e *Engine) issueCost(ctx context.Context, s config.AFKStep) IssueCost {
-	return IssueCost{CostPart: e.sessionCost(ctx, config.EffectivePrices(e.Config()), stepSessionsWith(s, e.helpersBy(ctx))...), Issue: s.Issue, Commit: s.Commit}
+// issueCost is the cost of a run's steps for an issue: one, and one more for each time
+// the user sent it back (WFL-016).
+func (e *Engine) issueCost(ctx context.Context, steps ...config.AFKStep) IssueCost {
+	var out IssueCost
+	var sids []string
+	helpers := e.helpersBy(ctx)
+	for _, s := range steps {
+		sids = append(sids, stepSessionsWith(s, helpers)...)
+		out.Issue, out.Commit = s.Issue, cmp.Or(s.Commit, out.Commit)
+	}
+	out.CostPart = e.sessionCost(ctx, config.EffectivePrices(e.Config()), sids...)
+	return out
 }
 
 // sessionCost prices what the sessions' model calls used, by model.

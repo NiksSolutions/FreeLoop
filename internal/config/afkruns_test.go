@@ -29,3 +29,16 @@ func TestAFKRunsKeepPlanningUsage(t *testing.T) {
 		t.Errorf("the file: %s", b)
 	}
 }
+
+// WFL-016: a step whose session was never made leaves the issue sent back, as it was.
+func TestDropGivesASentBackIssueBack(t *testing.T) {
+	r := AFKRun{Steps: []AFKStep{{Issue: "a", State: StepReopened, SentBack: "x"}, {Issue: "b", State: StepQA}, {Issue: "a", State: StepWorking, Again: 1}, {Issue: "c", State: StepWorking}}}
+	r.Drop(r.Steps[2])
+	if len(r.Steps) != 3 || r.Steps[0].State != StepSentBack || r.SentBack() != &r.Steps[0] || r.Taken() != 3 {
+		t.Errorf("steps = %+v", r.Steps)
+	}
+	r.Drop(r.Steps[2])
+	if len(r.Steps) != 2 || r.Steps[1].State != StepQA {
+		t.Errorf("steps = %+v", r.Steps)
+	}
+}

@@ -113,13 +113,7 @@ func (e *Engine) windDown(r config.AFKRun) {
 				afkWarn(err)
 				continue
 			}
-			issue := s.Issue
-			afkWarn(e.changeRunErr(r.ID, func(r *config.AFKRun) error {
-				r.Steps = slices.DeleteFunc(r.Steps, func(st config.AFKStep) bool {
-					return st.Issue == issue && st.State == config.StepWorking && st.SessionID == ""
-				})
-				return nil
-			}))
+			afkWarn(e.changeRunErr(r.ID, func(r *config.AFKRun) error { r.Drop(s); return nil }))
 		}
 	}
 	if cur, ok := e.activeRun(r.ID); ok && cur.InProgress() == 0 {
@@ -233,7 +227,7 @@ func (e *Engine) runWorktree(ctx context.Context, r config.AFKRun) (session.Sess
 // after QA belongs.
 func (e *Engine) archiveMerged(ctx context.Context, r config.AFKRun) {
 	for _, s := range r.Steps {
-		if s.Merge == "" || s.Archived || s.SessionID == "" || (s.State != config.StepQA && s.State != config.StepQADone) {
+		if s.Merge == "" || s.Archived || s.SessionID == "" || s.State == config.StepFailed || s.InProgress() {
 			continue
 		}
 		note := ""
@@ -248,10 +242,9 @@ func (e *Engine) archiveMerged(ctx context.Context, r config.AFKRun) {
 				note = "Its worktree was kept, since it holds something uncommitted: " + ses.Worktree + "."
 			}
 		}
-		issue := s.Issue
 		afkWarn(e.changeRunErr(r.ID, func(r *config.AFKRun) error {
 			for i := range r.Steps {
-				if st := &r.Steps[i]; st.Issue == issue && st.Merge != "" {
+				if st := &r.Steps[i]; st.SessionID == s.SessionID && st.Merge != "" {
 					st.Archived, st.Note = true, strings.TrimSpace(st.Note+" "+note)
 				}
 			}
@@ -384,7 +377,7 @@ func (e *Engine) queueMerge(ctx context.Context, r config.AFKRun, s config.AFKSt
 		"backlog": w.BacklogDir(), "issue": s.Path, "issueText": strings.TrimSpace(backlog.Body(b)), "branch": s.Branch, "runBranch": r.Branch,
 	})
 	q, err := e.AddTask(config.Task{
-		Title: mergeTitle(s.Issue, s.MergeRetried) + s.Title, Prompt: strings.TrimSpace(prompt), ProjectRoot: r.ProjectRoot, ProfileID: r.ProfileID,
+		Title: mergeTitle(s.Label(), s.MergeRetried) + s.Title, Prompt: strings.TrimSpace(prompt), ProjectRoot: r.ProjectRoot, ProfileID: r.ProfileID,
 		Mode: r.Mode, EnvironmentID: r.EnvironmentID, Workflow: r.WorkflowID, Allow: slices.Clone(r.Allow), RunID: r.ID, Tags: []string{AFKTag, MergeTag},
 		ModelOption: r.ModelOption, Model: r.Model, EffortOption: r.EffortOption, Effort: r.Effort, ShareWorktreeOf: r.Anchor,
 	})
@@ -415,7 +408,7 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 		// Saved before its task was made, and the run was cut off since: the task the
 		// queue has for it, or one.
 		if i := slices.IndexFunc(q.Tasks, func(t config.Task) bool {
-			return t.RunID == r.ID && strings.HasPrefix(t.Title, mergeTitle(s.Issue, s.MergeRetried))
+			return t.RunID == r.ID && strings.HasPrefix(t.Title, mergeTitle(s.Label(), s.MergeRetried))
 		}); i >= 0 {
 			task := q.Tasks[i].ID
 			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.MergeTask, st.Starting = task, false })

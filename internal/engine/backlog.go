@@ -52,6 +52,19 @@ type BacklogInfo struct {
 	// what it cost (WFL-015).
 	Run     *config.AFKRun `json:"run"`
 	RunCost *RunCost       `json:"runCost"`
+	// Unmerged is the branch of that run once it has ended, while the branch is there and
+	// not in what the project has checked out; nil when nothing waits to be merged.
+	Unmerged *UnmergedRun `json:"unmerged"`
+}
+
+// UnmergedRun is an ended run's branch that the user has yet to merge (OQ-040).
+type UnmergedRun struct {
+	Branch string `json:"branch"`
+	// SessionID is the session that holds the branch, which MergeWorktree is given; empty
+	// when it is gone.
+	SessionID string `json:"sessionId"`
+	// ToCheck counts its issues that still wait for the user's QA.
+	ToCheck int `json:"toCheck"`
 }
 
 // readBacklog reads a backlog folder through env. A missing folder is an empty
@@ -166,17 +179,36 @@ func (e *Engine) Backlog(ctx context.Context, root, workflowID string) (BacklogI
 		return BacklogInfo{}, err
 	}
 	info, err := e.projectBacklog(ctx, project, project.Root, w)
-	e.addRun(ctx, &info, project.ID)
+	e.addRun(ctx, &info, project)
 	return info, err
 }
 
-// addRun gives a backlog its project's last run and what that cost.
-func (e *Engine) addRun(ctx context.Context, info *BacklogInfo, projectID string) {
-	info.Run = e.lastRun(projectID)
-	if info.Run != nil {
-		rc := e.runCost(ctx, *info.Run)
-		info.RunCost = &rc
+// addRun gives a backlog its project's last run, what that cost, and its branch if the
+// user has yet to merge it.
+func (e *Engine) addRun(ctx context.Context, info *BacklogInfo, project session.Project) {
+	r := e.lastRun(project.ID)
+	if r == nil {
+		return
 	}
+	rc := e.runCost(ctx, *r)
+	info.Run, info.RunCost = r, &rc
+	if r.Active() || r.Branch == "" {
+		return
+	}
+	env, err := e.projectGit(ctx, project)
+	if err != nil || !branchUnmerged(ctx, env, r.Branch) {
+		return
+	}
+	u := &UnmergedRun{Branch: r.Branch}
+	if ses, err := e.store.GetSession(ctx, r.Anchor); err == nil && ses.Worktree != "" {
+		u.SessionID = ses.ID
+	}
+	for _, s := range r.Steps {
+		if s.State == config.StepQA {
+			u.ToCheck++
+		}
+	}
+	info.Unmerged = u
 }
 
 // Backlogs lists the backlogs of trusted projects that have one, for the Board.
@@ -204,7 +236,7 @@ func (e *Engine) Backlogs(ctx context.Context) ([]BacklogInfo, error) {
 		if err != nil {
 			continue
 		}
-		e.addRun(ctx, &info, p.ID)
+		e.addRun(ctx, &info, p)
 		out = append(out, info)
 	}
 	slices.SortFunc(out, func(a, b BacklogInfo) int { return strings.Compare(a.ProjectName, b.ProjectName) })
@@ -253,9 +285,7 @@ func (e *Engine) ArchiveBacklog(ctx context.Context, root, workflowID string) (A
 	}
 	var move []string
 	for _, p := range paths {
-		tracked, _ := git(ctx, env, "ls-files", "--", p)
-		changed, _ := git(ctx, env, "status", "--porcelain", "--", p)
-		if strings.TrimSpace(tracked) == "" || strings.TrimSpace(changed) != "" {
+		if committedAsIs(ctx, env, p) != nil {
 			res.Left = append(res.Left, p+": not committed as it is")
 			continue
 		}
@@ -297,6 +327,17 @@ func addBacklogFile(ctx context.Context, env environment.Environment, rel string
 		return fmt.Errorf("%w (%s is still there: %v)", err, rel, uerr)
 	}
 	return err
+}
+
+// committedAsIs says when a file is not in the last commit as it is now, so changing it
+// would lose something or commit what the user has not.
+func committedAsIs(ctx context.Context, env environment.Environment, rel string) error {
+	tracked, _ := git(ctx, env, "ls-files", "--", rel)
+	changed, ok := git(ctx, env, "status", "--porcelain", "--", rel)
+	if !ok || strings.TrimSpace(tracked) == "" || strings.TrimSpace(changed) != "" {
+		return fmt.Errorf("%s is not committed as it is; commit it first", rel)
+	}
+	return nil
 }
 
 // removeBacklogFiles removes committed files of the backlog in a commit of their own;
@@ -417,10 +458,8 @@ func (e *Engine) RemoveIssue(ctx context.Context, root, workflowID, issueID stri
 	if len(it.Blocks) > 0 {
 		return fmt.Errorf("%s still waits on it", strings.Join(it.Blocks, ", "))
 	}
-	tracked, _ := git(ctx, env, "ls-files", "--", it.Path)
-	changed, _ := git(ctx, env, "status", "--porcelain", "--", it.Path)
-	if strings.TrimSpace(tracked) == "" || strings.TrimSpace(changed) != "" {
-		return fmt.Errorf("%s is not committed as it is; commit it first", it.Path)
+	if err := committedAsIs(ctx, env, it.Path); err != nil {
+		return err
 	}
 	return removeBacklogFiles(ctx, env, "Remove backlog issue "+issueID+"\n\nIt stays in git history.", it.Path)
 }
@@ -493,7 +532,7 @@ type IssueDetail struct {
 	Blocks  []string `json:"blocks"`
 	// Sessions are those of the project's runs for it, the newest first.
 	Sessions []IssueSession `json:"sessions"`
-	// Cost is what the newest run's session, review and merge sessions for it cost
+	// Cost is what the newest run's sessions, reviews and merge sessions for it cost
 	// (WFL-015).
 	Cost *IssueCost `json:"cost"`
 }
@@ -535,17 +574,24 @@ func (e *Engine) IssueDetail(ctx context.Context, root, workflowID, issueID stri
 	type found struct {
 		at       time.Time
 		sessions []IssueSession
-		step     config.AFKStep
 	}
+	// The newest run's steps for it, oldest first: more than one when the user sent it
+	// back (WFL-016).
+	var steps []config.AFKStep
 	var all []found
 	for _, r := range runs.Runs {
 		if r.ProjectID != project.ID {
 			continue
 		}
+		first := true
 		for _, s := range r.Steps {
 			if s.Issue != issueID {
 				continue
 			}
+			if first {
+				steps, first = nil, false
+			}
+			steps = append(steps, s)
 			f := found{at: s.StartedAt}
 			add := func(sid, kind string) {
 				if sid == "" {
@@ -562,7 +608,6 @@ func (e *Engine) IssueDetail(ctx context.Context, root, workflowID, issueID stri
 			for _, sid := range s.Merges() {
 				add(sid, "merge")
 			}
-			f.step = s
 			all = append(all, f)
 		}
 	}
@@ -570,8 +615,8 @@ func (e *Engine) IssueDetail(ctx context.Context, root, workflowID, issueID stri
 	for _, f := range all {
 		d.Sessions = append(d.Sessions, f.sessions...)
 	}
-	if len(all) > 0 {
-		c := e.issueCost(ctx, all[0].step)
+	if len(steps) > 0 {
+		c := e.issueCost(ctx, steps...)
 		d.Cost = &c
 	}
 	return d, nil

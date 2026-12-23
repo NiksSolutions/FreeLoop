@@ -25,7 +25,9 @@ const (
 // AFK step states: an issue being worked on, being reviewed, reviewed and waiting to
 // be brought into the run's branch, being merged into it by a merge session (both
 // in a run of several issues at once, WFL-007), waiting for the user's QA, QA'd, or
-// one the run stopped at.
+// one the run stopped at; and one the user sent back after their QA, which the run does
+// again, and one it took up again in a later step, or that is open in the project's
+// backlog again (WFL-016).
 const (
 	StepWorking   = "working"
 	StepReviewing = "reviewing"
@@ -34,6 +36,8 @@ const (
 	StepQA        = "qa"
 	StepQADone    = "qa_done"
 	StepFailed    = "failed"
+	StepSentBack  = "sent_back"
+	StepReopened  = "reopened"
 )
 
 // MergeFastForward says an issue's branch reached the run's branch by a fast-forward,
@@ -85,6 +89,9 @@ type AFKRun struct {
 	// failure it starts nothing new, lets the issues in flight finish, be reviewed
 	// and merged, and then stops with this reason (WFL-007).
 	Winding string `json:"winding,omitempty"`
+	// SentBackOnly says the run had ended and goes on for the issues the user sent back
+	// alone (WFL-016).
+	SentBackOnly bool `json:"sentBackOnly,omitempty"`
 	// Anchor is the run's first session, whose worktree and branch the others share;
 	// for a run of several issues at once, a session of the run's own, made before
 	// any issue, whose worktree and branch the issues' branches are brought into.
@@ -161,7 +168,11 @@ type AFKStep struct {
 	MergeBefore  string `json:"mergeBefore,omitempty"`
 	// Archived says the issue's session was archived once its branch was in the
 	// run's branch, which removes its worktree and keeps its branch.
-	Archived  bool      `json:"archived,omitempty"`
+	Archived bool `json:"archived,omitempty"`
+	// SentBack is what the user wrote when they sent the issue back (WFL-016), and Again
+	// how often it had been sent back before this step: 0 the first time.
+	SentBack  string    `json:"sentBack,omitempty"`
+	Again     int       `json:"again,omitempty"`
 	StartedAt time.Time `json:"startedAt"`
 	EndedAt   time.Time `json:"endedAt,omitzero"`
 }
@@ -193,6 +204,15 @@ func (s AFKStep) Merges() []string {
 	return out
 }
 
+// Label names the step's issue in the titles of its sessions, told apart from an earlier
+// step for the same issue.
+func (s AFKStep) Label() string {
+	if s.Again == 0 {
+		return s.Issue
+	}
+	return fmt.Sprintf("%s (%d)", s.Issue, s.Again+1)
+}
+
 // InProgress reports a step the run is not finished with.
 func (s AFKStep) InProgress() bool {
 	return s.State == StepWorking || s.State == StepReviewing || s.State == StepToMerge || s.State == StepMerging
@@ -207,6 +227,41 @@ func (r AFKRun) InProgress() int {
 		}
 	}
 	return n
+}
+
+// Taken counts the issues the run has started on: one done again counts once.
+func (r AFKRun) Taken() int {
+	n := 0
+	for _, s := range r.Steps {
+		if s.Again == 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// SentBack is the first step the user sent back and the run has not taken up again; nil
+// when there is none.
+func (r *AFKRun) SentBack() *AFKStep {
+	for i := range r.Steps {
+		if r.Steps[i].State == StepSentBack {
+			return &r.Steps[i]
+		}
+	}
+	return nil
+}
+
+// Drop takes a step whose session was never made out of the run. One for an issue sent
+// back leaves that issue sent back, as it was.
+func (r *AFKRun) Drop(step AFKStep) {
+	r.Steps = slices.DeleteFunc(r.Steps, func(s AFKStep) bool {
+		return s.Issue == step.Issue && s.Again == step.Again && s.State == StepWorking && s.SessionID == ""
+	})
+	for i := range r.Steps {
+		if s := &r.Steps[i]; step.Again > 0 && s.Issue == step.Issue && s.Again == step.Again-1 && s.State == StepReopened {
+			s.State = StepSentBack
+		}
+	}
 }
 
 // Step is the step in progress for an issue; nil when there is none.
