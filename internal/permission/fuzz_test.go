@@ -16,7 +16,7 @@ import (
 // substitution, another shell's -c, blanks and line continuations. The fuzzer picks the
 // command and the wrappings; asking the user is fine, allowing it is not.
 func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
-	for _, seed := range [][]byte{{0}, {1, 0}, {2, 9, 5}, {0, 10, 11, 7}, {3, 8, 6, 12, 1}, {1, 13, 14, 15, 16, 17}, {2, 18, 19, 20, 21, 22}} {
+	for _, seed := range [][]byte{{0}, {1, 0}, {2, 9, 5}, {0, 10, 11, 7}, {3, 8, 6, 12, 1}, {1, 13, 14, 15, 16, 17}, {2, 18, 19, 20, 21, 22}, {0, 23, 24, 25}, {4, 26, 27, 28}, {1, 29, 10}} {
 		f.Add(seed)
 	}
 	home := environment.Canonical(f.TempDir())
@@ -78,6 +78,13 @@ func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
 			}
 			return "echo x | " + c
 		},
+		launch("setsid -w "),
+		launch("flock -w 5 /tmp/l "),
+		launch("script -q /dev/null "),
+		launch("gtimeout -k 1 5 "),
+		launch("uv run --with x "),
+		func(c string) string { return "flock /tmp/l -c " + sq(c) },
+		func(c string) string { return "trap " + sq(c) + " EXIT" },
 	}
 	f.Fuzz(func(t *testing.T, picks []byte) {
 		if len(picks) == 0 || len(picks) > 8 {

@@ -59,6 +59,20 @@ func TestAShellDenyRuleHoldsWhereNothingElseAsks(t *testing.T) {
 			"env -S 'git push'", "env -S'git push'", "env -iS 'git push'", "env --split-string='git push'", `env -S 'git\_push'`,
 			"coproc git push", "coproc p { git push; }", "repeat 2 git push", "repeat 2 do git push; done", "repeat -1 git push", "- git push",
 			"time -p git push", "busybox git push", "find . -execdir git push ';'", "diff <(git push) x",
+			// Launchers with words, a line or a subcommand before the command (review of
+			// 2026-12-23), and those that start a shell which reads its input.
+			"setsid git push", "setsid -w git push", "flock /tmp/l git push", "flock -w 5 /tmp/l git push", "flock --timeout 5 /tmp/l git push",
+			"flock -n /tmp/l -c 'git push'", "flock /tmp/l git -c a=b push", "script -q /dev/null git push", "script -t 5 out git push",
+			"script -qec 'git push' /dev/null", "script /dev/null -c 'git push'", "script --command='git push'", "echo git push | script -q /dev/null",
+			"arch -arm64 git push", "arch -arm64e git push", "arch -arch x86_64 -e A=1 git push", "xcrun git push", "xcrun --sdk macosx git push",
+			"gtimeout -k 1 5 git push", "genv -S 'git push'", "gnice -n 5 git push", "chronic git push", "unbuffer -p git push", "ssh-agent git push",
+			"systemd-run --user -p A=1 git push", "systemd-run --unit x git push", "chrt 1 git push", "chrt --other git push", "taskset -c 1,3 git push",
+			"unshare -r git push", "echo git push | unshare -r", "dbus-run-session -- git push", "strace -f -o out git push", "ltrace -o out git push",
+			"parallel -j 4 git push ::: a", "parallel ::: 'git push'", "echo git push | parallel", "trap 'git push' EXIT", "trap -- 'git push' EXIT", "trap '(git push)' EXIT INT", "trap 'true && (git push)' EXIT", "sh -c 'true && (git push)' x",
+			"su -c 'git push'", "su - me -c 'git push'", "su me --command='git push'", "echo git push | su me", "echo git push | sudo -s", "echo git push | sudo -ui -i",
+			"npx -c 'git push'", "npm exec --call 'git push'", "nix-shell -p git --run 'git push'", "nix develop .#x -c git push",
+			"uv run git push", "uv run --with x -p 3.12 git push", "poetry run git push", "bundle exec git push", "pnpm --filter x exec git push",
+			"direnv exec . git push", "mise exec node@20 -- git push", "mise x -c 'git push'", "op run --env-file .env -- git push", "setsid uv run flock /tmp/l git push",
 			// A shell alias or function defined on the line.
 			"alias p='git push'\np origin", "alias p=git; p push", "f() { git push; }; f", "f(){ git push; }; f", "function f { git push; }; f",
 		}},
@@ -144,6 +158,10 @@ func TestLinesThatHideNothingStillRun(t *testing.T) {
 		"git -c user.name=x commit -m msg", "rm *.o", "rm -f *.tmp", "time go test ./...", "time -p go test", "sh -c 'git status'",
 		"bash script.sh", "bash -O extglob -c 'git log'", "sh --version", "env -S 'git status'", "coproc git status", "repeat 3 git fetch",
 		"find . -name x -exec gofmt -l x ';'", "busybox ls", "echo curl x", "git pu", "bash -c 'git pull'",
+		"setsid git status", "flock -n 9", "flock /tmp/l git status", "flock /tmp/l -c 'git status'", "script -q /dev/null git status", "script -qec 'npm test' /dev/null",
+		"arch", "arch -arm64 git status", "xcrun --find git", "gtimeout 5 git status", "chrt -p 42", "parallel gofmt -l ::: a b", "ssh-agent", "sudo -v", "sudo -u i ls",
+		"trap cleanup EXIT", "trap - EXIT", "trap '' INT", "su -c 'git status'", "npx eslint -c curl src", "npm run build -- -c curl", "npm ci",
+		"uv pip install curl", "uv run pytest -k curl", "uv sync", "poetry add curl", "pnpm install", "op read op://a/b", "op run --env-file .env", "mise use curl",
 	} {
 		for _, m := range modesToTry {
 			if m.mode == ModeBypass || m.contained != "" {
@@ -168,6 +186,7 @@ func TestADenyRuleOnAWrapperHolds(t *testing.T) {
 	for _, c := range []struct{ rule, line string }{
 		{"sudo *", "sudo rm x"}, {"sudo rm *", `sudo "rm" x`}, {"env *", "env A=1 make"}, {"busybox *", "busybox sh -c 'ls'"},
 		{"nohup *", "nohup ./server"}, {"rtk *", "rtk git status"},
+		{"uv *", "uv run pytest"}, {"uv run *", "uv run pytest"}, {"uv *", "uv sync"}, {"gtimeout *", "gtimeout 5 ls"}, {"script *", "script -c ls"}, {"su *", "su -c ls"},
 	} {
 		if !(Rule{Effect: Deny, Tool: "shell", Command: c.rule}).Matches(shellReq(c.line), "/p") {
 			t.Errorf("deny %s does not stop %q", c.rule, c.line)
@@ -184,6 +203,12 @@ func TestLongChainsStayCheap(t *testing.T) {
 	}
 	if out, _ := commandsOf(strings.Repeat("find . -exec ", 2000)+"ls", 0); len(out) > 2*maxDepth {
 		t.Errorf("2000 nested -exec: %d commands", len(out))
+	}
+	// Nor do those that are read further than their options (launchers.go).
+	for _, word := range []string{"script -q f ", "flock l -c ", "su -c ", "mise x -- ", "uv run ", "trap "} {
+		if out, _ := commandsOf(strings.Repeat(word, 3000)+"ls", 0); len(out) > 100*maxDepth {
+			t.Errorf("3000 times %q: %d commands", word, len(out))
+		}
 	}
 	// A rule on a wrapper past the first maxWrappers still holds: the line asks.
 	home := environment.Canonical(t.TempDir())

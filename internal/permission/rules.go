@@ -59,7 +59,7 @@ const (
 //
 // Shell deny rules see through common wrappers (variable assignments, env,
 // command, exec, a leading backslash, subshells, sh -c '...', cmd /c and
-// PowerShell's -Command) and read the program by name whatever its path,
+// PowerShell's -Command, and the launchers of launchers.go) and read the program by name whatever its path,
 // Windows extension or letter case (programName), but a shell
 // can always spell a command another way; until shell commands run in a
 // sandbox, deny rules for shell are a guard against mistakes, not against a
@@ -160,7 +160,8 @@ var blanks = regexp.MustCompile(`[ \t]+`)
 func exactForm(cmd string) string { return strings.TrimSpace(blanks.ReplaceAllString(cmd, " ")) }
 
 // wrappers run the command that follows them, with the options that take a
-// value, which must not be read as the command. env's -S is read on its own (envSplit).
+// value, which must not be read as the command. env's -S is read on its own (envSplit),
+// and launchers.go says what else stands before the command of some.
 var wrappers = map[string]string{
 	"env": "uCPLU", "command": "", "exec": "a", "nohup": "", "time": "fo", "builtin": "", "nice": "n", "sudo": "ughpCrtUD", "doas": "uC",
 	"ionice": "cnp", "stdbuf": "ioe", "caffeinate": "tw", "xargs": "EILPdnsJR", "watch": "n", "timeout": "ks",
@@ -171,6 +172,13 @@ var wrappers = map[string]string{
 	"busybox": "", "toybox": "",
 	// A token optimizer's front end (HRN-019).
 	"rtk": "",
+	// Linux's, in a session, a lock, a namespace or a scheduling of its own.
+	"setsid": "", "flock": "wE", "systemd-run": "upEHMC", "dbus-run-session": "", "unshare": "RwSGl", "chrt": "TPD", "taskset": "",
+	"strace": "abeEIoOpPsSuUX", "ltrace": "aADeFlnopsuwx",
+	// With a terminal or an ssh agent of its own, only heard when it fails, or many at once.
+	"script": "tTEIOBmo", "unbuffer": "", "ssh-agent": "aEOPt", "chronic": "", "parallel": "jnNPIaSLsCEd",
+	// macOS's: one architecture of a program, and Xcode's tools.
+	"arch": "", "xcrun": "",
 }
 
 // rtkRunners are rtk's commands that run the command after them.
@@ -272,6 +280,18 @@ func withoutRedirections(words []string) []string {
 		}
 	}
 	return out
+}
+
+// withoutClosedGroup is word without the parentheses at its end that no word opened, with
+// whatever quotes stand around them. They end a group of a quoted line whose segment goes
+// on after it: trap 'true && (git push)' EXIT and sh -c 'true && (git push)' x, cut at the
+// &&, leave git push)' and a word more. A word that opens one of its own keeps them.
+func withoutClosedGroup(word string) string {
+	head := strings.TrimRight(word, `)'"\`)
+	if tail := word[len(head):]; strings.Contains(tail, ")") && !strings.Contains(word, "(") {
+		return head + strings.ReplaceAll(tail, ")", "")
+	}
+	return word
 }
 
 // wordEnd returns the index of the field that ends the shell word whose text in
@@ -531,6 +551,9 @@ func commandsAfter(cmd string, depth int, configured bool) (out, unseen []string
 	for _, seg := range segments(cmd) {
 		seg = strings.Trim(seg, "(){} \t'\"")
 		fields := withoutRedirections(strings.Fields(seg))
+		for i, w := range fields {
+			fields[i] = withoutClosedGroup(w)
+		}
 		// A GIT_CONFIG_ variable set on the line, exported (export, declare -x) or
 		// assigned again once it was, reaches every git after it, not only the one it
 		// stands before (audit #38).
@@ -551,12 +574,22 @@ func commandsAfter(cmd string, depth int, configured bool) (out, unseen []string
 			f := unquoted(fields[0])
 			name := ""
 			for _, n := range programNames(fields[0]) {
-				if _, ok := wrappers[n]; ok {
+				if _, ok := wrappers[plainWrapper(n)]; ok {
 					name = n
 					break
 				}
 			}
-			valued, wrapper := wrappers[name]
+			valued, wrapper := wrappers[plainWrapper(name)]
+			// What uv run and the like run, which has their options and subcommand off.
+			var runs []string
+			if !wrapper {
+				for _, n := range programNames(fields[0]) {
+					if words, ok := runners[n].command(fields[1:]); ok {
+						name, runs = n, words
+						break
+					}
+				}
+			}
 			switch {
 			case f == "coproc":
 				// bash's and zsh's coproc runs the command after it, or the group after the
@@ -577,7 +610,7 @@ func commandsAfter(cmd string, depth int, configured bool) (out, unseen []string
 			case strings.Contains(f, "=") && !strings.HasPrefix(f, "="):
 				gitConfig = gitConfig || strings.HasPrefix(f, "GIT_CONFIG")
 				fields = fields[1:] // VAR=value
-			case wrapper:
+			case wrapper || runs != nil:
 				// A rule can name the wrapper itself, which runs what follows it: deny
 				// sudo * stops sudo, whatever it runs. Past maxWrappers in one command
 				// the line is one the rules no longer read whole, as past maxDepth.
@@ -586,12 +619,24 @@ func commandsAfter(cmd string, depth int, configured bool) (out, unseen []string
 				} else if wrapped == maxWrappers+1 {
 					unseen = append(unseen, "")
 				}
-				fields = fields[1:]
+				if fields = fields[1:]; runs != nil {
+					fields = runs
+					continue
+				}
+				name = plainWrapper(name)
+				// A line of its own: script -c 'git push', flock /tmp/l -c 'git push'.
+				if line, ok := optionLine(name, fields); ok {
+					follow(line, gitConfig)
+					fields = nil
+					continue
+				}
 				// Wrapper options such as env -i, and those with a value, such as
 				// env -u NAME, sudo -u root and env -iu NAME, where the value is the rest
 				// of the word or else the next word. repeat has none: its count is next.
+				shell := slices.Contains(inputRunners, name)
 				for len(fields) > 0 && strings.HasPrefix(fields[0], "-") && name != "repeat" {
 					opt := fields[0]
+					shell = shell || startsShell(name, opt)
 					if s, ok := envSplit(opt); ok && name == "env" {
 						if envS = true; s != "" {
 							fields[0] = s
@@ -601,13 +646,14 @@ func commandsAfter(cmd string, depth int, configured bool) (out, unseen []string
 						break
 					}
 					fields = fields[1:]
-					if i := strings.IndexAny(opt[1:], valued); i >= 0 && i == len(opt)-2 && !strings.HasPrefix(opt, "--") && len(fields) > 0 {
+					if len(fields) > 0 && takesNext(opt, valued, wordOptions[name]) {
 						fields = fields[1:]
 					}
 				}
-				// timeout's first word is the time, and repeat's the count.
-				if (name == "timeout" || name == "repeat") && len(fields) > 0 {
-					fields = fields[1:]
+				fields = skipOperands(name, fields)
+				// parallel ::: 'git push' runs the words after the :::, each as a line.
+				if shell && (len(fields) == 0 || strings.HasPrefix(fields[0], ":::")) {
+					unseen = append(unseen, "")
 				}
 				// Some of rtk's own commands run what follows them.
 				if name == "rtk" {
@@ -677,7 +723,7 @@ func commandsAfter(cmd string, depth int, configured bool) (out, unseen []string
 		}
 		// find runs the command after -exec and the like, up to ; or +, and with {} as
 		// the program, each file it finds, which no rule sees.
-		if fields[0] == "find" {
+		if fields[0] == "find" || fields[0] == "gfind" {
 			for i := 1; i < len(fields); i++ {
 				if !slices.Contains(findRunners, fields[i]) {
 					continue
@@ -693,10 +739,21 @@ func commandsAfter(cmd string, depth int, configured bool) (out, unseen []string
 				i = end
 			}
 		}
-		// eval runs its words as a line.
-		if fields[0] == "eval" && len(fields) > 1 {
-			follow(strings.Join(raw[1:], " "), gitConfig)
-			follow(strings.Join(fields[1:], " "), gitConfig)
+		// So do the programs that are given a line with an option, and su, which reads
+		// one from its input without it.
+		if line, ok := optionLine(fields[0], raw[1:]); ok {
+			follow(line, gitConfig)
+		} else if slices.Contains(inputRunners, fields[0]) {
+			unseen = append(unseen, "")
+		}
+		// eval runs its words as a line, and trap its first one when its signal comes.
+		if (fields[0] == "eval" || fields[0] == "trap") && len(fields) > 1 {
+			first, end := 1, len(fields)
+			if fields[0] == "trap" {
+				first, end = trapLine(fields)
+			}
+			follow(strings.Join(raw[first:end], " "), gitConfig)
+			follow(strings.Join(fields[first:end], " "), gitConfig)
 		}
 		// Windows' interpreters run their line too: cmd /c and PowerShell's -Command
 		// are read as sh -c is, and what they hide from the rules is unseen.
