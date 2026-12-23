@@ -59,11 +59,11 @@ const (
 //
 // Shell deny rules see through common wrappers (variable assignments, env,
 // command, exec, a leading backslash, subshells, sh -c '...', cmd /c and
-// PowerShell's -Command, and the launchers of launchers.go) and read the program by name whatever its path,
-// Windows extension or letter case (programName), but a shell
-// can always spell a command another way; until shell commands run in a
-// sandbox, deny rules for shell are a guard against mistakes, not against a
-// determined agent.
+// PowerShell's -Command, and the launchers of launchers.go) and read the
+// program by name whatever its path, Windows extension or letter case
+// (programName), but a shell can always spell a command another way; until
+// shell commands run in a sandbox, deny rules for shell are a guard against
+// mistakes, not against a determined agent.
 type Rule struct {
 	Effect  Effect `yaml:"effect" json:"effect"`
 	Tool    string `yaml:"tool" json:"tool"`
