@@ -1,6 +1,6 @@
 ---
 title: "Stopping an AFK run while an issue starts does not stop that issue"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---

@@ -226,6 +226,8 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 		}
 	}
 	q, err = e.changeQueue(func(q *config.Queue) error {
+		// A task of an AFK run that ended meanwhile was stopped, not failed.
+		q.Tasks = slices.DeleteFunc(q.Tasks, func(t config.Task) bool { return errors.Is(failed[t.ID], errRunEnded) })
 		for i := range q.Tasks {
 			t := &q.Tasks[i]
 			sid, ok := sids[t.ID]
@@ -376,8 +378,33 @@ func (e *Engine) limitNote(ctx context.Context, root, profileID string) string {
 	return ""
 }
 
-// startTask starts a task's session, with the ID saved for it, and sends its prompt.
+// errRunEnded says a task was not started since its AFK run ended first, as when the
+// user stops the run while the task's session is being set up.
+var errRunEnded = errors.New("The AFK run ended before this session started, so its prompt was not sent.")
+
+// runGate says why a task may not send its prompt now: the AFK run it is of has ended,
+// or nobody can say whether it has. A task of no run is always let through.
+func (e *Engine) runGate(t config.Task) error {
+	if t.RunID == "" {
+		return nil
+	}
+	all, err := e.runs()
+	if err != nil {
+		return fmt.Errorf("The AFK run could not be read, so this session's prompt was not sent: %w", err)
+	}
+	if !slices.ContainsFunc(all.Runs, func(r config.AFKRun) bool { return r.ID == t.RunID && r.Active() }) {
+		return errRunEnded
+	}
+	return nil
+}
+
+// startTask starts a task's session, with the ID saved for it, and sends its prompt. A
+// task whose AFK run ends meanwhile sends none: it is asked here before each step that
+// takes long, and once more as the turn starts, when StopAFK can already stop the turn.
 func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
+	if err := e.runGate(t); err != nil {
+		return "", err
+	}
 	if !e.grantApproved(t.Approved, t.ProjectRoot, t.Mode, t.Allow) {
 		return "", errGrantChanged
 	}
@@ -401,6 +428,17 @@ func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
 			return ses.ID, err
 		}
 	}
+	// A run's prompt quotes the backlog, which agents wrote: its @ words attach nothing.
+	prompt := queued{text: t.Prompt, noMentions: t.RunID != "", gate: func() error { return e.runGate(t) }}
+	if err := e.waitSetup(ctx, ses.ID); err == nil {
+		// Its worktree is set up, which can take minutes. A run that ended in them starts
+		// no agent, container or hook for the session (what a failed setup means, the
+		// start says).
+		if err := prompt.gate(); err != nil {
+			e.stoppedBeforeStart(ses.ID, prompt, err.Error())
+			return ses.ID, err
+		}
+	}
 	// The model chosen for it, switched as the session's own model list would (WFL-010).
 	// A model that cannot be had fails the task rather than run on a costlier one.
 	if t.ModelOption != "" && t.Model != "" {
@@ -418,8 +456,7 @@ func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
 		note = "Started by an AFK run: it works on one issue unattended. Requests wait for you in Needs attention."
 	}
 	e.emit(ses.ID, event.Notice, event.NoticeData{Message: note})
-	// A run's prompt quotes the backlog, which agents wrote: its @ words attach nothing.
-	if _, err := e.enqueue(ctx, ses.ID, queued{text: t.Prompt, noMentions: t.RunID != ""}); err != nil {
+	if _, err := e.enqueue(ctx, ses.ID, prompt); err != nil {
 		return ses.ID, err
 	}
 	return ses.ID, nil

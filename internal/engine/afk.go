@@ -599,7 +599,10 @@ func (e *Engine) PauseAFK(ctx context.Context, id string, paused bool) (config.A
 // and a session already working goes on until its turn ends, unfollowed. Either way
 // the issue is open again, with why, since nothing follows it any more. A run of
 // several issues at once stops the turns of its sessions as well: the issues', their
-// reviews' and a merge's (WFL-007).
+// reviews' and a merge's (WFL-007). A session still being set up, or that began so
+// recently that its step does not name it yet, sends no prompt or is stopped, in every
+// run: once the run is saved as stopped its tasks' prompts are held (runGate), and one
+// that passed before that is a turn, which is stopped here.
 func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) {
 	// Not between a tick's two saves of a step: a task made after this would stay.
 	e.afkStep.Lock()
@@ -668,7 +671,14 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 			}
 		}
 	}
-	if err == nil {
+	if err == nil && len(tasks) > 0 {
+		if q, qerr := e.Queue(); qerr == nil {
+			for _, t := range q.Tasks {
+				if slices.Contains(tasks, t.ID) && t.SessionID != "" {
+					working, helped = append(working, t.SessionID), append(helped, t.SessionID)
+				}
+			}
+		}
 		for _, task := range tasks {
 			_, rerr := e.RemoveTask(task)
 			afkWarn(rerr)

@@ -613,6 +613,9 @@ type queued struct {
 	noMentions bool
 	// via is where the user sent it from, when not this computer's window.
 	via string
+	// gate says why the prompt is not to be sent after all, asked as its turn starts,
+	// when a stop of the turn already reaches it: an AFK run's, once the run ended.
+	gate func() error
 }
 
 // PromptWith sends a message with attached resources; see Prompt.
@@ -720,6 +723,11 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 		stopped, why := ctx.Err() != nil, r.stopWhy
 		r.stopWhy = ""
 		r.mu.Unlock()
+		if !stopped && q.gate != nil {
+			if refused := q.gate(); refused != nil {
+				stopped, why = true, refused.Error()
+			}
+		}
 		var err error
 		if stopped {
 			e.stoppedBeforeStart(r.sid, q, why)
