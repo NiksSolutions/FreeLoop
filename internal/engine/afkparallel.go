@@ -260,6 +260,35 @@ func (e *Engine) archiveMerged(ctx context.Context, r config.AFKRun) {
 	}
 }
 
+// blockersIn reports whether what blocks an issue is done in the run's branch as it is
+// committed, which the issue's branch starts from. The run's worktree alone does not
+// say: while a merge session works there, a blocker's file can read done with its merge
+// in conflict or not committed yet.
+func (e *Engine) blockersIn(ctx context.Context, root, branch string, issues []backlog.Item, id string) bool {
+	i := slices.IndexFunc(issues, func(it backlog.Item) bool { return it.ID == id })
+	if i < 0 {
+		return false
+	}
+	if len(issues[i].BlockedBy) == 0 {
+		return true
+	}
+	env, err := e.localEnv(root, nil)
+	if err != nil || blocked(ctx, env) != "" {
+		return false
+	}
+	for _, by := range issues[i].BlockedBy {
+		j := slices.IndexFunc(issues, func(it backlog.Item) bool { return it.ID == by })
+		if j < 0 {
+			return false
+		}
+		b, ok := git(ctx, env, "show", "refs/heads/"+branch+":"+issues[j].Path)
+		if !ok || backlog.ParseIssue(issues[j].Path, []byte(b)).Status != backlog.StatusDone {
+			return false
+		}
+	}
+	return true
+}
+
 // errNeedsMerge says an issue's branch cannot be fast-forwarded into the run's.
 var errNeedsMerge = errors.New("needs a merge")
 

@@ -1003,6 +1003,21 @@ func (e *Engine) finishIssue(ctx context.Context, id, issue, sid string, w confi
 		stop(err.Error(), fmt.Sprintf("The folder of %s cannot be read.", s.Issue))
 		return
 	}
+	// Its work is on another branch when the session switched to one: committing or
+	// merging the session's own would call an issue done that this run's branch does not
+	// have. Nothing is moved, so what is there stays for the user to look at.
+	if own := ses.OwnBranch(); own != "" {
+		head, _ := git(ctx, env, "symbolic-ref", "--quiet", "--short", "HEAD")
+		if head = strings.TrimSpace(head); head != own {
+			on := "no branch"
+			if head != "" {
+				on = "the branch " + head
+			}
+			stop(fmt.Sprintf("its session left its worktree on %s, not on its own branch %s", on, own),
+				fmt.Sprintf("%s's session ended on %s, not on its own branch %s, so its work is not in the run. Nothing was merged or removed; look at %s.", s.Issue, on, own, ses.WorkRoot()))
+			return
+		}
+	}
 	b, err := env.FS().ReadFile(s.Path)
 	if err != nil {
 		stop("its file is gone", fmt.Sprintf("%s's file is gone from the run's worktree.", s.Issue))
@@ -1297,10 +1312,14 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		end(config.RunStopped, "Its backlog cannot be read: "+err.Error())
 		return
 	}
-	tried := func(id string) bool {
+	skip := func(id string) bool {
 		return slices.ContainsFunc(r.Steps, func(s config.AFKStep) bool { return s.Issue == id })
 	}
-	next, ok := backlog.NextAFK(info.Issues, tried)
+	if r.Parallel() {
+		tried := skip
+		skip = func(id string) bool { return tried(id) || !e.blockersIn(ctx, root, r.Branch, info.Issues, id) }
+	}
+	next, ok := backlog.NextAFK(info.Issues, skip)
 	if !ok && busy {
 		return
 	}

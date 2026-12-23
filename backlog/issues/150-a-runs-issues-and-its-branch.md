@@ -1,6 +1,6 @@
 ---
 title: "AFK runs: a blocked issue starts before its blocker's work is there, and work on another branch counts as done"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---

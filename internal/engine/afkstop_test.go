@@ -15,8 +15,8 @@ import (
 )
 
 // stillRun starts a run in an engine without a schedule loop, whose passes the test
-// makes itself with moveQueue.
-func stillRun(t *testing.T, atOnce int, more string) (*Engine, string, config.AFKRun) {
+// makes itself with moveQueue. prepare changes the backlog before it is committed.
+func stillRun(t *testing.T, atOnce int, more string, prepare ...func(root string)) (*Engine, string, config.AFKRun) {
 	t.Helper()
 	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1, ScheduleInterval: -1})
 	if err != nil {
@@ -24,6 +24,9 @@ func stillRun(t *testing.T, atOnce int, more string) (*Engine, string, config.AF
 	}
 	t.Cleanup(func() { e.Close() })
 	e, root := afkProject(t, e)
+	for _, p := range prepare {
+		p(root)
+	}
 	independent(t, root, more, more)
 	allow := afkAllow
 	if atOnce > 1 {
