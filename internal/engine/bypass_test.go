@@ -2,11 +2,14 @@ package engine
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/session"
@@ -216,5 +219,87 @@ func TestRevokingTrustEndsAutoAndNothingStartsInIt(t *testing.T) {
 
 	if _, err := e.SaveSchedule(config.Schedule{Name: "n", Prompt: "p", At: "09:00", Mode: "auto"}); err == nil {
 		t.Fatal("a schedule started in auto mode")
+	}
+}
+
+// SEC-001: a mode tightened while a session starts, and a bypass turned off then, hold
+// for the first tool call. A start reads the mode early and takes seconds after it, for a
+// container, a sandbox, a hook or an external agent, and the change found no harness to
+// tell: the session said plan mode while its agent wrote files (review of 2026-12-23).
+func TestAModeChangedWhileASessionStartsHolds(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		call   scripted.Call
+		start  string
+		change func(e *Engine, sid string) error
+		mode   permission.Mode
+	}{
+		"plan instead of accept_edits": {
+			call:  scripted.Call{Name: "write_file", Input: map[string]any{"path": "made", "content": "x"}},
+			start: "accept_edits",
+			change: func(e *Engine, sid string) error {
+				return e.SetMode(context.Background(), sid, "plan")
+			},
+			mode: permission.ModePlan,
+		},
+		"bypass turned off": {
+			call:  scripted.Call{Name: "shell", Input: map[string]any{"command": "touch made"}},
+			start: "bypass",
+			change: func(e *Engine, sid string) error {
+				cfg := e.Config()
+				cfg.Permissions.AllowBypass = false
+				_, err := e.SaveSettings(cfg)
+				return err
+			},
+			mode: permission.ModeAsk,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			e := openTest(t, t.TempDir())
+			defer e.Close()
+			ses, root := bypassSession(t, e, false)
+			// The start waits in its hook until the mode was changed.
+			gate := filepath.ToSlash(t.TempDir())
+			cfg := e.Config()
+			cfg.Hooks = []config.Hook{{Event: config.HookSessionStart, Command: "touch '" + gate + "/started'; until [ -e '" + gate + "/go' ]; do sleep 0.02; done"}}
+			if _, err := e.SaveSettings(cfg); err != nil {
+				t.Fatal(err)
+			}
+			withScript(e, "s", scripted.Step{Calls: []scripted.Call{c.call}}, scripted.Step{Text: "ok"})
+			if err := e.SetMode(ctx, ses.ID, c.start); err != nil {
+				t.Fatal(err)
+			}
+			ch, cancel := e.Subscribe()
+			defer cancel()
+			sent := make(chan error, 1)
+			go func() {
+				_, err := e.Prompt(ctx, ses.ID, "go")
+				sent <- err
+			}()
+			until(t, "the start to be in its hook", func() bool { return exists(gate + "/started") })
+			if err := c.change(e, ses.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(gate+"/go", nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-sent; err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, ch, func(ev event.Event) bool {
+				return ev.Type == event.PermissionRequested || ev.Type == event.TurnEnded
+			})
+			if exists(root + "/made") {
+				t.Error("the agent acted in the mode it was started in")
+			}
+			e.mu.Lock()
+			r := e.runtimes[ses.ID]
+			e.mu.Unlock()
+			if got, _ := e.store.GetSession(ctx, ses.ID); got.Mode != string(c.mode) || r.hs.Mode() != c.mode {
+				t.Errorf("the session says %s and its agent runs in %s, want %s", got.Mode, r.hs.Mode(), c.mode)
+			}
+		})
 	}
 }

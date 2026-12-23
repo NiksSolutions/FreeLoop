@@ -458,24 +458,64 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		r.agentTools.FoldersDirect = ft.TakesFolders()
 	}
 
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if existing, ok := e.runtimes[sid]; ok { // another caller won the race
-		// It shares the container, so that stays.
-		ready = true
+	// A start takes seconds, and the mode can change meanwhile, where no runtime takes it.
+	if err := e.takeMode(ctx, sid, hs); err != nil {
+		hs.Close()
+		return nil, err
+	}
+	existing, err := e.install(r, hs)
+	if err != nil {
+		// Not ready: the deferred cleanup stops what this start began.
+		hs.Close()
+		return nil, err
+	}
+	// Installed, or another caller won the race: that one shares the container, so it stays.
+	ready = true
+	if existing != nil {
 		hs.Close()
 		return existing, nil
 	}
-	if e.closing {
-		// Not ready: the deferred cleanup stops what this start began.
+	// A change between the look above and here found no runtime either; one after this
+	// finds it (setMode). A mode that cannot be read is not guessed: the start is undone.
+	if err := e.takeMode(ctx, sid, hs); err != nil {
+		e.mu.Lock()
+		delete(e.runtimes, sid)
+		e.mu.Unlock()
+		ready = false
 		hs.Close()
+		return nil, err
+	}
+	return r, nil
+}
+
+// install makes r, driven by hs, its session's runtime, unless there is one, which it
+// returns, or the app quits.
+func (e *Engine) install(r *runtime, hs harness.Session) (*runtime, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if existing, ok := e.runtimes[r.sid]; ok {
+		return existing, nil
+	}
+	if e.closing {
 		return nil, errClosing
 	}
-	ready = true
 	r.hs = hs
 	e.refreshGitLater(r)
-	e.runtimes[sid] = r
-	return r, nil
+	e.runtimes[r.sid] = r
+	return nil, nil
+}
+
+// takeMode puts hs in the mode its session's row has now: the one a start read is old
+// when the user tightened it, or bypass ended, while the session started (SEC-001).
+func (e *Engine) takeMode(ctx context.Context, sid string, hs harness.Session) error {
+	ses, err := e.store.GetSession(context.WithoutCancel(ctx), sid)
+	if err != nil {
+		return err
+	}
+	if m := permission.Mode(ses.Mode); m.Valid() && m != hs.Mode() {
+		hs.SetMode(m)
+	}
+	return nil
 }
 
 // changesFiles reports events after which the checkout may have changed: a
@@ -866,31 +906,42 @@ func (e *Engine) SetMode(ctx context.Context, sid, mode string) error {
 	if !m.Valid() {
 		return fmt.Errorf("unknown mode %q", mode)
 	}
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return err
+	}
+	now := permission.Mode(ses.Mode)
 	if m.Unattended() {
-		ses, err := e.store.GetSession(ctx, sid)
-		if err != nil {
-			return err
-		}
 		ses.Mode = mode
 		if err := e.unattendedRefusal(ses); err != nil {
 			return err
 		}
 	}
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
-	if ok {
-		r.hs.SetMode(m)
-		return nil
-	}
-	ses, err := e.store.GetSession(ctx, sid)
-	if err != nil {
-		return err
-	}
-	if ses.Mode != mode {
-		e.emit(sid, event.CurrentModeUpdate, event.CurrentModeData{CurrentModeID: mode})
-	}
+	e.setMode(sid, m, now)
 	return nil
+}
+
+// setMode puts session sid in mode m: through its runtime, else in its row, which says
+// now. A session that is starting has no runtime yet and may have read its row already,
+// so after the row is written the runtime is looked for once more. runtimeFor installs
+// it and then reads the row, so one of the two sees the other's (SEC-001).
+func (e *Engine) setMode(sid string, m, now permission.Mode) {
+	live := func() bool {
+		e.mu.Lock()
+		r, ok := e.runtimes[sid]
+		e.mu.Unlock()
+		if ok {
+			r.hs.SetMode(m)
+		}
+		return ok
+	}
+	if live() {
+		return
+	}
+	if m != now {
+		e.emit(sid, event.CurrentModeUpdate, event.CurrentModeData{CurrentModeID: string(m)})
+	}
+	live()
 }
 
 // unattendedRefusal says why a session's auto or bypass mode does not hold. Auto needs
@@ -954,14 +1005,7 @@ func (e *Engine) endUnattended(sid string, mode permission.Mode, why error) {
 		name = "Auto mode"
 	}
 	e.emit(sid, event.Notice, event.NoticeData{Message: name + " ended, and this session now asks: " + why.Error()})
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
-	if ok {
-		r.hs.SetMode(permission.ModeAsk)
-		return
-	}
-	e.emit(sid, event.CurrentModeUpdate, event.CurrentModeData{CurrentModeID: string(permission.ModeAsk)})
+	e.setMode(sid, permission.ModeAsk, mode)
 }
 
 // DecideRequest answers a pending permission request.
