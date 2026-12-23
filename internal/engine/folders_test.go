@@ -115,6 +115,7 @@ func TestAddingAFolderIsRefused(t *testing.T) {
 		{keys, "never read"},
 		{top, "whole disk"},
 		{e.home, "home folder"},
+		{filepath.Dir(e.home), "holds your home folder"},
 		{root, "already the session's folder"},
 		{sub, "inside the session's folder"},
 		{file, "not a folder"},
@@ -504,5 +505,63 @@ func TestADockerSessionMountsItsFolders(t *testing.T) {
 	e.RemoveFolder(ctx, ses.ID, lib)
 	if again := options(); again.Folders != "" || len(again.Mounts) != 0 {
 		t.Errorf("after Remove: %+v", again)
+	}
+}
+
+// SEC-005, ENV-005: a container's commands read whatever is mounted, so a Docker session
+// has no folder that holds a never-read place or the app's data, as its own or added. It
+// mounted both whole before (review of 2026-12-23). A session on this computer may, since
+// there the floor stands in front of each place.
+func TestAContainerGetsNoFolderHoldingANeverReadPlace(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	holder := t.TempDir()
+	e := openTest(t, filepath.Join(holder, "data"))
+	defer e.Close()
+	cfg := config.Environment{ID: "box", Name: "Box", Kind: "docker", Image: "alpine:3.20"}
+	e.mu.Lock()
+	e.envs = append(e.envs, cfg)
+	e.mu.Unlock()
+	settings := filepath.Join(e.home, ".config")
+	if err := os.MkdirAll(filepath.Join(settings, "google-chrome"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sessionIn := func(env, root string) session.Session {
+		t.Helper()
+		ses, err := e.store.CreateSession(ctx, session.Session{HarnessID: "builtin", EnvironmentID: env, ProjectRoot: root, Mode: "ask"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ses
+	}
+	options := func(ses session.Session) error {
+		t.Helper()
+		host, err := e.localEnv(ses.WorkRoot(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = e.dockerOptions(ctx, ses, e.sessionProject(ctx, ses), cfg, map[string]string{}, host, "")
+		return err
+	}
+	for _, folder := range []string{holder, settings} {
+		boxed := sessionIn("box", t.TempDir())
+		if _, err := e.AddFolder(ctx, boxed.ID, folder); err == nil || !strings.Contains(err.Error(), "never read") {
+			t.Errorf("adding %s to a Docker session: %v", folder, err)
+		}
+		// One added before this was refused does not reach the container either.
+		e.emit(boxed.ID, event.FoldersChanged, event.FoldersData{Folders: []string{environment.Canonical(folder)}})
+		boxed, _ = e.store.GetSession(ctx, boxed.ID)
+		if err := options(boxed); err == nil || !strings.Contains(err.Error(), "never read") {
+			t.Errorf("a container with %s added: %v", folder, err)
+		}
+		if err := options(sessionIn("box", folder)); err == nil || !strings.Contains(err.Error(), "never read") {
+			t.Errorf("a container of a session in %s: %v", folder, err)
+		}
+		if _, err := e.AddFolder(ctx, sessionIn("", t.TempDir()).ID, folder); err != nil {
+			t.Errorf("adding %s to a session on this computer: %v", folder, err)
+		}
+	}
+	if err := options(sessionIn("box", t.TempDir())); err != nil {
+		t.Errorf("a container of an ordinary folder: %v", err)
 	}
 }

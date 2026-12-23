@@ -127,6 +127,11 @@ func (e *Engine) dockerOptions(ctx context.Context, ses session.Session, project
 		// A container created in local-only mode has no network.
 		NoNetwork: netguard.LocalOnly(),
 	}
+	// What the container mounts is all its commands' to read, so none of it may hold a
+	// place nothing reads.
+	if err := e.mountable(ses.WorkRoot()); err != nil {
+		return opts, err
+	}
 	if envCfg.Devcontainer {
 		// A devcontainer.json is project configuration (SEC-006).
 		if !project.Trusted {
@@ -175,6 +180,9 @@ func (e *Engine) dockerOptions(ctx context.Context, ses session.Session, project
 		folder, err := e.localEnv(f, nil)
 		if err != nil {
 			continue // gone since it was added
+		}
+		if err := e.mountable(folder.Root()); err != nil {
+			return opts, fmt.Errorf("an added folder cannot be in the container: %w", err)
 		}
 		opts.Mounts = append(opts.Mounts, folder.Root())
 		opts.ReadOnly = append(opts.ReadOnly, filepath.Join(folder.Root(), ProjectDir)+"/")

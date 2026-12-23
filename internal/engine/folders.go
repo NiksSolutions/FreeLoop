@@ -177,6 +177,8 @@ func (e *Engine) folderToAdd(ses session.Session, path string) (string, error) {
 		return "", fmt.Errorf("%s is the whole disk; add a folder in it", folder)
 	case sameFolder(folder, e.home):
 		return "", fmt.Errorf("%s is your home folder; add a folder in it", folder)
+	case inFolder(e.home, folder):
+		return "", fmt.Errorf("%s holds your home folder; add a folder in that", folder)
 	case inFolder(folder, e.dataDir):
 		return "", fmt.Errorf("%s holds Freeloop's own data, which no agent reads or writes", folder)
 	case sameFolder(folder, ses.WorkRoot()):
@@ -189,7 +191,25 @@ func (e *Engine) folderToAdd(ses session.Session, path string) (string, error) {
 			return "", fmt.Errorf("%s is in %s, which is never read", folder, never)
 		}
 	}
+	if env, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil && env.Kind == string(environment.KindDocker) {
+		if err := e.mountable(folder); err != nil {
+			return "", err
+		}
+	}
 	return folder, nil
+}
+
+// mountable says why a container may not have folder, which it would mount whole: a
+// place nothing may read is in it, such as ~/.ssh in the home folder or Freeloop's own
+// data. The floor holds for the app's tools and for sandboxed commands, but a command in a
+// container reads whatever is mounted (SEC-005, ENV-005).
+func (e *Engine) mountable(folder string) error {
+	for _, never := range e.broker.Policy().NeverRead() {
+		if (environment.IsDir(never) || environment.IsFile(never)) && inFolder(never, folder) {
+			return fmt.Errorf("%s holds %s, which is never read, and a container would see it; choose a folder without it, or an environment that is not Docker", folder, never)
+		}
+	}
+	return nil
 }
 
 // addedFolders are the folders a session reaches besides its own, for the broker and
