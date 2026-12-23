@@ -882,6 +882,66 @@ func TestAHelpersModeIsNeverLooserThanItsParent(t *testing.T) {
 	}
 }
 
+// HRN-023: a follow-up runs in the parent's mode when the parent was tightened after the
+// helper started. A helper started under accept-edits wrote files for a parent since put
+// in plan mode, unasked (review of 2026-12-23). The user's choice for the session's
+// helpers stands, but not under a parent that plans.
+func TestAFollowUpIsNeverLooserThanItsParent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	followUp := func(chosen permission.Mode, now string) string {
+		t.Helper()
+		parent := askingLeadSession(t, e, &lead{}, "accept_edits")
+		allowHelpers(t, e, parent.ID)
+		sub := sessionSubagents{e: e, sid: parent.ID}
+		if chosen != "" {
+			if err := sub.Choose(ctx, harness.SubagentChoice{Provider: parent.ProviderID, Model: parent.Model, Mode: chosen}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h, err := sub.Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Hello."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.Mode != permission.ModeAcceptEdits {
+			t.Fatalf("started in %s mode", h.Mode)
+		}
+		if _, err := sub.Wait(ctx, nil, false, 10*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.SetMode(ctx, parent.ID, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sub.Send(ctx, h.SessionID, "More."); err != nil {
+			t.Fatal(err)
+		}
+		e.mu.Lock()
+		r := e.runtimes[h.SessionID]
+		e.mu.Unlock()
+		ses, _ := e.store.GetSession(ctx, h.SessionID)
+		if r != nil && string(r.hs.Mode()) != ses.Mode {
+			t.Errorf("the helper says %s and its agent runs in %s", ses.Mode, r.hs.Mode())
+		}
+		return ses.Mode
+	}
+	for _, c := range []struct {
+		chosen    permission.Mode
+		now, want string
+	}{
+		{"", "plan", "plan"},
+		{"", "ask", "ask"},
+		{"", "accept_edits", "accept_edits"},
+		{permission.ModeAcceptEdits, "ask", "accept_edits"},
+		{permission.ModeAcceptEdits, "plan", "plan"},
+	} {
+		if got := followUp(c.chosen, c.now); got != c.want {
+			t.Errorf("the parent now in %s, the user's choice %q: the follow-up runs in %s, want %s", c.now, c.chosen, got, c.want)
+		}
+	}
+}
+
 // Audit #51: a helper of a planning session could run on an external agent with no
 // read-only mode the app can set, whose own tools change files out of the broker's
 // sight, while its card said plan mode. It is refused, as a review on one is.
@@ -901,12 +961,27 @@ func TestAPlanningHelperNeedsTheAgentsPlanMode(t *testing.T) {
 	}
 	parent := askingLeadSession(t, e, &lead{}, "plan")
 	allowHelpers(t, e, parent.ID)
-	_, err := (sessionSubagents{e: e, sid: parent.ID}).Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Hello.", Profile: "ext"})
+	sub := sessionSubagents{e: e, sid: parent.ID}
+	_, err := sub.Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Hello.", Profile: "ext"})
 	if err == nil || !strings.Contains(err.Error(), "plan entry") {
 		t.Errorf("a planning helper on an agent with no plan mode: %v", err)
 	}
 	if helpers := e.subagentsOf(ctx, parent.ID); len(helpers) != 0 {
 		t.Errorf("helpers = %+v", helpers)
+	}
+	// Nor does one started before the parent planned get a follow-up.
+	if err := e.SetMode(ctx, parent.ID, "ask"); err != nil {
+		t.Fatal(err)
+	}
+	h, err := sub.Start(ctx, harness.HelperRequest{Description: "A", Prompt: "Hello.", Profile: "ext"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.SetMode(ctx, parent.ID, "plan"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sub.Send(ctx, h.SessionID, "More."); err == nil || !strings.Contains(err.Error(), "plan entry") {
+		t.Errorf("a follow-up to it under a planning parent: %v", err)
 	}
 }
 

@@ -357,6 +357,9 @@ func (e *Engine) sendHelper(ctx context.Context, parent, id, text string) (harne
 	if strings.TrimSpace(text) == "" {
 		return harness.Helper{}, errors.New("the message is empty")
 	}
+	if err := e.tightenHelper(ctx, parent, ses); err != nil {
+		return harness.Helper{}, err
+	}
 	e.followHelper(id, parent, helperName(ses), "")
 	w := &e.helpers
 	w.mu.Lock()
@@ -376,6 +379,48 @@ func (e *Engine) sendHelper(ctx context.Context, parent, id, text string) (harne
 		return harness.Helper{}, err
 	}
 	return e.helperNow(ctx, parent, id), nil
+}
+
+// tightenHelper puts a helper about to get a follow-up in its parent's mode when that is
+// the tighter one: the parent may have been switched since the helper started, to plan
+// mode above all. The mode the user chose for the session's helpers stands, except under
+// a parent that plans, as at a start (the PRD's decision 7).
+func (e *Engine) tightenHelper(ctx context.Context, parentID string, helper session.Session) error {
+	parent, err := e.store.GetSession(ctx, parentID)
+	if err != nil {
+		return err
+	}
+	limit := permission.Mode(parent.Mode)
+	if next, chosen := e.nextSubagent(parent); chosen && limit != permission.ModePlan {
+		limit = next.Mode
+	}
+	mode := tighter(permission.Mode(helper.Mode), limit)
+	if mode == permission.ModePlan {
+		if err := e.plansReadOnly(helper.HarnessID); err != nil {
+			return err
+		}
+	}
+	if string(mode) == helper.Mode {
+		return nil
+	}
+	return e.SetMode(ctx, helper.ID, string(mode))
+}
+
+// plansReadOnly says why an agent cannot be a helper in plan mode. An external agent's
+// own tools do not pass through the app, so only its own plan mode keeps it read-only, as
+// for a review (HRN-023, audit #51).
+func (e *Engine) plansReadOnly(harnessID string) error {
+	if harnessID == "" || harnessID == builtin.ID {
+		return nil
+	}
+	preset, err := e.runnablePreset(harnessID)
+	if err != nil {
+		return err
+	}
+	if preset.Modes[string(permission.ModePlan)] == "" {
+		return fmt.Errorf("%s has no read-only mode the app can set, so it cannot be a helper in plan mode; add a plan entry to its preset's modes", preset.Name)
+	}
+	return nil
 }
 
 // stopHelper stops a helper of parent: its turn, and the follow-ups queued behind it.
@@ -429,15 +474,9 @@ func (e *Engine) startHelper(ctx context.Context, parentID string, hr harness.He
 		model = e.profileModel(prof)
 	}
 	req.Mode, req.chosenMode = string(mode), chosen && mode == next.Mode
-	// An external agent's own tools do not pass through the app, so in plan mode only
-	// its own plan mode keeps it read-only, as for a review (HRN-023, audit #51).
-	if mode == permission.ModePlan && prof.Harness != "" && prof.Harness != builtin.ID {
-		preset, err := e.runnablePreset(prof.Harness)
-		if err != nil {
+	if mode == permission.ModePlan {
+		if err := e.plansReadOnly(prof.Harness); err != nil {
 			return session.Session{}, err
-		}
-		if preset.Modes[string(permission.ModePlan)] == "" {
-			return session.Session{}, fmt.Errorf("%s has no read-only mode the app can set, so it cannot be a helper in plan mode; add a plan entry to its preset's modes", preset.Name)
 		}
 	}
 	// Before the user is asked: a start that may not happen asks nothing.
