@@ -46,8 +46,12 @@ type BacklogInfo struct {
 	Folder  string         `json:"folder"`
 	Issues  []backlog.Item `json:"issues"`
 	PRDs    []backlog.PRD  `json:"prds"`
-	// Finished counts the files "Archive finished" would move.
-	Finished int `json:"finished"`
+	// Finished counts the files "Archive finished" would move, FinishedPRDs those of them
+	// that are PRDs, and KeptDone the done issues it would leave, since an open one still
+	// names them.
+	Finished     int `json:"finished"`
+	FinishedPRDs int `json:"finishedPrds"`
+	KeptDone     int `json:"keptDone"`
 	// Uncommitted says the backlog has changes git has not committed, which a run,
 	// working from the last commit, would not see.
 	Uncommitted bool `json:"uncommitted"`
@@ -131,8 +135,9 @@ func (e *Engine) projectBacklog(ctx context.Context, project session.Project, ro
 	if info.PRDs == nil {
 		info.PRDs = []backlog.PRD{}
 	}
-	take, _ := backlog.Archivable(info.Issues)
-	info.Finished = len(take) + len(backlog.Finished(info.PRDs, info.Issues))
+	take, kept := backlog.Archivable(info.Issues)
+	info.FinishedPRDs, info.KeptDone = len(backlog.Finished(info.PRDs, info.Issues)), len(kept)
+	info.Finished = len(take) + info.FinishedPRDs
 	if blocked(ctx, env) == "" {
 		if out, ok := git(ctx, env, "status", "--porcelain", "--untracked-files=all", "--", w.BacklogDir()); ok && strings.TrimSpace(out) != "" {
 			info.Uncommitted = true

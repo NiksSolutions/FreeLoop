@@ -46,6 +46,9 @@ export interface IssueCard {
   // run's branch or is being merged (a run of several issues at once, WFL-007), or it
   // waits for the user's QA.
   review?: "reviewing" | "to_merge" | "merging" | "qa";
+  // Set on an issue the user sent back after QA that the run has yet to take up again
+  // (WFL-016): what they wrote.
+  sentBack?: string;
   // Set on an issue a run stopped at, which is back in Backlog: why, as the step or the run
   // says it ("" when neither does). It goes when a newer run starts, which has no such step.
   stopped?: string;
@@ -66,8 +69,11 @@ export function shortId(id: string): string {
 // columnOf is the column an issue is in. A step the run is on decides it, working or
 // reviewing, reviewed and waiting to reach the run's branch (WFL-007), or waiting for
 // the user's QA; otherwise the file does: done, or still open.
-// An issue a run stopped at is open again, so it is back in the backlog.
-function columnOf(it: BacklogItem, step: StepLike | undefined): Lane {
+// An issue a run stopped at is open again, so it is back in the backlog, and so is one
+// the user sent back until it is taken up again. One they checked is done by the run's
+// branch; once that is merged, or gone, the project's own file says so, or says that it
+// was opened again since.
+function columnOf(it: BacklogItem, step: StepLike | undefined, merged: boolean): Lane {
   switch (step?.state) {
     case "working":
       return "working";
@@ -77,7 +83,10 @@ function columnOf(it: BacklogItem, step: StepLike | undefined): Lane {
     case "qa":
       return "review";
     case "qa_done":
-      return "done";
+      if (!merged) return "done";
+      break;
+    case "sent_back":
+      return "backlog";
   }
   return it.state === "done" ? "done" : "backlog";
 }
@@ -89,14 +98,15 @@ function reviewOf(state: string | undefined): IssueCard["review"] {
 
 // placeIssues sorts a project's issues into the Board's columns, in the order the
 // engine listed them. The run's latest step for an issue counts; steps for issues no
-// longer in the backlog are ignored.
-export function placeIssues(items: BacklogItem[] | null | undefined, run: RunLike | null | undefined, waiting: Record<string, number> = {}): Record<Lane, IssueCard[]> {
+// longer in the backlog are ignored. merged says the run has ended and none of its work
+// waits on a branch of its own.
+export function placeIssues(items: BacklogItem[] | null | undefined, run: RunLike | null | undefined, waiting: Record<string, number> = {}, merged = false): Record<Lane, IssueCard[]> {
   const out: Record<Lane, IssueCard[]> = { backlog: [], working: [], review: [], done: [] };
   const latest = new Map<string, StepLike>();
   for (const s of run?.steps ?? []) latest.set(s.issue, s);
   for (const it of items ?? []) {
     const step = latest.get(it.id);
-    const column = columnOf(it, step);
+    const column = columnOf(it, step, merged);
     // The session whose requests are the card's: the one working on the issue, or the
     // one merging it; not a review's.
     const asking = column === "working" ? step?.sessionId : step?.state === "merging" ? step.mergeId : undefined;
@@ -115,20 +125,47 @@ export function placeIssues(items: BacklogItem[] | null | undefined, run: RunLik
       waiting: asking ? (waiting[asking] ?? 0) : 0,
       asking,
       review: column === "review" ? reviewOf(step?.state) : undefined,
+      sentBack: step?.state === "sent_back" ? (step.sentBack ?? "") : undefined,
       stopped: column === "backlog" && step?.state === "failed" ? step.note || run?.reason || "" : undefined,
       endedAt: step?.endedAt,
       note: it.cycle || it.problem ? relationsOf(it) : "",
       hover: it.path ? `${it.title}\n${it.path}` : it.title,
     });
   }
-  // Done: what the run finished most recently first, then the rest by id (a file carries no date).
+  // Done: what the run finished most recently first, then the rest by id, the highest first:
+  // a file carries no date, and the newest issue is the likeliest to be done last.
   out.done.sort((a, b) => {
-    if (a.endedAt && b.endedAt) return new Date(b.endedAt).getTime() - new Date(a.endedAt).getTime() || a.id.localeCompare(b.id);
+    if (a.endedAt && b.endedAt) return new Date(b.endedAt).getTime() - new Date(a.endedAt).getTime() || b.id.localeCompare(a.id);
     if (a.endedAt) return -1;
     if (b.endedAt) return 1;
-    return a.id.localeCompare(b.id);
+    return b.id.localeCompare(a.id);
   });
   return out;
+}
+
+// Backlog's cards stand in three groups: what an agent can take up, what is for the user,
+// and what waits on another issue.
+export type BacklogGroup = "ready" | "person" | "blocked";
+
+const GROUP_TITLE: Record<BacklogGroup, PlainKey> = {
+  ready: "board.group.ready",
+  person: "board.group.person",
+  blocked: "board.group.blocked",
+};
+
+// groupTitle is a group's name in the language in force.
+export function groupTitle(g: BacklogGroup): string {
+  return t(GROUP_TITLE[g]);
+}
+
+// backlogGroups sorts Backlog's cards into their groups, leaving out an empty one. In the
+// first, what the user sent back and what a run stopped at come before the rest.
+export function backlogGroups(cards: IssueCard[]): { group: BacklogGroup; cards: IssueCard[] }[] {
+  const of = (c: IssueCard): BacklogGroup => (c.sentBack !== undefined ? "ready" : c.state === "blocked" ? "blocked" : c.type === "afk" ? "ready" : "person");
+  const first = (c: IssueCard) => (c.sentBack !== undefined ? 0 : c.stopped !== undefined ? 1 : 2);
+  return (["ready", "person", "blocked"] as const)
+    .map((group) => ({ group, cards: cards.filter((c) => of(c) === group).sort((a, b) => first(a) - first(b)) }))
+    .filter((g) => g.cards.length > 0);
 }
 
 // How many of Done's cards a row shows until asked for all of them.

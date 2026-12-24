@@ -43,6 +43,7 @@ import type { PaletteItem } from "./palette.ts";
 import SessionView from "./SessionView.tsx";
 import { OPEN_SESSION_DOM_EVENT } from "./ToolView.tsx";
 import Board from "./Board.tsx";
+import { shortId } from "./board.ts";
 import Schedules from "./Schedules.tsx";
 import Optimizers from "./Optimizers.tsx";
 import Voice from "./Voice.tsx";
@@ -96,7 +97,7 @@ import { basename } from "./paths.ts";
 
 type Screen =
   | { kind: "session"; id: string; focus?: { seq: number; n: number } }
-  | { kind: "new"; root?: string; workflow?: string }
+  | { kind: "new"; root?: string; workflow?: string; title?: string; draft?: string }
   | { kind: "onboarding" }
   | { kind: "providers" }
   | { kind: "rules" }
@@ -389,11 +390,46 @@ export default function App() {
         report(err);
         throw err;
       });
-  const removeIssue = async (b: BacklogInfo, card: { id: string; title: string }) => {
-    if (!(await ask(t("board.removeAsk", { title: card.title, project: b.projectName })))) return;
-    EngineService.RemoveIssue(b.projectRoot, b.workflowId, card.id)
-      .then(refreshBacklogs)
-      .catch(report);
+  const removeIssue = async (b: BacklogInfo, issue: { id: string; title: string }) => {
+    if (!(await ask(t("board.removeAsk", { title: issue.title, project: b.projectName })))) return false;
+    try {
+      await EngineService.RemoveIssue(b.projectRoot, b.workflowId, issue.id);
+      return true;
+    } catch (err) {
+      report(err);
+      return false;
+    } finally {
+      refreshBacklogs();
+    }
+  };
+  // A session of the user's own on an issue: the new-session form for its project, with the
+  // issue as the title and as a first message to look over before it is sent.
+  const workOnIssue = (b: BacklogInfo, issue: { id: string; title: string; path: string }) =>
+    setScreen({ kind: "new", root: b.projectRoot, title: `${shortId(issue.id)} ${issue.title}`, draft: t("board.workOn.draft", { title: issue.title, path: issue.path }) });
+  // An issue sent back after QA (WFL-016): the run takes it up again, or it is open again.
+  const sendBack = (runId: string, issue: string, note: string) =>
+    EngineService.SendBack(runId, issue, note)
+      .then(() => {
+        refreshAttention();
+        refreshBacklogs();
+      })
+      .catch((err) => {
+        report(err);
+        throw err;
+      });
+  // An ended run's branch, merged into the project's checkout from the Board as from the
+  // Diff tab of the run's session: what can run commands is shown first (SEC-001).
+  const mergeRun = async (b: BacklogInfo) => {
+    const run = b.unmerged!;
+    try {
+      const check = await EngineService.MergeRisks(run.sessionId);
+      const risky = check.files ?? [];
+      if (!(await ask(risky.length > 0 ? t("diff.merge.risky", { files: risky.join("\n") }) : t("board.merge.ask", { branch: run.branch, project: b.projectName })))) return undefined;
+      const r = await EngineService.MergeWorktree(run.sessionId, risky.length > 0 ? check.commit : "");
+      return t("board.merge.done", { branch: r.branch, into: r.into });
+    } finally {
+      refreshBacklogs();
+    }
   };
   // Today's model calls and their estimated cost (PRV-008).
   const [today, setToday] = useState<DayCost | null>(null);
@@ -1801,7 +1837,7 @@ export default function App() {
         <PaneBoundary key={screen.kind} kind="page" onClose={screen.kind === "session" || screen.kind === "none" ? undefined : () => showWork(workRef.current)}>
         {screen.kind === "new" && (
           <NewSession
-            key={`${screen.root ?? ""}|${screen.workflow ?? ""}`}
+            key={`${screen.root ?? ""}|${screen.workflow ?? ""}|${screen.draft ?? ""}`}
             providers={providers}
             projects={projects}
             environments={environments}
@@ -1811,6 +1847,8 @@ export default function App() {
             defaults={config?.defaults}
             initialRoot={screen.root}
             initialWorkflow={screen.workflow}
+            initialTitle={screen.title}
+            initialDraft={screen.draft}
             onManageProviders={() => setScreen({ kind: "providers" })}
             onProvidersChanged={refreshProviders}
             onAgentsChanged={refreshProfiles}
@@ -1956,6 +1994,10 @@ export default function App() {
                 })
                 .catch(report)
             }
+            onSendBack={sendBack}
+            onMergeRun={mergeRun}
+            onWorkOn={workOnIssue}
+            onChanged={refreshBacklogs}
             onError={report}
             onTrust={trustBacklog}
             onStartWorkflow={() => setScreen({ kind: "new", workflow: config?.defaults.workflow || "plan-slice-afk" })}

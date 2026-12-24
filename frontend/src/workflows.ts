@@ -110,7 +110,7 @@ export function stageProgress(w: WorkflowLike | undefined, items: readonly ItemL
   }
   const afk = steps.find((s) => s.stage.kind === "afk");
   if (afk && run) {
-    const all = run.steps ?? [];
+    const all = (run.steps ?? []).filter((s) => s.state !== "reopened");
     const done = all.filter((s) => s.state === "qa" || s.state === "qa_done").length;
     const going = run.state === "running" || run.state === "paused";
     afk.state = going ? "running" : "done";

@@ -46,6 +46,10 @@ interface Props {
   // A workflow chosen beforehand, from "Start a workflow…" (WFL-002): the new
   // session's box then holds its first stage's command.
   initialWorkflow?: string;
+  // An issue of a project's backlog to work on, from the Board (GUI-016): the session's
+  // title, and the message its box then holds.
+  initialTitle?: string;
+  initialDraft?: string;
   // draft is the first message to put in the session's box, from an
   // issue (SES-017).
   onCreated: (s: Session, draft?: string) => void;
@@ -78,7 +82,7 @@ const SETTINGS_DIR = ".freeloop/";
 const GIT_STATUS = "git status";
 const HOOKS_YAML = ".freeloop/hooks.yaml";
 
-export default function NewSession({ providers, projects, environments, profiles, harnesses, sessions, defaults, initialRoot, initialWorkflow, onCreated, onCompare, onProjectsChanged, onImport, onManageProviders, onProvidersChanged, onAgentsChanged, onError }: Props) {
+export default function NewSession({ providers, projects, environments, profiles, harnesses, sessions, defaults, initialRoot, initialWorkflow, initialTitle, initialDraft, onCreated, onCompare, onProjectsChanged, onImport, onManageProviders, onProvidersChanged, onAgentsChanged, onError }: Props) {
   const node = useNode(onAgentsChanged, onError);
   // SET-004: the configured defaults, else the first provider.
   const initial = startingModel(providers, defaults);
@@ -97,14 +101,14 @@ export default function NewSession({ providers, projects, environments, profiles
   const [rememberWorktree, setRememberWorktree] = useState(false);
   const [providerId, setProviderId] = useState(initial.providerId);
   const [model, setModel] = useState(initial.model);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialTitle ?? "");
   // The GitHub issue the session starts from (SES-017).
   const [issue, setIssue] = useState<IssueBrief | null>(null);
   const [pickingIssue, setPickingIssue] = useState(false);
   // Other profiles the same task runs on, to compare (HRN-016), and the
   // task itself, which a comparison sends at once.
   const [extra, setExtra] = useState<string[]>([]);
-  const [task, setTask] = useState("");
+  const [task, setTask] = useState(initialDraft ?? "");
   const [busy, setBusy] = useState(false);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelsError, setModelsError] = useState<string | null>(null);
@@ -325,7 +329,7 @@ export default function NewSession({ providers, projects, environments, profiles
           onCreated(s, ran ? undefined : `/${first.command} ${brief.trim()}`);
           return;
         }
-        onCreated(s, issue?.text ?? (initialWorkflow && first ? `/${first.command} ` : undefined));
+        onCreated(s, issue?.text ?? initialDraft ?? (initialWorkflow && first ? `/${first.command} ` : undefined));
       })
       .catch(onError)
       .finally(() => setBusy(false));

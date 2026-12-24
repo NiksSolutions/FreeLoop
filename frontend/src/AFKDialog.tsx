@@ -1,7 +1,8 @@
 import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { EngineService, modeName, type AFKPlan, type AFKRun, type ModelChoice, type Profile, type ProfileEfforts, type ProfileModels } from "./api.ts";
-import { atOnceOf, commandFrom, commandOutcome, commandsFor, defaultAllow, planProblem } from "./afk.ts";
+import { atOnceOf, chosenIssues, commandFrom, commandOutcome, commandsFor, defaultAllow, planProblem } from "./afk.ts";
+import { shortId } from "./board.ts";
 import { fromSetNote, keptEffort, modelOffered } from "./modelChoice.ts";
 import ModelSelect from "./ModelSelect.tsx";
 import { t } from "./i18n.ts";
@@ -39,6 +40,8 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
   // How many issues at once, as typed (WFL-007).
   const [atOnce, setAtOnce] = useState("1");
   const [busy, setBusy] = useState(false);
+  // The issues the run is to do, all of them until the user unticks one.
+  const [ticked, setTicked] = useState<string[]>([]);
   // Commands the user types in to allow as well, such as a check the plan missed (WFL-009).
   const [extra, setExtra] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
@@ -61,6 +64,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
       .then((p) => {
         setPlan(p);
         setAtOnce(String(p.atOnce));
+        setTicked((p.issues ?? []).map((i) => i.id));
         setAllow(defaultAllow(p.commands ?? []));
         setProfileId(p.profileId);
         setReviewId(p.reviewProfileId);
@@ -79,10 +83,13 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
   const several = plan ? atOnceOf(atOnce, plan.atOnceMax) : undefined;
   // What a merge session wants is offered, and allowed, only when there will be merges.
   const offered = commandsFor(plan?.commands ?? [], several ?? 1);
+  const issues = plan?.issues ?? [];
+  const { first, left } = chosenIssues(issues, ticked);
   const start = () => {
     if (!plan || !several) return;
     setBusy(true);
-    EngineService.StartAFK({ atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow: allow.filter((c) => offered.some((o) => o.command === c)), extra, startedBy, fromSession: fromSession ?? "" })
+    // With every issue ticked the run is told none, so it is not said to be of a choice.
+    EngineService.StartAFK({ issues: ticked.length === issues.length ? [] : issues.filter((i) => ticked.includes(i.id)).map((i) => i.id), atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow: allow.filter((c) => offered.some((o) => o.command === c)), extra, startedBy, fromSession: fromSession ?? "" })
       .then(onStarted)
       .catch(onError)
       .finally(() => setBusy(false));
@@ -103,9 +110,9 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
         {plan && (
           <>
             <p>
-              {plan.next ? (
+              {first ? (
                 <>
-                  {tNodes("afk.dialog.first", { title: <strong>{plan.next.title}</strong>, path: <span className="muted">({plan.next.path})</span> })}{" "}
+                  {tNodes("afk.dialog.first", { title: <strong>{first.title}</strong>, path: <span className="muted">({first.id})</span> })}{" "}
                 </>
               ) : null}
               <span className="muted">
@@ -116,6 +123,39 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
               <p className="error-text" role="alert">
                 {planProblem(plan)}
               </p>
+            )}
+            {!plan.problem && issues.length > 0 && (
+              <fieldset className="afk-commands afk-issues">
+                <legend>{t("afk.dialog.issues", { count: ticked.length, total: issues.length })}</legend>
+                <div className="afk-issues-list">
+                  {issues.map((i) => (
+                    <label key={i.id} className="row">
+                      <input type="checkbox" checked={ticked.includes(i.id)} onChange={(e) => setTicked(e.target.checked ? [...ticked, i.id] : ticked.filter((x) => x !== i.id))} />
+                      <span>
+                        {shortId(i.id)} {i.title}
+                        {left[i.id] ? (
+                          <span className="backlog-step-waiting"> · {t("afk.dialog.issueLeft", { issues: left[i.id].map(shortId).join(", ") })}</span>
+                        ) : (
+                          (i.waitsOn ?? []).length > 0 && <span className="muted"> · {t("backlog.after", { issues: (i.waitsOn ?? []).map(shortId).join(", ") })}</span>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="row">
+                  <button type="button" className="link" disabled={ticked.length === issues.length} onClick={() => setTicked(issues.map((i) => i.id))}>
+                    {t("afk.dialog.issuesAll")}
+                  </button>
+                  <button type="button" className="link" disabled={ticked.length === 0} onClick={() => setTicked([])}>
+                    {t("afk.dialog.issuesNone")}
+                  </button>
+                </p>
+                {!first && (
+                  <p className="error-text" role="status">
+                    {t(ticked.length === 0 ? "afk.dialog.issuesNoneChosen" : "afk.dialog.issuesNoneReady")}
+                  </p>
+                )}
+              </fieldset>
             )}
             {plan.held && profileId === plan.profileId && (
               <p className="error-text" role="status">
@@ -257,7 +297,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
           </>
         )}
         <p className="row afk-actions">
-          <button className="primary" disabled={!plan || !!plan.problem || !several || busy || Object.values(blocked).some(Boolean)} onClick={start}>
+          <button className="primary" disabled={!plan || !!plan.problem || !first || !several || busy || Object.values(blocked).some(Boolean)} onClick={start}>
             {busy ? t("afk.dialog.starting") : t("afk.dialog.start")}
           </button>
           <button onClick={onClose}>{t("common.cancel")}</button>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atOnceOf, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
+import { atOnceOf, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a run offers to allow what would ask, never what is denied", () => {
@@ -148,4 +148,30 @@ test("an issue says how it reached the run's branch", () => {
   assert.equal(mergedHow({ ...step, merge: "session", mergeId: "m1" }), "Merged into the run's branch by a merge session.");
   assert.equal(mergedHow(step), "");
   assert.equal(mergedHow({ ...step, state: "merging", mergeId: "m1" }), "");
+});
+
+// WFL-005: with issues unticked, the start dialog says which the run takes up first and
+// which it would leave, since they wait on something it does not do.
+test("the issues chosen for a run: the first, and what would be left", () => {
+  const issues = [
+    { id: "001-a", title: "A", ready: true, waitsOn: [] },
+    { id: "002-b", title: "B", ready: false, waitsOn: ["001-a"] },
+    { id: "003-c", title: "C", ready: false, waitsOn: ["002-b"] },
+    { id: "004-d", title: "D", ready: false, waitsOn: ["001-a", "009-human"] },
+  ];
+  assert.deepEqual(chosenIssues(issues, ["003-c", "001-a", "002-b"]), { first: issues[0], left: {} });
+  assert.deepEqual(chosenIssues(issues, ["001-a", "003-c", "004-d"]), { first: issues[0], left: { "003-c": ["002-b"], "004-d": ["009-human"] } });
+  assert.deepEqual(chosenIssues(issues, ["002-b", "003-c"]), { first: undefined, left: { "002-b": ["001-a"], "003-c": ["002-b"] } });
+  assert.deepEqual(chosenIssues(issues, []), { first: undefined, left: {} });
+});
+
+// WFL-016: an issue done again counts once in the run's line, by its last step.
+test("an issue sent back counts once", () => {
+  const steps = [
+    { issue: "001-a", title: "", state: "reopened" },
+    { issue: "002-b", title: "", state: "qa_done" },
+    { issue: "001-a", title: "", state: "working" },
+  ];
+  assert.match(runLine({ state: "running", steps }), /^AFK run going on: 1 of 2 issues done · 001-a working/);
+  assert.equal(stepLabel({ issue: "001-a", title: "", state: "sent_back" }), "sent back, to be done again");
 });

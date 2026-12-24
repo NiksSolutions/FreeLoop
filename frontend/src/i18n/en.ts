@@ -2239,6 +2239,10 @@ export const en = {
   "board.lane.working": "Working",
   "board.lane.review": "In review",
   "board.lane.done": "Done",
+  // The groups of Backlog's cards: an agent can take the first up, a person does the second.
+  "board.group.ready": "Ready for an agent",
+  "board.group.person": "For you",
+  "board.group.blocked": "Blocked",
   "board.meta.started": "started {when}",
   "board.addIssue": "Add issue",
   "board.add.title": "Title",
@@ -2246,7 +2250,6 @@ export const en = {
   "board.add.waitsOn": { one: "Waits on {count} issue", other: "Waits on {count} issues" },
   "board.add.body": "What it is about (Markdown)",
   "board.remove": "Delete",
-  "board.removeNamed": "Delete {title}",
   "board.removeAsk": "Delete the issue “{title}” from {project}'s backlog? It leaves in a commit of its own, which git history keeps.",
   "board.issueCount": { one: "{count} issue", other: "{count} issues" },
   "board.waiting": "Waiting for you",
@@ -2255,6 +2258,14 @@ export const en = {
   "board.review.toMerge": "Waiting to merge",
   "board.review.merging": "Merging into the run",
   "board.review.qa": "Ready for your QA",
+  "board.sentBack": "Sent back: the run does it again",
+  // What an ended run leaves to do. {branch} is the run's branch.
+  "board.merge.toCheck": { one: "{count} issue to check before {branch} is merged.", other: "{count} issues to check before {branch} is merged." },
+  "board.merge.ready": "Everything is checked. {branch} is not merged yet.",
+  "board.merge.button": "Merge the run's branch",
+  "board.merge.open": "Open the run's session",
+  "board.merge.ask": "Merge {branch} into the branch {project}'s checkout is on? A merge that conflicts is undone.",
+  "board.merge.done": "Merged {branch} into {into}.",
   "board.stopped": "The run stopped here: {reason}",
   "board.stoppedHere": "The run stopped here",
   "board.filter.label": "Project",
@@ -2279,6 +2290,22 @@ export const en = {
   "board.detail.kind.issue": "Issue session",
   "board.detail.kind.review": "Review",
   "board.detail.kind.merge": "Merge session",
+  "board.detail.actions": "Actions on this issue",
+  "board.detail.workOn": "Work on this…",
+  "board.detail.workOnTitle": "Opens a new session on this issue; you look its first message over before it is sent",
+  "board.detail.markDone": "Mark done",
+  "board.detail.reopen": "Open it again",
+  "board.detail.edit": "Edit",
+  // {reason} is the engine's, a clause.
+  "board.detail.locked": "Not to be changed now: {reason}.",
+  // The first message of a session on an issue, for the agent. {path} is the issue's file.
+  "board.workOn.draft": "Work on the backlog issue “{title}” with me. Read it first: {path}. When what it asks for holds, set its status to done in that file and commit.",
+  // Sending an issue back after QA (WFL-016).
+  "sendBack.open": "Send back…",
+  "sendBack.named": "Send {title} back",
+  "sendBack.note": "What is still wrong",
+  "sendBack.hint": "This goes into the issue's file, which is open again, and the run has an agent do it once more.",
+  "sendBack.send": "Send back",
   "board.noBacklogs": "No project has a backlog yet.",
   "board.backlog": "Backlog",
   "board.backlogOf": "Backlog of {project}",
@@ -2292,6 +2319,9 @@ export const en = {
   "board.archiveTitle":
     "Removes done issues, and PRDs whose issues are all done, from the project in a commit of their own. Git history keeps them.",
   "board.archive": "Archive finished ({count})",
+  "board.archivePrds": { one: "Archive {count} finished PRD", other: "Archive {count} finished PRDs" },
+  "board.archive.prds": { one: "With them goes {count} PRD.", other: "With them go {count} PRDs." },
+  "board.archive.kept": { one: "{count} done issue stays, since an open one still names it.", other: "{count} done issues stay, since open ones still name them." },
   // How long ago, in the largest whole unit.
   "board.since.now": "just now",
   "board.since.minutes": "{minutes} min ago",
@@ -2326,9 +2356,9 @@ export const en = {
   // Before a link to the session a helper works for (HRN-023).
   "attention.helperOf": "A helper of",
   // {path} is the issue's file.
-  "attention.qaDone": "{path}, done by an AFK run. Try it, then merge the branch from the Diff tab when the run's issues pass.",
+  "attention.qaDone": "{path}, done by an AFK run. Try it, then merge the run's branch on the Board once all its issues pass.",
   "attention.qaDoneOnBranch":
-    "{path}, done by an AFK run on the branch {branch}. Try it, then merge the branch from the Diff tab when the run's issues pass.",
+    "{path}, done by an AFK run on the branch {branch}. Try it, then merge the run's branch on the Board once all its issues pass.",
   // Before what the reviewing agent replied.
   "attention.review": "The review:",
   "attention.openReview": "Open the review",
@@ -2438,6 +2468,13 @@ export const en = {
   "afk.dialog.reading": "Reading the backlog…",
   // {title} is the first issue's title, {path} its file in brackets.
   "afk.dialog.first": "First: {title} {path}.",
+  // The issues the run is to do, each with a tick. {issues} are the numbers of others.
+  "afk.dialog.issues": "Issues to do ({count} of {total})",
+  "afk.dialog.issuesAll": "All",
+  "afk.dialog.issuesNone": "None",
+  "afk.dialog.issueLeft": "will be left: it waits on {issues}, which this run does not do",
+  "afk.dialog.issuesNoneChosen": "Tick at least one issue.",
+  "afk.dialog.issuesNoneReady": "None of these is ready: each waits on another issue.",
   // {waiting} issues wait on other issues, {human} are for a person to do.
   "afk.dialog.counts": {
     one: "{count} AFK issue ready, {waiting} waiting on others, {human} for a person.",
@@ -2454,7 +2491,7 @@ export const en = {
   "afk.dialog.queuePaused": "Starting sessions is paused: the run's issues wait until you resume it in Settings → Workflows.",
   // {branch} is the last run's branch, not merged into the checkout yet (OQ-040).
   "afk.dialog.unmerged": "Merge {branch} first, after your QA, or delete it: a new run starts from your checkout, where the last run's issues are still open, and would do them again.",
-  "afk.dialog.worktree": "The run works in a git worktree and branch of its own; your checkout stays as it is until you merge the branch from the Diff tab.",
+  "afk.dialog.worktree": "The run works in a git worktree and branch of its own; your checkout stays as it is until you merge the branch on the Board.",
   "afk.dialog.mode": "Its sessions start in {mode} mode.",
   "afk.dialog.profileIssues": "Profile for the issues",
   "afk.dialog.modelIssues": "Model for the issues",
@@ -2497,6 +2534,7 @@ export const en = {
   "afk.run.forwarded": "Moved the run's branch forward: no merge was needed.",
   "afk.run.mergedBySession": "Merged into the run's branch by a merge session.",
   "afk.run.qaDone": "QA done",
+  "afk.run.youWrote": "You wrote: {note}",
   "afk.run.toCome": "Still to come",
   "afk.run.ready": "ready",
   "afk.run.blocked": "blocked",
@@ -2520,6 +2558,8 @@ export const en = {
   "afk.step.qa": "ready for QA",
   "afk.step.qaDone": "QA'd",
   "afk.step.failed": "stopped here",
+  "afk.step.sentBack": "sent back, to be done again",
+  "afk.step.reopened": "sent back",
   // {reason} is the engine's, as given, such as an agent's limit.
   "afk.step.waiting": "waiting to start: {reason}",
   // A run in one line: {done} of its {count} issues are done.

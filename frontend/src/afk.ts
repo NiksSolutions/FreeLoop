@@ -30,6 +30,36 @@ export interface StepLike {
   note?: string;
   // When the run finished with the issue (its review ended).
   endedAt?: string;
+  // What the user wrote when they sent it back after QA (WFL-016).
+  sentBack?: string;
+}
+
+// An open AFK issue the start dialog offers, as the plan lists it.
+export interface PlanIssueLike {
+  id: string;
+  title: string;
+  ready: boolean;
+  waitsOn: string[] | null;
+}
+
+// chosenIssues says what a run of the ticked issues would do (WFL-005): the first it takes
+// up, and for each ticked issue what it waits on that this run does not do, so that it
+// would be left. With no first, nothing would start.
+export function chosenIssues<T extends PlanIssueLike>(issues: T[], ticked: string[]): { first?: T; left: Record<string, string[]> } {
+  const chosen = issues.filter((i) => ticked.includes(i.id));
+  // What the run can come to: what is ready, then what waits only on that, and so on.
+  const reach = new Set<string>();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const i of chosen) {
+      if (reach.has(i.id) || !(i.ready || (i.waitsOn ?? []).every((w) => reach.has(w)))) continue;
+      reach.add(i.id);
+      grew = true;
+    }
+  }
+  const left: Record<string, string[]> = {};
+  for (const i of chosen) if (!reach.has(i.id)) left[i.id] = (i.waitsOn ?? []).filter((w) => !reach.has(w));
+  return { first: chosen.find((i) => i.ready), left };
 }
 
 export interface RunLike {
@@ -108,6 +138,8 @@ const STEP: Record<string, PlainKey> = {
   qa: "afk.step.qa",
   qa_done: "afk.step.qaDone",
   failed: "afk.step.failed",
+  sent_back: "afk.step.sentBack",
+  reopened: "afk.step.reopened",
 };
 
 export function stepLabel(s: StepLike): string {
@@ -144,7 +176,8 @@ const LINE = {
 
 // runLine sums a run up in one line.
 export function runLine(r: RunLike): string {
-  const steps = r.steps ?? [];
+  // An issue done again counts once, by its last step.
+  const steps = (r.steps ?? []).filter((s) => s.state !== "reopened");
   const done = steps.filter((s) => s.state === "qa" || s.state === "qa_done").length;
   const now = steps.find((s) => s.state === "working" || s.state === "reviewing" || s.state === "to_merge" || s.state === "merging");
   const line = r.state === "running" || r.state === "paused" || r.state === "finished" ? LINE[r.state] : LINE.stopped;

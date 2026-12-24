@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { EngineService, type AttentionItem, type BacklogInfo } from "./api.ts";
 import { mergedHow, runCostLine, runLine, stepLabel } from "./afk.ts";
+import { SendBack } from "./IssueForms.tsx";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { useModalFocus } from "./useModalFocus.ts";
@@ -33,7 +34,8 @@ export default function AFKRunView({ backlog, attention, onOpen, onClose, onChan
   const going = run.state === "running" || run.state === "paused";
   const steps = run.steps ?? [];
   const taken = new Set(steps.map((s) => s.issue));
-  const toCome = (backlog.issues ?? []).filter((it) => it.state !== "done" && it.type === "afk" && !taken.has(it.id));
+  const chosen = run.issues ?? [];
+  const toCome = run.sentBackOnly ? [] : (backlog.issues ?? []).filter((it) => it.state !== "done" && it.type === "afk" && !taken.has(it.id) && (chosen.length === 0 || chosen.includes(it.id)));
   const asks = (sid?: string) => (sid ? attention.filter((a) => a.session.id === sid).reduce((n, a) => n + (a.requests?.length ?? 0), 0) : 0);
   const act = (p: Promise<unknown>) => p.then(onChanged).catch(onError);
   return (
@@ -52,18 +54,19 @@ export default function AFKRunView({ backlog, attention, onOpen, onClose, onChan
         {/* What it cost, by part and model (WFL-015). */}
         {backlog.runCost && runCostLine(backlog.runCost) && <p className="muted afk-run-cost">{runCostLine(backlog.runCost)}</p>}
         <ol className="afk-run-steps">
-          {steps.map((s) => {
+          {steps.map((s, i) => {
             const waiting = (s.state === "working" || s.state === "merging") && !!s.waiting;
             const n = asks(s.sessionId);
             const merging = asks(s.mergeId);
             return (
-              <li key={s.issue} className={`afk-run-step afk-run-step-${s.state}`}>
+              <li key={i} className={`afk-run-step afk-run-step-${s.state}`}>
                 <div className="afk-run-step-head">
                   <strong>{s.title}</strong> <span className="muted">{s.issue}</span>
                 </div>
                 <div className={waiting ? "afk-run-step-state backlog-step-waiting" : "afk-run-step-state"}>{stepLabel(s)}</div>
                 {mergedHow(s) && <div className="muted afk-run-step-merge">{mergedHow(s)}</div>}
                 {s.note && <div className="muted">{s.note}</div>}
+                {s.sentBack && <div className="muted afk-run-step-sent-back">{t("afk.run.youWrote", { note: s.sentBack })}</div>}
                 <div className="row afk-run-step-actions">
                   {n > 0 && (
                     <button className="primary" onClick={() => onOpen(s.sessionId!)}>
@@ -91,6 +94,20 @@ export default function AFKRunView({ backlog, attention, onOpen, onClose, onChan
                     </button>
                   )}
                   {s.state === "qa" && <button onClick={() => act(EngineService.QADone(run.id, s.issue))}>{t("afk.run.qaDone")}</button>}
+                  {s.state === "qa" && (
+                    <SendBack
+                      title={s.title}
+                      before={s.sentBack}
+                      onSend={(note) =>
+                        EngineService.SendBack(run.id, s.issue, note)
+                          .then(onChanged)
+                          .catch((err) => {
+                            onError(err);
+                            throw err;
+                          })
+                      }
+                    />
+                  )}
                 </div>
               </li>
             );

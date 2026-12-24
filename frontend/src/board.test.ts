@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { capDone, cardMeta, LANES, laneTitle, placeIssues, readCollapsed, rowsFor, rowState, shortId, since, waitingIssues, writeCollapsed } from "./board.ts";
+import { backlogGroups, capDone, cardMeta, groupTitle, LANES, laneTitle, placeIssues, readCollapsed, rowsFor, rowState, shortId, since, waitingIssues, writeCollapsed } from "./board.ts";
 import type { BacklogItem } from "./backlog.ts";
+import type { RunLike } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 const item = (over: Partial<BacklogItem>): BacklogItem => ({ id: "001-first", title: "First", path: "backlog/issues/001-first.md", state: "ready", type: "afk", waitsOn: [], blocks: [], ...over });
@@ -36,7 +37,7 @@ test("an issue goes to the column its file and the run's step for it say", () =>
   assert.deepEqual(ids(cols.backlog), ["001-ready", "002-blocked", "003-human", "004-unreadable", "010-stopped"]);
   assert.deepEqual(ids(cols.working), ["005-working"]);
   assert.deepEqual(ids(cols.review), ["006-reviewing", "007-qa"]);
-  assert.deepEqual(ids(cols.done), ["008-qad", "009-done"]);
+  assert.deepEqual(ids(cols.done), ["009-done", "008-qad"]);
 });
 
 // WFL-007: a run of several issues at once has several cards in Working, and a reviewed
@@ -158,14 +159,14 @@ test("an issue a run stopped at is back in Backlog with the reason, until a newe
 });
 
 // GUI-016, decision 9: Done shows what the run finished most recently first, then the rest by
-// id, and only the last five until asked for all.
+// id, the highest first, and only the last five until asked for all.
 test("Done is newest first by when the run finished each issue, then the rest by id, capped at five", () => {
   const items = ["001-a", "002-b", "003-c", "004-d", "005-e", "006-f", "007-g", "008-h"].map((id) => item({ id, state: "done" }));
   const at = (issue: string, endedAt: string) => ({ issue, title: "", state: "qa_done", endedAt });
   const cols = placeIssues(items, { state: "finished", steps: [at("001-a", "2026-11-10T08:00:00Z"), at("006-f", "2026-11-10T09:00:00Z"), at("003-c", "2026-11-10T10:00:00Z")] });
-  assert.deepEqual(ids(cols.done), ["003-c", "006-f", "001-a", "002-b", "004-d", "005-e", "007-g", "008-h"]);
+  assert.deepEqual(ids(cols.done), ["003-c", "006-f", "001-a", "008-h", "007-g", "005-e", "004-d", "002-b"]);
   const capped = capDone(cols.done, false);
-  assert.deepEqual([ids(capped.shown), capped.hidden], [["003-c", "006-f", "001-a", "002-b", "004-d"], 3]);
+  assert.deepEqual([ids(capped.shown), capped.hidden], [["003-c", "006-f", "001-a", "008-h", "007-g"], 3]);
   assert.deepEqual([capDone(cols.done, true).shown.length, capDone(cols.done, true).hidden], [8, 0]);
   assert.deepEqual([capDone(cols.done.slice(0, 5), false).shown.length, capDone(cols.done.slice(0, 5), false).hidden], [5, 0]);
 });
@@ -248,3 +249,48 @@ test("how long ago, in words", () => {
   assert.equal(since("2026-10-27T12:00:00Z", now), "4 days ago");
 });
 
+
+// GUI-016: Backlog says first what an agent can take up, then what is the user's own, then
+// what waits; within the first, what a run left comes before the rest.
+test("the backlog is grouped into ready, for you and blocked", () => {
+  const items = [
+    item({ id: "001-later" }),
+    item({ id: "002-blocked", state: "blocked", waitsOn: ["001-later"] }),
+    item({ id: "003-human", type: "human" }),
+    item({ id: "004-human-blocked", type: "human", state: "blocked", waitsOn: ["003-human"] }),
+    item({ id: "005-stopped" }),
+    item({ id: "006-back", state: "done" }),
+  ];
+  const run: RunLike = { state: "paused", steps: [{ issue: "005-stopped", title: "", state: "failed", note: "no" }, { issue: "006-back", title: "", state: "sent_back", sentBack: "Twice." }] };
+  const cols = placeIssues(items, run);
+  assert.equal(cols.done.length, 0);
+  const groups = backlogGroups(cols.backlog);
+  assert.deepEqual(groups.map((g) => [g.group, ids(g.cards)]), [
+    ["ready", ["006-back", "005-stopped", "001-later"]],
+    ["person", ["003-human"]],
+    ["blocked", ["002-blocked", "004-human-blocked"]],
+  ]);
+  assert.equal(groups[0].cards[0].sentBack, "Twice.");
+  assert.deepEqual(groups.map((g) => groupTitle(g.group)), ["Ready for an agent", "For you", "Blocked"]);
+  assert.deepEqual(backlogGroups([]), []);
+});
+
+// WFL-016: an issue done again is where its last step has it, and one opened again in the
+// project's backlog is where its file has it.
+test("an issue sent back follows its last step, then its file", () => {
+  const back = { issue: "001-a", title: "", state: "reopened", sentBack: "x" };
+  const items = [item({ id: "001-a" })];
+  assert.deepEqual(ids(placeIssues(items, { state: "running", steps: [back, { issue: "001-a", title: "", state: "working" }] }).working), ["001-a"]);
+  assert.deepEqual(ids(placeIssues(items, { state: "finished", steps: [back] }).backlog), ["001-a"]);
+});
+
+// OQ-066: once a run's branch is merged the project's own file decides, so an issue opened
+// again after its QA is back in Backlog; until then the run's word stands.
+test("an issue checked and opened again is back in Backlog", () => {
+  const run: RunLike = { state: "finished", steps: [{ issue: "001-a", title: "", state: "qa_done" }, { issue: "002-b", title: "", state: "qa" }] };
+  const items = [item({ id: "001-a" }), item({ id: "002-b" })];
+  assert.deepEqual(ids(placeIssues(items, run).done), ["001-a"]);
+  const cols = placeIssues(items, run, {}, true);
+  assert.deepEqual(ids(cols.backlog), ["001-a"]);
+  assert.deepEqual(ids(cols.review), ["002-b"]);
+});

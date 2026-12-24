@@ -298,14 +298,13 @@ button.issue-title:hover {
   font-size: calc(16rem / 14);
 }
 
-/* The Board's rows, one a project, scroll sideways together when the window is
-   narrower than four columns of cards, rather than squeeze them (GUI-016). */
+/* The Board's rows, one a project. */
 .board-lanes {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
   gap: 18px;
-  overflow-x: auto;
+  min-width: 0;
   padding-bottom: 6px;
 }
 
@@ -313,7 +312,7 @@ button.issue-title:hover {
   display: flex;
   flex: none;
   flex-direction: column;
-  min-width: calc(4 * 14rem + 3 * 12px + 24px);
+  min-width: 0;
   background: var(--bg-side);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
@@ -410,9 +409,12 @@ button.issue-title:hover {
   font-size: calc(12rem / 14);
 }
 
-/* Each column a faint well, as tall as the row, so the four read as columns. */
+/* Each column a faint well, as tall as the row, so the four read as columns. Where the
+   window is narrower than four of them, or an issue's panel is open, the columns scroll
+   sideways rather than squeeze, and the row's header stays in sight (GUI-016). */
 .board-lane-columns {
   display: grid;
+  overflow-x: auto;
   flex: 1 0 auto;
   grid-template-columns: repeat(4, minmax(14rem, 1fr));
   gap: 12px;
@@ -433,6 +435,86 @@ button.issue-title:hover {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
+}
+
+/* Backlog's groups: a quiet heading over each, lighter than the column's. */
+.board-group + .board-group {
+  margin-top: 14px;
+}
+
+.board-group h4 {
+  margin: 0 4px 6px;
+  font-size: calc(12rem / 14);
+  font-weight: var(--weight-text);
+  color: var(--muted);
+}
+
+/* What an ended run leaves to do: its branch to merge, with the way to do it. */
+.board-lane-merge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.board-lane-merge > span {
+  min-width: 0;
+}
+
+.ok.board-lane-status {
+  color: var(--ok);
+}
+
+/* Sending an issue back after QA (WFL-016): a line of its own among a card's actions. */
+.send-back {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.send-back textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+/* In a narrow card the two buttons wrap, not their words. */
+.send-back .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.send-back button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.issue-mark-sent-back {
+  color: var(--link);
+  font-weight: var(--weight-strong);
+}
+
+.issue-panel-actions {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 10px 0;
+}
+
+/* The issues a run is to do, in the start dialog: a long backlog scrolls in its box. */
+.afk-issues-list {
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.afk-issues-list label.row {
+  align-items: flex-start;
+}
+
+.afk-issues-list label.row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Adding an issue (GUI-016): the link at the Backlog heading's end, and its form, a card

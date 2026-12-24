@@ -42,20 +42,30 @@ blockedBy: [001-store-a-draft]
 ---
 ```
 
-Het **Bord** toont een rij voor elk vertrouwd project met een backlog, met een kaart voor elk issue in vier kolommen: **Backlog**, **In behandeling**, **In beoordeling** en **Klaar**. Een kaart toont de titel, het nummer, of een agent (AFK) of een mens het doet, en in Backlog waarop het wacht. Een issue dat de app niet kan lezen, telt als een voor een mens. Een project met een backlog-map dat nog niet wordt vertrouwd, toont een rij met de knop **Project vertrouwen**; er wordt niets uit de map gelezen tot het project wordt vertrouwd. Is er nergens een backlog, dan meldt het Bord dat en biedt het **Workflow starten…** aan. Een klik op een kaart opent het paneel ervan: de tekst van het issue, het bestand, waarop het wacht en wat het ophoudt, en de sessies die eraan werkten, die elk te openen zijn. Het paneel toont alleen; Escape sluit het. Het Bord toont alleen waar elk issue staat, op basis van het bestand en de run; kaarten worden niet met de hand verplaatst. **Issue toevoegen** bovenaan de kolom Backlog van een rij schrijft een nieuw issue (titel, AFK of mens, waarop het wacht en de tekst) als het volgende bestand van de backlog, en **Verwijderen** op een Backlog-kaart waar geen run aan werkt haalt het eruit; elk is een eigen commit, die de git-geschiedenis bewaart. Gewone sessies staan er niet op: die staan in de zijbalk.
+Het **Bord** toont een rij voor elk vertrouwd project met een backlog, met een kaart voor elk issue in vier kolommen: **Backlog**, **In behandeling**, **In beoordeling** en **Klaar**. Een kaart toont de titel, het nummer, of een agent (AFK) of een mens het doet, en waarop het wacht. **Backlog** noemt eerst wat **Klaar voor een agent** is, dan wat **Zelf te doen** is, dan wat **Geblokkeerd** is. Een issue dat de app niet kan lezen, telt als een voor een mens. Een project met een backlog-map dat nog niet wordt vertrouwd, toont een rij met de knop **Project vertrouwen**; er wordt niets uit de map gelezen tot het project wordt vertrouwd. Is er nergens een backlog, dan meldt het Bord dat en biedt het **Workflow starten…** aan. Waar elk issue staat, volgt uit het bestand en de run; kaarten worden niet met de hand verplaatst. Gewone sessies staan er niet op: die staan in de zijbalk.
+
+**Issue toevoegen** bovenaan de kolom Backlog van een rij schrijft een nieuw issue als het volgende bestand van de backlog. Een klik op een kaart opent het paneel ervan: de tekst van het issue, het bestand, waarop het wacht en wat het ophoudt, en de sessies die eraan werkten, die elk te openen zijn. Van daaruit kan:
+
+- **Hieraan werken…** opent een eigen sessie voor het issue; zo wordt een issue voor een mens gedaan. Het eerste bericht staat in het invoerveld om na te kijken.
+- **Als klaar markeren** of **Weer openen**.
+- **Bewerken** wijzigt de titel, wie het doet, waarop het wacht en de tekst.
+- **Verwijderen**, tenzij een ander open issue erop wacht.
+
+Elke wijziging is een eigen commit, die de git-geschiedenis bewaart. Zolang een run het issue heeft, of het deed op een branch die nog niet is samengevoegd, staan de knoppen uit en zegt het paneel waarom.
 
 Heeft een agent die aan een issue werkt een antwoord nodig, dan blijft de kaart in **In behandeling** met een duidelijke markering **Wacht op een beslissing**, en staat het verzoek, een goedkeuring of een vraag, op de kaart: het is daar te beantwoorden, of via **Bijbehorende sessie openen**. De kop van het Bord telt zulke issues, en een klik erop gaat naar het eerste.
 
-In **In beoordeling** staat een issue op **Agent beoordeelt** zolang de tweede agent het leest, en op **Klaar voor QA** wanneer de eigen QA aan de beurt is: de kaart toont het begin van het antwoord van de review, en **QA klaar** verplaatst hem naar **Klaar**. Stopt een run bij een issue, dan gaat het terug naar **Backlog** met een rode notitie over de reden, tot de volgende run start.
+In **In beoordeling** staat een issue op **Agent beoordeelt** zolang de tweede agent het leest, en op **Klaar voor QA** wanneer de eigen QA aan de beurt is: de kaart toont het begin van het antwoord van de review. **QA klaar** verplaatst hem naar **Klaar**; **Terugsturen…** laat het issue opnieuw doen, zie hieronder. Stopt een run bij een issue, dan gaat het terug naar **Backlog** met een rode notitie over de reden, tot de volgende run start.
 
-**Klaar** toont de laatste vijf issues van een project, de meest recent door een run afgeronde eerst; **Toon alle …** toont de rest. Het pijltje naast de naam van een project klapt de rij in, en die blijft ingeklapt, behalve dat een rij met een wachtend issue vanzelf opengaat. Met meerdere projecten toont de lijst in de kop er één of allemaal.
+**Klaar** toont de laatste vijf issues van een project, de nieuwste eerst; **Toon alle …** toont de rest. Het pijltje naast de naam van een project klapt de rij in, en die blijft ingeklapt, behalve dat een rij met een wachtend issue vanzelf opengaat. Met meerdere projecten toont de lijst in de kop er één of allemaal.
 
 **Afgeronde archiveren** verwijdert afgeronde issues, en PRD's waarvan alle issues zijn afgerond, in een eigen commit, zodat latere agents niet op het verkeerde been worden gezet door verouderde documenten. De Git-geschiedenis bewaart ze: `git log -- backlog/` toont ze en `git show` haalt er een terug.
 
 ## De AFK-issues uitvoeren
 
-**AFK-issues uitvoeren…** op het Bord, `/afk` of **AFK-issues uitvoeren: <project>** in het palet opent het dialoogvenster van de run. Dat toont het eerste issue, de profielen voor de issues en hun reviews, en de opdrachten die de run nodig zal hebben: de eigen Git-opdrachten en de tests en controles van het project.
+**AFK-issues uitvoeren…** op het Bord, `/afk` of **AFK-issues uitvoeren: <project>** in het palet opent het dialoogvenster van de run. Dat toont de te doen issues, de profielen daarvoor en voor hun reviews, en de opdrachten die de run nodig zal hebben: de eigen Git-opdrachten en de tests en controles van het project.
 
+- Issues die deze run moet overslaan zijn uit te vinken. Het venster zegt het als een aangevinkt issue wacht op een uitgevinkt issue.
 - **Toestaan voor de sessies van deze run** laat die opdrachten zonder vragen draaien, alleen in de sessies van de run. Al het andere vraagt nog steeds en wacht in **Vraagt aandacht** op een antwoord.
 - De run doet één issue tegelijk, elk in een nieuwe sessie, in een eigen Git-worktree en branch. De eigen checkout blijft zoals hij is. Hij kan er ook meerdere tegelijk doen; zie hieronder.
 - Een issue is klaar als het bestand `status: done` zegt. Dan commit de run wat er over is en beoordeelt een tweede agent het, voordat het volgende issue begint.
@@ -79,7 +89,12 @@ Staat **Issues tegelijk** in het dialoogvenster van de run boven 1, hoogstens op
 
 ## Het werk QA'en
 
-Elk afgerond issue wacht in **Vraagt aandacht** als **Klaar voor QA**, met het antwoord van de review. De wijziging uitproberen en dan op **QA klaar** klikken. Slagen de issues van de run, dan de branch samenvoegen vanuit het tabblad Diff van een van de sessies; bij een run met meerdere issues tegelijk is dat de sessie met de naam **AFK run: <project>**.
+Elk afgerond issue wacht in **Vraagt aandacht** als **Klaar voor QA**, met het antwoord van de review. De wijziging uitproberen en dan antwoorden op de kaart, in **Vraagt aandacht** of onder **Uitvoering tonen**:
+
+- **QA klaar** als het klopt.
+- **Terugsturen…** als het niet klopt, met wat er nog niet klopt. Dat komt aan het eind van het bestand van het issue, en een agent doet het opnieuw op de branch van de run, met een eigen review. Een beëindigde run gaat er weer voor verder. Is de worktree van de run weg en de branch samengevoegd, dan is het issue in plaats daarvan weer open in de backlog, voor de volgende run.
+
+Zijn alle issues van een beëindigde run gecontroleerd, dan biedt de rij op het Bord **Branch van de run samenvoegen** aan, in de branch waarop de checkout staat. Een merge met conflicten wordt teruggedraaid. Tot dan start er geen andere run in het project: die zou uitgaan van de checkout, zonder dat werk. **Sessie van de run openen** ernaast toont de wijzigingen op het tabblad Diff en biedt daar ook een pull request aan.
 
 ## Eigen werkstromen toevoegen
 

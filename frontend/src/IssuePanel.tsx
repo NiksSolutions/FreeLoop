@@ -1,31 +1,47 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { EngineService, type IssueDetail } from "./api.ts";
+import { EngineService, type IssueDetail, type NewIssue } from "./api.ts";
 import { issueCostLine, stepLabel } from "./afk.ts";
 import { laneTitle, shortId, since, type Lane } from "./board.ts";
+import { IssueForm } from "./IssueForms.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { typeLabel } from "./backlog.ts";
 import { t } from "./i18n.ts";
 
-// The Board's panel for one issue (GUI-016): read-only. Its text as Markdown, the file, what
-// it waits on and holds up, and the sessions that worked on it and reviewed it, each opening
-// that session. Nothing in it changes the issue: the Board only indicates, so there is no
-// Mark done and no Run this issue. The text is the agent's, untrusted, and goes through the
-// Markdown renderer, never as HTML.
+// The Board's panel for one issue (GUI-016). Its text as Markdown, the file, what it waits on
+// and holds up, and the sessions that worked on it and reviewed it, each opening that
+// session. An open issue can be worked on in a session of the user's own, and an issue can
+// be marked done or opened again, edited and deleted, each in a commit of its own (OQ-066),
+// unless a run has it: then the panel says why not. The text is the agent's, untrusted, and
+// goes through the Markdown renderer, never as HTML.
 export default function IssuePanel({
   root,
   workflowId,
   issueId,
   column,
+  standing,
+  others,
   onClose,
   onOpen,
+  onChanged,
+  onWorkOn,
+  onRemove,
   onError,
 }: {
   root: string;
   workflowId: string;
   issueId: string;
   column: Lane;
+  // How the project's run stands, with this issue and as a whole: the issue is read again
+  // when that moves, since it decides what may be changed.
+  standing: string;
+  // The backlog's other issues, for what this one waits on.
+  others: { id: string; title: string; status: string }[];
   onClose: () => void;
   onOpen: (sessionId: string) => void;
+  onChanged: () => void;
+  onWorkOn?: (issue: IssueDetail) => void;
+  // Deletes the issue once the user says yes, and says whether it did.
+  onRemove?: (issue: IssueDetail) => Promise<boolean>;
   onError: (err: unknown) => void;
 }) {
   const [detail, setDetail] = useState<IssueDetail | null>(null);
@@ -34,8 +50,13 @@ export default function IssuePanel({
     onError(err);
     onClose();
   });
+  // The issue as it was when its form was opened: saving over a file that changed since is
+  // refused, whatever the panel has read again in between.
+  const [editing, setEditing] = useState<IssueDetail | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Read again after each change the panel makes.
+  const [version, setVersion] = useState(0);
   useEffect(() => {
-    setDetail(null);
     let current = true;
     EngineService.IssueDetail(root, workflowId, issueId)
       .then((d) => current && setDetail(d))
@@ -46,7 +67,26 @@ export default function IssuePanel({
     return () => {
       current = false;
     };
-  }, [root, workflowId, issueId]);
+  }, [root, workflowId, issueId, column, standing, version]);
+  // A change to the issue's file; one that fails is said and leaves everything as it was.
+  const change = (p: Promise<unknown>) => {
+    setBusy(true);
+    return p
+      .then(() => {
+        setEditing(null);
+        onChanged();
+      })
+      .catch((err) => {
+        onError(err);
+        throw err;
+      })
+      .finally(() => {
+        setBusy(false);
+        setVersion((v) => v + 1);
+      });
+  };
+  const done = detail?.status === "done";
+  const locked = !!detail?.locked || busy;
   // The keyboard reaches the panel first, and Escape closes it.
   useEffect(() => {
     close.current?.focus();
@@ -89,9 +129,40 @@ export default function IssuePanel({
               {t("board.detail.blocks")}: {(detail.blocks ?? []).map(shortId).join(", ")}
             </p>
           )}
-          <div className="issue-panel-text">
-            <Markdown text={detail.text} />
-          </div>
+          {editing ? (
+            <IssueForm
+              initial={{ title: editing.title, type: editing.type, blockedBy: editing.blockedBy ?? [], body: editing.text }}
+              others={others.filter((o) => o.status !== "done" || (editing.blockedBy ?? []).includes(o.id))}
+              submit={t("common.save")}
+              onSubmit={(n: NewIssue) => change(EngineService.EditIssue(root, workflowId, editing.id, editing.version, n))}
+              onCancel={() => setEditing(null)}
+            />
+          ) : (
+            <>
+              <div className="row issue-panel-actions" role="group" aria-label={t("board.detail.actions")}>
+                {!done && onWorkOn && (
+                  <button className="primary" disabled={locked} title={t("board.detail.workOnTitle")} onClick={() => onWorkOn(detail)}>
+                    {t("board.detail.workOn")}
+                  </button>
+                )}
+                <button disabled={locked} onClick={() => change(EngineService.SetIssueDone(root, workflowId, detail.id, detail.version, !done)).catch(() => {})}>
+                  {t(done ? "board.detail.reopen" : "board.detail.markDone")}
+                </button>
+                <button disabled={locked} onClick={() => setEditing(detail)}>
+                  {t("board.detail.edit")}
+                </button>
+                {!done && onRemove && (
+                  <button disabled={locked} onClick={() => onRemove(detail).then((gone) => gone && onClose())}>
+                    {t("board.remove")}
+                  </button>
+                )}
+              </div>
+              {detail.locked && <p className="muted issue-panel-locked">{t("board.detail.locked", { reason: detail.locked })}</p>}
+              <div className="issue-panel-text">
+                <Markdown text={detail.text} />
+              </div>
+            </>
+          )}
           <h4>{t("board.detail.sessions")}</h4>
           {detail.cost && <p className="muted issue-panel-cost">{issueCostLine(detail.cost)}</p>}
           {(detail.sessions ?? []).length === 0 && <p className="muted">{t("board.detail.noSessions")}</p>}

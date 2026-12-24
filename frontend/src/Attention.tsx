@@ -12,6 +12,7 @@ import { DiffLines } from "./ToolView.tsx";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { basename } from "./paths.ts";
 import { PathText } from "./PathText.tsx";
+import { SendBack } from "./IssueForms.tsx";
 import { t } from "./i18n.ts";
 
 // Attention is the list of every session that needs the user, across
@@ -94,6 +95,18 @@ export default function Attention({ items, onOpen, onContinued, onChanged, onErr
               >
                 {t("attention.qaFinished")}
               </button>
+              <SendBack
+                title={it.qa.title}
+                before={it.qa.sentBack}
+                onSend={(note) =>
+                  EngineService.SendBack(it.qa!.runId, it.qa!.issue, note)
+                    .then(onChanged)
+                    .catch((err) => {
+                      onError(err);
+                      throw err;
+                    })
+                }
+              />
             </p>
           </section>
         ) : (

@@ -42,20 +42,30 @@ blockedBy: [001-store-a-draft]
 ---
 ```
 
-Das **Board** zeigt eine Zeile für jedes vertrauenswürdige Projekt mit Backlog, mit einer Karte für jedes Issue in vier Spalten: **Backlog**, **In Arbeit**, **In Prüfung** und **Erledigt**. Eine Karte zeigt Titel, Nummer, ob ein Agent (AFK) oder ein Mensch sie erledigt, und im Backlog, worauf sie wartet. Ein Issue, das die App nicht lesen kann, zählt als eines für einen Menschen. Ein Projekt mit Backlog-Ordner, dem noch nicht vertraut wird, zeigt eine Zeile mit der Schaltfläche **Projekt vertrauen**; aus seinem Ordner wird nichts gelesen, bis ihm vertraut wird. Gibt es nirgends ein Backlog, sagt das Board das und bietet **Workflow starten…** an. Ein Klick auf eine Karte öffnet ihren Bereich: den Text des Issues, seine Datei, worauf es wartet und was es aufhält, und die Sitzungen, die daran gearbeitet haben; jede davon lässt sich öffnen. Der Bereich zeigt nur; Escape schließt ihn. Das Board zeigt nur, wo jedes Issue steht, nach seiner Datei und dem Lauf; Karten werden nicht von Hand verschoben. **Issue hinzufügen** oben in der Spalte Backlog einer Zeile schreibt ein neues Issue (Titel, AFK oder Mensch, worauf es wartet, und sein Text) als nächste Datei des Backlogs, und **Löschen** auf einer Backlog-Karte, an der kein Lauf arbeitet, nimmt es heraus; beides ist ein eigener Commit, den die Git-Historie behält. Gewöhnliche Sitzungen sind nicht darauf: Sie stehen in der Seitenleiste.
+Das **Board** zeigt eine Zeile für jedes vertrauenswürdige Projekt mit Backlog, mit einer Karte für jedes Issue in vier Spalten: **Backlog**, **In Arbeit**, **In Prüfung** und **Erledigt**. Eine Karte zeigt Titel, Nummer, ob ein Agent (AFK) oder ein Mensch sie erledigt, und worauf sie wartet. Das **Backlog** nennt zuerst, was **Bereit für einen Agenten** ist, dann, was **Von Hand zu erledigen** ist, dann, was **Blockiert** ist. Ein Issue, das die App nicht lesen kann, zählt als eines für einen Menschen. Ein Projekt mit Backlog-Ordner, dem noch nicht vertraut wird, zeigt eine Zeile mit der Schaltfläche **Projekt vertrauen**; aus seinem Ordner wird nichts gelesen, bis ihm vertraut wird. Gibt es nirgends ein Backlog, sagt das Board das und bietet **Workflow starten…** an. Wo jedes Issue steht, ergibt sich aus seiner Datei und dem Lauf; Karten werden nicht von Hand verschoben. Gewöhnliche Sitzungen sind nicht darauf: Sie stehen in der Seitenleiste.
+
+**Issue hinzufügen** oben in der Spalte Backlog einer Zeile schreibt ein neues Issue als nächste Datei des Backlogs. Ein Klick auf eine Karte öffnet ihren Bereich: den Text des Issues, seine Datei, worauf es wartet und was es aufhält, und die Sitzungen, die daran gearbeitet haben; jede davon lässt sich öffnen. Von dort aus geht:
+
+- **Daran arbeiten…** öffnet eine eigene Sitzung zu dem Issue; so wird ein Issue für einen Menschen erledigt. Ihre erste Nachricht steht zum Durchsehen im Eingabefeld.
+- **Als erledigt markieren** oder **Wieder öffnen**.
+- **Bearbeiten** ändert Titel, wer es erledigt, worauf es wartet, und den Text.
+- **Löschen**, sofern kein anderes offenes Issue darauf wartet.
+
+Jede Änderung ist ein eigener Commit, den die Git-Historie behält. Solange ein Lauf das Issue hat oder es in einem noch nicht zusammengeführten Branch erledigt hat, sind die Schaltflächen aus, und der Bereich sagt, warum.
 
 Braucht ein Agent, der an einem Issue arbeitet, eine Antwort, bleibt seine Karte in **In Arbeit** mit einer deutlichen Markierung **Wartet auf eine Entscheidung**, und die Anfrage, eine Freigabe oder eine Frage, steht auf der Karte: Sie lässt sich dort beantworten, oder mit **Zugehörige Sitzung öffnen**. Der Kopf des Boards zählt solche Issues, und ein Klick darauf führt zum ersten.
 
-In **In Prüfung** steht ein Issue auf **Agent prüft**, solange der zweite Agent es liest, und auf **Bereit für die QA**, wenn die eigene Prüfung dran ist: Die Karte zeigt den Anfang der Antwort aus dem Review, und **QA erledigt** verschiebt sie nach **Erledigt**. Hält ein Lauf bei einem Issue an, geht es mit einem roten Hinweis auf den Grund zurück ins **Backlog**, bis der nächste Lauf startet.
+In **In Prüfung** steht ein Issue auf **Agent prüft**, solange der zweite Agent es liest, und auf **Bereit für die QA**, wenn die eigene Prüfung dran ist: Die Karte zeigt den Anfang der Antwort aus dem Review. **QA erledigt** verschiebt sie nach **Erledigt**; **Zurückgeben…** lässt das Issue noch einmal erledigen, siehe unten. Hält ein Lauf bei einem Issue an, geht es mit einem roten Hinweis auf den Grund zurück ins **Backlog**, bis der nächste Lauf startet.
 
-**Erledigt** zeigt die letzten fünf Issues eines Projekts, die zuletzt von einem Lauf abgeschlossenen zuerst; **Alle … zeigen** zeigt den Rest. Der Pfeil neben dem Projektnamen klappt seine Zeile ein, und sie bleibt eingeklappt, nur eine Zeile mit einem wartenden Issue öffnet sich von selbst. Bei mehreren Projekten zeigt die Liste im Kopf eines davon oder alle.
+**Erledigt** zeigt die letzten fünf Issues eines Projekts, die neuesten zuerst; **Alle … zeigen** zeigt den Rest. Der Pfeil neben dem Projektnamen klappt seine Zeile ein, und sie bleibt eingeklappt, nur eine Zeile mit einem wartenden Issue öffnet sich von selbst. Bei mehreren Projekten zeigt die Liste im Kopf eines davon oder alle.
 
 **Erledigte archivieren** entfernt erledigte Issues und PRDs, deren Issues alle erledigt sind, in einem eigenen Commit, damit spätere Agenten nicht von veralteten Dokumenten in die Irre geführt werden. Die Git-Historie behält sie: `git log -- backlog/` listet sie auf, und `git show` holt eines zurück.
 
 ## Die AFK-Issues ausführen
 
-**AFK-Issues ausführen…** auf dem Board, `/afk` oder **AFK-Issues ausführen: <Projekt>** in der Palette öffnet den Dialog für den Lauf. Er zeigt das erste Issue, die Profile für die Issues und ihre Reviews und die Befehle, die der Lauf brauchen wird: seine eigenen Git-Befehle und die Tests und Prüfungen des Projekts.
+**AFK-Issues ausführen…** auf dem Board, `/afk` oder **AFK-Issues ausführen: <Projekt>** in der Palette öffnet den Dialog für den Lauf. Er zeigt die zu erledigenden Issues, die Profile für sie und ihre Reviews und die Befehle, die der Lauf brauchen wird: seine eigenen Git-Befehle und die Tests und Prüfungen des Projekts.
 
+- Issues, die dieser Lauf auslassen soll, lassen sich abwählen. Der Dialog sagt, wenn ein ausgewähltes auf ein abgewähltes wartet.
 - **Für die Sitzungen dieses Laufs erlauben** lässt diese Befehle ohne Rückfrage laufen, nur in den Sitzungen des Laufs. Alles andere fragt weiterhin und wartet in **Braucht Aufmerksamkeit** auf eine Antwort.
 - Der Lauf bearbeitet ein Issue nach dem anderen, jedes in einer neuen Sitzung, in einem eigenen Git-Worktree und Branch. Der eigene Checkout bleibt, wie er ist. Er kann auch mehrere gleichzeitig bearbeiten; siehe unten.
 - Ein Issue ist erledigt, wenn seine Datei `status: done` sagt. Dann committet der Lauf, was übrig ist, und ein zweiter Agent prüft es, bevor das nächste Issue beginnt.
@@ -79,7 +89,12 @@ Steht **Issues gleichzeitig** im Dialog des Laufs über 1, höchstens bei **Glei
 
 ## Das Ergebnis per QA prüfen
 
-Jedes fertige Issue wartet in **Braucht Aufmerksamkeit** als **Bereit für QA**, mit der Antwort aus dem Review. Die Änderung ausprobieren, dann auf **QA erledigt** klicken. Bestehen die Issues des Laufs, seinen Branch im Tab „Diff“ einer seiner Sitzungen zusammenführen; bei einem Lauf mit mehreren Issues gleichzeitig ist das die Sitzung namens **AFK run: <Projekt>**.
+Jedes fertige Issue wartet in **Braucht Aufmerksamkeit** als **Bereit für QA**, mit der Antwort aus dem Review. Die Änderung ausprobieren und dann auf der Karte, in **Braucht Aufmerksamkeit** oder unter **Lauf anzeigen** antworten:
+
+- **QA erledigt**, wenn alles stimmt.
+- **Zurückgeben…**, wenn nicht, mit dem, was noch nicht stimmt. Das kommt ans Ende der Datei des Issues, und ein Agent erledigt es noch einmal im Branch des Laufs, mit einem eigenen Review. Ein beendeter Lauf geht dafür weiter. Ist der Worktree des Laufs weg und sein Branch zusammengeführt, ist das Issue stattdessen wieder im Backlog offen, für den nächsten Lauf.
+
+Sind alle Issues eines beendeten Laufs geprüft, bietet seine Zeile auf dem Board **Branch des Laufs zusammenführen** an, und zwar in den Branch, auf dem der Checkout steht. Ein Merge mit Konflikten wird rückgängig gemacht. Bis dahin startet in dem Projekt kein weiterer Lauf: Er würde vom Checkout ausgehen, ohne diese Arbeit. **Sitzung des Laufs öffnen** daneben zeigt die Änderungen im Tab „Diff“ und bietet dort auch einen Pull Request an.
 
 ## Eigene hinzufügen
 

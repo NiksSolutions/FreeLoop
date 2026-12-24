@@ -2863,13 +2863,21 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   await until("the plan", () => dialog.textContent.includes("First:"), 8000);
   // A modal dialog holds the focus (NFR-A11Y-002): its first control once the plan is
   // read, and Tab from its last control goes round to the first.
-  const first = await until("the focus on its first control", () => document.activeElement?.tagName === "SELECT" && dialog.contains(document.activeElement) && document.activeElement, 4000).catch(() => null);
+  const first = await until("the focus on its first control", () => ["INPUT", "SELECT"].includes(document.activeElement?.tagName) && dialog.contains(document.activeElement) && document.activeElement, 4000).catch(() => null);
   check("the run's dialog takes the focus", !!first, document.activeElement?.outerHTML.slice(0, 80));
   const cancel = all("button", dialog).at(-1);
   cancel.focus();
   cancel.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
   check("Tab stays in the dialog", !!first && document.activeElement === first, document.activeElement?.outerHTML.slice(0, 80));
   check("the dialog says what it does first", dialog.textContent.includes("First slice"), dialog.textContent.slice(0, 160));
+  // The issues to do, all ticked; one whose blocker is unticked would be left (WFL-005).
+  const tick = (n) => all(".afk-issues label", dialog).find((l) => l.textContent.trim().startsWith(n));
+  check("the dialog lists the issues to do, all ticked", all(".afk-issues label", dialog).length === 2 && all(".afk-issues input", dialog).every((i) => i.checked) && dialog.querySelector(".afk-issues legend").textContent === "Issues to do (2 of 2)", dialog.querySelector(".afk-issues")?.textContent);
+  tick("001").querySelector("input").click();
+  const alone = await until("the second alone", () => tick("002").textContent.includes("will be left") && tick("002"), 4000).catch(() => null);
+  check("an issue whose blocker is unticked would be left, and nothing starts", !!alone && alone.textContent.includes("it waits on 001") && dialog.textContent.includes("None of these is ready") && withText("button", "Start the run", dialog).disabled, dialog.querySelector(".afk-issues")?.textContent);
+  withText("button", "All", dialog).click();
+  await until("both ticked again", () => all(".afk-issues input", dialog).every((i) => i.checked), 4000);
   check("the dialog offers the run's commands", dialog.textContent.includes("git commit *"), dialog.textContent.slice(0, 300));
   const queuePaused = dialog.textContent.includes("Starting sessions is paused");
   const afkProfile = all("label", dialog).find((l) => l.textContent.startsWith("Profile for the issues"))?.querySelector("select");
@@ -3036,7 +3044,7 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   // Both issues are done and reviewed, and wait for the user's QA: In review.
   await until("both issues in review", () => column(issueCard("001")) === "In review" && column(issueCard("002")) === "In review", 15000);
   check("the finished issues wait in review", column(issueCard("001")) === "In review" && column(issueCard("002")) === "In review", `${column(issueCard("001"))}, ${column(issueCard("002"))}`);
-  // Clicking a card opens a read-only panel: the issue's text, its file, what it waits on, and the
+  // Clicking a card opens its panel: the issue's text, its file, what it waits on, and the
   // sessions that did it and reviewed it, each opening that session (GUI-016).
   issueCard("002").querySelector(".issue-title").click();
   const panel = await until("the issue's panel", () => document.querySelector(".issue-panel"), 8000);
@@ -3044,7 +3052,9 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   check("the panel has the issue's text, its file and what it waits on", panel.querySelector("h3")?.textContent === "Second slice" && panel.textContent.includes("backlog/issues/002-second-slice.md") && /Waits on: 001/.test(panel.textContent), panel.textContent.slice(0, 160));
   check("the panel says what the issue cost, and its commit", /^Cost unpriced on .+ · commit [0-9a-f]{7}$/.test(panel.querySelector(".issue-panel-cost")?.textContent ?? ""), panel.querySelector(".issue-panel-cost")?.textContent);
   check("the panel lists the session and the review, each opening its session", all(".issue-panel-sessions li", panel).length === 2 && /AFK 002/.test(panel.textContent) && /Review: 002/.test(panel.textContent) && all(".issue-panel-sessions button", panel).length === 2, all(".issue-panel-sessions li", panel).map((l) => l.textContent).join(" | "));
-  check("the panel changes nothing: its only buttons close it and open sessions", all("button", panel).every((b) => b.getAttribute("aria-label") === "Close" || b.closest(".issue-panel-sessions")), all("button", panel).map((b) => b.textContent || b.getAttribute("aria-label")).join(" | "));
+  // Its work is on the run's branch, so its file in the project is not to be changed yet.
+  const actions = all(".issue-panel-actions button", panel);
+  check("the panel changes nothing of an issue whose work is not merged, and says why", actions.length === 4 && actions.every((b) => b.disabled) && /not merged yet; merge that branch first/.test(panel.querySelector(".issue-panel-locked")?.textContent ?? ""), `${actions.map((b) => `${b.textContent} ${b.disabled}`).join(" | ")}: ${panel.querySelector(".issue-panel-locked")?.textContent}`);
   check("the keyboard reaches the panel first", document.activeElement === panel.querySelector('button[aria-label="Close"]'), document.activeElement?.outerHTML.slice(0, 80));
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -3055,17 +3065,19 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   document.querySelector('.issue-panel button[aria-label="Close"]').click();
   await until("the panel closed by its button", () => !document.querySelector(".issue-panel"), 4000);
   check("the close button closes it", !document.querySelector(".issue-panel"));
-  // Nothing in a card is wider than the card, and in a narrow window the row scrolls
-  // sideways instead of squeezing its columns.
+  // Nothing in a card is wider than the card, and in a narrow window the row's columns
+  // scroll sideways instead of being squeezed, under a header that stays in sight.
   const wide = cards().filter((c) => c.scrollWidth > c.clientWidth + 1 || all("*", c).some((e) => e.getBoundingClientRect().right > c.getBoundingClientRect().right + 1));
   check("no card holds anything wider than itself", wide.length === 0, wide.map((c) => c.getAttribute("aria-label")).join(", "));
   const page = document.querySelector(".board-page");
-  const lanes = document.querySelector(".board-lanes");
+  const lanes = laneEl().querySelector(".board-lane-columns");
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   page.style.maxWidth = "640px";
   await sleep(150);
   const narrowest = Math.min(...all(".board-col", laneEl()).map((c) => c.getBoundingClientRect().width));
-  check("in a narrow window the Board scrolls sideways", lanes.scrollWidth > lanes.clientWidth + 1, `${lanes.scrollWidth} vs ${lanes.clientWidth}`);
+  const runButton = withText("button", "Run AFK issues…", laneEl());
+  check("in a narrow window the row's buttons stay in sight", runButton.getBoundingClientRect().right <= page.getBoundingClientRect().right + 1, `${runButton.getBoundingClientRect().right} in ${page.getBoundingClientRect().right}`);
+  check("in a narrow window the row's columns scroll sideways", lanes.scrollWidth > lanes.clientWidth + 1, `${lanes.scrollWidth} vs ${lanes.clientWidth}`);
   check("and its columns keep their width", narrowest >= 13 * rem, `${Math.round(narrowest)} px, a rem is ${rem}`);
   check("and no card holds anything wider than itself", cards().every((c) => c.scrollWidth <= c.clientWidth + 1), "");
   page.style.maxWidth = "";
@@ -3097,6 +3109,55 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   (await until("Needs attention", () => document.querySelector(".attention-link"), 8000)).click();
   await until("one left for QA", () => qa().length === 1, 10000);
   check("QA done on the Board takes the issue off Needs attention", qa().length === 1 && qa()[0].textContent.includes("Second slice"), qa().map((q) => q.textContent.slice(0, 60)).join(" | "));
+
+  // WFL-016: sent back with a note, the issue is done again on the run's branch by another
+  // session and is back for QA; then the run's branch is merged from the Board.
+  named(".footer-links button", "Board").click();
+  await until("the Board again", () => issueCard("002")?.querySelector(".issue-mark-qa"), 8000);
+  const toMerge = () => laneEl()?.querySelector(".board-lane-merge")?.textContent ?? "";
+  check("the row says what is left to check before its branch is merged", /^1 issue to check before \S+ is merged\./.test(toMerge()) && !withText("button", "Merge the run's branch", laneEl()), toMerge());
+  withText("button", "Send back…", issueCard("002")).click();
+  const back = await until("the form", () => issueCard("002").querySelector(".send-back"), 4000);
+  check("an issue is not sent back without a word on why", withText("button", "Send back", back).disabled);
+  const note = back.querySelector("textarea");
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(note, "The heading is missing.");
+  note.dispatchEvent(new Event("input", { bubbles: true }));
+  await until("the button", () => !withText("button", "Send back", back).disabled, 4000);
+  withText("button", "Send back", back).click();
+  await until("the issue taken up again", () => issueCard("002") && column(issueCard("002")) !== "In review", 30000);
+  check("an issue sent back leaves In review", ["Backlog", "Working"].includes(column(issueCard("002"))), column(issueCard("002")));
+  await until("ready for QA again", () => {
+    // The issue's text has its session ask the user something first, now as before.
+    if (issueCard("002")?.classList.contains("issue-needs")) withText("button", "Skip", issueCard("002"))?.click();
+    return issueCard("002")?.querySelector(".issue-mark-qa");
+  }, 90000);
+  issueCard("002").querySelector(".issue-title").click();
+  const twice = await until("the panel with both rounds", () => all(".issue-panel-sessions li").length === 4 && document.querySelector(".issue-panel"), 8000).catch(() => document.querySelector(".issue-panel"));
+  check("the panel lists the sessions of both rounds", all(".issue-panel-sessions li", twice).length === 4 && /AFK 002-second-slice \(2\)/.test(twice.textContent), all(".issue-panel-sessions li", twice).map((l) => l.textContent).join(" | "));
+  twice.querySelector('button[aria-label="Close"]').click();
+  withText(".backlog-run-details", "Show the run", laneEl()).click();
+  const rounds = await until("the run view", () => document.querySelector(".afk-run-view"), 8000);
+  check("the run view shows the issue sent back, with what was wrong", all(".afk-run-step", rounds).length === 3 && rounds.textContent.includes("You wrote: The heading is missing."), all(".afk-run-step", rounds).map((s) => s.textContent.slice(0, 80)).join(" | "));
+  withText("button", "Close", rounds).click();
+  await until("the run view closed", () => !document.querySelector(".afk-run-view"), 4000);
+  withText("button", "QA done", issueCard("002")).click();
+  const mergeButton = await until("the way to merge", () => withText("button", "Merge the run's branch", laneEl()), 15000);
+  check("with everything checked the row offers to merge the run's branch", toMerge().startsWith("Everything is checked."), toMerge());
+  // Merging asks first. A served build has no native dialogs, so this answers that call.
+  let asked = 0;
+  const real = window.fetch;
+  window.fetch = (u, o) => {
+    if (decodeURIComponent(`${u}${o?.body ?? ""}`).includes("into the branch workflow's checkout is on")) {
+      asked++;
+      return Promise.resolve(new Response(JSON.stringify("OK"), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }
+    return real(u, o);
+  };
+  mergeButton.click();
+  const said = await until("the merge", () => laneEl()?.querySelector(".ok.board-lane-status")?.textContent, 20000).catch(() => "");
+  window.fetch = real;
+  check("the run's branch is merged once the user says yes", asked === 1 && /^Merged \S+ into \S+\.$/.test(said), `asked ${asked} times; ${said}; ${withText("*", "uncommitted")?.textContent?.slice(0, 200) ?? ""}`);
+  check("both issues are done, and nothing is left to merge", column(issueCard("001")) === "Done" && column(issueCard("002")) === "Done" && !laneEl().querySelector(".board-lane-merge"));
 });
 
 // SKL-002, SKL-007: what a skill's Test… opens takes a line of its own under the skill,
@@ -3133,14 +3194,11 @@ await step("the Board's rows collapse, a filter picks a project, and Done is cap
   await until("both rows", () => rowOf("pile") && rowOf("workflow") && !rowOf("pile").classList.contains("board-lane-untrusted"), 20000);
   check("trusting a project from its row fills the row in", all(".board-col", rowOf("pile")).length === 4);
   const doneCards = () => all(".board-col-done .backlog-card", rowOf("pile"));
+  check("Done starts with the newest", doneCards()[0]?.textContent.includes("Finished issue 7"), doneCards().map((c) => c.querySelector(".issue-title")?.textContent).join(" | "));
   check("Done shows five of seven finished issues, with Show all", doneCards().length === 5 && !!withText("button", "Show all 7", rowOf("pile")), `${doneCards().length} cards`);
   withText("button", "Show all 7", rowOf("pile")).click();
   await until("all seven", () => doneCards().length === 7, 4000);
   check("Show all shows them all", doneCards().length === 7 && !!withText("button", "Show fewer", rowOf("pile")));
-  withText("button", "Show fewer", rowOf("pile")).click();
-  await until("five again", () => doneCards().length === 5, 4000);
-  check("and Show fewer goes back to five", doneCards().length === 5);
-
   // An issue no run touched: its text, no session yet, and markup in it stays text.
   withText(".issue-title", "Finished issue 1", rowOf("pile")).click();
   const bare = await until("the finished issue's panel", () => document.querySelector(".issue-panel-text")?.textContent.includes("Done.") && document.querySelector(".issue-panel"), 8000);
@@ -3149,6 +3207,9 @@ await step("the Board's rows collapse, a filter picks a project, and Done is cap
   check("markup in an issue's text is shown as text and never runs", !window.pwned && !bare.querySelector("img") && bare.querySelector(".issue-panel-text").textContent.includes("<img"), bare.querySelector(".issue-panel-text").innerHTML.slice(0, 160));
   bare.querySelector('button[aria-label="Close"]').click();
   await until("closed", () => !document.querySelector(".issue-panel"), 4000);
+  withText("button", "Show fewer", rowOf("pile")).click();
+  await until("five again", () => doneCards().length === 5, 4000);
+  check("and Show fewer goes back to five", doneCards().length === 5);
 
   // A row collapses: its columns go, its header and counts stay, and it stays so.
   named("button", "Collapse pile", rowOf("pile")).click();
@@ -3192,6 +3253,8 @@ await step("a run works on two issues at once and merges them", async () => {
   const card = (n) => all(".backlog-card", row() ?? document).find((c) => c.getAttribute("aria-label")?.startsWith(`${n}:`));
   const column = (c) => c?.closest(".board-col")?.getAttribute("aria-label");
   const mark = (c) => all(".issue-mark", c ?? document).map((m) => m.textContent).join("|");
+  const groups = all(".board-group h4", row()).map((h) => h.textContent);
+  check("the backlog says how many are ready for an agent", groups.join("|") === "Ready for an agent 2", groups.join("|"));
   check("both open issues are in Backlog, neither waiting on the other", column(card("008")) === "Backlog" && column(card("009")) === "Backlog" && !card("009").textContent.includes("after"), `${column(card("008"))}, ${column(card("009"))}`);
 
   withText("button", "Run AFK issues…", row()).click();
@@ -3277,7 +3340,7 @@ await step("a run works on two issues at once and merges them", async () => {
 // opened the Diff tab on changed files, so nothing saw it.
 // GUI-016: an issue is added to a row's Backlog and deleted from it on the Board, each
 // in a commit of the project's, so the row never says its backlog is uncommitted.
-await step("the Board adds an issue to a row's Backlog and deletes it", async () => {
+await step("the Board adds an issue, and its panel edits, marks and deletes it", async () => {
   named(".footer-links button", "Board").click();
   const rowOf = (name) => document.querySelector(`.board-lane[aria-label="Backlog of ${name}"]`);
   const lane = await until("the pile row", () => rowOf("pile"), 15000);
@@ -3295,6 +3358,37 @@ await step("the Board adds an issue to a row's Backlog and deletes it", async ()
   const card = await until("the new card in Backlog", added, 15000);
   check("an added issue is a card in Backlog, and the form closes", !!card && !rowOf("pile").querySelector(".board-add"));
   check("it was committed: the row does not say otherwise", !rowOf("pile").querySelector(".board-lane-title").textContent.includes("not committed"), rowOf("pile").querySelector(".board-lane-title").textContent);
+  // Its panel edits it, marks it done and opens it again, each a commit (OQ-066).
+  const setValue = (el, value) => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const panel = () => document.querySelector(".issue-panel");
+  const act = (label) => withText(".issue-panel-actions button", label, panel() ?? document);
+  const ready = (label) => until(label, () => act(label) && !act(label).disabled && act(label), 8000);
+  card.querySelector(".issue-title").click();
+  (await ready("Edit")).click();
+  const edit = await until("the edit form", () => panel().querySelector(".board-add"), 4000);
+  setValue(edit.querySelector('input[aria-label="Title"]'), "Check edited issue");
+  setValue(edit.querySelector("textarea"), "## What\nEdited on the Board.");
+  await sleep(50);
+  withText("button", "Save", edit).click();
+  await until("the edited issue", () => panel()?.querySelector("h3")?.textContent === "Check edited issue" && panel().querySelector(".issue-panel-text"), 10000).catch(() => {});
+  check("an issue is edited in its panel", panel()?.querySelector("h3")?.textContent === "Check edited issue" && panel().querySelector(".issue-panel-text")?.textContent.includes("Edited on the Board."), panel()?.textContent.slice(0, 200));
+  const edited = () => all(".backlog-card", rowOf("pile") ?? document).find((c) => c.textContent.includes("Check edited issue"));
+  const lane2 = () => edited()?.closest(".board-col")?.getAttribute("aria-label");
+  (await ready("Mark done")).click();
+  await until("the issue in Done", () => lane2() === "Done", 10000).catch(() => {});
+  check("an issue marked done is in Done, and says so", lane2() === "Done" && !!(await ready("Open it again")), `${lane2()}`);
+  act("Open it again").click();
+  await until("the issue in Backlog", () => lane2() === "Backlog", 10000).catch(() => {});
+  check("and opened again it is back in Backlog", lane2() === "Backlog", `${lane2()}`);
+  // Working on it opens the new-session form for its project, titled and with a message.
+  (await ready("Work on this…")).click();
+  const form2 = await until("the new-session form", () => all("input").find((i) => /^\d+ Check edited issue$/.test(i.value)), 8000).catch(() => null);
+  check("working on an issue opens a new session on it, not yet sent", !!form2, form2?.value);
+  named(".footer-links button", "Board").click();
+  (await until("the edited card", edited, 8000)).querySelector(".issue-title").click();
   // Deleting asks first. A served build has no native dialogs, so this answers that call.
   let asked = 0;
   const real = window.fetch;
@@ -3305,10 +3399,11 @@ await step("the Board adds an issue to a row's Backlog and deletes it", async ()
     }
     return real(u, o);
   };
-  named("button", "Delete Check added issue", card).click();
-  await until("the card gone", () => !added(), 15000).catch(() => {});
+  (await ready("Delete")).click();
+  await until("the card gone", () => !edited() && !panel(), 15000).catch(() => {});
   window.fetch = real;
-  check("deleting asks first, then the card is gone", asked === 1 && !added(), `asked ${asked} times`);
+  check("deleting asks first, then the card and its panel are gone", asked === 1 && !edited() && !panel(), `asked ${asked} times`);
+  check("every change was committed", !rowOf("pile").querySelector(".board-lane-title").textContent.includes("not committed"), rowOf("pile").querySelector(".board-lane-title").textContent);
 });
 
 await step("the Diff tab draws a trusted project's changed files", async () => {
