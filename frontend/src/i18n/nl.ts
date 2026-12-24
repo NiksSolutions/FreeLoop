@@ -262,6 +262,13 @@ export const nl = translationOf<typeof en>()({
   "prices.cacheWrite1h": "Schrijven (1 uur)",
   "prices.anyProvider": "Alle",
   "prices.add": "Prijs toevoegen",
+  "prices.update": "Prijzen bijwerken",
+  "prices.updating": "Bijwerken…",
+  "prices.updateNote":
+    "Haalt de catalogusprijzen van vandaag van Anthropic, OpenAI en Google op uit de openbare prijslijst die LiteLLM op GitHub bijhoudt. Alleen het verzoek wordt verstuurd, en alleen bij een klik. Een gewijzigde prijs geldt vanaf vandaag; eerder gebruik houdt zijn prijs.",
+  "prices.updatedNothing": "De prijzen waren actueel.",
+  "prices.updatedChanged": { one: "{count} prijs gewijzigd: {names}.", other: "{count} prijzen gewijzigd: {names}." },
+  "prices.updatedAdded": { one: "{count} model toegevoegd.", other: "{count} modellen toegevoegd." },
   "prices.listTitle": "Catalogusprijzen",
 
   "usage.none": "Geen modelaanroepen in de afgelopen 30 dagen.",

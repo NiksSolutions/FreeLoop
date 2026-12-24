@@ -260,6 +260,13 @@ export const en = {
   "prices.cacheWrite1h": "1-hour write",
   "prices.anyProvider": "Any",
   "prices.add": "Add a price",
+  "prices.update": "Update prices",
+  "prices.updating": "Updating…",
+  "prices.updateNote":
+    "Fetches today's list prices of Anthropic, OpenAI and Google from the public price list LiteLLM keeps on GitHub. Nothing is sent but the request, and only when you click. A changed price holds from today; earlier usage keeps the price it had.",
+  "prices.updatedNothing": "The prices were up to date.",
+  "prices.updatedChanged": { one: "{count} price changed: {names}.", other: "{count} prices changed: {names}." },
+  "prices.updatedAdded": { one: "{count} model added.", other: "{count} models added." },
   "prices.listTitle": "List prices",
 
   "usage.none": "No model calls in the last 30 days.",

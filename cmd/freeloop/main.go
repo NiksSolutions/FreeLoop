@@ -147,6 +147,8 @@ func main() {
 		DataDir:     dataDir, Secrets: keys, Confiner: thisPlatform.Confiner, ProcessStarted: thisPlatform.ProcessStarted, GroupMembers: thisPlatform.GroupMembers, EditorArgv: thisPlatform.EditorArgv, PDFArgv: thisPlatform.PDFArgv, FolderArgv: thisPlatform.FolderArgv, SystemInfo: thisPlatform.SystemInfo, UpdateKind: thisPlatform.UpdateKind, ApplyUpdate: thisPlatform.ApplyUpdate, Dev: devEnv("FREELOOP_DEV") == "1", ScriptedVoice: devEnv("FREELOOP_DEV_VOICE") == "scripted",
 		// A fake release server for trying the update check (OQ-015).
 		ReleaseAPI: devEnv("FREELOOP_RELEASE_API"),
+		// A stand-in for the public price list (PRV-018).
+		PriceList: devEnv("FREELOOP_DEV_PRICE_LIST"),
 		// A stand-in for the GitHub CLI (SES-011, SES-017, SES-018).
 		GH: devEnv("FREELOOP_DEV_GH"),
 		OnConfigChange: func(c engine.ConfigChange) {

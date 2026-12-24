@@ -88,6 +88,9 @@ type Options struct {
 	// ReleaseAPI replaces GitHub's latest-release address for the update
 	// check, in development builds only (OQ-015).
 	ReleaseAPI string
+	// PriceList replaces the public price list's address, in development builds only
+	// (PRV-018).
+	PriceList string
 	// GH replaces the GitHub CLI with a stand-in, in development builds
 	// only, for trying pull requests, checks and issues without GitHub.
 	GH string
@@ -268,6 +271,10 @@ type Engine struct {
 	updates    onceReset
 	updateErr  string
 	releaseAPI string
+	// pricesMu lets one update of the list prices run at a time (PRV-018); priceList
+	// replaces the public list in tests.
+	pricesMu  sync.Mutex
+	priceList string
 	// selfUpdate is an update in place (SET-008); releaseKeys are the keys a
 	// release must be signed with (SEC-021), release.Keys outside tests.
 	selfUpdate   selfUpdate
@@ -315,6 +322,7 @@ func Open(opts Options) (*Engine, error) {
 	// on (NFR-OFF-003).
 	netguard.Install()
 	netguard.SetLocalOnly(cfg.Network.LocalOnly)
+	config.UseFetchedPrices(config.LoadFetchedPrices(opts.DataDir))
 	localAppData := ""
 	if opts.Home == "" {
 		if opts.Home, err = os.UserHomeDir(); err != nil {
@@ -360,6 +368,7 @@ func Open(opts Options) (*Engine, error) {
 	}
 	if opts.Dev {
 		e.releaseAPI = opts.ReleaseAPI
+		e.priceList = opts.PriceList
 		if opts.GH != "" {
 			e.gh = opts.GH
 		}

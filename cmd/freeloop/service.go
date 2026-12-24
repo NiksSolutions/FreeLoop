@@ -1192,15 +1192,21 @@ func (s *EngineService) RemoveDemo(ctx context.Context, sessionID string) error 
 	return err
 }
 
-// BuiltinPrices are the vendors' list prices, after the user's own (PRV-008).
-func (s *EngineService) BuiltinPrices() BuiltinPriceList {
-	return BuiltinPriceList{AsOf: config.PricesAsOf, Prices: config.BuiltinPrices()}
+// ListPrices are the vendors' list prices, after the user's own (PRV-008).
+func (s *EngineService) ListPrices() PriceList {
+	prices, asOf := config.ListPrices()
+	return PriceList{AsOf: asOf, Prices: prices}
 }
 
-// BuiltinPriceList is the built-in prices and the day they were copied.
-type BuiltinPriceList struct {
+// PriceList is the list prices and the day they are from.
+type PriceList struct {
 	AsOf   string         `json:"asOf"`
 	Prices []config.Price `json:"prices"`
+}
+
+// UpdatePrices fetches today's list prices, which the user asked for (PRV-018).
+func (s *EngineService) UpdatePrices(ctx context.Context) (engine.PriceUpdate, error) {
+	return s.eng.UpdatePrices(ctx)
 }
 
 func (s *EngineService) Config() config.Config {

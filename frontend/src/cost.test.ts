@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { costText, estimate, findPrice, formatCost, globMatch, tallyCalls, withHelpers, type ModelCall, type PriceEntry } from "./cost.ts";
+import { costText, estimate, findPrice, formatCost, globMatch, pricesToday, tallyCalls, withHelpers, type ModelCall, type PriceEntry } from "./cost.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("globMatch follows path.Match", () => {
@@ -154,4 +154,13 @@ test("a session's cost line includes its helpers'", () => {
   assert.equal(withHelpers("≈ $0.50", { cost: 0.5, unpriced: 0 }, 2, { cost: 0.25, unpriced: false, helpers: 2 }), "≈ $0.75 with 2 helpers (≈ $0.25)");
   assert.equal(withHelpers("≈ $0.50", { cost: 0.5, unpriced: 0 }, 2, { cost: 0.25, unpriced: true, helpers: 1 }), "≈ $0.75+ with 1 helper (≈ $0.25+)");
   assert.equal(withHelpers(costText({ cost: 0, unpriced: 0 }, 0, none), { cost: 0, unpriced: 0 }, 0, { cost: 0.1, unpriced: false, helpers: 1 }), "≈ $0.10 with 1 helper (≈ $0.10)");
+});
+
+test("the list shows each model once, at the price that holds today", () => {
+  const row = (model: string, input: number, from = "") => ({ providerId: "", model, input, output: 0, cacheRead: 0, cacheWrite: 0, from });
+  const rows = [row("b", 9, "2027-01-01"), row("b", 4, "2026-12-24"), row("b-20*", 4, "2026-12-24"), row("b", 2), row("a-10", 1), row("a-9", 1)];
+  assert.deepEqual(
+    pricesToday(rows, "2026-12-25").map((p) => [p.model, p.input]),
+    [["a-9", 1], ["a-10", 1], ["b", 4]],
+  );
 });

@@ -28,6 +28,8 @@ Freeloop zählt die Token jedes Modellaufrufs, auch die externer Agenten, die si
 
 Die Preise kommen aus **Einstellungen → Kosten**. Modelle von Anthropic, OpenAI und Google nutzen die offiziellen Listenpreise ihrer API. Eine unter Preise hinzugefügte Zeile hat Vorrang, sodass sich ein eigener Preis eintragen lässt oder einer für ein Modell, das nicht gelistet ist. Ein Modell kann ein Muster wie `claude-*` sein, und die erste passende Zeile gilt.
 
+Die Liste kommt mit der App, daher hat ein Modell, das neuer ist als die installierte Version, womöglich noch keinen Preis. **Preise aktualisieren** lädt die heutigen Listenpreise aus einer öffentlichen Liste auf GitHub und sagt, was sich geändert hat. Auch die frühere Nutzung eines neuen Modells bekommt einen Preis. Ein geänderter Preis gilt ab diesem Tag, und frühere Nutzung behält ihren.
+
 - Ein Modell ohne Preis zählt als kostenlos. Die Seite sagt, wie viele Token das sind, und bietet **Preise hinzufügen** an.
 - Manche Agenten melden für eine Runde keine Token oder nur eine Summe. Ein Hinweis sagt, welche, und die Kosten lassen diese Runden weg.
 - Ein Agent, der Token meldet, aber nicht sein Modell, etwa Gemini CLI, lässt sich trotzdem bepreisen. Dazu in seinem Profil auf der Seite Profile **Modell, auf dem der Agent läuft** setzen.

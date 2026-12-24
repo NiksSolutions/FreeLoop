@@ -28,6 +28,8 @@ Freeloop telt de tokens van elke modelaanroep, ook die van externe agents die ze
 
 Prijzen komen uit **Instellingen → Kosten**. Modellen van Anthropic, OpenAI en Google gebruiken de officiële catalogusprijzen van hun API. Een regel die onder Prijzen wordt toegevoegd gaat voor, zodat een eigen prijs kan worden ingevoerd, of een prijs voor een model dat niet in de lijst staat. Een model kan een patroon zijn zoals `claude-*`, en de eerste passende regel geldt.
 
+De lijst komt met de app, dus een model dat nieuwer is dan de geïnstalleerde versie heeft misschien nog geen prijs. **Prijzen bijwerken** haalt de catalogusprijzen van vandaag op uit een openbare lijst op GitHub en vermeldt wat er is gewijzigd. Ook eerder gebruik van een nieuw model krijgt een prijs. Een gewijzigde prijs geldt vanaf die dag, en eerder gebruik houdt zijn prijs.
+
 - Een model zonder prijs telt als gratis. De pagina vermeldt hoeveel tokens dat zijn en biedt **Prijzen toevoegen** aan.
 - Sommige agents melden voor een beurt geen tokens, of alleen een totaal. Een opmerking vermeldt welke, en de kosten laten die beurten weg.
 - Een agent die wel tokens meldt maar niet zijn model, zoals Gemini CLI, kan toch een prijs krijgen. Daarvoor **Model waarop de agent draait** instellen in zijn profiel op de pagina Profielen.

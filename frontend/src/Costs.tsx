@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { t } from "./i18n.ts";
+import { list as names, t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
-import { EngineService, type DayCost, type Price, type ProviderInfo } from "./api.ts";
-import { formatCost } from "./cost.ts";
+import { EngineService, errorText, type DayCost, type Price, type PriceUpdate, type ProviderInfo } from "./api.ts";
+import { formatCost, pricesToday } from "./cost.ts";
 import { shortTokens } from "./contextMeter.ts";
 
 // The price table and the usage per day on the Settings page (PRV-008).
@@ -19,13 +19,45 @@ const PRICE_COLUMNS = [
 // What a price row's model can look like; a pattern, the same in every language.
 const PRICE_PATTERN = "claude-*";
 
-export function PriceTable({ prices, providers, onChange }: { prices: Price[]; providers: ProviderInfo[]; onChange: (p: Price[]) => void }) {
+export function PriceTable({
+  prices,
+  providers,
+  localOnly,
+  onChange,
+  onUpdated,
+}: {
+  prices: Price[];
+  providers: ProviderInfo[];
+  localOnly: boolean;
+  onChange: (p: Price[]) => void;
+  // The list prices were fetched and are in force.
+  onUpdated: () => void;
+}) {
   const [list, setList] = useState<{ asOf: string; prices: Price[] } | null>(null);
-  useEffect(() => {
-    EngineService.BuiltinPrices()
+  const [updating, setUpdating] = useState(false);
+  const [update, setUpdate] = useState<PriceUpdate | null>(null);
+  const [failure, setFailure] = useState("");
+  const load = () =>
+    EngineService.ListPrices()
       .then((l) => setList({ asOf: l.asOf, prices: l.prices ?? [] }))
       .catch(() => {});
+  useEffect(() => {
+    load();
   }, []);
+  // Only on this click does the app fetch prices (PRV-018).
+  const fetchPrices = () => {
+    setUpdating(true);
+    setUpdate(null);
+    setFailure("");
+    EngineService.UpdatePrices()
+      .then((u) => {
+        setUpdate(u);
+        onUpdated();
+        return load();
+      })
+      .catch((err) => setFailure(errorText(err)))
+      .finally(() => setUpdating(false));
+  };
   const set = (i: number, patch: Partial<Price>) => onChange(prices.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const num = (v: string) => (v === "" ? 0 : Math.max(0, Number(v)));
   return (
@@ -91,7 +123,15 @@ export function PriceTable({ prices, providers, onChange }: { prices: Price[]; p
         <button type="button" onClick={() => onChange([...prices, { providerId: "", model: "", input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, longPromptOver: 0, from: "" }])}>
           {t("prices.add")}
         </button>
+        <button type="button" disabled={updating || localOnly} onClick={fetchPrices}>
+          {updating ? t("prices.updating") : t("prices.update")}
+        </button>
+        <span className="prices-updated" role="status">
+          {update && updateText(update)}
+          {failure && <span className="error-text">{failure}</span>}
+        </span>
       </div>
+      <p className="muted">{t("prices.updateNote")}</p>
       {list && (
         <details>
           <summary>{t("prices.listTitle")}</summary>
@@ -106,19 +146,16 @@ export function PriceTable({ prices, providers, onChange }: { prices: Price[]; p
               </tr>
             </thead>
             <tbody>
-              {/* A model's dated names have the same price as its name. */}
-              {list.prices
-                .filter((p) => !p.model.includes("-20*"))
-                .map((p) => (
-                  <tr key={p.model}>
-                    <td>{p.model}</td>
-                    <td>{p.input}</td>
-                    <td>{p.output}</td>
-                    <td>{p.cacheRead || "–"}</td>
-                    <td>{p.cacheWrite || "–"}</td>
-                    <td>{p.cacheWrite1h || "–"}</td>
-                  </tr>
-                ))}
+              {pricesToday(list.prices).map((p) => (
+                <tr key={p.model}>
+                  <td>{p.model}</td>
+                  <td>{p.input}</td>
+                  <td>{p.output}</td>
+                  <td>{p.cacheRead || "–"}</td>
+                  <td>{p.cacheWrite || "–"}</td>
+                  <td>{p.cacheWrite1h || "–"}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
           </div>
@@ -126,6 +163,14 @@ export function PriceTable({ prices, providers, onChange }: { prices: Price[]; p
       )}
     </>
   );
+}
+
+// updateText says what an update of the list prices did.
+function updateText(u: PriceUpdate): string {
+  const added = u.added ?? [];
+  const changed = u.changed ?? [];
+  if (!added.length && !changed.length) return t("prices.updatedNothing");
+  return [changed.length ? t("prices.updatedChanged", { count: changed.length, names: names(changed) }) : "", added.length ? t("prices.updatedAdded", { count: added.length }) : ""].filter(Boolean).join(" ");
 }
 
 // UsageTable lists the last 30 days. Costs come from the saved price

@@ -94,7 +94,7 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
   const [pricesAsOf, setPricesAsOf] = useState("");
   const failed = useEffectEvent((err: unknown) => onError(err));
   useEffect(() => {
-    EngineService.BuiltinPrices()
+    EngineService.ListPrices()
       .then((p) => setPricesAsOf(p.asOf))
       .catch(failed);
   }, []);

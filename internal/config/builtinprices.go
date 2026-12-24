@@ -1,9 +1,12 @@
 package config
 
-import "slices"
+import (
+	"regexp"
+	"slices"
+)
 
 // PricesAsOf is the day BuiltinPrices was copied from the vendors' price lists
-// (OQ-023). The app does not fetch them: nothing leaves it unasked (SEC-009).
+// (OQ-023). A newer list is fetched only when the user asks (PRV-018).
 const PricesAsOf = "2026-11-03"
 
 // listPrice is one model's standard rate, per million tokens.
@@ -127,14 +130,26 @@ var listPrices = []listPrice{
 var builtinPrices = func() []Price {
 	var out []Price
 	for _, l := range listPrices {
-		name, long, _ := cutLongPrompt(l.model)
-		p := Price{Model: name + long, From: l.from, Input: l.input, Output: l.output, CacheRead: l.read, CacheWrite: l.write, CacheWrite1h: l.write1h, LongPromptOver: l.longOver}
-		dated := p
-		dated.Model = name + "-20*" + long
-		out = append(out, p, dated)
+		out = append(out, l.rows()...)
 	}
 	return out
 }()
+
+// datedName is a model's name with the day of its release.
+var datedName = regexp.MustCompile(`^(.+)-20\d\d-?\d\d-?\d\d$`)
+
+// rows are the price of a model's name and, unless that is a dated one itself, of
+// its dated names.
+func (l listPrice) rows() []Price {
+	name, long, _ := cutLongPrompt(l.model)
+	p := Price{Model: name + long, From: l.from, Input: l.input, Output: l.output, CacheRead: l.read, CacheWrite: l.write, CacheWrite1h: l.write1h, LongPromptOver: l.longOver}
+	if datedName.MatchString(name) {
+		return []Price{p}
+	}
+	dated := p
+	dated.Model = name + "-20*" + long
+	return []Price{p, dated}
+}
 
 func cutLongPrompt(model string) (name, long string, ok bool) {
 	if n := len(model) - len(LongPromptSuffix); n > 0 && model[n:] == LongPromptSuffix {
@@ -143,10 +158,11 @@ func cutLongPrompt(model string) (name, long string, ok bool) {
 	return model, "", false
 }
 
-// BuiltinPrices are the vendors' list prices, which come after the user's.
+// BuiltinPrices are the vendors' list prices that ship with the app.
 func BuiltinPrices() []Price { return slices.Clone(builtinPrices) }
 
-// EffectivePrices is what prices a call: the user's rows, then the built-in ones.
+// EffectivePrices is what prices a call: the user's rows, then the list prices.
 func EffectivePrices(c Config) []Price {
-	return append(slices.Clone(c.Prices), builtinPrices...)
+	list, _ := ListPrices()
+	return append(slices.Clone(c.Prices), list...)
 }

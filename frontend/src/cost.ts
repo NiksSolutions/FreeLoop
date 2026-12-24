@@ -110,6 +110,14 @@ function matchPrice(prices: readonly PriceEntry[], providerId: string, model: st
   });
 }
 
+// pricesToday is the list prices in force on day, one row a model, by name: neither
+// what a price was or will be, nor the rows for dated names, which cost as their model.
+export function pricesToday<P extends PriceEntry>(prices: readonly P[], day: string = localDay()): P[] {
+  const rows = new Map<string, P>();
+  for (const p of prices) if (!(p.from && p.from > day) && !p.model.includes("-20*") && !rows.has(p.model)) rows.set(p.model, p);
+  return [...rows.values()].sort((a, b) => a.model.localeCompare(b.model, "en", { numeric: true }));
+}
+
 export interface Estimate {
   cost: number;
   // Calls the table has no price for, which the cost leaves out.

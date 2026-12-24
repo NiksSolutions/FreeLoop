@@ -28,6 +28,8 @@ Freeloop counts the tokens of every model call, including those of external agen
 
 Prices come from **Settings → Costs**. Anthropic, OpenAI and Google models use their official API list prices. A row you add under Prices comes first, so you can enter your own price or one for a model that isn't listed. A model can be a pattern such as `claude-*`, and the first matching row applies.
 
+The list comes with the app, so a model newer than your version may have no price yet. **Update prices** fetches today's list prices from a public list on GitHub and says what changed. A new model's earlier usage is priced too. A changed price holds from that day, and earlier usage keeps the price it had.
+
 - A model with no price counts as no cost. The page says how many tokens that is and offers **Add prices**.
 - Some agents report no tokens for a turn, or only a total. A note says which, and the cost leaves those turns out.
 - An agent that reports tokens but not its model, such as Gemini CLI, can be priced anyway. Set **Model it runs on** in its profile on the Profiles page.

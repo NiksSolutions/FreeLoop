@@ -242,6 +242,8 @@ export default function Settings({ page, config, providers, harnesses, environme
   useEffect(() => {
     EngineService.UpdateStatus().then(setUpdate).catch(failed);
   }, [config]);
+  // How often the list prices were updated here: the usage below is priced again.
+  const [priceUpdates, setPriceUpdates] = useState(0);
   const checkNow = () => {
     setChecking(true);
     EngineService.CheckForUpdate()
@@ -574,7 +576,7 @@ export default function Settings({ page, config, providers, harnesses, environme
           {pageForm(
             <>
         <h3 id="prices">{t("settings.prices.title")}</h3>
-        <PriceTable prices={form.prices ?? []} providers={providers} onChange={(prices) => setForm({ ...form, prices })} />
+        <PriceTable prices={form.prices ?? []} providers={providers} localOnly={!!form.network?.localOnly} onChange={(prices) => setForm({ ...form, prices })} onUpdated={() => setPriceUpdates((n) => n + 1)} />
 
         <h3 id="budgets">{t("settings.budgets.title")}</h3>
         <BudgetTable budgets={form.budgets ?? []} profiles={profiles} onChange={(budgets) => setForm({ ...form, budgets })} />
@@ -587,6 +589,7 @@ export default function Settings({ page, config, providers, harnesses, environme
       <div className="card">
         <h3>{t("settings.usage.title")}</h3>
         <UsageTable
+          key={priceUpdates}
           version={config}
           onError={onError}
           onPrice={(providerId, model) => {

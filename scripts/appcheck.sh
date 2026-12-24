@@ -34,6 +34,8 @@ export FREELOOP_DEV_ATTACH="$DATA/attach/export.csv:$DATA/attach/note.md"
 mkdir -p "$DATA/library"
 export FREELOOP_DEV_FOLDER="$DATA/library"
 mkdir -p "$FREELOOP_HOME"
+# What "Update prices" fetches (PRV-018), served by a stand-in for GitHub.
+export FREELOOP_DEV_PRICE_LIST="http://127.0.0.1:$((PORT + 2))/"
 # English whatever the computer prefers, so the checks read the words they look for.
 cat > "$FREELOOP_HOME/config.yaml" <<YAML
 ui:
@@ -84,6 +86,7 @@ JSON
 . "$HERE/appcheck/lived-in.sh"
 
 pid=
+prices_pid=
 # What a run leaves to read afterwards: the app's log, the scenario's lines and a picture
 # of each failed check. CI uploads it when the check fails.
 OUT=${APPCHECK_OUT:-$ROOT/bin/appcheck}
@@ -95,6 +98,7 @@ stage="building the app"
 cleanup() {
   code=$?
   [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  [ -z "$prices_pid" ] || kill "$prices_pid" 2>/dev/null || true
   cp "$DATA/app.log" "$OUT/app.log" 2>/dev/null || true
   cp "$DATA/app-phone.log" "$OUT/app-phone.log" 2>/dev/null || true
   cp "$DATA/lived-in.log" "$OUT/app-lived-in.log" 2>/dev/null || true
@@ -108,6 +112,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+node "$HERE/appcheck/pricelist.ts" "$((PORT + 2))" &
+prices_pid=$!
 
 (cd "$ROOT/frontend" && npm run build >/dev/null 2>&1)
 (cd "$ROOT" && go build -tags server -o "$DATA/freeloop" ./cmd/freeloop) 2>&1 | grep -v -e 'ld: warning' -e '^# ' || true

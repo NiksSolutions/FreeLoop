@@ -1133,17 +1133,17 @@ export default function App() {
   // The list prices come after the user's own (PRV-008).
   const [listPrices, setListPrices] = useState<PriceEntry[]>([]);
   useEffect(() => {
-    EngineService.BuiltinPrices()
+    EngineService.ListPrices()
       .then((l) => setListPrices(l.prices ?? []))
       .catch(report);
-  }, []);
+  }, [configVersion]);
   const prices = useMemo(() => [...(config?.prices ?? []), ...listPrices], [config?.prices, listPrices]);
 
-  // Saved prices change today's estimate.
+  // Saved prices change today's estimate, and so do fetched ones (PRV-018).
   const refreshTodayNow = useEffectEvent(refreshToday);
   useEffect(() => {
     if (config) refreshTodayNow();
-  }, [config]);
+  }, [config, configVersion]);
 
   // The query's words also search every transcript, once typing pauses; what the newest
   // search found is shown (issue 118).

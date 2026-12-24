@@ -1714,6 +1714,21 @@ await step("Settings caps how many of a session's helpers work at once", async (
   }
 });
 
+await step("the list prices are updated with a click", async () => {
+  // PRV-018: fetched only then, from the check's own stand-in (pricelist.ts).
+  document.querySelector(".settings-link").click();
+  (await until("the Costs page", () => withText(".settings-nav button", "Costs"))).click();
+  const row = (model) => [...document.querySelectorAll("table.prices tbody tr")].find((r) => r.cells[0]?.textContent === model);
+  await until("the list prices", () => row("gpt-4.1"));
+  check("a model newer than the app has no list price yet", !row("check-new-model") && row("gpt-4.1").cells[1].textContent === "2");
+  withText("button", "Update prices").click();
+  const said = await until("what changed", () => document.querySelector(".prices-updated")?.textContent, 8000);
+  check("the update says what changed", said === "1 price changed: gpt-4.1. 11 models added.", said);
+  const added = await until("the new model in the list", () => row("check-new-model"), 8000);
+  check("the new model and the changed price are in the list", added.cells[1].textContent === "7" && row("gpt-4.1").cells[1].textContent === "3", `${added.textContent} ${row("gpt-4.1").textContent}`);
+  document.querySelector(".settings-nav .settings-back").click();
+});
+
 await step("a budget shows on the usage page", async () => {
   // PRV-017: set beside the prices, shown with what this period spent.
   const setInput = (el, value) => {

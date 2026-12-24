@@ -11,7 +11,7 @@ import (
 // Price is what a model's tokens cost, in US dollars per million tokens
 // (PRV-008). Model matches a model ID exactly or as a glob ("claude-*");
 // ProviderID, when set, limits the entry to one provider. The first
-// matching entry applies: the user's in config.yaml, then BuiltinPrices.
+// matching entry applies: the user's in config.yaml, then ListPrices.
 type Price struct {
 	ProviderID string  `yaml:"providerId,omitempty" json:"providerId"`
 	Model      string  `yaml:"model" json:"model"`
@@ -27,7 +27,7 @@ type Price struct {
 	// spent at (PRV-008).
 	From string `yaml:"from,omitempty" json:"from"`
 	// LongPromptOver is the prompt size above which a call pays the prices of the
-	// row named Model+LongPromptSuffix; only the built-in table has one.
+	// row named Model+LongPromptSuffix; only the list prices have one.
 	LongPromptOver int64 `yaml:"-" json:"longPromptOver"`
 }
 
@@ -38,7 +38,7 @@ const LongPromptSuffix = " (long prompt)"
 // model and a price applies to each call by its prompt's size, so the calls that
 // pay more are kept apart.
 func PricedModel(model string, prompt int64) string {
-	if p, ok := FindPrice(builtinPrices, "", model); ok && p.LongPromptOver > 0 && prompt > p.LongPromptOver {
+	if p, ok := FindPrice(inForce.Load().prices, "", model); ok && p.LongPromptOver > 0 && prompt > p.LongPromptOver {
 		return model + LongPromptSuffix
 	}
 	return model
