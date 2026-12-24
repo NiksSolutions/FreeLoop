@@ -77,6 +77,7 @@ import { clearSelectionOnClick } from "./selection.ts";
 import Splitter from "./Splitter.tsx";
 import { clampSidebar, rememberSidebar, setPanelWidth, SIDEBAR_MIN, sidebarMax, storedPanel, storedSidebar } from "./sizes.ts";
 import { forgetDraft, pruneDrafts, startDraft } from "./drafts.ts";
+import { pruneEdits } from "./docEdits.ts";
 import { pruneHistory } from "./history.ts";
 import SourceMark from "./SourceMark.tsx";
 import GitMark from "./GitMark.tsx";
@@ -878,6 +879,7 @@ export default function App() {
   useEffect(() => {
     if (!sessionsLoaded) return;
     pruneDrafts((sid) => sessionIds.has(sid));
+    pruneEdits((sid) => sessionIds.has(sid));
     // What was typed in a deleted session goes with it (GUI-049).
     pruneHistory((sid) => sessionIds.has(sid));
   }, [sessionIds, sessionsLoaded]);

@@ -1615,6 +1615,7 @@ export const en = {
   // Read out after a marked file's name.
   "files.mark.agent": "changed by the agent",
   "files.mark.git": "changed",
+  "files.mark.unsaved": "not saved",
   "files.label": "Files",
   "files.empty": "The folder is empty.",
   "files.choose": "Choose a file. Files the agent changed are marked.",
@@ -1627,6 +1628,21 @@ export const en = {
   // Markdown shown formatted, or as its source.
   "files.formatted": "Formatted",
   "files.source": "Source",
+  // Markdown edited in the tab (OpenFile.tsx, GUI-057): the button beside Formatted.
+  "files.edit": "Edit",
+  "files.editing": "Edit {path}",
+  "files.save": "Save",
+  "files.saved": "Saved.",
+  "files.discard": "Discard",
+  "files.discardQuestion": "Discard what you changed in {path} and have not saved?",
+  "files.unsaved": "Not saved",
+  "files.notSaved": "Has changes you have not saved",
+  "files.changedMeanwhile": "This file changed on disk since you started editing it.",
+  "files.takeTheirs": "Discard mine and load it",
+  "files.keepMine": "Save mine over it",
+  "files.readOnly.place": "Freeloop does not write in this folder. To change the file, open it in your editor.",
+  "files.readOnly.text": "This file is not UTF-8 or mixes two kinds of line ending, which editing here would change. Open it in your editor instead.",
+  "files.truncatedMarkdown": "Only the first 512 KB are shown, so the file cannot be edited here.",
   "files.binary": "A binary file ({size} bytes).",
   "files.truncated": "Only the first 512 KB are shown.",
   // The title of the frame a PDF shows in.

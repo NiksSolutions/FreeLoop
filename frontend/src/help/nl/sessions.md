@@ -63,12 +63,14 @@ Om het werk terug te halen: het committen en daarna **Samenvoegen…** kiezen op
 | --- | --- |
 | Goedkeuringen | Wat op een antwoord wacht, wat er is besloten en de regels naar herkomst |
 | Diff | Wijzigingen sinds de start van de sessie; stagen, committen, samenvoegen |
-| Bestanden | Het project, met de wijzigingen van de agent gemarkeerd |
+| Bestanden | Het project, met de wijzigingen van de agent gemarkeerd; bestanden lezen en Markdown bewerken |
 | Terminal | Een shell in de omgeving van de sessie |
 | Voorbeeld | De draaiende app, per poort |
 | Instellingen (het tandwiel) | Waarop de sessie draait, haar rechten, mappen en hulpmiddelen, tokens, kosten en wat het model ziet |
 
 Waar de namen van de tabbladen niet naast elkaar passen, toont een tabblad alleen zijn pictogram, en de tooltip noemt de naam. In een smal paneel toont **Bestanden** de boom of het gekozen bestand; de pijl voor de bestandsnaam gaat terug naar de boom.
+
+Een Markdown-bestand opent opgemaakt. **Bewerken** toont de tekst om te wijzigen, en **Opslaan** of ⌘S schrijft die weg; tot dan blijft het bestand zoals het was, en wat is getypt blijft bewaard als er iets anders wordt geopend. Wijzigt de agent het bestand intussen, dan vraagt Freeloop welke versie moet blijven. Andere bestanden opent **Openen in editor**.
 
 > De terminal draait met de rechten van het eigen gebruikersaccount, zonder goedkeuringen, en de agent ziet niet wat daar wordt getypt.
 

@@ -6,19 +6,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
 )
 
-// The file tree and viewer (GUI-013): a read-only browser of a session's
-// folder, through its environment like every read, so protected paths stay
-// refused. Which files the agent changed comes from the transcript and git,
-// in the frontend.
+// The file tree and viewer (GUI-013): a browser of a session's folder, through
+// its environment like every read, so protected paths stay refused. Markdown can
+// be edited there (GUI-057); everything else is only shown. Which files the agent
+// changed comes from the transcript and git, in the frontend.
 
 // maxViewBytes caps a file shown in the viewer.
 const maxViewBytes = 512 << 10
@@ -39,7 +41,24 @@ type FileView struct {
 	Size      int64  `json:"size"`
 	Binary    bool   `json:"binary"`
 	Truncated bool   `json:"truncated"`
+	// Version names the file's contents, for SaveFile to tell whether they changed.
+	Version string `json:"version"`
+	// ReadOnly is why the file cannot be edited here (GUI-057), "" when it can.
+	ReadOnly string `json:"readOnly"`
 }
+
+// Why a file is only shown (FileView.ReadOnly).
+const (
+	// ReadOnlyKind: not a Markdown file.
+	ReadOnlyKind = "kind"
+	// ReadOnlySize: longer than what the viewer shows.
+	ReadOnlySize = "size"
+	// ReadOnlyPlace: where the app does not write, such as .claude, .freeloop and .git.
+	ReadOnlyPlace = "place"
+	// ReadOnlyText: not UTF-8, or with line endings of both kinds, which a text box
+	// would change all through the file.
+	ReadOnlyText = "text"
+)
 
 // maxPDFBytes is the largest PDF the viewer takes. It goes to the page whole.
 const maxPDFBytes = 32 << 20
@@ -191,6 +210,7 @@ func (e *Engine) ViewFile(ctx context.Context, sid, rel string) (FileView, error
 	if err != nil {
 		return FileView{}, err
 	}
+	v.Version, v.ReadOnly = fileVersion(b), ReadOnlyKind
 	if len(b) > maxViewBytes {
 		b, v.Truncated = b[:maxViewBytes], true
 	}
@@ -199,37 +219,159 @@ func (e *Engine) ViewFile(ctx context.Context, sid, rel string) (FileView, error
 		return v, nil
 	}
 	v.Text = strings.ToValidUTF8(string(b), "�")
+	v.ReadOnly = e.readOnlyWhy(ctx, sid, rel, b, v.Truncated)
 	return v, nil
 }
 
+// readOnlyWhy is why the file at rel, which holds b, cannot be edited in the viewer.
+func (e *Engine) readOnlyWhy(ctx context.Context, sid, rel string, b []byte, truncated bool) string {
+	if !isMarkdown(rel) {
+		return ReadOnlyKind
+	}
+	env, abs, err := e.hostFile(ctx, sid, rel)
+	switch {
+	case err != nil:
+		return ReadOnlyPlace
+	case !isMarkdown(abs):
+		// A link named as Markdown to something else.
+		return ReadOnlyKind
+	case inClaudeDir(abs):
+		return ReadOnlyPlace
+	case e.broker.Policy().Guard(env.Root()).CheckWrite(abs) != nil:
+		return ReadOnlyPlace
+	case truncated:
+		return ReadOnlySize
+	case !utf8.Valid(b):
+		return ReadOnlyText
+	}
+	if _, ok := lineEnding(b); !ok {
+		return ReadOnlyText
+	}
+	return ""
+}
+
+// inClaudeDir reports a path in a .claude folder, a project's or the user's: Claude
+// Code's settings, where the app never writes. A worktree Claude Code made in one is a
+// project's files again.
+func inClaudeDir(abs string) bool {
+	parts := strings.Split(environment.FoldPath(filepath.ToSlash(abs)), "/")
+	for i, part := range parts {
+		if part == ".claude" && (i+1 == len(parts) || parts[i+1] != "worktrees") {
+			return true
+		}
+	}
+	return false
+}
+
+// isMarkdown reports a file the viewer shows formatted, as isMarkdownFile in
+// frontend/src/paths.ts does.
+func isMarkdown(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".md", ".markdown":
+		return true
+	}
+	return false
+}
+
+// lineEnding is how b's lines end, and false when they end in more than one way.
+func lineEnding(b []byte) (string, bool) {
+	crlf, lf, cr := bytes.Count(b, []byte("\r\n")), bytes.Count(b, []byte("\n")), bytes.Count(b, []byte("\r"))
+	switch {
+	case cr == 0:
+		return "\n", true
+	case cr == crlf && lf == crlf:
+		return "\r\n", true
+	}
+	return "", false
+}
+
+// FileSave is what came of saving a file.
+type FileSave struct {
+	// File is the file as it is on disk now.
+	File FileView `json:"file"`
+	// Changed says nothing was written: the file is no longer the version the text was
+	// written from, but File.
+	Changed bool `json:"changed"`
+}
+
+// SaveFile writes text to a Markdown file of a session's folder, as the user edited it
+// in the viewer (GUI-057). It is the user's own act, as an edit in their editor is, so
+// nothing is asked; it goes through the same guards as any write. version is the
+// file's when the text was written from it: one that changed since holds an agent's
+// work or the user's own from elsewhere, and is not written over.
+func (e *Engine) SaveFile(ctx context.Context, sid, rel, version, text string) (FileSave, error) {
+	rel, err := cleanRel(rel)
+	if err != nil || rel == "" {
+		return FileSave{}, errors.New("choose a file")
+	}
+	env, abs, err := e.hostFile(ctx, sid, rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return FileSave{}, fmt.Errorf("%s is no longer there, so it was not saved; copy your text to keep it", rel)
+	}
+	if err != nil {
+		return FileSave{}, err
+	}
+	b, err := env.FS().ReadFile(abs)
+	if err != nil {
+		return FileSave{}, err
+	}
+	if why := e.readOnlyWhy(ctx, sid, rel, b, len(b) > maxViewBytes); why != "" || bytes.IndexByte(b, 0) >= 0 {
+		return FileSave{}, fmt.Errorf("%s cannot be edited here; open it in your editor", rel)
+	}
+	if fileVersion(b) != version {
+		v, err := e.ViewFile(ctx, sid, rel)
+		return FileSave{File: v, Changed: true}, err
+	}
+	// The page's text box ends every line with \n; the file keeps its own way.
+	end, _ := lineEnding(b)
+	out := []byte(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", end))
+	if len(out) > maxViewBytes {
+		return FileSave{}, fmt.Errorf("%s would be over %d KB, more than is edited here; copy your text and open the file in your editor", rel, maxViewBytes>>10)
+	}
+	if !bytes.Equal(out, b) {
+		if err := env.FS().WriteFile(abs, out); err != nil {
+			return FileSave{}, err
+		}
+		e.gitChanged(sid)
+	}
+	v, err := e.ViewFile(ctx, sid, rel)
+	return FileSave{File: v}, err
+}
+
+// hostFile finds a file of a session's folder on this computer, where that folder is
+// for every environment, by its absolute path, following links.
+func (e *Engine) hostFile(ctx context.Context, sid, rel string) (environment.Environment, string, error) {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return nil, "", err
+	}
+	env, err := e.localEnv(ses.WorkRoot(), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	abs, err := inSessionFolder(env, rel)
+	if err != nil {
+		return nil, "", err
+	}
+	fi, err := env.FS().Stat(abs)
+	if err != nil {
+		return nil, "", err
+	}
+	if fi.IsDir {
+		return nil, "", errors.New("choose a file")
+	}
+	return env, abs, nil
+}
+
 // FileOnHost returns the absolute path of a file in a session's folder, to
-// open it in another app; the session's folder is on this computer for every
-// environment.
+// open it in another app.
 func (e *Engine) FileOnHost(ctx context.Context, sid, rel string) (string, error) {
 	rel, err := cleanRel(rel)
 	if err != nil || rel == "" {
 		return "", errors.New("choose a file")
 	}
-	ses, err := e.store.GetSession(ctx, sid)
-	if err != nil {
-		return "", err
-	}
-	env, err := e.localEnv(ses.WorkRoot(), nil)
-	if err != nil {
-		return "", err
-	}
-	abs, err := inSessionFolder(env, rel)
-	if err != nil {
-		return "", err
-	}
-	fi, err := env.FS().Stat(abs)
-	if err != nil {
-		return "", err
-	}
-	if fi.IsDir {
-		return "", errors.New("choose a file")
-	}
-	return abs, nil
+	_, abs, err := e.hostFile(ctx, sid, rel)
+	return abs, err
 }
 
 // OpenPDF shows a PDF of a session's folder in the app that only ever shows them.

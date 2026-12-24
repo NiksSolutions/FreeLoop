@@ -63,12 +63,14 @@ To bring the work back, commit it, then choose **Merge…** in the Diff tab. Onl
 | --- | --- |
 | Approvals | What waits for you, what you decided, and the rules by where they come from |
 | Diff | Changes since the session started; stage, commit, merge |
-| Files | The project, with the agent's changes marked |
+| Files | The project, with the agent's changes marked; read files, and edit Markdown |
 | Terminal | A shell in the session's environment |
 | Preview | Your running app, by port |
 | Settings (the gear) | What the session runs on, its permissions, folders and tools, tokens, cost and what the model sees |
 
 Where the tabs' names don't fit beside each other, a tab shows its icon alone, and its tooltip says its name. In a narrow panel, **Files** shows the tree or the file you chose; the arrow before the file's name goes back to the tree.
+
+A Markdown file opens formatted. **Edit** shows its text to change, and **Save** or ⌘S writes it; until then the file stays as it was, and what you typed is kept when you open something else. If the agent changes the file meanwhile, Freeloop asks which version to keep. Other files open in your editor with **Open in editor**.
 
 > The Terminal runs as you, with no approvals, and the agent doesn't see what you type there.
 

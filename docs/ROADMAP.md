@@ -593,6 +593,8 @@ Not in: dragging, a Sessions view on the Board, filters beyond a project, parall
 
 **From a review of the Board on 2026-12-23**, at the user's request (OQ-066). Built that day and the next on the branch `board-loop`: the runner's bugs found the same day (issues 147, 148 and 150 to 152); Send back and merging the run's branch (WFL-016, `internal/engine/afksendback.go`); the Backlog in groups, Done newest first and the header in sight beside a panel; and the issues ticked in the run's dialog, with Work on this, Mark done and Edit in the panel (`internal/backlog/edit.go`, `IssuePanel.tsx`, `IssueForms.tsx`). Named in the review and not built: search, and the Backlog by PRD.
 
+**Markdown edited in the Files tab (GUI-057, OQ-067), 2026-12-24**, at the user's request: `SaveFile` in `internal/engine/files.go`, `frontend/src/OpenFile.tsx` (the open file, moved out of `FilesPanel.tsx`) and `src/docEdits.ts` (what is not saved). Not in: other kinds of file, highlighting, making, renaming or deleting files.
+
 ## Model sets for workflows (planned 2026-11-10, at the user's request)
 
 WFL-011 to WFL-015: plan on a big model and hand the AFK issues to a small one, set up once as a model set, and see what each issue and run cost. Designed in one conversation and written up as `backlog/prds/model-sets.md`, sliced into `backlog/issues/016` to `024`:

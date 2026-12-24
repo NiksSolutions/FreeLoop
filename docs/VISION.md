@@ -116,7 +116,7 @@ In one sentence: your policy and your bill over every agent you run. Every codin
 ## Non-goals
 
 - Not a Claude Code clone or wrapper. Claude Code is one harness.
-- Not an editor or IDE. Files open in the editor you already use.
+- Not an editor or IDE. Files open in the editor you already use. Markdown alone can be changed where it is read, in a plain text box (GUI-057).
 - Not a hosted service. No accounts, no sync, no server of ours. The one server is in the app itself: off until turned on, it listens on 127.0.0.1 and answers phones you paired, reached over your own Tailscale network (GUI-052).
 - No team features (shared sessions, central policy, audit export) before v1 is out.
 - No model hosting or inference of our own.

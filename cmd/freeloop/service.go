@@ -1470,6 +1470,12 @@ func (s *EngineService) ViewFile(ctx context.Context, sessionID, rel string) (en
 	return s.eng.ViewFile(ctx, sessionID, rel)
 }
 
+// SaveFile saves a Markdown file of the session's folder as the user edited it in the
+// viewer (GUI-057).
+func (s *EngineService) SaveFile(ctx context.Context, sessionID, rel, version, text string) (engine.FileSave, error) {
+	return s.eng.SaveFile(ctx, sessionID, rel, version, text)
+}
+
 // OpenFile opens a file of a session's folder in the app the user opens
 // that kind of file with (GUI-013).
 func (s *EngineService) OpenFile(ctx context.Context, sessionID, rel string) error {

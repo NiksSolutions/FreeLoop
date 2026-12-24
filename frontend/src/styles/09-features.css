@@ -185,6 +185,12 @@
   background: var(--muted);
 }
 
+/* A ring, not another dot in another colour: what is not saved (GUI-057). */
+.file-unsaved .file-mark {
+  background: none;
+  border: 2px solid var(--warn);
+}
+
 .file-view {
   min-width: 0;
   overflow: auto;
@@ -293,6 +299,53 @@
 .file-view-switch button {
   padding: 2px 8px;
   font-size: calc(12rem / 14);
+}
+
+.file-view-head .file-save {
+  flex: none;
+  padding: 2px 10px;
+  font-size: calc(12rem / 14);
+}
+
+.file-unsaved-note {
+  flex: none;
+  color: var(--warn);
+  font-size: calc(12rem / 14);
+}
+
+/* The box a file is edited in fills the view and scrolls by itself (GUI-057). */
+.file-view:has(.file-edit) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.file-edit {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 120px;
+  /* Room for the ring it has with the focus, which the view would cut off. */
+  width: calc(100% - 6px);
+  margin: 0 3px 3px;
+  resize: none;
+  font-family: var(--mono);
+  font-weight: var(--weight-code);
+  font-size: calc(12.5rem / 14);
+  line-height: 1.5;
+  tab-size: 4;
+}
+
+.banner.file-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  flex: none;
+  margin: 0 0 8px;
+}
+
+.file-changed > span {
+  flex: 1 1 16em;
 }
 
 /* Wrapped, unlike source, and with room to read. */

@@ -28,7 +28,8 @@ export function useDraftStorage(s: DraftStorage | null) {
 const texts = new Map<string, string>();
 const extras = new Map<string, unknown>();
 
-const attempt = (act: (s: DraftStorage) => void) => {
+// attempt does something with the page's storage, if there is one that takes it.
+export const attempt = (act: (s: DraftStorage) => void) => {
   try {
     const s = store();
     if (s) act(s);

@@ -63,12 +63,14 @@ Um die Arbeit zurückzuholen, sie committen und dann im Tab „Diff“ **Zusamme
 | --- | --- |
 | Freigaben | Was auf eine Antwort wartet, was entschieden wurde und die Regeln nach ihrer Herkunft |
 | Diff | Änderungen seit dem Start der Sitzung; stagen, committen, zusammenführen |
-| Dateien | Das Projekt, mit den Änderungen des Agenten markiert |
+| Dateien | Das Projekt, mit den Änderungen des Agenten markiert; Dateien lesen und Markdown bearbeiten |
 | Terminal | Eine Shell in der Umgebung der Sitzung |
 | Vorschau | Die laufende App, nach Port |
 | Einstellungen (das Zahnrad) | Worauf die Sitzung läuft, ihre Berechtigungen, Ordner und Werkzeuge, Token, Kosten und was das Modell sieht |
 
 Wo die Namen der Tabs nicht nebeneinander passen, zeigt ein Tab nur sein Symbol, und der Tooltip nennt den Namen. In einem schmalen Seitenbereich zeigt **Dateien** den Baum oder die gewählte Datei; der Pfeil vor dem Dateinamen führt zurück zum Baum.
+
+Eine Markdown-Datei öffnet sich formatiert. **Bearbeiten** zeigt ihren Text zum Ändern, und **Speichern** oder ⌘S schreibt ihn; bis dahin bleibt die Datei, wie sie war, und das Getippte bleibt erhalten, wenn etwas anderes geöffnet wird. Ändert der Agent die Datei in der Zwischenzeit, fragt Freeloop, welche Fassung bleiben soll. Andere Dateien öffnet **Im Editor öffnen**.
 
 > Das Terminal läuft mit den Rechten des eigenen Benutzerkontos, ohne Freigaben, und der Agent sieht nicht, was dort getippt wird.
 

@@ -689,9 +689,9 @@ await step("the file viewer shows Markdown formatted", async () => {
   check("Markdown shows formatted", view.querySelector("h1, h2, h3") && view.querySelector("strong"), view.innerHTML.slice(0, 80));
   await sleep(200);
   check("markup in a file does not run", !view.querySelector("img") && !view.querySelector("[onerror]") && !window.pwned && !view.querySelector('a[href^="javascript"]'), view.innerHTML.slice(0, 200));
-  withText(".file-view-switch button", "Source").click();
-  await until("the source", () => document.querySelector(".file-view .file-text"));
-  check("the source shows the raw text", document.querySelector(".file-text").textContent.includes("# A heading") && !document.querySelector(".file-markdown"));
+  withText(".file-view-switch button", "Edit").click();
+  await until("the box", () => document.querySelector(".file-view .file-edit"));
+  check("Edit shows the raw text", document.querySelector(".file-edit").value.startsWith("# A heading\n") && !document.querySelector(".file-markdown"));
   (await until("paper.pdf", () => withText(".file-tree button", "paper.pdf"))).click();
   // The viewer holds what a PDF can do: see pdfview.ts.
   const outer = await until("the PDF's viewer", () => document.querySelector("iframe.file-pdf"));
@@ -724,6 +724,59 @@ await step("the file viewer shows Markdown formatted", async () => {
   (withText(".file-tree button", "guide.md")).click();
   await until("Markdown again, formatted", () => document.querySelector(".file-markdown"));
   check("a Markdown file opens formatted again", true);
+});
+
+// GUI-057: Markdown is edited where it is read. Nothing is saved unasked, what is not
+// saved outlives the view, and a file that changed meanwhile is not written over.
+await step("Markdown is edited in the Files tab", async () => {
+  const box = () => document.querySelector(".file-view .file-edit");
+  const save = () => document.querySelector(".file-view .file-save");
+  const mode = (name) => withText(".file-view-switch button", name).click();
+  const pick = (name) => withText(".file-tree button", name).click();
+  mode("Edit");
+  await until("the box", box);
+  const was = box().value;
+  const boxAt = box().getBoundingClientRect();
+  const viewAt = document.querySelector(".file-view").getBoundingClientRect();
+  check("the box fits the view and fills it", boxAt.left >= viewAt.left && boxAt.right <= viewAt.right && viewAt.right - boxAt.right < 12 && boxAt.bottom <= viewAt.bottom && viewAt.bottom - boxAt.bottom < 12, `box ${boxAt.left}-${boxAt.right}, ${boxAt.bottom}; view ${viewAt.left}-${viewAt.right}, ${viewAt.bottom}`);
+  check("with nothing changed there is nothing to save", save().disabled && !document.querySelector(".file-unsaved-note"));
+  type(box(), was + "\nEdited here.\n");
+  await soon("a change can be saved, and says it is not yet", () => !save().disabled && !!document.querySelector(".file-unsaved-note"));
+  check("the tree marks the file", withText(".file-tree button", "guide.md").textContent.includes("not saved"), withText(".file-tree button", "guide.md").textContent);
+  mode("Formatted");
+  await soon("Formatted shows what is not saved", () => document.querySelector(".file-markdown")?.textContent.includes("Edited here."));
+  pick("mixed.md");
+  await until("the other file", () => document.querySelector(".file-view .path-ends")?.textContent.includes("mixed.md"));
+  await until("its text", () => document.querySelector(".file-markdown"));
+  mode("Source");
+  await soon("a file that cannot be edited says why", () => !box() && !save() && document.querySelector(".file-view").textContent.includes("line ending"), () => document.querySelector(".file-view").textContent.slice(0, 200));
+  pick("guide.md");
+  await soon("what was not saved is there on coming back", () => box()?.value === was + "\nEdited here.\n", () => `it reads "${box()?.value}"`);
+  // scripts/appcheck.sh sees this saved and, three seconds later, adds a line of its own.
+  type(box(), was + "\nSaved by the check.\n");
+  await sleep(100);
+  box().focus();
+  const stopped = !box().dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }));
+  await soon("⌘S saves it", () => stopped && save().disabled && !document.querySelector(".file-unsaved-note"));
+  check("the box keeps the focus", document.activeElement === box(), document.activeElement?.outerHTML.slice(0, 80));
+  type(box(), was + "\nMine.\n");
+  await until("the file to change on disk", () => {
+    // As coming back from another program does.
+    window.dispatchEvent(new Event("focus"));
+    return document.querySelector(".banner.file-changed");
+  }, 10000);
+  const key = !box().dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }));
+  await sleep(300);
+  check("a file that changed meanwhile is not written over unasked", key && save().disabled && box().value === was + "\nMine.\n" && !!document.querySelector(".banner.file-changed"));
+  withText(".file-changed button", "Discard mine").click();
+  await soon("the file as it now is can be taken", () => box().value === was + "\nSaved by the check.\nWritten meanwhile.\n" && !document.querySelector(".banner.file-changed"), () => `it reads "${box().value}"`);
+  type(box(), was);
+  await until("it to be ready to save", () => !save().disabled, 3000);
+  save().click();
+  await soon("Save writes it back as it was", () => save().disabled && !document.querySelector(".file-unsaved-note") && !withText(".file-tree button", "guide.md").textContent.includes("not saved"));
+  mode("Formatted");
+  await until("it formatted", () => document.querySelector(".file-markdown"));
+  check("nothing saved ran as markup", !window.pwned && !document.querySelector(".file-markdown").textContent.includes("Saved by the check."));
   withText(".panel-tabs [role=tab]", "Approvals").click();
   await sleep(100);
 });

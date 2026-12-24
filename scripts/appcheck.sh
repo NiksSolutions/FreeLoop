@@ -216,6 +216,20 @@ done
 
 # Files for the viewer: Markdown carrying markup that must not run, and a PDF.
 printf '# A heading\n\nSome **bold** text.\n\n<img src=x onerror="window.pwned=1">\n\n[not a link](javascript:window.pwned=1)\n' > "$DATA/projects/alpha/guide.md"
+# One with two kinds of line ending, which the viewer does not edit (GUI-057).
+printf 'one\r\ntwo\n' > "$DATA/projects/alpha/mixed.md"
+# Another program at work on guide.md: once the scenario has saved it, a line is added,
+# late enough that the scenario has typed on by then. It ends with the scratch folder.
+(
+  while [ -e "$DATA/projects/alpha/guide.md" ]; do
+    if grep -q "Saved by the check" "$DATA/projects/alpha/guide.md" 2>/dev/null; then
+      sleep 3
+      echo "Written meanwhile." >> "$DATA/projects/alpha/guide.md"
+      break
+    fi
+    sleep 0.3
+  done
+) &
 # A hostile PDF: script on opening, and a link over the whole page. To the app's own address,
 # since the app's policy lets localhost into a frame for the preview, so only the viewer's
 # stops this one, and since it really loads, so a click that got through would show.
