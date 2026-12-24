@@ -754,9 +754,9 @@ func TestLeftoversWaitForAnotherGitsLock(t *testing.T) {
 	os.WriteFile(filepath.Join(repo, "more.txt"), []byte("more\n"), 0o644)
 	os.WriteFile(lock, nil, 0o644)
 	defer os.Remove(lock)
-	short, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	if _, _, err := e.commitLeftovers(short, env, step); err == nil || !strings.Contains(err.Error(), "index.lock") {
+	// For as long as the app waits: cut off sooner, a busy machine's first git add had not
+	// met the lock yet.
+	if _, _, err := e.commitLeftovers(ctx, env, step); err == nil || !strings.Contains(err.Error(), "index.lock") {
 		t.Errorf("with the index held for good: %v", err)
 	}
 }

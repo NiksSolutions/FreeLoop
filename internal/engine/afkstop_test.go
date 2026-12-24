@@ -86,18 +86,24 @@ func TestStoppedRunSendsNoPromptAfterASetup(t *testing.T) {
 				b, _ := os.ReadFile(began)
 				return strings.Count(string(b), "x")
 			}
+			holdSetups := func() {
+				if err := os.WriteFile(hold, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			holdSetups()
 			before := 0
 			if atOnce > 1 {
-				// The run's own worktree first, whose setup nothing holds.
+				// The run's own worktree first. Its setup is held until the pass that made it
+				// is over: one that ends within the pass has the pass start the issues too.
 				e.moveQueue()
+				os.Remove(hold)
 				before = 1
 				until(t, "the run's worktree", func() bool {
 					done, err := e.setupEnded(runNow(t, e, run.ID).Anchor)
 					return done && err == nil && setups() == before
 				})
-			}
-			if err := os.WriteFile(hold, nil, 0o600); err != nil {
-				t.Fatal(err)
+				holdSetups()
 			}
 			moved := make(chan struct{})
 			go func() { defer close(moved); e.moveQueue() }()

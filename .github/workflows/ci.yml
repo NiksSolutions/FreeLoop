@@ -311,8 +311,15 @@ jobs:
       - name: Dependencies match their checksums
         run: make verify-deps
 
+      # As on Linux: the tests that failed become annotations, which can be read without
+      # the repository's admin.
       - name: Engine and frontend tests
-        run: make test
+        run: |
+          set -o pipefail
+          make test 2>&1 | tee "$RUNNER_TEMP/gotest.log" || {
+            scripts/gotest-annotate.sh "$RUNNER_TEMP/gotest.log"
+            exit 1
+          }
 
       - name: Build app
         run: make build

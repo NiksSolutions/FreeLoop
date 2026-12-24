@@ -412,7 +412,7 @@ func TestParallelRunMergeAsksUnlessAllowed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(2 * time.Minute)
+	deadline := time.Now().Add(runWait)
 	var asked string
 	for asked == "" {
 		if time.Now().After(deadline) {
@@ -422,16 +422,17 @@ func TestParallelRunMergeAsksUnlessAllowed(t *testing.T) {
 		e.KickRuns()
 		for _, p := range e.PendingPermissions() {
 			asked = p.ID
-			cur, _ := e.activeRun(run.ID)
-			var merging *config.AFKStep
-			for i := range cur.Steps {
-				if cur.Steps[i].State == config.StepMerging {
-					merging = &cur.Steps[i]
+			// The step names the merge's session from the pass after the one that started it,
+			// which the request can come before.
+			until(t, "the step to name the merge session, which asked", func() bool {
+				e.KickRuns()
+				cur, _ := e.activeRun(run.ID)
+				i := slices.IndexFunc(cur.Steps, func(s config.AFKStep) bool { return s.State == config.StepMerging })
+				if i < 0 || cur.Steps[i].MergeID != "" && cur.Steps[i].MergeID != p.SessionID {
+					t.Fatalf("%+v asked, and the run's steps are %+v", p, cur.Steps)
 				}
-			}
-			if merging == nil || merging.MergeID != p.SessionID {
-				t.Fatalf("%+v asked, and the run's steps are %+v", p, cur.Steps)
-			}
+				return cur.Steps[i].MergeID == p.SessionID
+			})
 			if rules := sessionRulesOf(t, e, p.SessionID); strings.Contains(rules, config.MergeCommand) {
 				t.Errorf("the merge session was given a rule the user did not allow:\n%s", rules)
 			}
