@@ -80,6 +80,9 @@ type AFKRun struct {
 	// when starting it; they become each session's own rules.
 	Allow     []string `json:"allow"`
 	MaxIssues int      `json:"maxIssues"`
+	// Issues are those the user chose for the run; empty for every AFK issue, also one
+	// that is ready only later.
+	Issues []string `json:"issues,omitempty"`
 	// AtOnce is how many issues the run works on at once; 0 and 1 are one at a time.
 	AtOnce int    `json:"atOnce,omitempty"`
 	State  string `json:"state"`
@@ -238,6 +241,21 @@ func (r AFKRun) Taken() int {
 		}
 	}
 	return n
+}
+
+// Chose reports whether the run may do an issue: one the user chose, or any.
+func (r AFKRun) Chose(issue string) bool {
+	return len(r.Issues) == 0 || slices.Contains(r.Issues, issue)
+}
+
+// Latest is the run's last step for an issue, in progress or not; nil when it has none.
+func (r *AFKRun) Latest(issue string) *AFKStep {
+	for i := len(r.Steps) - 1; i >= 0; i-- {
+		if r.Steps[i].Issue == issue {
+			return &r.Steps[i]
+		}
+	}
+	return nil
 }
 
 // SentBack is the first step the user sent back and the run has not taken up again; nil

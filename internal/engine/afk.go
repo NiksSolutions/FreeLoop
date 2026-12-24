@@ -131,6 +131,8 @@ type AFKPlan struct {
 	Ready   int           `json:"ready"`
 	Waiting int           `json:"waiting"`
 	Human   int           `json:"human"`
+	// Issues are the open AFK issues, ready or not, for the user to choose from.
+	Issues []PlanIssue `json:"issues"`
 	// Problem says why it cannot start; empty when it can.
 	Problem         string `json:"problem"`
 	ProfileID       string `json:"profileId"`
@@ -162,6 +164,15 @@ type AFKPlan struct {
 	// a row's model cannot be had, by row (WFL-014).
 	ModelSet            *config.ModelSet  `json:"modelSet"`
 	ModelSetUnavailable map[string]string `json:"modelSetUnavailable"`
+}
+
+// PlanIssue is an open AFK issue a run could do.
+type PlanIssue struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Ready bool   `json:"ready"`
+	// WaitsOn are the issues to be done first.
+	WaitsOn []string `json:"waitsOn"`
 }
 
 // projectChecks are the commands a project's files suggest for its tests and type
@@ -292,7 +303,7 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 	if err != nil {
 		return AFKPlan{}, err
 	}
-	plan := AFKPlan{ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, WorkflowName: w.Name, Mode: w.AFKMode(), MaxIssues: w.IssueCap(), Commands: []AFKCommand{}, ReviewOff: w.Review.Off,
+	plan := AFKPlan{ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, WorkflowName: w.Name, Mode: w.AFKMode(), MaxIssues: w.IssueCap(), Commands: []AFKCommand{}, Issues: []PlanIssue{}, ReviewOff: w.Review.Off,
 		AtOnce: 1, AtOnceMax: config.DefaultQueueLimit, AtOnceWorkflow: w.IssuesAtOnce()}
 	if !slices.ContainsFunc(w.Stages, func(s config.WorkflowStage) bool { return s.StageKind() == config.StageAFK }) {
 		plan.Problem = w.Name + " has no AFK stage."
@@ -328,10 +339,13 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 		case it.State == backlog.Done:
 		case it.Type != backlog.TypeAFK || it.Problem != "":
 			plan.Human++
-		case it.State == backlog.Ready:
-			plan.Ready++
 		default:
-			plan.Waiting++
+			plan.Issues = append(plan.Issues, PlanIssue{ID: it.ID, Title: it.Title, Ready: it.State == backlog.Ready, WaitsOn: it.WaitsOn})
+			if it.State == backlog.Ready {
+				plan.Ready++
+			} else {
+				plan.Waiting++
+			}
 		}
 	}
 	if next, ok := backlog.NextAFK(info.Issues, nil); ok {
@@ -458,6 +472,8 @@ type AFKStart struct {
 	// AtOnce is how many issues to work on at once, from 1 to the queue's limit; 0
 	// takes the plan's (WFL-007).
 	AtOnce int `json:"atOnce"`
+	// Issues are the issues of the plan the run is to do; empty for all of them.
+	Issues []string `json:"issues"`
 	// StartedBy says where it was started, for the record.
 	StartedBy string `json:"startedBy"`
 	// FromSession is the session it was started from, where it was planned (WFL-015).
@@ -474,6 +490,10 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		return config.AFKRun{}, errors.New(plan.Problem)
 	}
 	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(plan.ProjectRoot))
+	if err != nil {
+		return config.AFKRun{}, err
+	}
+	chosen, err := chooseIssues(plan, req.Issues)
 	if err != nil {
 		return config.AFKRun{}, err
 	}
@@ -561,7 +581,7 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		PlanningSession: planning,
 		ID:              fmt.Sprintf("afk_%d", time.Now().UnixNano()), WorkflowID: plan.WorkflowID, ProjectID: project.ID, ProjectRoot: project.Root,
 		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Mode: plan.Mode, Allow: allow,
-		MaxIssues: plan.MaxIssues, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, PlanningUsage: planned, StartedAt: started,
+		MaxIssues: plan.MaxIssues, Issues: chosen, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, PlanningUsage: planned, StartedAt: started,
 	}
 	run.Backlog = w0.BacklogDir()
 	if run.Approved, err = e.grantMark(run.ProjectRoot, run.Mode, run.Allow); err != nil {
@@ -583,6 +603,27 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 	}
 	e.KickRuns()
 	return run, nil
+}
+
+// chooseIssues checks the issues chosen for a run against its plan: each one the plan
+// lists, and one of them ready, or the run would end at once.
+func chooseIssues(plan AFKPlan, ids []string) ([]string, error) {
+	var out []string
+	ready := false
+	for _, id := range ids {
+		i := slices.IndexFunc(plan.Issues, func(p PlanIssue) bool { return p.ID == id })
+		if i < 0 {
+			return nil, fmt.Errorf("%s is not an open AFK issue of this backlog", id)
+		}
+		ready = ready || plan.Issues[i].Ready
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	if len(out) > 0 && !ready {
+		return nil, errors.New("none of the issues chosen is ready: each waits on another")
+	}
+	return out, nil
 }
 
 // PauseAFK pauses a run, which then starts no further issue, one it has queued already
@@ -1344,9 +1385,7 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		end(config.RunStopped, "Its backlog cannot be read: "+err.Error())
 		return
 	}
-	skip := func(id string) bool {
-		return slices.ContainsFunc(r.Steps, func(s config.AFKStep) bool { return s.Issue == id })
-	}
+	skip := func(id string) bool { return !r.Chose(id) || r.Latest(id) != nil }
 	if r.Parallel() {
 		tried := skip
 		skip = func(id string) bool { return tried(id) || !e.blockersIn(ctx, root, r.Branch, info.Issues, id) }
@@ -1361,12 +1400,17 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 	if !ok {
 		left := 0
 		for _, it := range info.Issues {
-			if it.State != backlog.Done {
+			if it.State != backlog.Done && r.Chose(it.ID) {
 				left++
 			}
 		}
 		reason := "Every AFK issue is done."
-		if left > 0 {
+		switch {
+		case len(r.Issues) > 0 && left == 0:
+			reason = "Every issue you chose is done."
+		case len(r.Issues) > 0:
+			reason = fmt.Sprintf("None of the issues you chose is ready: %d %s on another.", left, plural(left, "waits", "wait"))
+		case left > 0:
 			reason = fmt.Sprintf("No AFK issue is ready; %d open issues are blocked or for a person.", left)
 		}
 		end(config.RunFinished, reason)

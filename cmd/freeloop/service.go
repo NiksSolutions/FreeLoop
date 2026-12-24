@@ -837,6 +837,16 @@ func (s *EngineService) AddIssue(ctx context.Context, root, workflowID string, n
 	return is.ID, err
 }
 
+// EditIssue and SetIssueDone change one, version being the file's when it was read
+// (IssueDetail).
+func (s *EngineService) EditIssue(ctx context.Context, root, workflowID, issueID, version string, n engine.NewIssue) error {
+	return s.eng.EditIssue(ctx, root, workflowID, issueID, version, n)
+}
+
+func (s *EngineService) SetIssueDone(ctx context.Context, root, workflowID, issueID, version string, done bool) error {
+	return s.eng.SetIssueDone(ctx, root, workflowID, issueID, version, done)
+}
+
 func (s *EngineService) RemoveIssue(ctx context.Context, root, workflowID, issueID string) error {
 	return s.eng.RemoveIssue(ctx, root, workflowID, issueID)
 }
@@ -906,6 +916,12 @@ func (s *EngineService) StopAFK(ctx context.Context, id string) (config.AFKRun, 
 
 func (s *EngineService) QADone(ctx context.Context, runID, issue string) error {
 	return s.eng.QADone(ctx, runID, issue)
+}
+
+// SendBack sends an issue back after QA with what is still wrong, and says where it went:
+// "run" or "backlog" (WFL-016).
+func (s *EngineService) SendBack(ctx context.Context, runID, issue, note string) (string, error) {
+	return s.eng.SendBack(ctx, runID, issue, note)
 }
 
 func (s *EngineService) RunStage(ctx context.Context, sessionID, command, input string) (engine.StageResult, error) {

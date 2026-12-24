@@ -1,8 +1,11 @@
 package engine
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path"
@@ -408,9 +411,6 @@ func (e *Engine) AddIssue(ctx context.Context, root, workflowID string, n NewIss
 	if n.Title == "" {
 		return backlog.Issue{}, errors.New("an issue needs a title")
 	}
-	if n.Type != backlog.TypeAFK && n.Type != backlog.TypeHuman {
-		return backlog.Issue{}, fmt.Errorf("type %q is not afk or human", n.Type)
-	}
 	w, info, env, err := e.changeBacklog(ctx, root, workflowID)
 	if err != nil {
 		return backlog.Issue{}, err
@@ -419,10 +419,8 @@ func (e *Engine) AddIssue(ctx context.Context, root, workflowID string, n NewIss
 	for i, it := range info.Issues {
 		issues[i] = it.Issue
 	}
-	for _, id := range n.BlockedBy {
-		if !slices.ContainsFunc(issues, func(is backlog.Issue) bool { return is.ID == id }) {
-			return backlog.Issue{}, fmt.Errorf("there is no issue %s to wait on", id)
-		}
+	if err := checkIssue(issues, n); err != nil {
+		return backlog.Issue{}, err
 	}
 	id := backlog.NextID(issues, n.Title)
 	rel := path.Join(w.BacklogDir(), backlog.IssuesDir, id+".md")
@@ -436,24 +434,159 @@ func (e *Engine) AddIssue(ctx context.Context, root, workflowID string, n NewIss
 	return backlog.ParseIssue(rel, b), nil
 }
 
-// RemoveIssue takes an open issue out of the backlog in a commit of its own, which git
-// history keeps, as ArchiveBacklog does for done ones. It refuses one a run works on,
-// one another open issue waits on, and one not committed as it is.
-func (e *Engine) RemoveIssue(ctx context.Context, root, workflowID, issueID string) error {
+// checkIssue says what is wrong with an issue as the user wrote it.
+func checkIssue(issues []backlog.Issue, n NewIssue) error {
+	if n.Type != backlog.TypeAFK && n.Type != backlog.TypeHuman {
+		return fmt.Errorf("type %q is not afk or human", n.Type)
+	}
+	for _, id := range n.BlockedBy {
+		if !slices.ContainsFunc(issues, func(is backlog.Issue) bool { return is.ID == id }) {
+			return fmt.Errorf("there is no issue %s to wait on", id)
+		}
+	}
+	return nil
+}
+
+// issueLocked says why an issue is not to be changed in the project's checkout now, or
+// "": a run has it or may still take it up, and works from the backlog as it was when it
+// started; or a run did it on a branch that is not merged yet. Either way the change and
+// the run's would meet in a merge, and until then nobody would see that they differ.
+func (e *Engine) issueLocked(ctx context.Context, env environment.Environment, info BacklogInfo, it backlog.Item) string {
+	r := info.Run
+	if r == nil {
+		return ""
+	}
+	s := r.Latest(it.ID)
+	taken := s != nil && s.State != config.StepFailed && s.State != config.StepReopened
+	started := r.StartedAt.Local().Format("2 January at 15:04")
+	switch {
+	case taken && r.Active():
+		return fmt.Sprintf("the AFK run started %s has it; stop the run first", started)
+	case r.Active() && s == nil && !r.SentBackOnly && it.Type == backlog.TypeAFK && it.State != backlog.Done && r.Chose(it.ID) && e.inRunBacklog(*r, it.Path):
+		return fmt.Sprintf("the AFK run started %s may still take it up, as it was when the run started; stop the run first", started)
+	case taken && branchUnmerged(ctx, env, r.Branch):
+		return fmt.Sprintf("its work is on %s, which is not merged yet; merge that branch first", r.Branch)
+	}
+	return ""
+}
+
+// inRunBacklog reports whether the run's worktree has the issue file rel: one added since
+// the run started is not there. A run with no worktree yet will have it.
+func (e *Engine) inRunBacklog(r config.AFKRun, rel string) bool {
+	if r.Worktree == "" {
+		return true
+	}
+	env, err := e.localEnv(r.Worktree, nil)
+	if err != nil {
+		return true
+	}
+	_, err = env.FS().Stat(rel)
+	return err == nil
+}
+
+// issueToChange finds an issue of the project's backlog that may be changed now.
+func (e *Engine) issueToChange(ctx context.Context, root, workflowID, issueID string) (backlog.Item, BacklogInfo, environment.Environment, error) {
 	_, info, env, err := e.changeBacklog(ctx, root, workflowID)
 	if err != nil {
-		return err
+		return backlog.Item{}, info, nil, err
 	}
 	i := slices.IndexFunc(info.Issues, func(it backlog.Item) bool { return it.ID == issueID })
 	if i < 0 {
-		return fmt.Errorf("there is no issue %s", issueID)
+		return backlog.Item{}, info, nil, fmt.Errorf("there is no issue %s", issueID)
 	}
-	it := info.Issues[i]
+	if why := e.issueLocked(ctx, env, info, info.Issues[i]); why != "" {
+		return info.Issues[i], info, nil, errors.New(why)
+	}
+	return info.Issues[i], info, env, nil
+}
+
+// changeIssue writes an issue's file as fn makes it and commits it alone. version is the
+// file's when the user read it (IssueDetail.Version): one that changed since is theirs or
+// an agent's work, and is not written over.
+func changeIssue(ctx context.Context, env environment.Environment, it backlog.Item, version, msg string, fn func(b []byte) ([]byte, error)) error {
+	b, err := env.FS().ReadFile(it.Path)
+	if err != nil {
+		return err
+	}
+	if fileVersion(b) != version {
+		return fmt.Errorf("%s changed since you opened it; close it and open it again", it.Path)
+	}
+	if err := committedAsIs(ctx, env, it.Path); err != nil {
+		return err
+	}
+	out, err := fn(b)
+	if err != nil {
+		return fmt.Errorf("%s: %w", it.Path, err)
+	}
+	if bytes.Equal(out, b) {
+		return nil
+	}
+	if err := env.FS().WriteFile(it.Path, out); err != nil {
+		return err
+	}
+	return commitBacklogFiles(ctx, env, msg, it.Path)
+}
+
+// fileVersion names a file's contents.
+func fileVersion(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// EditIssue changes an issue's title, type, blockers and text (GUI-016), in a commit of
+// its own; its id, status and whatever else its file says stay.
+func (e *Engine) EditIssue(ctx context.Context, root, workflowID, issueID, version string, n NewIssue) error {
+	n.Title = strings.Join(strings.Fields(n.Title), " ")
+	if n.Title == "" {
+		return errors.New("an issue needs a title")
+	}
+	it, info, env, err := e.issueToChange(ctx, root, workflowID, issueID)
+	if err != nil {
+		return err
+	}
+	issues := make([]backlog.Issue, len(info.Issues))
+	for i, other := range info.Issues {
+		issues[i] = other.Issue
+		if other.ID == issueID {
+			issues[i].BlockedBy = n.BlockedBy
+		}
+	}
+	if err := checkIssue(issues, n); err != nil {
+		return err
+	}
+	cycle := slices.ContainsFunc(backlog.Analyze(issues), func(x backlog.Item) bool { return x.ID == issueID && x.Cycle })
+	if cycle || slices.Contains(n.BlockedBy, issueID) {
+		return errors.New("it would wait on itself")
+	}
+	return changeIssue(ctx, env, it, version, "Edit backlog issue "+issueID, func(b []byte) ([]byte, error) {
+		return backlog.Edit(b, n.Title, n.Type, n.BlockedBy, n.Body)
+	})
+}
+
+// SetIssueDone marks an issue done, as a person does with one of theirs, or opens it
+// again, in a commit of its own (GUI-016).
+func (e *Engine) SetIssueDone(ctx context.Context, root, workflowID, issueID, version string, done bool) error {
+	it, _, env, err := e.issueToChange(ctx, root, workflowID, issueID)
+	if err != nil {
+		return err
+	}
+	status, msg := backlog.StatusOpen, "Open backlog issue "+issueID+" again"
+	if done {
+		status, msg = backlog.StatusDone, "Mark backlog issue "+issueID+" done"
+	}
+	return changeIssue(ctx, env, it, version, msg, func(b []byte) ([]byte, error) { return backlog.SetStatus(b, status) })
+}
+
+// RemoveIssue takes an open issue out of the backlog in a commit of its own, which git
+// history keeps, as ArchiveBacklog does for done ones. It refuses one a run has or may
+// take up, one another open issue waits on, and one not committed as it is.
+func (e *Engine) RemoveIssue(ctx context.Context, root, workflowID, issueID string) error {
+	it, _, env, err := e.issueToChange(ctx, root, workflowID, issueID)
+	if err != nil {
+		return err
+	}
 	if it.Status == backlog.StatusDone {
 		return errors.New("a done issue leaves with Archive")
-	}
-	if r := info.Run; r != nil && r.Active() && slices.ContainsFunc(r.Steps, func(s config.AFKStep) bool { return s.Issue == issueID && s.State != config.StepFailed }) {
-		return fmt.Errorf("the AFK run started %s has it; stop the run first", r.StartedAt.Local().Format("2 January at 15:04"))
 	}
 	if len(it.Blocks) > 0 {
 		return fmt.Errorf("%s still waits on it", strings.Join(it.Blocks, ", "))
@@ -518,7 +651,7 @@ type IssueSession struct {
 	StartedAt time.Time `json:"startedAt"`
 }
 
-// IssueDetail is one issue as the Board's panel shows it (GUI-016): read-only.
+// IssueDetail is one issue as the Board's panel shows it (GUI-016).
 type IssueDetail struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
@@ -530,6 +663,12 @@ type IssueDetail struct {
 	PRD     string   `json:"prd"`
 	WaitsOn []string `json:"waitsOn"`
 	Blocks  []string `json:"blocks"`
+	// BlockedBy are the issues its file names, done ones too, and Version names the
+	// file's contents, which a change is given back.
+	BlockedBy []string `json:"blockedBy"`
+	Version   string   `json:"version"`
+	// Locked says why it is not to be changed now; empty when it can be.
+	Locked string `json:"locked"`
 	// Sessions are those of the project's runs for it, the newest first.
 	Sessions []IssueSession `json:"sessions"`
 	// Cost is what the newest run's sessions, reviews and merge sessions for it cost
@@ -566,7 +705,10 @@ func (e *Engine) IssueDetail(ctx context.Context, root, workflowID, issueID stri
 	if err != nil {
 		return IssueDetail{}, err
 	}
-	d := IssueDetail{ID: it.ID, Title: it.Title, Path: it.Path, Text: strings.TrimSpace(backlog.Body(b)), Status: it.Status, Type: it.Type, PRD: it.PRD, WaitsOn: it.WaitsOn, Blocks: it.Blocks, Sessions: []IssueSession{}}
+	d := IssueDetail{ID: it.ID, Title: it.Title, Path: it.Path, Text: strings.TrimSpace(backlog.Body(b)), Status: it.Status, Type: it.Type, PRD: it.PRD, WaitsOn: it.WaitsOn, Blocks: it.Blocks, Sessions: []IssueSession{},
+		BlockedBy: it.BlockedBy, Version: fileVersion(b)}
+	info.Run = e.lastRun(project.ID)
+	d.Locked = e.issueLocked(ctx, env, info, it)
 	runs, err := e.runs()
 	if err != nil {
 		return d, nil

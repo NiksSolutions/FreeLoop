@@ -420,3 +420,107 @@ func TestAFailedBacklogCommitLeavesTheFolderAsItWas(t *testing.T) {
 		t.Error("the ignored issue's file was left")
 	}
 }
+
+// GUI-016: an issue is edited, marked done and opened again from the Board, each in a
+// commit of its own that touches nothing else; a file that changed since it was read, or
+// that a run has or may take up, is left alone.
+func TestEditAndMarkIssues(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, _ := queueEngine(t)
+	root := backlogRepo(t)
+	p, err := e.AddProject(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.SetProjectTrust(ctx, root, true)
+	read := func(id string) IssueDetail {
+		t.Helper()
+		d, err := e.IssueDetail(ctx, root, "", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	d := read("001-store")
+	edited := NewIssue{Title: " Store a  draft: twice ", Type: "human", Body: "## What\nTwice."}
+	if err := e.EditIssue(ctx, root, "", d.ID, d.Version, edited); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.EditIssue(ctx, root, "", d.ID, d.Version, NewIssue{Title: "Other", Type: "afk"}); err == nil || !strings.Contains(err.Error(), "changed since") {
+		t.Errorf("an old version was written over a new one: %v", err)
+	}
+	d = read("001-store")
+	if d.Title != "Store a draft: twice" || d.Type != "human" || d.PRD != "drafts" || d.Text != "## What\nTwice." || d.Status != "open" {
+		t.Errorf("edited: %+v", d)
+	}
+	if out := gitIn(t, root, "show", "--name-only", "--format=%s"); out != "Edit backlog issue 001-store\n\nbacklog/issues/001-store.md" {
+		t.Errorf("the commit: %q", out)
+	}
+	for _, bad := range []NewIssue{{Title: "x", Type: "afk", BlockedBy: []string{"002-search"}}, {Title: "x", Type: "afk", BlockedBy: []string{"001-store"}}, {Title: "x", Type: "afk", BlockedBy: []string{"009-gone"}}, {Title: "x", Type: "robot"}, {Title: " ", Type: "afk"}} {
+		if err := e.EditIssue(ctx, root, "", d.ID, d.Version, bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	if err := e.SetIssueDone(ctx, root, "", d.ID, d.Version, true); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := e.Backlog(ctx, root, "")
+	if info.Uncommitted || info.Issues[0].State != "done" || info.Issues[1].State != "ready" {
+		t.Errorf("after it was marked done: %+v", info.Issues)
+	}
+	d = read("001-store")
+	if err := e.SetIssueDone(ctx, root, "", d.ID, d.Version, false); err != nil || read("001-store").Status != "open" {
+		t.Errorf("not opened again: %v", err)
+	}
+
+	// A run going on may still take 002 up as it was; an issue added since is not its.
+	added, err := e.AddIssue(ctx, root, "", NewIssue{Title: "Added", Type: "afk"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worktree := t.TempDir()
+	writeIssue(t, worktree, "002-search", "title: Search drafts\nstatus: open\ntype: afk")
+	run := config.AFKRun{ID: "afk_1", ProjectID: p.ID, ProjectRoot: p.Root, State: config.RunRunning, Worktree: worktree, StartedAt: time.Now(), Steps: []config.AFKStep{}}
+	saveRun := func() {
+		t.Helper()
+		if err := config.SaveAFKRuns(e.dataDir, config.AFKRuns{Runs: []config.AFKRun{run}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveRun()
+	if d := read("002-search"); !strings.Contains(d.Locked, "may still take it up") {
+		t.Errorf("locked = %q", d.Locked)
+	} else if err := e.SetIssueDone(ctx, root, "", d.ID, d.Version, true); err == nil || err.Error() != d.Locked {
+		t.Errorf("changed under a run: %v", err)
+	}
+	if err := e.RemoveIssue(ctx, root, "", "002-search"); err == nil {
+		t.Error("removed under a run")
+	}
+	if d := read(added.ID); d.Locked != "" {
+		t.Errorf("an issue added since the run started is locked: %s", d.Locked)
+	}
+	if d := read("001-store"); d.Locked != "" {
+		t.Errorf("an issue for a person is locked: %s", d.Locked)
+	}
+	// One the user did not choose for the run is theirs too.
+	run.Issues = []string{"004-other"}
+	saveRun()
+	if d := read("002-search"); d.Locked != "" {
+		t.Errorf("an issue not chosen for the run is locked: %s", d.Locked)
+	}
+	// Done on the run's branch, which is not merged.
+	gitIn(t, root, "branch", "run")
+	gitIn(t, root, "switch", "-q", "run")
+	gitIn(t, root, "commit", "-q", "--allow-empty", "-m", "the work")
+	gitIn(t, root, "switch", "-q", "-")
+	run.State, run.Branch, run.Steps = config.RunFinished, "run", []config.AFKStep{{Issue: "002-search", State: config.StepQADone}}
+	saveRun()
+	if d := read("002-search"); !strings.Contains(d.Locked, "not merged") {
+		t.Errorf("locked = %q", d.Locked)
+	}
+	gitIn(t, root, "merge", "-q", "run")
+	if d := read("002-search"); d.Locked != "" {
+		t.Errorf("still locked once merged: %s", d.Locked)
+	}
+}
