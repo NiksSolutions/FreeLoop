@@ -41,7 +41,7 @@ func bypassSession(t *testing.T, e *Engine, started bool) (session.Session, stri
 		ch, cancel := e.Subscribe()
 		defer cancel()
 		e.Prompt(ctx, ses.ID, "go")
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 	}
 	return ses, root
 }

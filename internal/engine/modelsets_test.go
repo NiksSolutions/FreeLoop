@@ -156,7 +156,7 @@ func TestPlanningStageSwitchesToTheSetsModel(t *testing.T) {
 	if err != nil || res.Blocked != "" {
 		t.Fatalf("grill: %+v, %v", res, err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	got, _ := e.store.GetSession(ctx, ses.ID)
 	if got.ProviderID != "small" || got.Model != "tiny" || got.Effort != "low" {
 		t.Errorf("after grill: %s/%s at %q", got.ProviderID, got.Model, got.Effort)
@@ -172,7 +172,7 @@ func TestPlanningStageSwitchesToTheSetsModel(t *testing.T) {
 	if _, err := e.RunStage(ctx, ses.ID, "prd", ""); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if n := count(event.ModelChanged, ""); n != 1 {
 		t.Errorf("%d model changes after a second stage on the same model", n)
 	}
@@ -193,7 +193,7 @@ func TestPlanningStageSwitchesToTheSetsModel(t *testing.T) {
 	if _, err := e.RunStageOnCurrent(ctx, ses.ID, "slice", ""); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if got, _ := e.store.GetSession(ctx, ses.ID); got.ProviderID != "small" || count(event.UserMessageChunk, "") != sent+1 {
 		t.Errorf("on the current model: %s, %d messages", got.ProviderID, count(event.UserMessageChunk, ""))
 	}
@@ -427,7 +427,7 @@ func TestRunCost(t *testing.T) {
 	if _, err := e.Prompt(ctx, planning.ID, "and more"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, planning.ID)
+	waitIdle(t, e, ch, planning.ID)
 	rc, err := e.RunCost(ctx, run.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -483,7 +483,7 @@ func pricedRun(t *testing.T) (*Engine, string, config.AFKRun, session.Session, <
 	if _, err := e.Prompt(ctx, planning.ID, "plan it"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, planning.ID)
+	waitIdle(t, e, ch, planning.ID)
 	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, ProfileID: "big", ReviewProfileID: "big", Allow: []string{"git add *", "git commit *"},
 		Model: "small" + modelSeparator + "scripted", FromSession: planning.ID})
 	if err != nil {

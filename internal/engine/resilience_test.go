@@ -119,7 +119,7 @@ func stopEarlyIn(t *testing.T, e *Engine, ch <-chan event.Event, sid string) {
 	stop := make(chan struct{})
 	defer close(stop)
 	approveAll(e, stop)
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 }
 
 // A session keeps what a rebuilt index needs beside its transcript.
@@ -192,7 +192,7 @@ func TestAnMCPServerCrashEndsOnlyItsCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, a.ID, "go")
-	waitIdle(t, ch, a.ID)
+	waitIdle(t, e, ch, a.ID)
 
 	ended := func(sid string) string {
 		t.Helper()
@@ -224,13 +224,13 @@ func TestAnMCPServerCrashEndsOnlyItsCall(t *testing.T) {
 	}
 
 	e.Prompt(ctx, b.ID, "hi")
-	waitIdle(t, ch, b.ID)
+	waitIdle(t, e, ch, b.ID)
 	if r := ended(b.ID); r != "end_turn" {
 		t.Errorf("the other session's turn ended with %q", r)
 	}
 	n := len(evs)
 	e.Prompt(ctx, a.ID, "again")
-	waitIdle(t, ch, a.ID)
+	waitIdle(t, e, ch, a.ID)
 	if evs, _ = e.Events(ctx, a.ID, 0, 0); len(evs) <= n || ended(a.ID) != "end_turn" {
 		t.Errorf("the next message: %d events, ended %q", len(evs)-n, ended(a.ID))
 	}
@@ -269,14 +269,14 @@ func TestTheNextMessageStartsACrashedMCPServerAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, a.ID, "go")
-	waitIdle(t, ch, a.ID)
+	waitIdle(t, e, ch, a.ID)
 	if st := e.mcp.Status("flaky"); st.State != mcp.Failed {
 		t.Fatalf("after the crash the server is %s", st.State)
 	}
 
 	n := len(p.Requests())
 	e.Prompt(ctx, a.ID, "again")
-	waitIdle(t, ch, a.ID)
+	waitIdle(t, e, ch, a.ID)
 	reqs := p.Requests()
 	if len(reqs) <= n || !slices.ContainsFunc(reqs[n].Tools, func(s provider.ToolSpec) bool { return s.Name == "mcp__flaky__crash" }) {
 		t.Error("the next message was not offered the server's tool")
@@ -290,7 +290,7 @@ func TestTheNextMessageStartsACrashedMCPServerAgain(t *testing.T) {
 	// A server the user stopped stays stopped.
 	e.StopMCPServer("flaky")
 	e.Prompt(ctx, a.ID, "once more")
-	waitIdle(t, ch, a.ID)
+	waitIdle(t, e, ch, a.ID)
 	if st := e.mcp.Status("flaky"); st.State != mcp.Stopped {
 		t.Errorf("a stopped server is %s after a message", st.State)
 	}

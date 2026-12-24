@@ -51,7 +51,7 @@ func TestAChosenTitleStays(t *testing.T) {
 		if _, err := e.Prompt(ctx, sid, text); err != nil {
 			t.Fatal(err)
 		}
-		waitIdle(t, ch, sid)
+		waitIdle(t, e, ch, sid)
 	}
 
 	named, err := e.CreateSession(ctx, CreateSessionRequest{Title: "Fix the login page", ProjectRoot: root, ProfileID: "ref"})

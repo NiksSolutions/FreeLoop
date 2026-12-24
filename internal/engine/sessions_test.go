@@ -100,12 +100,12 @@ func TestSwitchModelMidSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "one")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if err := e.SetModel(ctx, ses.ID, "b", "large"); err != nil {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "two")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if len(a.Requests()) != 1 || len(b.Requests()) != 1 || b.Requests()[0].Model != "large" {
 		t.Fatalf("a = %d, b = %+v", len(a.Requests()), b.Requests())
 	}

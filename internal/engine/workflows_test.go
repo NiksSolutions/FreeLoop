@@ -116,7 +116,7 @@ func TestRunStageSendsItsPrompt(t *testing.T) {
 	if _, err := e.RunStage(ctx, ses.ID, "/grill", "add dark mode"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	text := sentText(t, e, ses.ID)
 	if !strings.Contains(text, "# Workflow stage: grill") || !strings.Contains(text, "The brief: add dark mode") || !strings.Contains(text, "grill-the-brief") {
 		t.Errorf("sent %q", text)
@@ -198,7 +198,7 @@ func TestWorkflowFileNeedsApproval(t *testing.T) {
 	if _, err := e.RunStage(ctx, ses.ID, "go", "x"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if got := sentText(t, e, ses.ID); got != "Go: x" {
 		t.Errorf("sent %q", got)
 	}

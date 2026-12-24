@@ -73,7 +73,7 @@ func TestProjectTrustAndSettings(t *testing.T) {
 		t.Error("the diff panel works in an untrusted project")
 	}
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if sys := prov.Requests()[0].System; strings.Contains(sys, "Project rule") {
 		t.Error("AGENTS.md was read before trust")
 	}
@@ -100,7 +100,7 @@ func TestProjectTrustAndSettings(t *testing.T) {
 		}
 	}
 	e.Prompt(ctx, ses.ID, "again")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	reqs := prov.Requests()
 	if !strings.Contains(reqs[len(reqs)-1].System, "Project rule") {
 		t.Error("AGENTS.md not read after trust")
@@ -175,7 +175,7 @@ func TestInstructionFilesAreReadNeverWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "change the app")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	reqs := prov.Requests()
 	if last := reqs[len(reqs)-1].System; !strings.Contains(last, "Root rule from CLAUDE.md.") || !strings.Contains(last, "Use pnpm in web.") {
 		t.Errorf("the instruction files did not reach the model:\n%s", last)

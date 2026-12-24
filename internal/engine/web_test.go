@@ -127,7 +127,7 @@ func TestWebToolsThroughTheBroker(t *testing.T) {
 	if err := e.Decide(DecideRequest{RequestID: req.ID, OptionID: "allow_always"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	specs := p.Requests()[0].Tools
 	names := []string{}
@@ -162,7 +162,7 @@ func TestWebToolsThroughTheBroker(t *testing.T) {
 	p2 := scriptedProvider(e, "webplan", scripted.Step{Calls: []scripted.Call{{Name: "web_fetch", Input: map[string]any{"url": url}}}}, scripted.Step{Text: "done"})
 	planned, _ := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "webplan", Model: "m", Mode: "plan"})
 	e.Prompt(ctx, planned.ID, "go")
-	waitIdle(t, ch, planned.ID)
+	waitIdle(t, e, ch, planned.ID)
 	for _, s := range p2.Requests()[0].Tools {
 		if s.Name == "web_fetch" {
 			t.Error("web_fetch offered in plan mode")

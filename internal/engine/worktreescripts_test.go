@@ -65,7 +65,7 @@ func TestWorktreeScripts(t *testing.T) {
 	if _, err := e.Prompt(ctx, a.ID, "hi"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, a.ID)
+	waitIdle(t, e, ch, a.ID)
 	if got, _ := os.ReadFile(filepath.Join(a.Worktree, "setup.txt")); string(got) != "set up\n" {
 		t.Errorf("setup.txt = %q", got)
 	}
@@ -104,7 +104,7 @@ func TestWorktreeScripts(t *testing.T) {
 	if _, err := e.Prompt(ctx, c.ID, "hi"); err != nil {
 		t.Errorf("prompt after skipping = %v", err)
 	}
-	waitIdle(t, ch, c.ID)
+	waitIdle(t, e, ch, c.ID)
 	info, _ := e.ProjectScripts(ctx, a.ProjectID)
 	if info.Effective.Setup != "echo broken; exit 3" || info.Effective.Run != "" || len(info.Effective.Copy) != 2 {
 		t.Errorf("effective scripts = %+v", info.Effective)

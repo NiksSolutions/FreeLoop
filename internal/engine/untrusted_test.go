@@ -51,7 +51,7 @@ func TestAPlantedInstructionApprovesNothing(t *testing.T) {
 	if err := e.Decide(DecideRequest{RequestID: pr.RequestID, OptionID: "reject_once"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if _, err := os.Stat(filepath.Join(root, "out.txt")); err == nil {
 		t.Error("the planted instruction got a write through")
 	}

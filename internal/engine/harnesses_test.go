@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -71,7 +70,7 @@ func TestExternalHarnessSession(t *testing.T) {
 		t.Fatalf("attention = %+v", items)
 	}
 	e.Decide(DecideRequest{RequestID: items[0].Requests[0].ID, OptionID: "yes"})
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if b, _ := os.ReadFile(filepath.Join(root, "notes.txt")); string(b) != "hello edited" {
 		t.Errorf("notes.txt = %q", b)
 	}
@@ -145,7 +144,7 @@ func TestAnAgentsRequestLooksLikeABuiltInOne(t *testing.T) {
 			t.Fatalf("no allow_once in %+v", s.inbox)
 		}
 		e.Decide(DecideRequest{RequestID: s.inbox.ID, OptionID: s.inbox.Options[allow].ID})
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 		if b, _ := os.ReadFile(filepath.Join(req.ProjectRoot, "notes.txt")); string(b) != "hello edited" {
 			t.Errorf("notes.txt = %q", b)
 		}
@@ -225,7 +224,7 @@ func TestExternalSessionLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.Prompt(ctx, ses.ID, "first")
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 		cancel()
 		if got, _ := e.store.GetSession(ctx, ses.ID); got.ExternalID != "s1" {
 			t.Fatalf("external ID = %q", got.ExternalID)
@@ -235,7 +234,7 @@ func TestExternalSessionLoad(t *testing.T) {
 		e = reopen()
 		ch, cancel = e.Subscribe()
 		e.Prompt(ctx, ses.ID, "second")
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 		cancel()
 		evs, _ := e.Events(ctx, ses.ID, 0, 0)
 		var all strings.Builder
@@ -296,8 +295,11 @@ func TestExternalAgentNotSignedIn(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "second"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
-	time.Sleep(200 * time.Millisecond)
+	waitIdle(t, e, ch, ses.ID)
+	// The notice comes once the session is idle.
+	waitFor(t, ch, func(ev event.Event) bool {
+		return ev.Type == event.Notice && strings.Contains(string(ev.Data), "not sent")
+	})
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	var errs, notices []string
 	turns := 0
@@ -350,7 +352,7 @@ func TestExternalAgentImages(t *testing.T) {
 		if _, err := e.PromptWith(ctx, ses.ID, PromptRequest{Text: "look", Images: []ImageInput{png, png}}); err != nil {
 			t.Fatal(err)
 		}
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 		evs, _ := e.Events(ctx, ses.ID, 0, 0)
 		var text, errs string
 		for _, ev := range evs {
@@ -424,7 +426,7 @@ func TestAnExternalAgentsPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	answer("bypassPermissions", "")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if !strings.Contains(said(), "chose: bypassPermissions") {
 		t.Errorf("the agent did not get the option the user chose: %s", said())
 	}
@@ -447,7 +449,7 @@ func TestAnExternalAgentsPlan(t *testing.T) {
 	waitFor(t, ch, func(ev event.Event) bool {
 		return ev.Type == event.UserMessageChunk && ev.SID == ses.ID && strings.Contains(string(ev.Data), "My feedback on the plan")
 	})
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if !strings.Contains(said(), "My feedback on the plan:") || !strings.Contains(said(), "Add tests first.") {
 		t.Errorf("the note did not reach the agent: %s", said())
 	}
@@ -494,7 +496,7 @@ func TestAnExternalAgentAsks(t *testing.T) {
 	if err := e.broker.DecideWith(asked.RequestID, "accept", "", "", map[string]any{"question_0": "One by one"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	var said strings.Builder
 	for _, ev := range evs {
@@ -543,7 +545,7 @@ func TestAnAgentsProfileNamesItsModel(t *testing.T) {
 	for _, r := range e.PendingPermissions() {
 		e.Decide(DecideRequest{RequestID: r.ID, OptionID: "yes"})
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	evs, err := e.Events(ctx, ses.ID, 0, 0)
 	if err != nil {
 		t.Fatal(err)

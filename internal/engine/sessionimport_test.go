@@ -192,7 +192,7 @@ func TestImportAgentSession(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "next"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	var after strings.Builder
 	for _, ev := range eventsOf(t, e, ses.ID) {
 		after.WriteString(string(ev.Data))

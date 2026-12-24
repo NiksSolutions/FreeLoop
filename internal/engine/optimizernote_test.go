@@ -27,7 +27,7 @@ func TestOptimizerNote(t *testing.T) {
 	turn := func(text string) string {
 		t.Helper()
 		e.Prompt(ctx, ses.ID, text)
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 		reqs := prov.Requests()
 		msgs := reqs[len(reqs)-1].Messages
 		var b strings.Builder

@@ -87,7 +87,7 @@ func TestSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "fill the form")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	reqs := prov.Requests()
 	sys := reqs[0].System
 	for _, want := range []string{"# Skills", "- pdf-tools: Fill and merge PDF forms.", "- shared: From the project.", "- lint: Lint the code."} {
@@ -125,7 +125,7 @@ func TestSkills(t *testing.T) {
 		}
 	}
 	e.Prompt(ctx, ses.ID, "again")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	reqs = prov.Requests()
 	found := false
 	for _, line := range strings.Split(reqs[len(reqs)-1].System, "\n") {
@@ -207,7 +207,7 @@ func TestASkillScriptAsksUnlessARuleAllowsIt(t *testing.T) {
 	run := func() (asked bool, by permission.Actor, out string) {
 		t.Helper()
 		e.Prompt(ctx, ses.ID, "fill the form")
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 		evs, _ := e.Events(ctx, ses.ID, 0, 0)
 		evs, seen = evs[seen:], len(evs)
 		shellCall := ""

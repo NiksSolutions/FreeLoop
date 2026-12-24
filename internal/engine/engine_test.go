@@ -480,7 +480,7 @@ func TestAModeChangeHoldsFromTheNextToolCall(t *testing.T) {
 	if err := e.Decide(DecideRequest{RequestID: pr.RequestID, OptionID: "allow_once"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	var asked int
@@ -545,7 +545,7 @@ func TestEachFileChangeShowsItsCallAndApproval(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	evs, err := e.Events(ctx, ses.ID, 0, 0)
 	if err != nil {

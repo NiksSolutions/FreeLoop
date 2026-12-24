@@ -125,7 +125,7 @@ func TestStopDuringTheCheckpointEndsTheTurnAtOnce(t *testing.T) {
 	if _, err := e.Prompt(ctx, sid, "second"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 	evs, _ = e.Events(ctx, sid, 0, 0)
 	if !slices.Contains(typesOf(evs), string(event.Checkpoint)) || hasNotice(t, e, sid, "Checkpoints are off") {
 		t.Errorf("the next turn's checkpoint failed: %s", strings.Join(typesOf(evs), ","))
@@ -186,7 +186,7 @@ func TestAPromptThatMeetsTheIdleStopStartsANewRuntime(t *testing.T) {
 	if _, err := e.Prompt(ctx, sid, "hello"); err != nil {
 		t.Fatalf("a prompt that met the idle stop: %v", err)
 	}
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 	e.mu.Lock()
 	now := e.runtimes[sid]
 	e.mu.Unlock()

@@ -260,7 +260,7 @@ func TestOnLimitContinuesByItself(t *testing.T) {
 	ch, cancel := e.Subscribe()
 	defer cancel()
 	e.Prompt(ctx, ses.ID, "fix the login page")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	e.emit(ses.ID, event.TurnStarted, struct{}{})
 	e.emit(ses.ID, event.LimitUpdate, event.LimitData{Source: "Claude Code", Windows: []event.LimitWindow{{ID: "five_hour", Label: "Session limit (5 hours)", UsedPercent: 100, ResetsAt: time.Now().Add(time.Hour).Unix(), Status: "rejected"}}})
 	if d := stuckOf(t, e, ses.ID); d.Reason != stuckLimit || !d.Auto || d.ProfileID != "fallback" {
@@ -307,7 +307,7 @@ func TestOnLimitContinuesWhenTheTurnEndsAtOnce(t *testing.T) {
 	ch, cancel := e.Subscribe()
 	defer cancel()
 	e.Prompt(ctx, ses.ID, "fix the login page")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	e.emit(ses.ID, event.TurnStarted, struct{}{})
 	e.emit(ses.ID, event.LimitUpdate, event.LimitData{Source: "Claude Code", Windows: []event.LimitWindow{{ID: "five_hour", Label: "Session limit (5 hours)", UsedPercent: 100, ResetsAt: time.Now().Add(time.Hour).Unix(), Status: "rejected"}}})
 	e.emit(ses.ID, event.TurnEnded, map[string]any{"stopReason": "end_turn"})
@@ -339,7 +339,7 @@ func TestHandOffByHand(t *testing.T) {
 	ch, cancel := e.Subscribe()
 	defer cancel()
 	e.Prompt(ctx, ses.ID, "add a test for the parser")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	got := make(chan permission.Decision, 1)
 	go func() {
 		got <- e.broker.Request(ctx, permission.Context{Mode: permission.ModeAsk, Root: ses.ProjectRoot}, permission.Request{SessionID: ses.ID, Tool: "shell", Kind: permission.KindExecute, Command: "make test"})

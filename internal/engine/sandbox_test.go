@@ -95,7 +95,7 @@ func TestSandboxedSession(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "go"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	if b, _ := os.ReadFile(filepath.Join(repo, "made.txt")); string(b) != "inside\n" {
 		t.Errorf("made.txt = %q", b)
@@ -266,7 +266,7 @@ func TestSandboxPlanModeAndWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, plan.ID, "look")
-	waitIdle(t, ch, plan.ID)
+	waitIdle(t, e, ch, plan.ID)
 	if _, err := os.Stat(filepath.Join(repo, "made-in-plan.txt")); err == nil {
 		t.Error("plan mode wrote a file")
 	}
@@ -302,7 +302,7 @@ func TestSandboxPlanModeAndWorktree(t *testing.T) {
 		t.Error("the setup reached outside the sandbox")
 	}
 	e.Prompt(ctx, wt.ID, "go")
-	waitIdle(t, ch, wt.ID)
+	waitIdle(t, e, ch, wt.ID)
 	if log := gitIn(t, wt.Worktree, "log", "--format=%s", "-n", "1"); log != "from-the-sandbox" {
 		t.Errorf("the worktree's commit: %q", log)
 	}
@@ -346,7 +346,7 @@ func TestSandboxHostList(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	b, _ := os.ReadFile(filepath.Join(repo, "proxy.txt"))
 	if !strings.Contains(string(b), "127.0.0.1") {
 		t.Errorf("the proxy variable: %q", b)

@@ -69,7 +69,7 @@ func TestHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	var shown bool
@@ -111,7 +111,7 @@ func TestHooks(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "again"); err != nil {
 		t.Fatalf("an untrusted project's hook ran: %v", err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	e.stopRuntime(ses.ID)
 	e.SetProjectTrust(ctx, root, true)
 	if _, err := e.Prompt(ctx, ses.ID, "and again"); err == nil || !strings.Contains(err.Error(), "the project needs setup first") {
@@ -158,7 +158,7 @@ func TestStopEndsPostToolUseHook(t *testing.T) {
 	}
 	stopped := time.Now()
 	e.Cancel(ses.ID)
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if took := time.Since(stopped); took > 10*time.Second {
 		t.Errorf("the turn ended %s after Stop", took)
 	}
@@ -268,7 +268,7 @@ func TestFailedGuardHookAsks(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			waitIdle(t, ch, ses.ID)
+			waitIdle(t, e, ch, ses.ID)
 			evs, _ := e.Events(ctx, ses.ID, 0, 0)
 			asked := slices.ContainsFunc(evs, func(ev event.Event) bool { return ev.Type == event.PermissionRequested })
 			if asked != (c.want != "") {

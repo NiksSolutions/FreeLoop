@@ -54,7 +54,7 @@ func TestScaffoldHarness(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "hello there"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	all, _ := json.Marshal(evs)
 	if !strings.Contains(string(all), "You said: hello there") {

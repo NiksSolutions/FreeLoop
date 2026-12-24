@@ -58,7 +58,7 @@ func TestMCPResourcesAndPrompts(t *testing.T) {
 	if _, err := e.PromptWith(ctx, ses.ID, PromptRequest{Text: "When do we deploy?", Resources: []ResourceRef{{Server: "test", URI: "notes://readme", Name: "readme"}, {Server: "other", URI: "x://y"}}}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	got := lastUserText(prov.Requests()[0])
 	if !strings.Contains(got, "When do we deploy?") || !strings.Contains(got, `<resource server="test" uri="notes://readme">`) || !strings.Contains(got, "Deploys go out on Tuesdays.") {
 		t.Errorf("user turn = %q", got)
@@ -80,7 +80,7 @@ func TestMCPResourcesAndPrompts(t *testing.T) {
 	if _, err := e.RunMCPPrompt(ctx, ses.ID, "test", "review", map[string]string{"file": "a.go"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if got := lastUserText(prov.Requests()[1]); !strings.Contains(got, "Review a.go carefully.") {
 		t.Errorf("prompt turn = %q", got)
 	}
@@ -88,7 +88,7 @@ func TestMCPResourcesAndPrompts(t *testing.T) {
 	if _, err := e.RunMCPPrompt(ctx, ses.ID, "test", "review", map[string]string{"file": "@secret.txt"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if got := lastUserText(prov.Requests()[2]); strings.Contains(got, "0451") || !strings.Contains(got, "Review @secret.txt carefully.") {
 		t.Errorf("prompt turn with an @ = %q", got)
 	}

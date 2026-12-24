@@ -93,7 +93,7 @@ func TestExternalAgentSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	plugin := config.SessionPluginDir(dir, ses.ID)
 	if said := agentSaid(t, e, ses.ID); !strings.Contains(said, "plugin: "+plugin+"\n") {
 		t.Fatalf("the agent was not given the plugin:\n%s", said)
@@ -131,7 +131,7 @@ func TestExternalAgentSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, plain.ID, "go")
-	waitIdle(t, ch, plain.ID)
+	waitIdle(t, e, ch, plain.ID)
 	if said := agentSaid(t, e, plain.ID); strings.Contains(said, "plugin:") {
 		t.Errorf("an agent that takes no skills got some:\n%s", said)
 	}

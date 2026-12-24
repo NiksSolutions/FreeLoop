@@ -39,7 +39,7 @@ func TestIdleSessionsMemory(t *testing.T) {
 		e.Prompt(ctx, ses.ID, "hello")
 		ids = append(ids, ses.ID)
 	}
-	waitIdle(t, ch, ids...)
+	waitIdle(t, e, ch, ids...)
 	// Background work after a turn (git state, the search index) settles.
 	time.Sleep(500 * time.Millisecond)
 	heap1, gor1 := measure()

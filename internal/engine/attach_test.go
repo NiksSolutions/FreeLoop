@@ -122,7 +122,7 @@ func TestACopiedFileGoesAsItsPath(t *testing.T) {
 	if _, err := e.PromptWith(ctx, ses.ID, PromptRequest{Text: "Sum the second column", Copied: []CopiedInput{{Name: got[0].Name, Path: got[0].Path}}}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	var sent strings.Builder
 	for _, p := range model.Requests()[0].Messages[len(model.Requests()[0].Messages)-1].Parts {
 		sent.WriteString(p.Text)
@@ -175,7 +175,7 @@ func TestAnAgentGetsACopyAsALink(t *testing.T) {
 	if _, err := e.PromptWith(ctx, ses.ID, PromptRequest{Text: "summarise it", Copied: []CopiedInput{{Name: got[0].Name, Path: got[0].Path}}}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	var text string
 	for _, ev := range evs {

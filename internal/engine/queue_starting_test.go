@@ -138,7 +138,7 @@ func TestQueueTaskStartedBeforeACrash(t *testing.T) {
 		t.Fatalf("%d sessions", len(list))
 	}
 	sid := list[0].ID
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 	unsub()
 	// A crash: nothing is closed; a new engine opens the folder.
 	e.mu.Lock()

@@ -60,7 +60,7 @@ func TestWhatTheModelSeesIsRecorded(t *testing.T) {
 		if _, err := e.Prompt(ctx, ses.ID, text); err != nil {
 			t.Fatal(err)
 		}
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 	}
 
 	turn("first")

@@ -42,7 +42,7 @@ func TestReviewBySecondAgent(t *testing.T) {
 	if r.Mode != "plan" || r.ParentID != ses.ID || r.Title != "Review: Second opinion" || !slices.Contains(tagsOf(t, e, r.ID), ReviewTag) {
 		t.Fatalf("reviewer = %+v", r)
 	}
-	waitIdle(t, ch, r.ID)
+	waitIdle(t, e, ch, r.ID)
 	req := p.Requests()[0]
 	sent := req.Messages[len(req.Messages)-1].Parts[0].Text
 	for _, want := range []string{"You are read-only", "the wording", "change.txt", "+changed line"} {

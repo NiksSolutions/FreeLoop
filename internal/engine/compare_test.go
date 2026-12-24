@@ -50,7 +50,7 @@ func TestCompare(t *testing.T) {
 	if len(runs) != 2 {
 		t.Fatalf("runs = %d", len(runs))
 	}
-	waitIdle(t, ch, runs[0].Session.ID, runs[1].Session.ID)
+	waitIdle(t, e, ch, runs[0].Session.ID, runs[1].Session.ID)
 	runs, err = e.Compare(ctx, tag)
 	if err != nil {
 		t.Fatal(err)

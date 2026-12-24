@@ -42,7 +42,7 @@ func approveAll(e *Engine, stop <-chan struct{}) {
 	}()
 }
 
-func waitIdle(t *testing.T, ch <-chan event.Event, sids ...string) {
+func waitIdle(t *testing.T, e *Engine, ch <-chan event.Event, sids ...string) {
 	t.Helper()
 	left := map[string]bool{}
 	for _, s := range sids {
@@ -58,6 +58,11 @@ func waitIdle(t *testing.T, ch <-chan event.Event, sids ...string) {
 		case <-deadline:
 			t.Fatalf("sessions still running: %v", left)
 		}
+	}
+	// The event comes a moment before the session counts as idle, a long one on a busy
+	// runner: what a test did then met a session still at work (NFR-REL-003).
+	for _, s := range sids {
+		waitTurnOver(t, e, s)
 	}
 }
 
@@ -101,7 +106,7 @@ func TestEnvironmentSecretsReachCommandsButNotTheTranscript(t *testing.T) {
 	defer close(stop)
 	approveAll(e, stop)
 	e.Prompt(ctx, ses.ID, "run")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	var out string
@@ -173,7 +178,7 @@ func TestThreeSessionsThreeReposConcurrently(t *testing.T) {
 		wg.Go(func() { e.Prompt(ctx, r.sid, "go") })
 	}
 	wg.Wait()
-	waitIdle(t, ch, runs[0].sid, runs[1].sid, runs[2].sid)
+	waitIdle(t, e, ch, runs[0].sid, runs[1].sid, runs[2].sid)
 
 	for _, r := range runs {
 		evs, _ := e.Events(ctx, r.sid, 0, 0)
@@ -238,7 +243,7 @@ func TestTenSessionsRunCommandsWithoutCrossTalk(t *testing.T) {
 		wg.Go(func() { e.Prompt(ctx, r.sid, "go") })
 	}
 	wg.Wait()
-	waitIdle(t, ch, sids...)
+	waitIdle(t, e, ch, sids...)
 
 	for _, r := range runs {
 		evs, _ := e.Events(ctx, r.sid, 0, 0)

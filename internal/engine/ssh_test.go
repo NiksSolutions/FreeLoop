@@ -89,7 +89,7 @@ func TestSSHSession(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "go"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	said := sshSaid(t, e, ses.ID)
 
 	b, err := os.ReadFile(filepath.Join(root, "made.txt"))
@@ -179,7 +179,7 @@ func TestSSHBrokerStillDecides(t *testing.T) {
 		}
 	}()
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if exists(filepath.Join(root, "ran.txt")) || exists(filepath.Join(s.Dir, "remote", "freeloop-"+ses.ID, "work", "ran.txt")) {
 		t.Error("a denied command ran")
 	}
@@ -308,7 +308,7 @@ func TestSSHStrangeNameDoesNotOpenIgnoreRules(t *testing.T) {
 	approveAll(e, stop)
 	defer close(stop)
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if exists(filepath.Join(root, "ignored", "evil.pth")) {
 		t.Error("an ignored file came back")
 	}
@@ -442,7 +442,7 @@ func TestSSHPathThroughALinkDoesNotStopTheSync(t *testing.T) {
 	approveAll(e, stop)
 	defer close(stop)
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if exists(filepath.Join(outside, "new.txt")) {
 		t.Error("wrote through a link")
 	}

@@ -81,9 +81,9 @@ func TestCheckpointsAndRewind(t *testing.T) {
 		return string(b)
 	}
 	e.Prompt(ctx, ses.ID, "write a.txt one")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	e.Prompt(ctx, ses.ID, "write b.txt two")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	os.WriteFile(filepath.Join(root, "a.txt"), []byte("edited by hand\n"), 0o644)
 	os.WriteFile(filepath.Join(root, "ignored.txt"), []byte("keep me\n"), 0o644)
 	// A change the user makes in .claude/ after the checkpoint stays.
@@ -110,7 +110,7 @@ func TestCheckpointsAndRewind(t *testing.T) {
 	}
 	n := len(prov.requests)
 	e.Prompt(ctx, ses.ID, "write c.txt three")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	first := prov.requests[n]
 	var cp event.CheckpointData
 	json.Unmarshal(cps[1].Data, &cp)
@@ -159,9 +159,9 @@ func TestRewindAfterHistoryResetKeepsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "write a.txt one")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	e.Prompt(ctx, ses.ID, "write b.txt two")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	e.mu.Lock()
 	r := e.runtimes[ses.ID]
 	h := r.hs.(History)
@@ -278,7 +278,7 @@ func TestRewindWaitsForATurnThatIsEnding(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "write a.txt one")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	var cp int64
 	for _, ev := range evs {

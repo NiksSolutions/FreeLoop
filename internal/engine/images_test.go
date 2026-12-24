@@ -40,7 +40,7 @@ func TestImagesInPrompts(t *testing.T) {
 	if _, err := e.PromptWith(ctx, ses.ID, PromptRequest{Text: "what is this?", Images: []ImageInput{png}}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	unsub()
 
 	sent := p.Requests()[0].Messages
@@ -87,7 +87,7 @@ func TestImagesInPrompts(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "and now?"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	var found []*provider.Image
 	for _, m := range p2.Requests()[0].Messages {
 		found = append(found, m.Images()...)

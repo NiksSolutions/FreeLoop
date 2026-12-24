@@ -273,7 +273,7 @@ func TestHelpersWorkAtTheSameTime(t *testing.T) {
 	// Both helpers are at work before either may answer: the starts did not wait.
 	until(t, "two helpers at work", func() bool { l.mu.Lock(); defer l.mu.Unlock(); return l.working == 2 })
 	close(l.gate)
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 
 	helpers := e.subagentsOf(ctx, parent.ID)
 	if len(helpers) != 2 {
@@ -431,7 +431,7 @@ func TestStoppingAWaitLeavesTheHelpersWorking(t *testing.T) {
 		})
 	})
 	e.Cancel(parent.ID)
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	sub := sessionSubagents{e: e, sid: parent.ID}
 	if list, err := sub.List(ctx); err != nil || len(list) != 1 || list[0].State != harness.HelperWorking {
 		t.Fatalf("after the stop: %+v, %v", list, err)
@@ -542,9 +542,7 @@ func TestHelperStop(t *testing.T) {
 	if err != nil || got[0].State != harness.HelperStopped {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	if e.turnRunning(h.SessionID) {
-		t.Error("the helper's turn still runs")
-	}
+	until(t, "the helper's turn to end", func() bool { return !e.turnRunning(h.SessionID) })
 }
 
 // HRN-023: a session sends to, waits for and stops only its own helpers: not another
@@ -605,7 +603,7 @@ func TestHelperToolsFollowUpAndStop(t *testing.T) {
 	}}
 	parent := leadSession(t, e, l)
 	e.Prompt(ctx, parent.ID, "Go.")
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	evs, _ := e.Events(ctx, parent.ID, 0, 0)
 	all, _ := json.Marshal(evs)
 	if !strings.Contains(string(all), "The helpers say: ") || !strings.Contains(string(all), "Answer to: Second.") {
@@ -648,7 +646,7 @@ func TestStartingAHelperAsks(t *testing.T) {
 	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_once"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	if n := len(e.subagentsOf(ctx, parent.ID)); n != 1 {
 		t.Errorf("%d helpers once allowed", n)
 	}
@@ -672,7 +670,7 @@ func TestAHelperAllowedForTheSession(t *testing.T) {
 	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_always", Scope: string(permission.ScopeSession)}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	if n := len(e.subagentsOf(ctx, parent.ID)); n != 2 {
 		t.Errorf("%d helpers", n)
 	}
@@ -703,7 +701,7 @@ func TestADeniedHelper(t *testing.T) {
 	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "reject_once", Reason: "not now"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	if n := len(e.subagentsOf(ctx, parent.ID)); n != 0 {
 		t.Errorf("%d helpers", n)
 	}
@@ -816,7 +814,7 @@ func TestAHelperOnAnotherProfile(t *testing.T) {
 	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_once"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	helpers := e.subagentsOf(ctx, parent.ID)
 	if len(helpers) != 1 || helpers[0].ProfileID != "cheap" || helpers[0].ProviderID != "small" || helpers[0].Model != "tiny" {
 		t.Fatalf("helpers = %+v", helpers)
@@ -1180,7 +1178,7 @@ func TestAHelperReportsToAnIdleParent(t *testing.T) {
 	}}
 	parent := leadSession(t, e, l)
 	e.Prompt(ctx, parent.ID, "Go.")
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	// Said once the turn is over, just after its end is recorded.
 	until(t, "a notice naming the helper still working", func() bool {
 		return slices.ContainsFunc(noticesOf(t, e, parent.ID), func(m string) bool { return strings.Contains(m, "Count Go files") })
@@ -1224,7 +1222,7 @@ func TestAHelperSettlingInAParentsTurn(t *testing.T) {
 			t.Errorf("waits %v: reported during the turn: %q", waits, got)
 		}
 		close(hold)
-		waitIdle(t, ch, parent.ID)
+		waitIdle(t, e, ch, parent.ID)
 		want := 1
 		if waits {
 			want = 0
@@ -1366,7 +1364,7 @@ func TestAProfileTurnsHelpersOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "Hello.")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	// Offered no helper tools, the lead answers as a helper does.
@@ -1623,7 +1621,7 @@ func TestTheDemoStartsTwoHelpers(t *testing.T) {
 	ses, _ := demoSession(t, e, "Check helpers", "ask")
 	allowHelpers(t, e, ses.ID)
 	e.Prompt(ctx, ses.ID, scripted.HelpersPrompt+" look around")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	saw := parentSaw(t, e, ses.ID)
 	if !strings.Contains(saw, "Both helpers are done") || strings.Count(saw, "Looked around: nothing needs changing.") < 2 {
 		t.Errorf("the demo's transcript:\n%s", saw)

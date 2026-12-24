@@ -73,7 +73,7 @@ func startedSession(t *testing.T, e *Engine, profile string) string {
 		t.Logf("prompt in %q: %v", profile, err)
 		return ses.ID
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	return ses.ID
 }
 
@@ -383,7 +383,7 @@ func TestTrustedProjectHooksNeedNoApproval(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "go"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if !exists(marker) {
 		t.Error("a trusted project's hook did not run")
 	}

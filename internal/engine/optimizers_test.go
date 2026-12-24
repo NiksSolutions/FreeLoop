@@ -248,7 +248,7 @@ func TestOptimizerRewritesApprovedCommands(t *testing.T) {
 	defer close(stop)
 	approveAll(e, stop)
 	e.Prompt(ctx, sid, "first")
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 
 	// Listing runs nothing: another program can have the same name.
 	os.Remove(logFile)
@@ -263,7 +263,7 @@ func TestOptimizerRewritesApprovedCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, sid, "second")
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 
 	got := outputs(t, e, sid)
 	if len(got) != 8 {
@@ -406,7 +406,7 @@ func TestOptimizerFailureRunsTheOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, sid, "go")
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 	got := outputs(t, e, sid)
 	if len(got) != 2 || got[0]["via"] != nil || !strings.Contains(got[0]["output"].(string), "slow") {
 		t.Fatalf("shell calls: %+v", got)
@@ -436,7 +436,7 @@ func TestOptimizerInheritance(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, sid, "one")
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 	evs, _ := e.Events(ctx, sid, 0, 0)
 	i := slices.IndexFunc(evs, func(ev event.Event) bool { return ev.Type == event.UserMessageChunk })
 	fork, err := e.ForkSession(ctx, sid, evs[i].Seq)
@@ -630,7 +630,7 @@ func TestOptimizerFileNeedsApproval(t *testing.T) {
 	}
 	// A session that inherited it runs its commands as they are, and says so.
 	e.Prompt(ctx, sid, "go")
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 	if got := outputs(t, e, sid); len(got) != 1 || got[0]["via"] != nil {
 		t.Errorf("shell calls: %+v", got)
 	}
@@ -725,7 +725,7 @@ func TestOptimizerHangIsNotRepeated(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, sid, "go")
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 	if got := outputs(t, e, sid); len(got) != 3 {
 		t.Fatalf("shell calls: %+v", got)
 	}

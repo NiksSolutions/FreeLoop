@@ -74,7 +74,7 @@ func TestQueueStartsUnderItsLimit(t *testing.T) {
 	if len(ses.Tags) != 1 || ses.Tags[0] != QueuedTag || ses.Title != "first" {
 		t.Errorf("the session: %+v", ses)
 	}
-	waitIdle(t, ch, q.Tasks[0].SessionID, q.Tasks[1].SessionID)
+	waitIdle(t, e, ch, q.Tasks[0].SessionID, q.Tasks[1].SessionID)
 	// The queue reads the stored status, written just after turn_ended.
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		a, _ := e.store.GetSession(ctx, q.Tasks[0].SessionID)

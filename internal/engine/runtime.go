@@ -763,14 +763,18 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 			r.busy = false
 			r.stopped, r.replace = true, true
 			r.idleSince = time.Now()
-			close(r.done)
-			r.mu.Unlock()
 			msg := "The agent stopped. Your next message starts it again."
 			if dropped > 0 {
 				msg = fmt.Sprintf("The agent stopped, so %d queued %s not sent. Your next message starts it again.", dropped, plural(dropped, "message was", "messages were"))
 			}
-			e.emit(r.sid, event.Notice, event.NoticeData{Message: msg})
-			e.goSafely("stopping a session's agent", func() { e.retire(r) })
+			// Before the turn lets go: Close waits for turns first and then for the work
+			// begun by then, so work begun later would run on a closed store.
+			e.goSafely("stopping a session's agent", func() {
+				e.emit(r.sid, event.Notice, event.NoticeData{Message: msg})
+				e.retire(r)
+			})
+			close(r.done)
+			r.mu.Unlock()
 			return
 		}
 		// Queued prompts would fail the same way until the user signs in. The notice
@@ -789,13 +793,13 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 		if len(r.queue) == 0 {
 			r.busy = false
 			r.idleSince = time.Now()
-			close(r.done)
-			why := r.restart
-			r.mu.Unlock()
-			// A restart asked for during the turn, now that it is over (SES-026).
-			if why != "" {
+			// A restart asked for during the turn, now that it is over (SES-026); begun
+			// before the turn lets go, as above. It waits for r.mu.
+			if why := r.restart; why != "" {
 				e.goSafely("restarting a session's agent", func() { e.restartIdle(r.sid, why) })
 			}
+			close(r.done)
+			r.mu.Unlock()
 			return
 		}
 		q, r.queue = r.queue[0], r.queue[1:]

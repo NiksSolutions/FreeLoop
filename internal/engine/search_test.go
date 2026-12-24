@@ -29,7 +29,7 @@ func TestSearchAcrossSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "Write down the flag")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	res, err := e.Search(ctx, "lighthouse")
 	if err != nil {

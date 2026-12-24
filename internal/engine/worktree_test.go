@@ -51,7 +51,7 @@ func TestWorktreeSessions(t *testing.T) {
 	}
 	e.Prompt(ctx, a.ID, "go")
 	e.Prompt(ctx, b.ID, "go")
-	waitIdle(t, ch, a.ID, b.ID)
+	waitIdle(t, e, ch, a.ID, b.ID)
 	read := func(dir string) string {
 		got, _ := os.ReadFile(filepath.Join(dir, "a.txt"))
 		return string(got)

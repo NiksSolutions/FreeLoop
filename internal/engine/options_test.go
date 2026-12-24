@@ -50,7 +50,7 @@ func TestPromptWithAttachedFile(t *testing.T) {
 	if _, err := e.PromptWith(ctx, sid, PromptRequest{Files: []FileInput{{Name: "notes.md", Text: "the note"}}}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, sid)
+	waitIdle(t, e, ch, sid)
 	evs, _ := e.Events(ctx, sid, 0, 0)
 	named := false
 	for _, ev := range evs {
@@ -276,7 +276,7 @@ func TestBuiltinEffortReachesTheModel(t *testing.T) {
 		if _, err := e.Prompt(ctx, ses.ID, "write "+file+" x"); err != nil {
 			t.Fatal(err)
 		}
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		return p.requests[len(p.requests)-1].Effort

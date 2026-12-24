@@ -88,7 +88,7 @@ func TestNotices(t *testing.T) {
 	for _, r := range e.PendingPermissions() {
 		e.Decide(DecideRequest{RequestID: r.ID, OptionID: "allow_once"})
 	}
-	waitIdle(t, ch, other.ID)
+	waitIdle(t, e, ch, other.ID)
 	none()
 	if e.AttentionCount(ctx) != 0 {
 		t.Errorf("attention count = %d", e.AttentionCount(ctx))

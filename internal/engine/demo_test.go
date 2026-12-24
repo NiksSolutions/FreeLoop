@@ -275,7 +275,7 @@ func TestAShowcaseProviderRunsTheShowcase(t *testing.T) {
 	if _, err := e.Prompt(context.Background(), ses.ID, "go"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if _, err := os.Stat(filepath.Join(ses.ProjectRoot, "login.html")); err != nil {
 		t.Errorf("the showcase wrote no login page: %v", err)
 	}

@@ -76,7 +76,7 @@ func TestSubagents(t *testing.T) {
 	}
 	allowHelpers(t, e, parent.ID)
 	e.Prompt(ctx, parent.ID, "How many Go files are there?")
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 
 	list, _ := e.ListSessions(ctx)
 	i := slices.IndexFunc(list, func(s session.Session) bool { return s.ParentID == parent.ID })
@@ -126,7 +126,7 @@ func TestSubagentsGoWithTheirSession(t *testing.T) {
 	}
 	allowHelpers(t, e, parent.ID)
 	e.Prompt(ctx, parent.ID, "How many Go files are there?")
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	children := e.subagentsOf(ctx, parent.ID)
 	if len(children) != 1 || children[0].Worktree != parent.Worktree {
 		t.Fatalf("children = %+v", children)
@@ -278,7 +278,7 @@ func runPicker(t *testing.T, p *picker, mode string, bypass bool, answer func(su
 		}
 	}()
 	e.Prompt(ctx, parent.ID, "Have a subagent tidy up.")
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	children := e.subagentsOf(ctx, parent.ID)
 	if len(children) != 1 {
 		t.Fatalf("subagents: %+v", children)
@@ -396,7 +396,7 @@ func TestTaskAsks(t *testing.T) {
 	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "allow_once"}); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, parent.ID)
+	waitIdle(t, e, ch, parent.ID)
 	if len(d.childSeen) != 1 {
 		t.Errorf("the subagent ran %d times", len(d.childSeen))
 	}

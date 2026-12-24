@@ -145,7 +145,7 @@ func TestMCPServersInSessions(t *testing.T) {
 	// Unapproved: the session sees no MCP tools.
 	ses, _ := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "p", Model: "m"})
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if hasTool(prov.Requests()[0], "mcp__test__echo") {
 		t.Fatal("an unapproved server's tool was offered")
 	}
@@ -164,7 +164,7 @@ func TestMCPServersInSessions(t *testing.T) {
 	}
 	n := len(prov.Requests())
 	e.Prompt(ctx, ses.ID, "go again")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	reqs := prov.Requests()
 	if !hasTool(reqs[n], "mcp__test__echo") {
 		t.Fatalf("tools = %v", toolNames(reqs[n]))
@@ -377,7 +377,7 @@ func TestMCPToolNameCollision(t *testing.T) {
 	)
 	setProvider(prov)
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	reqs := prov.Requests()
 	if len(reqs) != 3 || lastToolResult(reqs[1]) != "ran read_file" || strings.Contains(lastToolResult(reqs[2]), "ran read.file") {
 		t.Fatalf("results = %d requests, %q", len(reqs), lastToolResult(reqs[len(reqs)-1]))
@@ -447,7 +447,7 @@ func TestMCPInputRequests(t *testing.T) {
 
 	got := answer("accept", map[string]any{"env": "staging"})
 	e.Prompt(ctx, ses.ID, "deploy")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	r, ok := <-got
 	if !ok {
 		t.Fatalf("the server's input request was not asked; tool result = %q", lastToolResult(prov.Requests()[len(prov.Requests())-1]))
@@ -473,7 +473,7 @@ func TestMCPInputRequests(t *testing.T) {
 
 	got = answer("decline", nil)
 	e.Prompt(ctx, ses.ID, "deploy again")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if _, ok := <-got; !ok {
 		t.Fatal("the second input request was not asked")
 	}

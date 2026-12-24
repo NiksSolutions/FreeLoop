@@ -35,9 +35,9 @@ func TestUsageCosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "one")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	e.Prompt(ctx, ses.ID, "two")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	var calls int

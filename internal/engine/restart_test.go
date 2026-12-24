@@ -91,7 +91,7 @@ func TestRestartTheAgentWhenIdle(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "hello"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if tools, _ := e.SessionTools(ctx, ses.ID); !tools.Started || tools.Changed {
 		t.Fatalf("before a change: %+v", tools)
 	}
@@ -111,7 +111,7 @@ func TestRestartTheAgentWhenIdle(t *testing.T) {
 	if _, err := e.Prompt(ctx, ses.ID, "again"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if got := said(t, e, ses.ID); !strings.Contains(got, "loaded: s1") || !strings.Contains(got, "late="+exe) {
 		t.Errorf("the restarted agent did not load the session with the server: %s", got)
 	}
@@ -144,7 +144,7 @@ func TestRestartWaitsForTheTurn(t *testing.T) {
 		t.Errorf("the settings do not say it restarts after the turn: %+v", tools)
 	}
 	e.Decide(DecideRequest{RequestID: items[0].Requests[0].ID, OptionID: "yes"})
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if b, _ := os.ReadFile(filepath.Join(ses.ProjectRoot, "notes.txt")); string(b) != "hello edited" {
 		t.Errorf("the turn did not finish its edit: %q", b)
 	}
@@ -207,7 +207,7 @@ func TestAnExternalAgentTakesTheFolders(t *testing.T) {
 			if _, err := e.Prompt(ctx, ses.ID, prompt); err != nil {
 				t.Fatal(err)
 			}
-			waitIdle(t, ch, ses.ID)
+			waitIdle(t, e, ch, ses.ID)
 			return strings.TrimPrefix(said(t, e, ses.ID), before)
 		}
 		got := ask("folders")

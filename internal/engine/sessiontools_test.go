@@ -46,7 +46,7 @@ func TestSessionToolsSaysWhatASessionGets(t *testing.T) {
 	if _, err := e.Prompt(ctx, agent.ID, "hello"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, agent.ID)
+	waitIdle(t, e, ch, agent.ID)
 	addServer("late")
 	if got, err = e.SessionTools(ctx, agent.ID); err != nil || !got.Started || !slices.Equal(got.MCPServers, []string{"Server echo"}) {
 		t.Errorf("the agent running: %+v, %v", got, err)

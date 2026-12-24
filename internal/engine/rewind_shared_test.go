@@ -52,11 +52,11 @@ func TestRewindInASharedFolder(t *testing.T) {
 	}
 	a := newSession("Rewinder", "bp", "accept_edits")
 	e.Prompt(ctx, a, "write a.txt one")
-	waitIdle(t, ch, a)
+	waitIdle(t, e, ch, a)
 	// The rewind goes to before A's second message, as a rewind to before the first
 	// writes a history_message without a message, which the schema refuses.
 	e.Prompt(ctx, a, "write c.txt three")
-	waitIdle(t, ch, a)
+	waitIdle(t, e, ch, a)
 	evs, _ := e.Events(ctx, a, 0, 0)
 	var seq int64
 	for _, ev := range evs {
@@ -70,7 +70,7 @@ func TestRewindInASharedFolder(t *testing.T) {
 	// Another session in the same folder writes after the checkpoint; a third only talks.
 	b := newSession("Other work", "bp", "accept_edits")
 	e.Prompt(ctx, b, "write b.txt two")
-	waitIdle(t, ch, b)
+	waitIdle(t, e, ch, b)
 	quiet := newSession("Quiet", DemoProviderID, "ask")
 
 	p, err := e.RewindPreview(ctx, a, seq)

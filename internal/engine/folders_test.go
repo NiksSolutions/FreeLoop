@@ -84,7 +84,7 @@ func TestAnAddedFolderIsInsideTheSession(t *testing.T) {
 	if _, err := e.Prompt(ctx, own.ID, "write it"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, own.ID)
+	waitIdle(t, e, ch, own.ID)
 	if b, err := os.ReadFile(filepath.Join(added, "made.txt")); err != nil || string(b) != "made\n" {
 		t.Errorf("the agent's write in the added folder: %q, %v", b, err)
 	}
@@ -279,7 +279,7 @@ func TestThePromptNamesTheFoldersAndTrustedInstructions(t *testing.T) {
 	e.AddFolder(ctx, ses.ID, trusted)
 	e.AddFolder(ctx, ses.ID, untrusted)
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	sys := prov.Requests()[0].System
 	for _, dir := range []string{filepath.Base(trusted), filepath.Base(untrusted)} {
 		if !strings.Contains(sys, dir) {

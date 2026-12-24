@@ -51,7 +51,7 @@ func TestDockerSession(t *testing.T) {
 	approveAll(e, stop)
 	defer close(stop)
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if b, _ := os.ReadFile(filepath.Join(root, "uname.txt")); string(b) != "Linux\nhi\n" {
 		t.Fatalf("uname.txt = %q", b)
 	}
@@ -163,7 +163,7 @@ func TestDockerWorktreeGit(t *testing.T) {
 	approveAll(e, stop)
 	defer close(stop)
 	e.Prompt(ctx, ses.ID, "go")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if b, _ := os.ReadFile(filepath.Join(ses.Worktree, "seen.txt")); string(b) != "seen\n" {
 		t.Errorf("the container does not see the main checkout's .git (seen.txt = %q)", b)
 	}
@@ -327,7 +327,7 @@ func TestDockerSessionTakesAnAddedFolder(t *testing.T) {
 	}
 	// Its next start makes it again with the folder.
 	e.Prompt(ctx, ses.ID, "write")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if b, _ := os.ReadFile(filepath.Join(lib, "made.txt")); string(b) != "x\n" {
 		evs, _ := e.Events(ctx, ses.ID, 0, 0)
 		var seen []string

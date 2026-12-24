@@ -333,7 +333,7 @@ func TestPulledAndTypedModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "hi")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	mu.Lock()
 	defer mu.Unlock()
 	if !slices.Equal(chatModels, []string{"my-finetune:q4"}) {
@@ -377,12 +377,12 @@ func TestOllamaRunsAModelWithItsWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "hi")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if err := e.SetContextLimit(ctx, info.ID, "qwen3:8b", 16000); err != nil {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "again")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	mu.Lock()
 	defer mu.Unlock()
 	if !slices.Equal(windows, []any{float64(32768), float64(16000)}) {
@@ -532,7 +532,7 @@ func TestOneReadFileCallReadsTheSameOnEachProvider(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.Prompt(ctx, ses.ID, "what is go.mod?")
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 		shapes = append(shapes, shape(ses.ID))
 	}
 	for i, s := range shapes {

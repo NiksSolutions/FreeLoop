@@ -41,7 +41,7 @@ func TestSwitchProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, src.ID, "Fix the tokenizer bug")
-	waitIdle(t, ch, src.ID)
+	waitIdle(t, e, ch, src.ID)
 
 	ses, err := e.SwitchProfile(ctx, src.ID, "reviewer")
 	if err != nil {
@@ -51,7 +51,7 @@ func TestSwitchProfile(t *testing.T) {
 		t.Fatalf("new session = %+v", ses)
 	}
 	e.Prompt(ctx, ses.ID, "What did we fix?")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	req := other.Requests()[0]
 	var sent strings.Builder
 	for _, p := range req.Messages[len(req.Messages)-1].Parts {
@@ -62,7 +62,7 @@ func TestSwitchProfile(t *testing.T) {
 	}
 	// The handoff goes with the first prompt only.
 	e.Prompt(ctx, ses.ID, "And then?")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	if n := len(other.Requests()); n != 2 {
 		t.Fatalf("calls = %d", n)
 	}

@@ -63,7 +63,7 @@ func runShell(t *testing.T, e *Engine, req CreateSessionRequest, command string)
 		t.Logf("prompt: %v", err)
 		return false
 	}
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	return asked
 }
 
@@ -608,7 +608,7 @@ func TestRestoredOptimizerChoiceWaits(t *testing.T) {
 					break
 				}
 			}
-			waitIdle(t, ch, sid)
+			waitIdle(t, e, ch, sid)
 			ses, err := e.store.GetSession(ctx, sid)
 			if err != nil {
 				t.Fatal(err)
@@ -656,7 +656,7 @@ func TestRestoredAddressesWait(t *testing.T) {
 			ch, cancel := e.Subscribe()
 			defer cancel()
 			if _, err := e.Prompt(ctx, ses.ID, "the secret plan"); err == nil {
-				waitIdle(t, ch, ses.ID)
+				waitIdle(t, e, ch, ses.ID)
 			}
 		}
 		if hits.Load() > 0 {

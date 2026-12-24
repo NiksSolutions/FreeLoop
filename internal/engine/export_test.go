@@ -32,7 +32,7 @@ func TestExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, ses.ID, "Make A return 2")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	md, err := e.RenderExport(ctx, ses.ID, ExportMarkdown)
 	if err != nil {
@@ -109,7 +109,7 @@ func TestExportsHoldNoSecret(t *testing.T) {
 	defer close(stop)
 	approveAll(e, stop)
 	e.Prompt(ctx, ses.ID, "my key is "+key+", check the token")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 
 	for _, format := range []string{ExportMarkdown, ExportJSON} {
 		text, err := e.RenderExport(ctx, ses.ID, format)

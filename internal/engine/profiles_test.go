@@ -73,7 +73,7 @@ func TestProfilesRunSideBySide(t *testing.T) {
 	}
 	e.Prompt(ctx, r.ID, "hi")
 	e.Prompt(ctx, w.ID, "hi")
-	waitIdle(t, ch, r.ID, w.ID)
+	waitIdle(t, e, ch, r.ID, w.ID)
 
 	var reader, writer provider.ChatRequest
 	for _, req := range prov.Requests() {
@@ -140,7 +140,7 @@ func TestProfileSlashCommands(t *testing.T) {
 		t.Fatalf("last event = %s %s", last.Type, last.Data)
 	}
 	e.Prompt(ctx, ses.ID, "/review  focus on auth")
-	waitIdle(t, ch, ses.ID)
+	waitIdle(t, e, ch, ses.ID)
 	reqs := prov.Requests()
 	got := reqs[len(reqs)-1].Messages[0].Parts[0].Text
 	if got != "Review the uncommitted changes.\n\nfocus on auth" {
@@ -198,7 +198,7 @@ func TestProfileSlashCommandsOnAnExternalAgent(t *testing.T) {
 		if _, err := e.Prompt(ctx, ses.ID, text); err != nil {
 			t.Fatal(err)
 		}
-		waitIdle(t, ch, ses.ID)
+		waitIdle(t, e, ch, ses.ID)
 	}
 	prompt("/review  focus on auth")
 	if got := said(t, e, ses.ID); !strings.Contains(got, "got: Review the uncommitted changes.\n\nfocus on auth") {

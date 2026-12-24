@@ -17,7 +17,8 @@ notes=$(tr -d '\r' < "$1" | awk '
   /^(panic: |WARNING: DATA RACE|fatal error: )/ { say(); name = line; alone = 1; next }
   /^FAIL\t.*\[/ { say(); name = line; alone = 1; say(); next }
   /^ *(---|===) / || /^(ok|FAIL|PASS|\?)/ { say(); next }
-  name != "" && said < 8 { sub(/^ +/, "", line); text = text "%0A" substr(line, 1, 400); said++ }
+  # What a test says is indented; what stands at the margin is the log of others.
+  name != "" && said < 8 && (alone || /^[ \t]/) { sub(/^ +/, "", line); text = text "%0A" substr(line, 1, 400); said++ }
   END { say() }
 ')
 [ -n "$notes" ] || notes="::error title=Go test::it failed, and no test said so; the job's log says why"

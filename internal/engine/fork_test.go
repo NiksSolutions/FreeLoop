@@ -33,9 +33,9 @@ func TestForkSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, src.ID, "first")
-	waitIdle(t, ch, src.ID)
+	waitIdle(t, e, ch, src.ID)
 	e.Prompt(ctx, src.ID, "second")
-	waitIdle(t, ch, src.ID)
+	waitIdle(t, e, ch, src.ID)
 
 	evs, _ := e.Events(ctx, src.ID, 0, 0)
 	var at int64
@@ -66,7 +66,7 @@ func TestForkSession(t *testing.T) {
 	if _, err := e.Prompt(ctx, res.Session.ID, "other"); err != nil {
 		t.Fatal(err)
 	}
-	waitIdle(t, ch, res.Session.ID)
+	waitIdle(t, e, ch, res.Session.ID)
 	reqs := p.Requests()
 	last := reqs[len(reqs)-1].Messages
 	if len(last) != 3 || last[0].Parts[0].Text != "first" || last[2].Parts[0].Text != "other" {
@@ -102,13 +102,13 @@ func TestForkWorktreeSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, src.ID, "write it")
-	waitIdle(t, ch, src.ID)
+	waitIdle(t, e, ch, src.ID)
 	e.StageFiles(ctx, src.ID, []string{"a.txt"}, true)
 	if _, err := e.Commit(ctx, src.ID, "source work"); err != nil {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, src.ID, "more")
-	waitIdle(t, ch, src.ID)
+	waitIdle(t, e, ch, src.ID)
 	evs, _ := e.Events(ctx, src.ID, 0, 0)
 	var at int64
 	for _, ev := range evs {
@@ -156,9 +156,9 @@ func TestForkResetsBypassAndKeepsItsTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Prompt(ctx, src.ID, "first message here")
-	waitIdle(t, ch, src.ID)
+	waitIdle(t, e, ch, src.ID)
 	e.Prompt(ctx, src.ID, "second")
-	waitIdle(t, ch, src.ID)
+	waitIdle(t, e, ch, src.ID)
 	titled, _ := e.store.GetSession(ctx, src.ID)
 	evs, _ := e.Events(ctx, src.ID, 0, 0)
 	var at int64
