@@ -4,70 +4,13 @@ import { language, locale, t } from "./i18n.ts";
 import { MicIcon, StopIcon } from "./icons.tsx";
 import { ariaKeys, keyLabel, os } from "./platform.ts";
 import { bindingOf, pressed } from "./shortcuts.ts";
-import { base64, clock, downsample, encodeWav, level, MAX_SECONDS, SPEECH_RATE, trimSilence } from "./voice.ts";
+import { openDictation, startCapture, type Capture, type Opening } from "./capture.ts";
+import { base64, clock, downsample, encodeWav, MAX_SECONDS, trimSilence } from "./voice.ts";
 
 // Voice input in the message box (GUI-050). The button records from the microphone;
 // the engine's speech model, run on this computer, turns the recording into text that
 // goes in at the caret. Nothing is sent: the user reads it first. The first time, the
 // model has to be downloaded, which the user starts here or in Settings.
-
-// A recording under way.
-interface Capture {
-  stop(): { samples: Float32Array; rate: number };
-  cancel(): void;
-}
-
-// startCapture records from the default microphone. The audio context is made at
-// once, inside the click that asked for it: made later, WebKit keeps it silent.
-// scripted, for `make check-app`, records a tone instead, as no microphone is there.
-function startCapture(scripted: boolean, onLevel: (n: number) => void): Promise<Capture> {
-  const blocks: Float32Array[] = [];
-  if (scripted) {
-    let n = 0;
-    const timer = setInterval(() => {
-      const b = Float32Array.from({ length: SPEECH_RATE / 10 }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 220 * (n + i)) / SPEECH_RATE));
-      n += b.length;
-      blocks.push(b);
-      onLevel(level(b));
-    }, 100);
-    const end = () => clearInterval(timer);
-    return Promise.resolve({ stop: () => (end(), { samples: join(blocks), rate: SPEECH_RATE }), cancel: end });
-  }
-  const ctx = new AudioContext();
-  const resumed = ctx.resume();
-  let stream: MediaStream | null = null;
-  const close = () => {
-    stream?.getTracks().forEach((track) => track.stop());
-    ctx.close().catch(() => {});
-  };
-  return (async () => {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      await resumed;
-      await ctx.audioWorklet.addModule("/capture-worklet.js");
-      const node = new AudioWorkletNode(ctx, "capture");
-      node.port.onmessage = (e: MessageEvent<Float32Array>) => {
-        blocks.push(e.data);
-        onLevel(level(e.data));
-      };
-      ctx.createMediaStreamSource(stream).connect(node);
-    } catch (err) {
-      close();
-      throw err;
-    }
-    return { stop: () => (close(), { samples: join(blocks), rate: ctx.sampleRate }), cancel: close };
-  })();
-}
-
-function join(blocks: Float32Array[]): Float32Array {
-  const out = new Float32Array(blocks.reduce((n, b) => n + b.length, 0));
-  let at = 0;
-  for (const b of blocks) {
-    out.set(b, at);
-    at += b.length;
-  }
-  return out;
-}
 
 // microphoneProblem says in the user's words why the microphone could not be opened.
 function microphoneProblem(err: unknown): string {
@@ -101,6 +44,8 @@ export default function DictateButton({ active, onText, onAnnounce }: Props) {
   const [asking, setAsking] = useState(false);
   const run = useRef<{ id: string; capture: Capture | null; started: number; token: number } | null>(null);
   const token = useRef(0);
+  // One whose microphone and model are not both there yet.
+  const opening = useRef<Opening | null>(null);
 
   const refresh = () =>
     EngineService.VoiceStatus()
@@ -115,12 +60,20 @@ export default function DictateButton({ active, onText, onAnnounce }: Props) {
     setPhase("idle");
     setMeter(0);
   };
-  const cancel = () => {
+  // drop throws away what is being recorded, or is still being opened.
+  const drop = () => {
     const r = run.current;
-    if (!r) return;
+    const o = opening.current;
     token.current++;
-    r.capture?.cancel();
-    EngineService.CancelDictation(r.id).catch(() => {});
+    run.current = null;
+    opening.current = null;
+    o?.abandon();
+    r?.capture?.cancel();
+    if (r) EngineService.CancelDictation(r.id).catch(() => {});
+    return !!(r || o);
+  };
+  const cancel = () => {
+    if (!drop()) return;
     end();
     onAnnounce(t("voice.announce.cancelled"));
   };
@@ -134,24 +87,20 @@ export default function DictateButton({ active, onText, onAnnounce }: Props) {
     setPhase("starting");
     const mine = ++token.current;
     // Both at once: the model loads while the microphone opens and the user speaks.
-    const capture = startCapture(status.scripted, setMeter);
-    const id = EngineService.StartDictation(language());
-    Promise.all([id, capture]).then(
-      ([id, capture]) => {
-        if (token.current !== mine) {
-          capture.cancel();
-          EngineService.CancelDictation(id).catch(() => {});
-          return;
-        }
+    const o = openDictation(startCapture(status.scripted, setMeter), EngineService.StartDictation(language()), (id) => EngineService.CancelDictation(id).catch(() => {}));
+    opening.current = o;
+    o.ready.then(
+      ({ id, capture }) => {
+        if (opening.current !== o) return;
+        opening.current = null;
         run.current = { id, capture, started: Date.now(), token: mine };
         setSeconds(0);
         setPhase("recording");
         onAnnounce(t("voice.announce.recording"));
       },
       (err) => {
-        capture.then((c) => c.cancel()).catch(() => {});
-        id.then((i) => EngineService.CancelDictation(i)).catch(() => {});
-        if (token.current !== mine) return;
+        if (opening.current !== o) return;
+        opening.current = null;
         end();
         // A refused microphone is the capture's failure; anything else is the engine's.
         const said = (err as { name?: string })?.name ? microphoneProblem(err) : String((err as Error)?.message ?? err);
@@ -229,13 +178,9 @@ export default function DictateButton({ active, onText, onAnnounce }: Props) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [active]);
-  // Leaving the session throws a recording away.
-  useEffect(() => () => {
-    if (run.current) {
-      run.current.capture?.cancel();
-      EngineService.CancelDictation(run.current.id).catch(() => {});
-    }
-  }, []);
+  // Leaving the session throws a recording away, and one whose microphone is still opening.
+  const leave = useEffectEvent(() => drop());
+  useEffect(() => () => void leave(), []);
 
   // The scripted stand-in records a tone, so it needs no microphone.
   if (!(canDictate() || status?.scripted) || status?.state === "unsupported") return null;

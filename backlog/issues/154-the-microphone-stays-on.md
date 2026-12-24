@@ -1,6 +1,6 @@
 ---
 title: "The microphone stays on after leaving a session while it opens"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---

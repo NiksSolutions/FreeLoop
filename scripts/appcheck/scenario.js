@@ -973,6 +973,35 @@ await step("voice input downloads its model once, then dictates at the caret", a
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   await soon("Escape throws the recording away", () => mic().getAttribute("aria-pressed") === "false" && /^Fix Dictated \d\.\d seconds\. it$/.test(box.value), () => box.value);
   type(box, "");
+  // Issue 154: left while it was still opening, the microphone stayed on. The stand-in for
+  // one records from a timer of 100 ms, which must have gone.
+  const here = document.querySelector(".session-header h2").textContent;
+  const there = here.includes("Check beta") ? "Check alpha" : "Check beta";
+  const timers = new Set();
+  const { setInterval: set, clearInterval: clear } = window;
+  window.setInterval = (fn, ms, ...rest) => {
+    const id = set.call(window, fn, ms, ...rest);
+    if (ms === 100) timers.add(id);
+    return id;
+  };
+  window.clearInterval = (id) => {
+    timers.delete(id);
+    clear.call(window, id);
+  };
+  try {
+    mic().click();
+    const opened = timers.size;
+    openSession(there);
+    await until("the other session", () => document.querySelector(".session-header h2")?.textContent.includes(there));
+    await sleep(700);
+    check("leaving a session while the microphone opens turns it off", opened === 1 && timers.size === 0, `${opened} opened, ${timers.size} left on`);
+    check("and nothing records in the session gone to", mic()?.getAttribute("aria-pressed") !== "true" && !document.querySelector(".dictation-clock"));
+  } finally {
+    window.setInterval = set;
+    window.clearInterval = clear;
+  }
+  openSession(here);
+  await until("the session again", () => document.querySelector(".session-header h2")?.textContent === here);
   await sleep(100);
 });
 
