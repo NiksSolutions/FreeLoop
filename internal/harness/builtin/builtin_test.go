@@ -331,6 +331,41 @@ func TestEditFile(t *testing.T) {
 	}
 }
 
+// HRN-002: a write or an edit whose text the model left out, or gave as null, is refused
+// before anyone is asked and changes nothing; an empty text given on purpose is taken.
+func TestFileToolsNeedTheirText(t *testing.T) {
+	for _, c := range []struct {
+		name, tool, want string
+		input            map[string]any
+	}{
+		{"write, left out", "write_file", "a b", map[string]any{"path": "a.txt"}},
+		{"write, null", "write_file", "a b", map[string]any{"path": "a.txt", "content": nil}},
+		{"write, empty", "write_file", "", map[string]any{"path": "a.txt", "content": ""}},
+		{"edit, left out", "edit_file", "a b", map[string]any{"path": "a.txt", "old_string": "a "}},
+		{"edit, null", "edit_file", "a b", map[string]any{"path": "a.txt", "old_string": "a ", "new_string": nil}},
+		{"edit, empty", "edit_file", "b", map[string]any{"path": "a.txt", "old_string": "a ", "new_string": ""}},
+	} {
+		f := setup(t, permission.ModeAcceptEdits,
+			scripted.Step{Calls: []scripted.Call{{Name: c.tool, Input: c.input}}},
+			scripted.Step{Text: "done"},
+		)
+		file := filepath.Join(f.root, "a.txt")
+		if err := os.WriteFile(file, []byte("a b"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.sess.Prompt(context.Background(), harness.Prompt{Text: "go"}); err != nil {
+			t.Fatal(err)
+		}
+		res := f.prov.Requests()[1].Messages[2].Parts[0]
+		if refused := c.want == "a b"; res.IsError != refused || refused && !strings.Contains(res.Text, "missing required field") {
+			t.Errorf("%s: result = %+v", c.name, res)
+		}
+		if b, err := os.ReadFile(file); err != nil || string(b) != c.want {
+			t.Errorf("%s: file = %q, %v", c.name, b, err)
+		}
+	}
+}
+
 // NFR-XPLAT-003: an edit written with \n matches a file whose lines end in \r\n, as
 // files checked out on Windows often do, and the lines it adds end the same way.
 func TestEditFileKeepsCRLF(t *testing.T) {

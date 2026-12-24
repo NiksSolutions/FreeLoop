@@ -109,7 +109,6 @@ func str(desc string) map[string]any  { return map[string]any{"type": "string", 
 func num(desc string) map[string]any  { return map[string]any{"type": "integer", "description": desc} }
 func flag(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
 
-// decode unmarshals input and checks that every required string is set.
 // onlyFields refuses a key that is none of v's fields, and two keys for one field,
 // which JSON matches without regard to case. The approval shows the input as it is
 // sent, and a key the tool ignores or overwrites could make it show one change
@@ -146,6 +145,7 @@ func onlyFields(m map[string]any, v any) error {
 	return nil
 }
 
+// decode unmarshals input and checks that every required string is set.
 func decode(input json.RawMessage, v any, required ...string) error {
 	if len(input) == 0 || !json.Valid(input) {
 		return errors.New("the tool input is not valid JSON (it may have been cut off)")
@@ -162,6 +162,18 @@ func decode(input json.RawMessage, v any, required ...string) error {
 		if s, ok := m[r].(string); !ok || s == "" {
 			return fmt.Errorf("missing required field %q", r)
 		}
+	}
+	return nil
+}
+
+// given checks that input has a string for key, which may be empty: a file emptied or a text
+// deleted because the model left the new text out, or its call was cut off, is not what
+// anyone asked for. what says how to send an empty one on purpose.
+func given(input json.RawMessage, key, what string) error {
+	var m map[string]any
+	json.Unmarshal(input, &m)
+	if _, ok := m[key].(string); !ok {
+		return fmt.Errorf("missing required field %q, so nothing was changed; %s", key, what)
 	}
 	return nil
 }
@@ -404,6 +416,9 @@ func writeFile() *tool {
 			if err := decode(input, &in, "path"); err != nil {
 				return nil, err
 			}
+			if err := given(input, "content", `send the complete new content, or "" for an empty file`); err != nil {
+				return nil, err
+			}
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "Write " + in.Path, paths: []string{abs}, run: func(context.Context, permission.Decision) (result, error) {
 				old, err := s.env.FS().ReadFile(abs)
@@ -443,6 +458,9 @@ func editFile() *tool {
 				ReplaceAll bool   `json:"replace_all"`
 			}
 			if err := decode(input, &in, "path", "old_string"); err != nil {
+				return nil, err
+			}
+			if err := given(input, "new_string", `send the replacement text, or "" to delete old_string`); err != nil {
 				return nil, err
 			}
 			if in.OldString == in.NewString {

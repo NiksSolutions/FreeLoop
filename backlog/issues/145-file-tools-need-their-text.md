@@ -1,6 +1,6 @@
 ---
 title: "write_file without content empties the file, edit_file without new_string deletes the text"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
