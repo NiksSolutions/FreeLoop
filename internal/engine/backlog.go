@@ -59,8 +59,8 @@ type BacklogInfo struct {
 	// what it cost (WFL-015).
 	Run     *config.AFKRun `json:"run"`
 	RunCost *RunCost       `json:"runCost"`
-	// Unmerged is the branch of that run once it has ended, while the branch is there and
-	// not in what the project has checked out; nil when nothing waits to be merged.
+	// Unmerged is the branch of that run once it has ended, while an issue it finished is
+	// not done in what the project has checked out; nil when nothing waits to be merged.
 	Unmerged *UnmergedRun `json:"unmerged"`
 }
 
@@ -203,20 +203,43 @@ func (e *Engine) addRun(ctx context.Context, info *BacklogInfo, project session.
 	if r.Active() || r.Branch == "" {
 		return
 	}
-	env, err := e.projectGit(ctx, project)
-	if err != nil || !branchUnmerged(ctx, env, r.Branch) {
+	env, err := e.localEnv(project.Root, nil)
+	if err != nil || blocked(ctx, env) != "" {
 		return
 	}
 	u := &UnmergedRun{Branch: r.Branch}
-	if ses, err := e.store.GetSession(ctx, r.Anchor); err == nil && ses.Worktree != "" {
-		u.SessionID = ses.ID
-	}
+	waits := false
 	for _, s := range r.Steps {
 		if s.State == config.StepQA {
 			u.ToCheck++
 		}
+		// A run that finished nothing has nothing to merge.
+		waits = waits || (s.State == config.StepQA || s.State == config.StepQADone) && !arrived(env, *r, s)
+	}
+	if !waits || !branchUnmerged(ctx, env, r.Branch) {
+		return
+	}
+	if ses, err := e.store.GetSession(ctx, r.Anchor); err == nil && ses.Worktree != "" {
+		u.SessionID = ses.ID
 	}
 	info.Unmerged = u
+}
+
+// arrived reports whether what a run's step did is in env, the project's checkout, by the
+// issue's file there: it is done and, for one done again, says what the user sent it back
+// for (WFL-016). Git's history alone does not say: a branch merged as one squashed commit
+// is not in it. A file that is gone was archived, once it was done.
+func arrived(env environment.Environment, r config.AFKRun, s config.AFKStep) bool {
+	b, err := env.FS().ReadFile(s.Path)
+	if err != nil {
+		return true
+	}
+	if backlog.ParseIssue(s.Path, b).Status != backlog.StatusDone {
+		return false
+	}
+	return !slices.ContainsFunc(r.Steps, func(before config.AFKStep) bool {
+		return s.Again > 0 && before.Issue == s.Issue && before.Again == s.Again-1 && !strings.Contains(backlog.Body(b), before.SentBack)
+	})
 }
 
 // Backlogs lists the backlogs of trusted projects that have one, for the Board.
@@ -469,7 +492,7 @@ func (e *Engine) issueLocked(ctx context.Context, env environment.Environment, i
 		return fmt.Sprintf("the AFK run started %s has it; stop the run first", started)
 	case r.Active() && s == nil && !r.SentBackOnly && it.Type == backlog.TypeAFK && it.State != backlog.Done && r.Chose(it.ID) && e.inRunBacklog(*r, it.Path):
 		return fmt.Sprintf("the AFK run started %s may still take it up, as it was when the run started; stop the run first", started)
-	case taken && branchUnmerged(ctx, env, r.Branch):
+	case taken && !arrived(env, *r, *s) && branchUnmerged(ctx, env, r.Branch):
 		return fmt.Sprintf("its work is on %s, which is not merged yet; merge that branch first", r.Branch)
 	}
 	return ""

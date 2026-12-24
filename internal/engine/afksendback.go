@@ -176,7 +176,7 @@ func (e *Engine) sendToBacklog(ctx context.Context, r config.AFKRun, s config.AF
 	if why := blocked(ctx, env); why != "" {
 		return errors.New(why)
 	}
-	if branchUnmerged(ctx, env, r.Branch) {
+	if !arrived(env, r, s) && branchUnmerged(ctx, env, r.Branch) {
 		return fmt.Errorf("its work is on %s, which is not merged yet, and the run cannot go on for it; merge the branch first, then send the issue back", r.Branch)
 	}
 	return sendBackFile(ctx, env, s, note)

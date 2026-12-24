@@ -514,7 +514,7 @@ func TestEditAndMarkIssues(t *testing.T) {
 	gitIn(t, root, "switch", "-q", "run")
 	gitIn(t, root, "commit", "-q", "--allow-empty", "-m", "the work")
 	gitIn(t, root, "switch", "-q", "-")
-	run.State, run.Branch, run.Steps = config.RunFinished, "run", []config.AFKStep{{Issue: "002-search", State: config.StepQADone}}
+	run.State, run.Branch, run.Steps = config.RunFinished, "run", []config.AFKStep{{Issue: "002-search", Path: "backlog/issues/002-search.md", State: config.StepQADone}}
 	saveRun()
 	if d := read("002-search"); !strings.Contains(d.Locked, "not merged") {
 		t.Errorf("locked = %q", d.Locked)

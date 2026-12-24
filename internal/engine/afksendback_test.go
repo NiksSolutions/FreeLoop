@@ -258,3 +258,74 @@ func TestSentBackToTheBacklog(t *testing.T) {
 		t.Errorf("the next run: %+v, %v", plan.Next, err)
 	}
 }
+
+// OQ-040, GUI-016: the Board asks to merge an ended run's branch while an issue it
+// finished is open in the project's checkout: not for a run that finished nothing, nor
+// once the work arrived as a commit of its own, as a squashed pull request brings it.
+func TestWhatWaitsToBeMerged(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	unmerged := func() *UnmergedRun {
+		t.Helper()
+		info, err := e.Backlog(ctx, root, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Unmerged
+	}
+	if u := unmerged(); u == nil || u.ToCheck != 2 {
+		t.Fatalf("unmerged = %+v", u)
+	}
+	set := func(state string) {
+		t.Helper()
+		if _, err := e.changeRun(run.ID, func(r *config.AFKRun) error {
+			for i := range r.Steps {
+				r.Steps[i].State = state
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(config.StepFailed)
+	if u := unmerged(); u != nil {
+		t.Errorf("a run that finished nothing has %+v to merge", u)
+	}
+	set(config.StepQADone)
+	if u := unmerged(); u == nil || u.ToCheck != 0 {
+		t.Errorf("all checked: %+v", u)
+	}
+	if d, err := e.IssueDetail(ctx, root, "", "001-store"); err != nil || !strings.Contains(d.Locked, "not merged") {
+		t.Errorf("locked = %q, %v", d.Locked, err)
+	}
+	gitIn(t, root, "merge", "-q", "--squash", run.Branch)
+	gitIn(t, root, "commit", "-q", "-m", "all of it")
+	if u := unmerged(); u != nil {
+		t.Errorf("merged as one commit, and still %+v", u)
+	}
+	if d, err := e.IssueDetail(ctx, root, "", "001-store"); err != nil || d.Locked != "" {
+		t.Errorf("locked = %q, %v", d.Locked, err)
+	}
+	// Sent back after that, it is done again on the run's branch, which has something to
+	// merge once more though the checkout's file reads done.
+	set(config.StepQA)
+	if to, err := e.SendBack(ctx, run.ID, "001-store", "Not twice."); err != nil || to != SentToRun {
+		t.Fatalf("sent to %q, %v", to, err)
+	}
+	run = waitRun(t, e, run.ID)
+	if u := unmerged(); u == nil || u.Branch != run.Branch || u.ToCheck != 2 {
+		t.Errorf("done again since the merge: %+v, %s", u, stepStates(run))
+	}
+	if d, err := e.IssueDetail(ctx, root, "", "001-store"); err != nil || !strings.Contains(d.Locked, "not merged") {
+		t.Errorf("locked = %q, %v", d.Locked, err)
+	}
+	if d, err := e.IssueDetail(ctx, root, "", "002-search"); err != nil || d.Locked != "" {
+		t.Errorf("the other issue: locked = %q, %v", d.Locked, err)
+	}
+}

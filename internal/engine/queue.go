@@ -455,8 +455,8 @@ func (e *Engine) runGate(t config.Task) error {
 }
 
 // resumeStart readies a session the app made and was stopped before it prompted: the
-// setup of a worktree of its own is run if it did not end, since it may have been cut off half
-// way. It returns the rules the session was given by then.
+// setup of a worktree of its own is run again unless it was done, since it may have been
+// cut off half way. It returns the rules the session was given by then.
 func (e *Engine) resumeStart(ctx context.Context, ses session.Session, ownWorktree bool) ([]permission.Rule, error) {
 	evs, err := e.store.Events(ctx, ses.ID, 0)
 	if err != nil {
@@ -483,7 +483,7 @@ func (e *Engine) resumeStart(ctx context.Context, ses session.Session, ownWorktr
 	e.setups.mu.Lock()
 	known := e.setups.runs[ses.ID] != nil
 	e.setups.mu.Unlock()
-	if ownWorktree && ses.Worktree != "" && !known && (setup.Status == "" || setup.Status == "running") {
+	if ownWorktree && ses.Worktree != "" && !known && setup.Status != "done" && setup.Status != "skipped" {
 		e.startSetup(ses)
 	}
 	return rules, nil
