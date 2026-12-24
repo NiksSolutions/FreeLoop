@@ -238,7 +238,12 @@ func recorded(t *testing.T, e *Engine, parent, sid string, want []string) bool {
 // until waits for ok.
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(testWait)
+	untilWithin(t, testWait, what, ok)
+}
+
+func untilWithin(t *testing.T, limit time.Duration, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(limit)
 	for !ok() {
 		if time.Now().After(deadline) {
 			t.Fatalf("waited too long for %s", what)

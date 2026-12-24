@@ -151,7 +151,7 @@ func TestSentBackGoesBeforeTheNextIssue(t *testing.T) {
 	}
 	move := func(what string, ok func(r config.AFKRun) bool) config.AFKRun {
 		t.Helper()
-		until(t, what, func() bool { e.moveQueue(); return ok(runNow(t, e, run.ID)) })
+		untilWithin(t, runWait, what, func() bool { e.moveQueue(); return ok(runNow(t, e, run.ID)) })
 		return runNow(t, e, run.ID)
 	}
 	move("the first issue's review", func(r config.AFKRun) bool { return len(r.Steps) == 1 && r.Steps[0].State == config.StepReviewing })

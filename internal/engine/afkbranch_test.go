@@ -88,7 +88,7 @@ func TestRunStopsAtASessionOnAnotherBranch(t *testing.T) {
 			work := gitIn(t, ses.Worktree, "rev-parse", "HEAD")
 			gitIn(t, ses.Worktree, "switch", "-q", "-c", "elsewhere")
 			gitIn(t, ses.Worktree, "branch", "-q", "-f", own, ses.BaseCommit)
-			until(t, "the run to end", func() bool { e.moveQueue(); return !runNow(t, e, run.ID).Active() })
+			untilWithin(t, runWait, "the run to end", func() bool { e.moveQueue(); return !runNow(t, e, run.ID).Active() })
 			run = runNow(t, e, run.ID)
 			s := run.Steps[0]
 			if run.State != config.RunStopped || s.State != config.StepFailed || s.Merge != "" {

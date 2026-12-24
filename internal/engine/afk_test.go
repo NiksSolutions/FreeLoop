@@ -63,11 +63,15 @@ func mustProject(t *testing.T, e *Engine, root string) ProjectInfo {
 	return ProjectInfo{}
 }
 
+// runWait is how long a test waits for a run to get through its issues, each a session, its
+// commits and a review: a second or two each here, up to 20 on a busy Windows runner. As
+// testWait it is no budget: what happens ends the wait at once.
+const runWait = 4 * time.Minute
+
 // waitRun waits until the run is no longer running, and returns it.
 func waitRun(t *testing.T, e *Engine, id string) config.AFKRun {
 	t.Helper()
-	// A step takes a second here and up to 20 on a busy Windows runner.
-	deadline := time.Now().Add(2 * time.Minute)
+	deadline := time.Now().Add(runWait)
 	for {
 		e.KickRuns()
 		runs, _ := e.AFKRuns(context.Background())

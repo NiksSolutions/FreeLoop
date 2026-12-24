@@ -132,8 +132,14 @@ jobs:
         env:
           FREELOOP_CHECK_EVENTS: ${{ github.workspace }}/schemas/events.json
         # The engine's tests take about four and a half minutes here; twenty leaves
-        # room for a slow runner before go test's own limit fails the run.
-        run: go test -race -timeout 20m ./internal/... ./cmd/freeloop-sbom
+        # room for a slow runner before go test's own limit fails the run. The tests that
+        # failed become annotations, which can be read without the repository's admin.
+        run: |
+          set -o pipefail
+          go test -race -timeout 20m ./internal/... ./cmd/freeloop-sbom 2>&1 | tee "$RUNNER_TEMP/gotest.log" || {
+            scripts/gotest-annotate.sh "$RUNNER_TEMP/gotest.log"
+            exit 1
+          }
 
       - name: Frontend tests
         run: make frontend-test
@@ -244,12 +250,19 @@ jobs:
         run: |
           # Windows starts processes about three times slower than Linux, which with -race
           # takes the engine's tests past go test's default ten minutes.
+          race=-race
           if command -v gcc >/dev/null 2>&1; then
-            CGO_ENABLED=1 go test -race -timeout 30m ./internal/... ./cmd/freeloop-sbom
+            export CGO_ENABLED=1
           else
             echo "::warning::no gcc on the runner: Go tests without -race"
-            go test -timeout 30m ./internal/... ./cmd/freeloop-sbom
+            race=
           fi
+          # As in the test job: what failed becomes annotations.
+          set -o pipefail
+          go test $race -timeout 30m ./internal/... ./cmd/freeloop-sbom 2>&1 | tee "$RUNNER_TEMP/gotest.log" || {
+            scripts/gotest-annotate.sh "$RUNNER_TEMP/gotest.log"
+            exit 1
+          }
 
       - name: Frontend tests
         working-directory: frontend
