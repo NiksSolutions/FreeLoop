@@ -435,6 +435,14 @@ test("a project's check is one card after the turn, and the session runs until i
   assert.equal(quiet.running, false);
 });
 
+test("switching the check off and on is said in the conversation (HRN-024)", () => {
+  const ev = (seq: number, off: boolean) => ({ v: 1, seq, ts: "2026-12-25T10:00:00Z", sid: "s", type: "check_changed", data: { off } });
+  assert.deepEqual(
+    buildView([ev(1, true), ev(2, false)]).items.map((i) => (i.kind === "notice" ? i.message.slice(0, 28) : i.kind)),
+    ["The project's check is off f", "The project's check is on ag"],
+  );
+});
+
 test("the worktree setup is one card that follows its run (SES-016)", () => {
   const ev = (seq: number, data: object) => ({ v: 1, seq, ts: "2026-10-31T10:00:00Z", sid: "s", type: "worktree_setup", data });
   const v = buildView([

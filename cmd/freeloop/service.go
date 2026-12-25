@@ -150,6 +150,11 @@ func (s *EngineService) SetProjectCheck(ctx context.Context, projectID string, c
 	return s.eng.SetProjectCheck(ctx, projectID, c)
 }
 
+// SetSessionCheck switches the project's check on or off for a session (HRN-024).
+func (s *EngineService) SetSessionCheck(ctx context.Context, sessionID string, on bool) error {
+	return s.eng.SetSessionCheck(ctx, sessionID, on)
+}
+
 // RetrySetup runs a worktree session's setup again.
 func (s *EngineService) RetrySetup(ctx context.Context, sessionID string) error {
 	return s.eng.RetrySetup(ctx, sessionID)

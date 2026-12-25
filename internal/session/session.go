@@ -73,6 +73,9 @@ type Session struct {
 	// Effort is what the user chose for this session (PRV-014), set by
 	// effort_changed events; empty takes the profile's.
 	Effort string `json:"effort"`
+	// CheckOff says the user switched the project's check off for this session
+	// (HRN-024), set by check_changed events.
+	CheckOff bool `json:"checkOff"`
 	// ImportedFrom names the agent's session this one was imported from
 	// (SES-020), as harness:session; empty for any other.
 	ImportedFrom string `json:"importedFrom"`

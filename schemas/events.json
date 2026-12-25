@@ -58,7 +58,8 @@
         "workflow_stage",
         "helper",
         "folders_changed",
-        "turn_check"
+        "turn_check",
+        "check_changed"
       ],
       "x-acp-types": [
         "user_message_chunk",
@@ -159,6 +160,10 @@
     {
       "if": { "properties": { "type": { "const": "turn_check" } } },
       "then": { "properties": { "data": { "$ref": "#/$defs/turnCheck" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "check_changed" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/checkChanged" } } }
     },
     {
       "if": { "properties": { "type": { "const": "handed_off" } } },
@@ -399,6 +404,12 @@
         "stopReason": { "enum": ["end_turn", "max_tokens", "max_turns", "refusal", "cancelled", "error"] },
         "checking": { "type": "boolean", "description": "The project's check follows (HRN-024): the session is still at work until a turn_check that is over, then an idle status." }
       }
+    },
+    "checkChanged": {
+      "type": "object",
+      "description": "The project's check is switched off for the session, or on again (HRN-024). A session starts with it on.",
+      "required": ["off"],
+      "properties": { "off": { "type": "boolean" } }
     },
     "turnCheck": {
       "type": "object",

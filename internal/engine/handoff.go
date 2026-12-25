@@ -86,6 +86,9 @@ func (e *Engine) SwitchProfile(ctx context.Context, sid, profileID string) (sess
 	if usage != nil {
 		e.emit(ses.ID, event.UsageUpdate, *usage)
 	}
+	if src.CheckOff {
+		e.emit(ses.ID, event.CheckChanged, event.CheckChangedData{Off: true})
+	}
 	e.emit(sid, event.Notice, event.NoticeData{Message: fmt.Sprintf("Continued in a new session with the profile %s.", target.Name)})
 	return ses, nil
 }

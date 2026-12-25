@@ -93,6 +93,7 @@ function touch(s: Session, ev: TranscriptEvent): Session {
   if (ev.type === "tags_changed") next.tags = (ev.data as { tags?: string[] }).tags ?? [];
   if (ev.type === "folders_changed") next.folders = (ev.data as { folders?: string[] }).folders ?? [];
   if (ev.type === "effort_changed") next.effort = d.effort ?? "";
+  if (ev.type === "check_changed") next.checkOff = (ev.data as { off?: boolean }).off === true;
   if (ev.type === "config_option_update") next.model = agentModel(ev.data) || next.model;
   return next;
 }

@@ -870,6 +870,9 @@ function newFold(): Fold {
       case "session_rule_changed":
         settings++;
         break;
+      case "check_changed":
+        push({ kind: "notice", key, rev, message: t(d.off ? "transcript.check.off" : "transcript.check.on"), warn: false });
+        break;
       case "optimizer_changed":
         push({ kind: "notice", key, rev, optimizer: d.optimizer ?? "", message: d.name ? t("transcript.optimizer.set", { name: String(d.name) }) : t("transcript.optimizer.off"), warn: false });
         break;

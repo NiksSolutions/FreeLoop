@@ -112,16 +112,25 @@ func (e *Engine) ForkSession(ctx context.Context, sid string, seq int64) (ForkRe
 	// The copied events set the source's title and mode again; the fork
 	// has its own, chosen by the user when the source's was.
 	e.emit(fork.ID, event.SessionInfoUpdate, map[string]any{"title": ses.Title, "chosen": titleChosen(src, events)})
-	copiedMode := ""
+	copiedMode, copiedOff := "", false
 	for _, ev := range copied {
 		if ev.Type == event.CurrentModeUpdate {
 			var d event.CurrentModeData
 			json.Unmarshal(ev.Data, &d)
 			copiedMode = d.CurrentModeID
 		}
+		if ev.Type == event.CheckChanged {
+			var d event.CheckChangedData
+			json.Unmarshal(ev.Data, &d)
+			copiedOff = d.Off
+		}
 	}
 	if copiedMode != "" && copiedMode != ses.Mode {
 		e.emit(fork.ID, event.CurrentModeUpdate, event.CurrentModeData{CurrentModeID: ses.Mode})
+	}
+	// The check stays as the user has it in the source now (HRN-024).
+	if copiedOff != src.CheckOff {
+		e.emit(fork.ID, event.CheckChanged, event.CheckChangedData{Off: src.CheckOff})
 	}
 	if environment.IsDir(e.checkpointStore(sid)) {
 		if host, err := e.localEnv(src.WorkRoot(), nil); err == nil {

@@ -1118,6 +1118,8 @@ export const en = {
   "transcript.effort": "Effort set to {effort}. It applies from the next model call.",
   "transcript.optimizer.set": "Token optimizer set to {name}. It applies from the next command.",
   "transcript.optimizer.off": "Token optimizer turned off.",
+  "transcript.check.off": "The project's check is off for this session. A turn that changed files ends without it.",
+  "transcript.check.on": "The project's check is on again for this session.",
   // Why a request was put to the user although the mode or a rule might have allowed it.
   "transcript.hookFailed": "Asked because a guard hook did not answer: {why}. Without it, the mode or a rule might have allowed this.",
   // A hook that blocked or failed (EXT-005): {event} is its event, such as pre_tool_use,
@@ -1365,6 +1367,9 @@ export const en = {
   "panel.settings.forgetFor": "Forget {path} for this project",
   "panel.settings.removeFolder": "Stop working in {path}",
   "panel.settings.mcpNone": "No MCP servers",
+  "panel.settings.check": "Check",
+  "panel.settings.checkSwitch": "Run it after each turn that changed files",
+  "panel.settings.checkTip": "For this session only. Off, done is the agent's word again.",
   "panel.settings.skillsNone": "No skills",
   "panel.settings.started": "As the agent started with them; a change reaches it when it starts again.",
   "panel.settings.change": "Change",

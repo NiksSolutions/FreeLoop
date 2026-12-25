@@ -425,6 +425,7 @@ func sessionFields(typ event.Type, data []byte) []sessionField {
 		Optimizer     string   `json:"optimizer"`
 		Workflow      string   `json:"workflow"`
 		Effort        string   `json:"effort"`
+		Off           bool     `json:"off"`
 		Harness       string   `json:"harness"`
 		Source        string   `json:"source"`
 	}
@@ -453,6 +454,8 @@ func sessionFields(typ event.Type, data []byte) []sessionField {
 		return []sessionField{{"workflow", d.Workflow}}
 	case typ == event.EffortChanged:
 		return []sessionField{{"effort", d.Effort}}
+	case typ == event.CheckChanged:
+		return []sessionField{{"check_off", d.Off}}
 	case typ == event.ConfigOptionUpdate:
 		if m := agentModel(data); m != "" {
 			return []sessionField{{"model", m}}
@@ -661,7 +664,7 @@ func (s *Store) syncLoop(interval time.Duration) {
 	}
 }
 
-const sessionColumns = `id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders`
+const sessionColumns = `id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders, check_off`
 
 type scanner interface{ Scan(...any) error }
 
@@ -670,7 +673,7 @@ func scanSession(r scanner) (session.Session, error) {
 	var created, updated int64
 	var tags, folders string
 	if err := r.Scan(&ses.ID, &ses.Title, &ses.Status, &ses.HarnessID, &ses.ProjectID, &ses.ProjectRoot, &ses.EnvironmentID,
-		&ses.BaseCommit, &ses.Branch, &ses.ProviderID, &ses.Model, &ses.Mode, &ses.ProfileID, &ses.ExternalID, &ses.Worktree, &ses.WorktreeBranch, &ses.ParentID, &tags, &ses.Optimizer, &ses.Effort, &ses.PortBase, &ses.LastSeq, &created, &updated, &ses.ImportedFrom, &ses.Workflow, &folders); err != nil {
+		&ses.BaseCommit, &ses.Branch, &ses.ProviderID, &ses.Model, &ses.Mode, &ses.ProfileID, &ses.ExternalID, &ses.Worktree, &ses.WorktreeBranch, &ses.ParentID, &tags, &ses.Optimizer, &ses.Effort, &ses.PortBase, &ses.LastSeq, &created, &updated, &ses.ImportedFrom, &ses.Workflow, &folders, &ses.CheckOff); err != nil {
 		return session.Session{}, err
 	}
 	ses.Tags = strings.Fields(tags)
@@ -815,6 +818,8 @@ var addedColumns = []struct{ table, column, definition string }{
 	// attributeUsage fills them for rows written without them.
 	{"usage", "profile_id", "TEXT NOT NULL DEFAULT ''"},
 	{"usage", "harness_id", "TEXT NOT NULL DEFAULT ''"},
+	// A session the user switched the project's check off for (HRN-024).
+	{"sessions", "check_off", "INTEGER NOT NULL DEFAULT 0"},
 	// The project's check set in the app (HRN-024), as JSON; '' for none.
 	{"projects", "turn_check", "TEXT NOT NULL DEFAULT ''"},
 }

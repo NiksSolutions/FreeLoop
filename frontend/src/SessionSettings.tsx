@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from "react";
 import ContextLimit from "./ContextLimit.tsx";
 import ModelSees from "./ModelSees.tsx";
+import SessionCheck from "./SessionCheck.tsx";
 import { EngineService, type PolicyOverview, type ProviderInfo, type Rule, type Session, type SessionTools } from "./api.ts";
 import { locale, t, type PlainKey } from "./i18n.ts";
 import { ModeSelect, OptionSelect, useSessionOptions, type ModeChoice } from "./SessionControls.tsx";
@@ -165,6 +166,7 @@ export default function SessionSettings(p: Props) {
             </p>
           </>
         )}
+        <SessionCheck session={session} configVersion={p.configVersion} onError={onError} />
       </Group>
       <Group id="details" heading="panel.settings.details">
         <Details {...p} />

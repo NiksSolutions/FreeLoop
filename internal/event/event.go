@@ -97,6 +97,8 @@ const (
 	// TurnCheck reports the project's check after a turn (HRN-024): it runs, then how
 	// it ended.
 	TurnCheck Type = "turn_check"
+	// CheckChanged switches the project's check off for a session, or on again (HRN-024).
+	CheckChanged Type = "check_changed"
 )
 
 // ACPTypes lists the variants that come from ACP, in schema order.
@@ -112,7 +114,7 @@ var FreeloopTypes = []Type{
 	GitState, ModelChanged, EnvHealth, HookRan, Error, HistoryMessage, Checkpoint, Rewind, Handoff,
 	PullRequest, TagsChanged, WorktreeSetup, OptimizerChanged, EffortChanged, SessionRuleChanged, SessionImported,
 	LimitUpdate, ModeRefused, Stuck, HandedOff, StuckDismissed, ModelContext, WorkflowChanged, WorkflowStage, Helper,
-	FoldersChanged, TurnCheck,
+	FoldersChanged, TurnCheck, CheckChanged,
 }
 
 // AllTypes returns every known variant.
@@ -336,6 +338,11 @@ type TurnCheckData struct {
 // Over reports that nothing follows the check: it is not running, and the agent has not
 // been sent back to work.
 func (d TurnCheckData) Over() bool { return d.Status != CheckRunning && d.Sent != SentRound }
+
+// CheckChangedData is the payload of check_changed (HRN-024).
+type CheckChangedData struct {
+	Off bool `json:"off"`
+}
 
 // CheckpointData is the payload of checkpoint: the snapshot of the
 // session's files before a turn and, for the built-in harness, how many

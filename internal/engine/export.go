@@ -222,6 +222,12 @@ func renderMarkdown(ses session.Session, events []event.Event) string {
 			note("Model changed to " + str("model") + ".")
 		case event.EffortChanged:
 			note("Effort set to " + str("effort") + ".")
+		case event.CheckChanged:
+			if off, _ := d["off"].(bool); off {
+				note("The project's check was switched off for this session.")
+			} else {
+				note("The project's check was switched on again.")
+			}
 		case event.OptimizerChanged:
 			if name := str("name"); name != "" {
 				note("Token optimizer set to " + name + ".")

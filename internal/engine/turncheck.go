@@ -183,15 +183,27 @@ func (e *Engine) SetProjectCheck(ctx context.Context, projectID string, c config
 }
 
 // checkOf is the check a turn of session sid ends with, read afresh so a change applies to
-// the next turn's end. A helper's turn has none, nor has a review's, which only reads.
+// the next turn's end. A helper's turn has none, nor has a review's, which only reads, nor
+// one the user switched the check off for.
 func (e *Engine) checkOf(ctx context.Context, sid string) config.Check {
 	info, _ := e.sessionCheck(ctx, sid)
 	return info.Effective
 }
 
+// SetSessionCheck switches the project's check on or off for a session. It counts from the
+// next turn's end, that of a turn running now included.
+func (e *Engine) SetSessionCheck(ctx context.Context, sid string, on bool) error {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil || ses.CheckOff == !on {
+		return err
+	}
+	e.emit(sid, event.CheckChanged, event.CheckChangedData{Off: !on})
+	return nil
+}
+
 func (e *Engine) sessionCheck(ctx context.Context, sid string) (ProjectCheckInfo, session.Session) {
 	ses, err := e.store.GetSession(ctx, sid)
-	if err != nil || ses.ParentID != "" || ses.ProjectID == "" {
+	if err != nil || ses.ParentID != "" || ses.ProjectID == "" || ses.CheckOff {
 		return ProjectCheckInfo{}, ses
 	}
 	info, err := e.ProjectCheck(ctx, ses.ProjectID)
@@ -307,7 +319,8 @@ func (e *Engine) checkTurn(ctx context.Context, r *runtime, q queued, ended bool
 	d := event.TurnCheckData{Status: event.CheckError, Command: c.Command, Error: "Something went wrong inside Freeloop. The details are in its log."}
 	e.safely("a check", func() { d = e.runCheck(ctx, r, *c) })
 	d.Round, d.Rounds = r.round, c.RoundLimit()
-	if d.Status == event.CheckFailed && d.Rounds > 0 {
+	// Switched off meanwhile, a failure is only shown.
+	if d.Status == event.CheckFailed && d.Rounds > 0 && !e.checkOf(ctx, r.sid).Empty() {
 		next, nextCtx, again = e.sendBack(ctx, r, q, &d)
 	}
 	e.emit(r.sid, event.TurnCheck, d)

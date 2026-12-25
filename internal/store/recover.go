@@ -242,13 +242,13 @@ func (s *Store) rebuildSession(ctx context.Context, sid string) error {
 		}
 	}
 	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO sessions (id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO sessions (id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders, check_off)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET title = excluded.title, status = excluded.status, branch = excluded.branch, provider_id = excluded.provider_id,
-		   model = excluded.model, mode = excluded.mode, tags = excluded.tags, optimizer = excluded.optimizer, workflow = excluded.workflow, effort = excluded.effort, last_seq = excluded.last_seq, updated_at = excluded.updated_at, imported_from = excluded.imported_from, folders = excluded.folders`,
+		   model = excluded.model, mode = excluded.mode, tags = excluded.tags, optimizer = excluded.optimizer, workflow = excluded.workflow, effort = excluded.effort, last_seq = excluded.last_seq, updated_at = excluded.updated_at, imported_from = excluded.imported_from, folders = excluded.folders, check_off = excluded.check_off`,
 		ses.ID, ses.Title, ses.Status, ses.HarnessID, ses.ProjectID, ses.ProjectRoot, ses.EnvironmentID, ses.BaseCommit, ses.Branch,
 		ses.ProviderID, ses.Model, ses.Mode, ses.ProfileID, ses.ExternalID, ses.Worktree, ses.WorktreeBranch, ses.ParentID, strings.Join(ses.Tags, " "), ses.Optimizer, ses.Effort, ses.PortBase,
-		ses.LastSeq, ses.CreatedAt.UnixMilli(), ses.UpdatedAt.UnixMilli(), ses.ImportedFrom, ses.Workflow, encodeFolders(ses.Folders))
+		ses.LastSeq, ses.CreatedAt.UnixMilli(), ses.UpdatedAt.UnixMilli(), ses.ImportedFrom, ses.Workflow, encodeFolders(ses.Folders), ses.CheckOff)
 	return err
 }
 
@@ -269,6 +269,7 @@ func foldEvents(ses *session.Session, events []event.Event) {
 			Optimizer     string   `json:"optimizer"`
 			Workflow      string   `json:"workflow"`
 			Effort        string   `json:"effort"`
+			Off           bool     `json:"off"`
 			Harness       string   `json:"harness"`
 			Source        string   `json:"source"`
 			Content       struct {
@@ -310,6 +311,8 @@ func foldEvents(ses *session.Session, events []event.Event) {
 			ses.Workflow = d.Workflow
 		case event.EffortChanged:
 			ses.Effort = d.Effort
+		case event.CheckChanged:
+			ses.CheckOff = d.Off
 		case event.ConfigOptionUpdate:
 			ses.Model = cmp.Or(agentModel(ev.Data), ses.Model)
 		case event.SessionImported:
