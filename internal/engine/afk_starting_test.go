@@ -238,18 +238,15 @@ func TestAFKRunReloadedBeforeTheReviewWasMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	var reviewID string
-	for deadline := time.Now().Add(30 * time.Second); reviewID == ""; {
+	untilWithin(t, runWait, "a review", func() bool {
 		list, _ := e.store.ListSessions(ctx)
 		for _, s := range list {
 			if s.ParentID != "" {
 				reviewID = s.ID
 			}
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("no review")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+		return reviewID != ""
+	})
 	// Cut off: the review is gone, as if it had never been made.
 	thaw := freeze(e)
 	if err := e.DeleteSession(ctx, reviewID); err != nil {

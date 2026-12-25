@@ -24,6 +24,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/mcp"
+	"github.com/FinanceNik/Freeloop/internal/netguard"
 )
 
 // fakeOAuth is an authorization server and an MCP server that wants its
@@ -290,6 +291,8 @@ func TestDirectConnectionIsCheckedWhenOnlyHTTPSIsProxied(t *testing.T) {
 	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("reached the private service") }))
 	defer private.Close()
 	httpsProxy, _ := url.Parse("http://192.0.2.1:3128")
+	// The first engine a test beside this one opens writes the transport cloned here.
+	netguard.Install()
 	base := http.DefaultTransport.(*http.Transport).Clone()
 	base.Proxy = func(r *http.Request) (*url.URL, error) {
 		if r.URL.Scheme == "https" {
