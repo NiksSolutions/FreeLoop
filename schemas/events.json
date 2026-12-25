@@ -425,7 +425,8 @@
         "round": { "type": "integer", "minimum": 0, "description": "How many failures went back to the agent since the user's message, before this check." },
         "rounds": { "type": "integer", "minimum": 0, "description": "How many may." },
         "sent": { "enum": ["round", "message"], "description": "How a failure went to the agent: round, as a message of the app's own, after which the check runs again; message, with one that was waiting." },
-        "held": { "type": "string", "description": "What kept a failure back before the last round: a budget or an account's limit." }
+        "held": { "type": "string", "description": "What kept a failure back before the last round: a budget or an account's limit." },
+        "tree": { "type": "string", "description": "The state of the session's files it passed or failed on, as a tree of the session's checkpoint store." }
       }
     },
     "historyMessage": {

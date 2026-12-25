@@ -163,6 +163,13 @@ func (e *Engine) sendHelperEvents() {
 // observeHelper follows a saved event of what may be a helper. It runs inside the
 // store's append.
 func (e *Engine) observeHelper(ev event.Event) {
+	w := &e.helpers
+	// A parent's turn over: it says which helpers still work, and hears of those that
+	// settled meanwhile.
+	if turnOver(ev) && w.hasHelpers(ev.SID) {
+		parent := ev.SID
+		e.goSafely("reporting helpers", func() { e.afterParentTurn(parent) })
+	}
 	var state string
 	switch ev.Type {
 	case event.TurnStarted:
@@ -186,13 +193,6 @@ func (e *Engine) observeHelper(ev event.Event) {
 		}
 	default:
 		return
-	}
-	w := &e.helpers
-	// A parent's turn ending: it says which helpers still work, and hears of those
-	// that settled meanwhile.
-	if ev.Type == event.TurnEnded && w.hasHelpers(ev.SID) {
-		parent := ev.SID
-		e.goSafely("reporting helpers", func() { e.afterParentTurn(parent) })
 	}
 	w.mu.Lock()
 	t, known := w.of[ev.SID]
@@ -243,6 +243,20 @@ func (e *Engine) observeHelper(ev event.Event) {
 			e.followHelper(sid, ses.ParentID, helperName(ses), e.helperStateStored(ctx, ses))
 		})
 	}
+}
+
+// turnOver reports an event after which nothing of a session's turn follows: its end, or
+// that of the check after it, which can take longer than the turn did (HRN-024).
+func turnOver(ev event.Event) bool {
+	switch ev.Type {
+	case event.TurnEnded:
+		var d event.TurnEndedData
+		return json.Unmarshal(ev.Data, &d) == nil && !d.Checking
+	case event.TurnCheck:
+		var d event.TurnCheckData
+		return json.Unmarshal(ev.Data, &d) == nil && d.Over()
+	}
+	return false
 }
 
 // settledState reports a state of a turn that ended.
@@ -901,7 +915,11 @@ func (e *Engine) afterParentTurn(parent string) {
 		}
 	}
 	if len(working) > 0 {
-		e.emit(parent, event.Notice, event.NoticeData{Message: fmt.Sprintf("Helpers still working: %s. Each one's answer comes to this session as a message of its own when it is done, unless a wait takes it first.", strings.Join(working, ", "))})
+		says := fmt.Sprintf("Helpers still working: %s. Each one's answer comes to this session as a message of its own when it is done, unless a wait takes it first.", strings.Join(working, ", "))
+		if !e.checkOf(ctx, parent).Empty() {
+			says += " The project's check runs once they are done."
+		}
+		e.emit(parent, event.Notice, event.NoticeData{Message: says})
 	}
 	e.reportHelpers(ctx, parent)
 }
@@ -1044,6 +1062,11 @@ func (e *Engine) HelperProfiles(ctx context.Context, sid string) ([]harness.Help
 	}
 	defer cancel()
 	return s.Profiles(ctx), nil
+}
+
+// helpersWorking reports a helper of session sid at work, which may be changing files.
+func (e *Engine) helpersWorking(ctx context.Context, sid string) bool {
+	return e.helpers.hasHelpers(sid) && slices.ContainsFunc(e.helpersOf(ctx, sid), func(h harness.Helper) bool { return h.State == harness.HelperWorking })
 }
 
 // helpersPending reports a helper of session sid that is not done with: one that works

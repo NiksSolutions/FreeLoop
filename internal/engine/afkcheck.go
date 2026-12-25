@@ -78,38 +78,43 @@ func (e *Engine) checkHolds(ctx context.Context, run, sid string) (note, fails s
 // it passed, and again says that no result counts for what the session did.
 func (e *Engine) lastCheck(ctx context.Context, sid string) (fails string, again bool) {
 	var last *event.TurnCheckData
-	// A turn after that check, and how it ended.
-	began, stop := false, ""
+	// A turn that ended after that check, and how.
+	after, stop := false, ""
 	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
 		switch ev.Type {
 		case event.TurnCheck:
 			var d event.TurnCheckData
-			if json.Unmarshal(ev.Data, &d) == nil {
-				last = &d
+			if json.Unmarshal(ev.Data, &d) != nil {
+				return false
 			}
-			return true
-		case event.TurnStarted:
-			began = true
+			last = &d
+			return d.Status != event.CheckUnchanged
 		case event.TurnEnded:
 			var d event.TurnEndedData
-			if json.Unmarshal(ev.Data, &d) == nil && stop == "" {
-				stop = d.StopReason
+			if json.Unmarshal(ev.Data, &d) == nil && !after {
+				after, stop = true, d.StopReason
 			}
 		case event.UserMessageChunk:
-			// Asked for more since the last check, which says nothing of that.
 			var d event.MessageChunk
-			return json.Unmarshal(ev.Data, &d) == nil && d.Via != CheckVia
+			json.Unmarshal(ev.Data, &d)
+			if d.Via == HelpersVia && last != nil {
+				// Nothing changed since the last check, whose result still holds.
+				last, after, stop = nil, false, ""
+				return false
+			}
+			// Asked for more since the last check, which says nothing of that.
+			return d.Via != CheckVia
 		}
 		return false
 	})
 	switch {
 	case err != nil || last == nil:
 		return "", true
-	case !began && last.Over():
+	case !after && last.Over():
 		return checkFails(*last)
-	case began && last.Status == event.CheckFailed && stop == string(harness.StopCancelled):
+	case after && last.Status == event.CheckFailed && stop == string(harness.StopCancelled):
 		return "the project's check failed, and the turn after it was stopped", false
-	case began && last.Status == event.CheckFailed && stop == string(harness.StopError):
+	case after && last.Status == event.CheckFailed && stop == string(harness.StopError):
 		return "the project's check failed, and the turn after it failed", false
 	}
 	return "", true

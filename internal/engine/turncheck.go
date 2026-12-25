@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +35,11 @@ import (
 // account at its limit. A message that waits goes first and takes the failure with it.
 // Through its rounds the session stays busy, and its turns are compared with the files as
 // they were before the user's message.
+//
+// Helpers (HRN-023) work side by side in their parent's folder, so a check after a
+// helper's turn would judge what another is in the middle of. Theirs run none, and neither
+// does a turn of the parent's that ends while one works. Each is reported to the parent,
+// and the turn that takes the report is compared with the files as a check last saw them.
 //
 // The command is the user's, set in the app, or a trusted project's own in
 // .freeloop/check.yaml, which runs only as the user approved it: trusting the project
@@ -267,7 +274,7 @@ func (e *Engine) holdForCheck(r *runtime, typ event.Type, data any) (any, bool) 
 			return data, false
 		}
 		c := e.checkOf(context.Background(), r.sid)
-		if c.Empty() {
+		if c.Empty() || e.helpersWorking(context.Background(), r.sid) {
 			return data, false
 		}
 		r.mu.Lock()
@@ -299,7 +306,9 @@ func (e *Engine) checking(sid string) bool {
 // beginRound takes the checkpoint before q's turn. A message of the user's starts the
 // rounds anew. One the app sends goes on with them, so that agents cannot keep themselves
 // at work. A turn that is told of a failed check is compared with the files as the turns
-// before it were, so that the check runs again also when it changes nothing.
+// before it were, so that the check runs again also when it changes nothing, and one that
+// reports helpers with the files as a check last saw them: the helpers' changes are in its
+// own checkpoint already.
 func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 	base, began := r.turnBase, r.turnBegan
 	if !q.fromApp() {
@@ -308,13 +317,46 @@ func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 		r.asked = q.check
 		r.mu.Unlock()
 	}
-	if q.check {
-		return // no turn begins
+	again := q.via == CheckVia || q.note != ""
+	if q.check || q.via == HelpersVia && !again {
+		base, began = e.lastChecked(ctx, r.sid)
+		again = true
 	}
-	e.checkpoint(ctx, r)
-	if q.via == CheckVia || q.note != "" {
+	if !q.check { // no turn begins with a check that was asked for
+		e.checkpoint(ctx, r)
+	}
+	if again {
 		r.turnBase, r.turnBegan = base, began
 	}
+}
+
+// lastChecked is the state of session sid's files that a check last passed or failed on,
+// in its checkpoint store, and when that was; before any, the state its first turn found,
+// with no time.
+func (e *Engine) lastChecked(ctx context.Context, sid string) (state string, at time.Time) {
+	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
+		switch ev.Type {
+		case event.TurnCheck:
+			var d event.TurnCheckData
+			if json.Unmarshal(ev.Data, &d) != nil || d.Status != event.CheckPassed && d.Status != event.CheckFailed {
+				return false
+			}
+			// Without a tree, from a check no checkpoint was there for, the first state
+			// recorded after it.
+			state, at = cmp.Or(d.Tree, state), ev.TS
+			return true
+		case event.Checkpoint:
+			var d event.CheckpointData
+			if json.Unmarshal(ev.Data, &d) == nil {
+				state = d.Commit
+			}
+		}
+		return false
+	})
+	if err != nil {
+		log.Printf("engine: the last check of %s: %v", sid, err)
+	}
+	return state, at
 }
 
 // fromApp reports a message the app wrote, to report helpers or a failed check.
@@ -500,11 +542,11 @@ func (e *Engine) runCheck(ctx context.Context, r *runtime, c config.Check) event
 		}
 		return d
 	}
-	changed := r.asked || e.turnChangedFiles(ctx, r)
+	changed, tree := e.turnChangedFiles(ctx, r)
 	if ctx.Err() != nil {
 		return stopped()
 	}
-	if !changed {
+	if !changed && !r.asked {
 		d.Status = event.CheckUnchanged
 		return d
 	}
@@ -527,7 +569,7 @@ func (e *Engine) runCheck(ctx context.Context, r *runtime, c config.Check) event
 	case res.TimedOut:
 		d.Status = event.CheckTimeout
 	default:
-		d.Status, d.ExitCode = event.CheckPassed, &res.ExitCode
+		d.Status, d.ExitCode, d.Tree = event.CheckPassed, &res.ExitCode, tree
 		if res.ExitCode != 0 {
 			d.Status = event.CheckFailed
 		}
@@ -536,19 +578,22 @@ func (e *Engine) runCheck(ctx context.Context, r *runtime, c config.Check) event
 }
 
 // turnChangedFiles reports whether files changed in the turn that just ended: the folder
-// against the checkpoint taken before it, which sees what a shell command changed too.
-// Without a checkpoint, whether a call ran that may have changed any.
-func (e *Engine) turnChangedFiles(ctx context.Context, r *runtime) bool {
-	if r.turnBase != "" {
-		cmp, cancel := context.WithTimeout(ctx, checkpointTimeout+time.Minute)
+// against the checkpoint taken before it, which sees what a shell command changed too, and
+// the folder as it is now, as a tree of the checkpoint store. Without a checkpoint, whether
+// a call of the session's or of a helper's ran that may have changed any.
+func (e *Engine) turnChangedFiles(ctx context.Context, r *runtime) (changed bool, tree string) {
+	if r.turnBase != "" && !r.noCheckpoints {
+		look, cancel := context.WithTimeout(ctx, checkpointTimeout+time.Minute)
 		defer cancel()
-		changed, err := e.changedSince(cmp, r.host, r.sid, r.turnBase)
+		changed, tree, err := e.changedSince(look, r.host, r.sid, r.turnBase)
 		if err == nil || ctx.Err() != nil {
-			return changed
+			return changed, tree
 		}
 		log.Printf("engine: what the turn of %s changed: %v", r.sid, err)
 	}
-	return e.changedFilesSince(ctx, r.sid, r.turnBegan)
+	return e.changedFilesSince(ctx, r.sid, r.turnBegan) || slices.ContainsFunc(e.helpersOf(ctx, r.sid), func(h harness.Helper) bool {
+		return e.changedFilesSince(ctx, h.SessionID, r.turnBegan)
+	}), ""
 }
 
 // tailWriter keeps the last limit bytes written to it, and up to as many again before

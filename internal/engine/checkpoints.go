@@ -114,18 +114,19 @@ func (e *Engine) snapshot(ctx context.Context, host *environment.Local, sid, mes
 	return e.shadowGit(ctx, host, sid, 10*time.Second, "rev-parse", "HEAD")
 }
 
-// changedSince reports whether the folder's files are not what they were at a commit of
-// its checkpoint store. It holds what a snapshot holds, and leaves no commit.
-func (e *Engine) changedSince(ctx context.Context, host *environment.Local, sid, commit string) (bool, error) {
+// changedSince reports whether the folder's files are not what they were at a commit or a
+// tree of its checkpoint store, and what they are now, as a tree of it. That holds what a
+// snapshot holds, and leaves no commit.
+func (e *Engine) changedSince(ctx context.Context, host *environment.Local, sid, state string) (bool, string, error) {
 	if err := e.stageFolder(ctx, host, sid); err != nil {
-		return false, err
+		return false, "", err
 	}
 	now, err := e.shadowGit(ctx, host, sid, 30*time.Second, "write-tree")
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	then, err := e.shadowGit(ctx, host, sid, 10*time.Second, "rev-parse", "--verify", commit+"^{tree}")
-	return now != then, err
+	then, err := e.shadowGit(ctx, host, sid, 10*time.Second, "rev-parse", "--verify", state+"^{tree}")
+	return now != then, now, err
 }
 
 // stageFolder puts the folder's current state in the store's index.

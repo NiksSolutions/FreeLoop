@@ -333,6 +333,9 @@ type TurnCheckData struct {
 	// back, a budget or an account's limit, when that was not the last round.
 	Sent string `json:"sent,omitempty"`
 	Held string `json:"held,omitempty"`
+	// Tree is the state of the session's files the check passed or failed on, in its
+	// checkpoint store: what a turn that reports helpers is compared with.
+	Tree string `json:"tree,omitempty"`
 }
 
 // Over reports that nothing follows the check: it is not running, and the agent has not

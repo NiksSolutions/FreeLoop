@@ -174,6 +174,10 @@ func TestWhatARunMakesOfACheck(t *testing.T) {
 		{name: "no check", evs: turn("end_turn"), again: true},
 		{name: "unchanged", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckUnchanged}), again: true},
 		{name: "the app quit", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckInterrupted}), again: true},
+		{name: "helpers changed nothing since", evs: append(append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckPassed}, event.MessageChunk{Via: HelpersVia}), turn("end_turn")...),
+			event.TurnCheckData{Status: event.CheckUnchanged})},
+		{name: "helpers changed nothing since a failure", evs: append(append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, ExitCode: &code}, event.MessageChunk{Via: HelpersVia}), turn("end_turn")...),
+			event.TurnCheckData{Status: event.CheckUnchanged}), fails: "check fails (exit code 4)"},
 		{name: "a message since", evs: append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckPassed}, event.MessageChunk{}), turn("cancelled")...), again: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
