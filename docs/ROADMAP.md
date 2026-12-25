@@ -747,7 +747,9 @@ When an agent says it is done, Freeloop runs the project's own check, such as `m
 7. **Helpers leave the check to their parent.** *Built 2026-12-25 (issue 169).*
 8. **The app check and the help.** *Built 2026-12-25 (issue 170).* Two app-check steps, a session whose check fails once and an AFK run whose issue needs its check; a section on the help's Sessions and panes page in the three languages.
 
-Not tried yet: a real model, and with it what the rounds cost (issue 171, for a person); an external agent other than the reference agent; the check on a Windows or a Linux desktop. Not in: writing tests for a project that has none, noticing a test weakened to pass, a check after every edit, a second model as the judge.
+A review of the whole branch on 2026-12-25 found seven gaps between these, each fixed with a test: an issue left done when a round of its check ended in an error, a run that waited for ever for a deleted merge session, a merge refused for files its own check wrote, a check that passed and left a process running taken for one that could not start, a card that said "Running the check…" for ever after Stop, a parent's work left unchecked when it waited for its helper in a later turn, and one project's check shown under another in the new-session form.
+
+Not tried yet: a real model, and with it what the rounds cost (issue 171, for a person); an external agent other than the reference agent; the check on a Windows or a Linux desktop. Not in: writing tests for a project that has none, noticing a test weakened to pass, a check after every edit, a second model as the judge. An app that quits during a round stops the run at that issue, as quitting in an issue's first turn does; a run that goes on after a restart is a feature of its own. A run the user stops leaves its issues' files as they are.
 
 ## Later (unscheduled)
 

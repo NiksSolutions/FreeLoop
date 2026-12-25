@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/backlog"
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/provider"
+	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -310,12 +313,12 @@ func TestARunWithoutTheCheckOfItsProject(t *testing.T) {
 		if err := s.e.SetSessionCheck(ctx, s.sid, false); err != nil {
 			t.Fatal(err)
 		}
-		note, fails, wait := s.e.checkHolds(ctx, "", s.sid)
+		note, fails, wait := s.e.checkHolds(ctx, config.AFKRun{}, s.sid)
 		if !strings.Contains(note, "Not checked") || fails != "" || wait {
 			t.Errorf("note %q, fails %q, wait %v", note, fails, wait)
 		}
 		s.setCheck(t, config.Check{})
-		if note, _, _ := s.e.checkHolds(ctx, "", s.sid); note != "" {
+		if note, _, _ := s.e.checkHolds(ctx, config.AFKRun{}, s.sid); note != "" {
 			t.Errorf("without a check it says %q", note)
 		}
 	})
@@ -328,7 +331,7 @@ func TestARunWithoutTheCheckOfItsProject(t *testing.T) {
 			if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, fails, wait := s.e.checkHolds(ctx, "", s.sid); !strings.Contains(fails, want) || wait {
+			if _, fails, wait := s.e.checkHolds(ctx, config.AFKRun{}, s.sid); !strings.Contains(fails, want) || wait {
 				t.Errorf("%q: fails %q, wait %v", text, fails, wait)
 			}
 		}
@@ -428,6 +431,112 @@ func TestAMergeWhoseCheckFailsIsAFailedMerge(t *testing.T) {
 	}
 	if !slices.Contains(broke.Merges(), broke.MergeID) {
 		t.Errorf("merges = %v", broke.Merges())
+	}
+}
+
+// noRounds is the scripted agent, whose turn on a failed check ends in an error.
+type noRounds struct{ *scripted.Provider }
+
+func (p noRounds) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
+	for _, m := range req.Messages {
+		if len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, "Note from Freeloop") {
+			return nil, errors.New("the network is gone")
+		}
+	}
+	return p.Provider.Stream(ctx, req)
+}
+
+// WFL-005, HRN-024: an issue marked done whose check failed, and whose session then ended
+// in an error, is not done: the run says both, and its file is open again.
+func TestAnIssueWhoseRoundFailsIsNotDone(t *testing.T) {
+	t.Parallel()
+	e, root := afkEngine(t)
+	e.mu.Lock()
+	e.providers.built["s"].p = noRounds{scripted.New("s")}
+	e.mu.Unlock()
+	checkRuns(t, e, root, "exit 4", 2)
+	run, err := e.StartAFK(context.Background(), AFKStart{ProjectRoot: root, Allow: afkAllow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunStopped || len(run.Steps) != 1 || run.Steps[0].State != config.StepFailed {
+		t.Fatalf("run = %+v", run)
+	}
+	for _, part := range []string{"marked done", "the project's check failed, and the turn after it failed", "open again"} {
+		if !strings.Contains(run.Steps[0].Note, part) || !strings.Contains(run.Reason, part) {
+			t.Errorf("%q is not in the note %q and the reason %q", part, run.Steps[0].Note, run.Reason)
+		}
+	}
+	if is, committed := issueFileIn(t, run.Worktree, run.Steps[0].Issue); is.Status != backlog.StatusOpen || !committed {
+		t.Errorf("the issue is %s in the run's worktree, committed %v", is.Status, committed)
+	}
+}
+
+// WFL-007, HRN-024: a merge session deleted while its merge is checked takes what the check
+// says with it. The run does not wait for it, and does not count the merge.
+func TestAMergeWhoseSessionIsDeleted(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	// Without a check, git alone says that a merge was made.
+	if note, fails, wait := e.checkHolds(ctx, config.AFKRun{ProjectRoot: mustProject(t, e, root).Root}, "ses_gone"); note != "" || fails != "" || wait {
+		t.Errorf("without a check: note %q, fails %q, wait %v", note, fails, wait)
+	}
+	independent(t, root, "", "")
+	checkRuns(t, e, root, `if git rev-parse --quiet --verify "HEAD^2"; then sleep 60; fi`, 1)
+	const gone = "its session is gone, and what the project's check said with it"
+	if _, fails, wait := e.checkHolds(ctx, config.AFKRun{ProjectRoot: mustProject(t, e, root).Root}, "ses_gone"); fails != gone || wait {
+		t.Errorf("with a check: fails %q, wait %v", fails, wait)
+	}
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var merge string
+	untilWithin(t, runWait, "the merge's check", func() bool {
+		for _, ses := range mergeSessions(t, e) {
+			if e.checking(ses.ID) {
+				merge = ses.ID
+			}
+		}
+		return merge != ""
+	})
+	if err := e.DeleteSession(ctx, merge); err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	// The run may look between the check's end and the session's.
+	if run.State != config.RunStopped || !strings.Contains(run.Reason, gone) && !strings.Contains(run.Reason, "the project's check was stopped") {
+		t.Errorf("run = %+v", run)
+	}
+}
+
+// WFL-007, HRN-024: a check may write files, as one that formats does. A merge whose check
+// passed is merged with them, and they are on the run's branch.
+func TestAMergeIsKeptWithWhatItsCheckWrote(t *testing.T) {
+	t.Parallel()
+	e, root := afkEngine(t)
+	independent(t, root, "", "")
+	checkRuns(t, e, root, `if git rev-parse --quiet --verify "HEAD^2"; then echo formatted >> work/001-store.txt; fi`, 1)
+	run, err := e.StartAFK(context.Background(), AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunFinished {
+		t.Fatalf("run = %+v", run)
+	}
+	for _, s := range run.Steps {
+		if s.State != config.StepQA {
+			t.Errorf("step %+v", s)
+		}
+	}
+	if got := gitIn(t, run.Worktree, "show", "HEAD:work/001-store.txt"); !strings.Contains(got, "formatted") {
+		t.Errorf("the run's branch has %q", got)
+	}
+	if got := gitIn(t, run.Worktree, "status", "--porcelain"); got != "" {
+		t.Errorf("left uncommitted: %s", got)
 	}
 }
 

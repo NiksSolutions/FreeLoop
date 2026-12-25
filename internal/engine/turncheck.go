@@ -306,9 +306,10 @@ func (e *Engine) checking(sid string) bool {
 // beginRound takes the checkpoint before q's turn. A message of the user's starts the
 // rounds anew. One the app sends goes on with them, so that agents cannot keep themselves
 // at work. A turn that is told of a failed check is compared with the files as the turns
-// before it were, so that the check runs again also when it changes nothing, and one that
-// reports helpers with the files as a check last saw them: the helpers' changes are in its
-// own checkpoint already.
+// before it were, so that the check runs again also when it changes nothing. One that
+// reports helpers, or that the user begins with a helper's work not checked yet, which the
+// agent may ask for within it, is compared with the files as a check last saw them: the
+// helpers' changes are in its own checkpoint already.
 func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 	base, began := r.turnBase, r.turnBegan
 	if !q.fromApp() {
@@ -318,7 +319,7 @@ func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 		r.mu.Unlock()
 	}
 	again := q.via == CheckVia || q.note != ""
-	if q.check || q.via == HelpersVia && !again {
+	if q.check || !again && (q.via == HelpersVia || e.helpedSinceCheck(ctx, r.sid)) {
 		base, began = e.lastChecked(ctx, r.sid)
 		again = true
 	}
@@ -357,6 +358,20 @@ func (e *Engine) lastChecked(ctx context.Context, sid string) (state string, at 
 		log.Printf("engine: the last check of %s: %v", sid, err)
 	}
 	return state, at
+}
+
+// helpedSinceCheck reports that session sid had helpers since its last check was over, in
+// a project with one.
+func (e *Engine) helpedSinceCheck(ctx context.Context, sid string) bool {
+	if !e.helpers.hasHelpers(sid) || e.checkOf(ctx, sid).Empty() {
+		return false
+	}
+	helped := false
+	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
+		helped = ev.Type == event.Helper
+		return helped || ev.Type == event.TurnCheck
+	})
+	return err == nil && helped
 }
 
 // fromApp reports a message the app wrote, to report helpers or a failed check.

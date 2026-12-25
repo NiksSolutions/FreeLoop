@@ -33,8 +33,12 @@ const uncheckedNote = "Not checked: the project's check is switched off for its 
 // once that is done by its file or by git. fails says why not, as the end of a sentence,
 // and note what goes with the step. With wait nobody knows yet, and the run looks again
 // when the session's status changes or at its next tick.
-func (e *Engine) checkHolds(ctx context.Context, run, sid string) (note, fails string, wait bool) {
+func (e *Engine) checkHolds(ctx context.Context, r config.AFKRun, sid string) (note, fails string, wait bool) {
 	ses, err := e.store.GetSession(ctx, sid)
+	if errors.Is(err, store.ErrNotFound) {
+		// Deleted, with its transcript.
+		return "", e.checkGone(ctx, r.ProjectRoot), false
+	}
 	if err != nil {
 		return "", "", true
 	}
@@ -65,13 +69,55 @@ func (e *Engine) checkHolds(ctx context.Context, run, sid string) (note, fails s
 	if e.turnRunning(sid) || e.isClosing() {
 		return "", "", true
 	}
-	if err := e.startCheck(ctx, sid, func() error { return e.runGate(config.Task{RunID: run}) }); err != nil {
+	if err := e.startCheck(ctx, sid, func() error { return e.runGate(config.Task{RunID: r.ID}) }); err != nil {
 		if ctx.Err() != nil || e.isClosing() {
 			return "", "", true
 		}
 		return "", "the project's check could not be run in its session" + withProblem(err.Error()), false
 	}
 	return "", "", true
+}
+
+// checkGone says why the work of a session that was deleted does not count in the project
+// at root; "" in one that has no check.
+func (e *Engine) checkGone(ctx context.Context, root string) string {
+	p, err := e.store.ProjectByRoot(ctx, root)
+	if err != nil {
+		return "" // the run says so before its next issue
+	}
+	if info, err := e.ProjectCheck(ctx, p.ID); err == nil && info.Effective.Empty() && info.held(root) == "" {
+		return ""
+	}
+	return "its session is gone, and what the project's check said with it"
+}
+
+// openUnchecked opens the issue of a session that failed again, when its file says done and
+// the project's check did not pass on it, and says so; "" when there is nothing to open.
+func (e *Engine) openUnchecked(ctx context.Context, s config.AFKStep, sid string) string {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil || ses.CheckOff {
+		return ""
+	}
+	info, err := e.ProjectCheck(ctx, ses.ProjectID)
+	if err != nil || info.Effective.Empty() && info.held(ses.ProjectRoot) == "" {
+		return ""
+	}
+	fails, again := e.lastCheck(ctx, sid)
+	switch {
+	case again:
+		fails = "the project's check has not passed"
+	case fails == "":
+		return ""
+	}
+	env, err := e.localEnv(ses.WorkRoot(), nil)
+	if err != nil {
+		return ""
+	}
+	b, err := env.FS().ReadFile(s.Path)
+	if err != nil || backlog.ParseIssue(s.Path, b).Status != backlog.StatusDone || leftBranch(ctx, env, ses) != "" {
+		return ""
+	}
+	return "It is marked done, but " + fails + ". " + openAgain(ctx, env, s)
 }
 
 // lastCheck reads how the check after session sid's last turn ended: fails is empty when

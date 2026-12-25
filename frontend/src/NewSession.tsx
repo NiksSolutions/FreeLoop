@@ -654,8 +654,8 @@ export default function NewSession({ providers, projects, environments, profiles
                 <input type="checkbox" checked={rememberWorktree} onChange={(e) => setRememberWorktree(e.target.checked)} /> {t("newSession.rememberWorktree", { project: project.name })}
               </label>
             )}
-            {project && settings?.trusted && worktree && <WorktreeScripts projectId={project.id} onError={onError} />}
-            {project && settings?.trusted && <ProjectCheck projectId={project.id} onError={onError} />}
+            {project && settings?.trusted && worktree && <WorktreeScripts key={project.id} projectId={project.id} onError={onError} />}
+            {project && settings?.trusted && <ProjectCheck key={project.id} projectId={project.id} onError={onError} />}
             {project && (project.folders ?? []).length > 0 && <p className="muted">{t("newSession.folders", { folders: (project.folders ?? []).join(", ") })}</p>}
           </div>
         )}

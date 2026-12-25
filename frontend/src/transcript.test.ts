@@ -426,6 +426,12 @@ test("a project's check is one card after the turn, and the session runs until i
     round.items.map((i) => (i.kind === "check" ? [i.status, i.sent, i.round, i.rounds] : i.kind === "user" ? i.via : i.kind)),
     ["turn_end", ["failed", "round", 0, 3], "check"],
   );
+  // What is said while it runs, as Stop does, comes between its start and its end.
+  const stopped = buildView([...begun, ev(3, "turn_check", { status: "running", command: "make test" }), ev(4, "notice", { message: "You stopped the check." }), ev(5, "turn_check", { status: "stopped", command: "make test" })]);
+  assert.deepEqual(
+    stopped.items.map((i) => (i.kind === "check" ? i.status : i.kind)),
+    ["turn_end", "stopped", "notice"],
+  );
   // A turn that changed nothing ran no check, and shows none.
   const quiet = buildView([...begun, ev(3, "turn_check", { status: "unchanged", command: "make test" }), ev(4, "session_status", { status: "idle" })]);
   assert.deepEqual(

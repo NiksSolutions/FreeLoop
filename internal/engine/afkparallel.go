@@ -480,12 +480,23 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 		// project's check, if it has one, whether the merge holds.
 		why := merged(ctx, env, r.Branch, s.Branch)
 		unchecked := ""
+		if why == leftUncommitted {
+			// A check may write files, as one that formats does, and one that passed says
+			// that the merge holds with what lies there.
+			if fails, again := e.lastCheck(ctx, t.SessionID); fails == "" && !again {
+				if err := e.commitChecked(ctx, env, s, t.SessionID); err != nil {
+					why = "what it left could not be committed: " + err.Error()
+				} else if why = merged(ctx, env, r.Branch, s.Branch); why == "" {
+					unchecked = "Its merge left changes uncommitted with which the project's check passed; the run committed them."
+				}
+			}
+		}
 		if why == "" {
-			var fails string
-			var wait bool
-			if unchecked, fails, wait = e.checkHolds(ctx, r.ID, t.SessionID); wait {
+			note, fails, wait := e.checkHolds(ctx, r, t.SessionID)
+			if wait {
 				return
 			}
+			unchecked = strings.TrimSpace(unchecked + " " + note)
 			if fails != "" {
 				e.stopFinished(t.SessionID)
 				e.failMergedCheck(ctx, env, r, s, t.SessionID, fails)
@@ -527,6 +538,23 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 	}
 }
 
+// commitChecked commits what a merge session left uncommitted in the run's worktree env,
+// tracked files alone: the others were there for the check too, and merged leaves them be.
+func (e *Engine) commitChecked(ctx context.Context, env environment.Environment, s config.AFKStep, sid string) error {
+	before, _ := git(ctx, env, "rev-parse", "--verify", "--quiet", "HEAD")
+	if _, err := gitOKWaiting(ctx, env, "add", "--update"); err != nil {
+		return fmt.Errorf("git add: %w", err)
+	}
+	if _, err := gitOKWaiting(ctx, env, "commit", "--quiet", "-m", "Merge "+s.Label()+": what the project's check passed with"); err != nil {
+		return fmt.Errorf("git commit: %w", err)
+	}
+	e.committed(ctx, sid, env, strings.TrimSpace(before), true)
+	return nil
+}
+
+// leftUncommitted is what merged says of a merge that is made and not all committed.
+const leftUncommitted = "the run's worktree has uncommitted changes"
+
 // merged says why an issue's branch does not count as merged into the run's branch
 // in the run's worktree env; empty when it does.
 func merged(ctx context.Context, env environment.Environment, run, issue string) string {
@@ -548,7 +576,7 @@ func merged(ctx context.Context, env environment.Environment, run, issue string)
 	case !ok:
 		return "git could not say what is uncommitted in the run's worktree"
 	case strings.TrimSpace(out) != "":
-		return "the run's worktree has uncommitted changes"
+		return leftUncommitted
 	}
 	return ""
 }

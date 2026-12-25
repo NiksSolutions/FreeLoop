@@ -1026,10 +1026,15 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 			e.adoptSession(ctx, r.ID, s.Issue, t.SessionID)
 		}
 	case config.TaskFailed:
+		opened := e.openUnchecked(ctx, s, cmp.Or(s.SessionID, t.SessionID))
 		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.SessionID = cmp.Or(st.SessionID, t.SessionID)
-			st.State, st.Note, st.EndedAt = config.StepFailed, t.Note, time.Now().UTC()
-			failRun(r, fmt.Sprintf("The session for %s failed: %s", s.Issue, cmp.Or(t.Note, "see the session")))
+			st.State, st.Note, st.EndedAt = config.StepFailed, strings.TrimSpace(t.Note+" "+opened), time.Now().UTC()
+			reason := fmt.Sprintf("The session for %s failed: %s", s.Issue, cmp.Or(t.Note, "see the session"))
+			if opened != "" {
+				reason = strings.TrimRight(reason, ".") + ". " + opened
+			}
+			failRun(r, reason)
 		})
 	case config.TaskDone:
 		if s.SessionID == "" {
@@ -1106,17 +1111,11 @@ func (e *Engine) finishIssue(ctx context.Context, id, issue, sid string, w confi
 	// Its work is on another branch when the session switched to one: committing or
 	// merging the session's own would call an issue done that this run's branch does not
 	// have. Nothing is moved, so what is there stays for the user to look at.
-	if own := ses.OwnBranch(); own != "" {
-		head, _ := git(ctx, env, "symbolic-ref", "--quiet", "--short", "HEAD")
-		if head = strings.TrimSpace(head); head != own {
-			on := "no branch"
-			if head != "" {
-				on = "the branch " + head
-			}
-			stop(fmt.Sprintf("its session left its worktree on %s, not on its own branch %s", on, own),
-				fmt.Sprintf("%s's session ended on %s, not on its own branch %s, so its work is not in the run. Nothing was merged or removed; look at %s.", s.Issue, on, own, ses.WorkRoot()))
-			return
-		}
+	if on := leftBranch(ctx, env, ses); on != "" {
+		own := ses.OwnBranch()
+		stop(fmt.Sprintf("its session left its worktree on %s, not on its own branch %s", on, own),
+			fmt.Sprintf("%s's session ended on %s, not on its own branch %s, so its work is not in the run. Nothing was merged or removed; look at %s.", s.Issue, on, own, ses.WorkRoot()))
+		return
 	}
 	b, err := env.FS().ReadFile(s.Path)
 	if err != nil {
@@ -1130,7 +1129,7 @@ func (e *Engine) finishIssue(ctx context.Context, id, issue, sid string, w confi
 	}
 	// Its file is the agent's word; the project's check, if it has one, decides with it
 	// (HRN-024). Before the commit, so that what fails it stays as its session left it.
-	unchecked, fails, wait := e.checkHolds(ctx, id, sid)
+	unchecked, fails, wait := e.checkHolds(ctx, r, sid)
 	if wait {
 		return
 	}
@@ -1164,6 +1163,23 @@ func (e *Engine) finishIssue(ctx context.Context, id, issue, sid string, w confi
 		st.Commit, st.Note, st.State, st.EndedAt = commit, note, r.Reviewed(), time.Now().UTC()
 	})
 	e.KickRuns()
+}
+
+// leftBranch says what a session's worktree env is on when that is not the session's own
+// branch; "" when it is, or the session has none.
+func leftBranch(ctx context.Context, env environment.Environment, ses session.Session) string {
+	own := ses.OwnBranch()
+	if own == "" {
+		return ""
+	}
+	head, _ := git(ctx, env, "symbolic-ref", "--quiet", "--short", "HEAD")
+	switch head = strings.TrimSpace(head); head {
+	case own:
+		return ""
+	case "":
+		return "no branch"
+	}
+	return "the branch " + head
 }
 
 // startReview makes the review of the step saved as Starting and records it; with

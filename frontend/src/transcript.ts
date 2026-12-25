@@ -581,8 +581,12 @@ function newFold(): Fold {
       case "turn_check": {
         // A turn that changed no file ran none: nothing to show.
         if (d.status === "unchanged") break;
-        const prev = last();
-        const follows = prev?.kind === "check" && prev.status === "running";
+        // Its outcome replaces the card that said it runs, also with something said between
+        // them, as Stop does.
+        let at = items.length - 1;
+        while (at >= 0 && items[at].kind !== "check") at--;
+        const prev = at >= 0 ? items[at] : undefined;
+        const follows = prev?.kind === "check" && prev.status === "running" && d.status !== "running";
         const item = {
           kind: "check" as const,
           key: follows ? prev.key : key,
@@ -598,7 +602,7 @@ function newFold(): Fold {
           sent: d.sent ?? "",
           held: d.held ?? "",
         };
-        if (follows) put(items.length - 1, item);
+        if (follows) put(at, item);
         else push(item);
         break;
       }

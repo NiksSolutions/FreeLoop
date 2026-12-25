@@ -134,6 +134,44 @@ func TestAParentsCheckWaitsForItsHelpers(t *testing.T) {
 	}
 }
 
+// HRN-024, HRN-023: a parent whose turn ended while a helper worked, and which waits for it
+// in the user's next turn, gets no report. That turn's end has the check run, though it
+// changed nothing itself and its own checkpoint has what was changed before it.
+func TestAHelperWaitedForInALaterTurnIsChecked(t *testing.T) {
+	t.Parallel()
+	l := &lead{gate: make(chan struct{}), steps: [][]provider.Part{
+		{call("f1", "write_file", map[string]any{"path": "b.txt", "content": "b\n"}), call("s1", "start_helper", map[string]any{"description": "Write", "prompt": "Write a file."})},
+	}}
+	s, ran := leadChecked(t, l)
+	s.ask(t, "Go.")
+	until(t, "the notice of the helper", func() bool { return hasNotice(t, s.e, s.sid, "The project's check runs once they are done") })
+	// The helper writes its file, and has not ended yet.
+	l.gate <- struct{}{}
+	until(t, "the helper's file", func() bool { return exists(filepath.Join(s.root, "a.txt")) })
+	l.mu.Lock()
+	l.steps = append(l.steps, make([][]provider.Part, l.at-len(l.steps))...)
+	l.steps = append(l.steps, []provider.Part{call("w1", "wait_helpers", map[string]any{})})
+	l.mu.Unlock()
+	if _, err := s.e.Prompt(context.Background(), s.sid, "What does it say?"); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the parent to wait", func() bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.at == len(l.steps)
+	})
+	close(l.gate)
+	s.settle(t)
+	if got, want := s.story(t), "user end_turn idle user end_turn passed idle"; got != want || runsIn(t, ran) != 1 {
+		t.Errorf("the parent went %q, want %q; the check ran %d times", got, want, runsIn(t, ran))
+	}
+	// Nothing is owed from then on: a turn that changes nothing has none run.
+	s.ask(t, "Thanks.")
+	if n := runsIn(t, ran); n != 1 {
+		t.Errorf("the check ran %d times", n)
+	}
+}
+
 // HRN-023, HRN-024: a helper that settles while its parent's check runs is reported once
 // that is over, however long it takes.
 func TestAHelperSettlingInAParentsCheck(t *testing.T) {
