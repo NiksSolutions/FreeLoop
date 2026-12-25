@@ -1041,7 +1041,7 @@ func (e *Engine) finishIssue(ctx context.Context, id, issue, sid string, w confi
 	}
 	r := all.Runs[i]
 	s := r.Step(issue)
-	if s == nil {
+	if s == nil || e.askedCheckGoesOn(sid) {
 		return
 	}
 	stop := func(note, reason string) {
@@ -1085,8 +1085,19 @@ func (e *Engine) finishIssue(ctx context.Context, id, issue, sid string, w confi
 		stop("its session "+why, fmt.Sprintf("%s's session %s; see the session for more.", s.Issue, why))
 		return
 	}
+	// Its file is the agent's word; the project's check, if it has one, decides with it
+	// (HRN-024). Before the commit, so that what fails it stays as its session left it.
+	unchecked, fails, wait := e.checkHolds(ctx, id, sid)
+	if wait {
+		return
+	}
+	if fails != "" {
+		again := openAgain(ctx, env, *s)
+		stop("marked done, but "+fails+". "+again, fmt.Sprintf("%s is marked done, but %s; see its session for more. %s", s.Issue, fails, again))
+		return
+	}
 	commit, note, err := e.commitLeftovers(ctx, env, *s)
-	if err != nil {
+	if note = strings.TrimSpace(unchecked + " " + note); err != nil {
 		// The next issue would start on these changes, and commit them as its own.
 		stop("what its session left could not be committed: "+err.Error(), fmt.Sprintf("What %s's session left could not be committed: %s", s.Issue, err))
 		return

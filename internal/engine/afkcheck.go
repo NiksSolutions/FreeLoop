@@ -1,0 +1,181 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/FinanceNik/Freeloop/internal/backlog"
+	"github.com/FinanceNik/Freeloop/internal/config"
+	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/store"
+)
+
+// The project's check in an AFK run (HRN-024, WFL-005, WFL-007). An issue's file is the
+// agent's word that it is done; in a project with a check, the check decides with it, and
+// so it does for a merge that git says was made.
+//
+// The run reads the result from the session's transcript, where the end of its turn put it
+// (turncheck.go), rather than from the turn having ended: that is also true of a session
+// whose check the app was stopped under, that changed no file, or that ended before the
+// project had a check. For those the run has the check run in the session, once, with its
+// rounds as at a turn's end.
+
+// uncheckedNote goes with an issue or a merge that counts without the project's check.
+const uncheckedNote = "Not checked: the project's check is switched off for its session."
+
+// checkHolds says for a run whether the project's check holds for what session sid did,
+// once that is done by its file or by git. fails says why not, as the end of a sentence,
+// and note what goes with the step. With wait nobody knows yet, and the run looks again
+// when the session's status changes or at its next tick.
+func (e *Engine) checkHolds(ctx context.Context, run, sid string) (note, fails string, wait bool) {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return "", "", true
+	}
+	info, err := e.ProjectCheck(ctx, ses.ProjectID)
+	if errors.Is(err, store.ErrProjectNotFound) {
+		return "", "", false // the run says so before its next issue
+	}
+	if err != nil {
+		log.Printf("engine: afk runs: the check of %s: %v", ses.ProjectRoot, err)
+		return "", "", true
+	}
+	has := !info.Effective.Empty()
+	switch {
+	case !info.Trusted:
+		return "", "", false
+	case ses.CheckOff && has:
+		return uncheckedNote, "", false
+	case ses.CheckOff:
+		return "", "", false
+	case !has && info.RepoWaiting && !info.Repo.Empty():
+		// Going on without it would count an issue by the agent's word in a project that
+		// asks for more.
+		return "", "the check in " + checkFile(ses.ProjectRoot) + " waits for your approval in Settings, Permissions", false
+	case !has && info.RepoError != "":
+		return "", "the project's check has a mistake in it (" + info.RepoError + ")", false
+	case !has:
+		return "", "", false
+	}
+	fails, again := e.lastCheck(ctx, sid)
+	if !again {
+		return "", fails, false
+	}
+	// Its turn may be going on, as one the user began since; it ends with a check.
+	if e.turnRunning(sid) || e.isClosing() {
+		return "", "", true
+	}
+	if err := e.startCheck(ctx, sid, func() error { return e.runGate(config.Task{RunID: run}) }); err != nil {
+		if ctx.Err() != nil || e.isClosing() {
+			return "", "", true
+		}
+		return "", "the project's check could not be run in its session" + withProblem(err.Error()), false
+	}
+	return "", "", true
+}
+
+// lastCheck reads how the check after session sid's last turn ended: fails is empty when
+// it passed, and again says that no result counts for what the session did.
+func (e *Engine) lastCheck(ctx context.Context, sid string) (fails string, again bool) {
+	var last *event.TurnCheckData
+	// A turn after that check, and how it ended.
+	began, stop := false, ""
+	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
+		switch ev.Type {
+		case event.TurnCheck:
+			var d event.TurnCheckData
+			if json.Unmarshal(ev.Data, &d) == nil {
+				last = &d
+			}
+			return true
+		case event.TurnStarted:
+			began = true
+		case event.TurnEnded:
+			var d event.TurnEndedData
+			if json.Unmarshal(ev.Data, &d) == nil && stop == "" {
+				stop = d.StopReason
+			}
+		case event.UserMessageChunk:
+			// Asked for more since the last check, which says nothing of that.
+			var d event.MessageChunk
+			return json.Unmarshal(ev.Data, &d) == nil && d.Via != CheckVia
+		}
+		return false
+	})
+	switch {
+	case err != nil || last == nil:
+		return "", true
+	case !began && last.Over():
+		return checkFails(*last)
+	case began && last.Status == event.CheckFailed && stop == string(harness.StopCancelled):
+		return "the project's check failed, and the turn after it was stopped", false
+	case began && last.Status == event.CheckFailed && stop == string(harness.StopError):
+		return "the project's check failed, and the turn after it failed", false
+	}
+	return "", true
+}
+
+// checkFails is what a check that is over says of the work, as lastCheck returns it.
+func checkFails(d event.TurnCheckData) (fails string, again bool) {
+	switch d.Status {
+	case event.CheckPassed:
+		return "", false
+	case event.CheckFailed:
+		fails = "the project's check fails"
+		if d.Round > 0 {
+			fails = "the project's check still fails"
+		}
+		if d.ExitCode != nil {
+			fails += fmt.Sprintf(" (exit code %d)", *d.ExitCode)
+		}
+		if d.Round > 0 {
+			fails += fmt.Sprintf(" after %d %s", d.Round, plural(d.Round, "round", "rounds"))
+		}
+		if d.Held != "" {
+			fails += ", and it was not sent back to its session: " + strings.TrimRight(d.Held, ".")
+		}
+		return fails, false
+	case event.CheckTimeout:
+		return "the project's check ran out of time", false
+	case event.CheckError:
+		return "the project's check could not start: " + strings.TrimRight(d.Error, "."), false
+	case event.CheckStopped:
+		return "the project's check was stopped", false
+	}
+	return "", true
+}
+
+// openAgain opens an issue whose file says done again, in the worktree env of its session
+// or its run, and says so. The next run, what waits on the issue and the Board read the
+// file, and a branch merged with it done would close an issue that is not. The commit is
+// of that file alone; one the session did not commit as it is stays uncommitted with the
+// rest of what it left.
+func openAgain(ctx context.Context, env environment.Environment, s config.AFKStep) string {
+	failed := func(err error) string {
+		return fmt.Sprintf("Its file still says done, as it could not be opened again: %s.", strings.TrimRight(err.Error(), "."))
+	}
+	b, err := env.FS().ReadFile(s.Path)
+	if err != nil {
+		return failed(err)
+	}
+	out, err := backlog.SetStatus(b, backlog.StatusOpen)
+	if err != nil {
+		return failed(err)
+	}
+	commit := blocked(ctx, env) == "" && committedAsIs(ctx, env, s.Path) == nil
+	if err := env.FS().WriteFile(s.Path, out); err != nil {
+		return failed(err)
+	}
+	if commit {
+		if err := commitBacklogFiles(ctx, env, "Open "+s.Issue+" again: the project's check does not pass", s.Path); err != nil {
+			return failed(err)
+		}
+	}
+	return "Its file says open again."
+}

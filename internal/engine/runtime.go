@@ -105,7 +105,10 @@ type runtime struct {
 	turnBase  string
 	turnBegan time.Time
 	round     int
-	cancel    context.CancelFunc
+	// asked says an AFK run asked for the check (startCheck), so that it and those of its
+	// rounds run whatever changed; written under mu, by the turn running.
+	asked  bool
+	cancel context.CancelFunc
 	// closeEgress stops the session's proxy to its listed hosts (ENV-010).
 	closeEgress func()
 	// handoff goes with the session's first prompt (HRN-012).
@@ -629,6 +632,9 @@ type queued struct {
 	// note is for the model, before the message, and not shown: a failed check that goes
 	// with a message which was waiting (HRN-024).
 	note string
+	// check says there is no message: the project's check is to run for the turn that
+	// ended before (startCheck).
+	check bool
 	// gate says why the prompt is not to be sent after all, asked as its turn starts,
 	// when a stop of the turn already reaches it: an AFK run's, once the run ended.
 	gate func() error
@@ -657,7 +663,7 @@ func (e *Engine) PromptWith(ctx context.Context, sid string, req PromptRequest) 
 
 func (e *Engine) enqueue(ctx context.Context, sid string, q queued) (PromptResult, error) {
 	text := q.text
-	if text == "" && len(q.images) == 0 && len(q.inline) == 0 {
+	if text == "" && len(q.images) == 0 && len(q.inline) == 0 && !q.check {
 		return PromptResult{}, errors.New("empty message")
 	}
 	r, err := e.runtimeFor(ctx, sid)
@@ -712,6 +718,10 @@ func (e *Engine) start(r *runtime, q queued) (res PromptResult, replace bool, er
 	if r.stopped {
 		return PromptResult{}, r.replace, errStopped
 	}
+	if r.busy && q.check {
+		// The turn going on ends with a check of its own.
+		return PromptResult{}, false, nil
+	}
 	if r.busy {
 		r.queue = append(r.queue, q)
 		return PromptResult{Queued: true}, false, nil
@@ -745,25 +755,15 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 			}
 		}
 		var err error
-		if stopped {
+		switch {
+		case stopped && q.check:
+			e.checkNotStarted(r.sid, why)
+		case stopped:
 			e.stoppedBeforeStart(r.sid, q, why)
-		} else {
-			p := harness.Prompt{Text: q.text, Via: q.via}
-			if !q.noMentions {
-				p = e.embedMentions(r.sid, r.env, q.text)
-				p.Via = q.via
-			}
-			p.Images, p.Note = q.images, q.note
-			r.mu.Lock()
-			if r.handoff != nil {
-				p.Resources = append([]harness.Resource{*r.handoff}, p.Resources...)
-				r.handoff = nil
-			}
-			r.mu.Unlock()
-			p.Resources = append(p.Resources, q.inline...)
-			p.Resources = append(p.Resources, e.readResources(ctx, r, q.refs)...)
-			e.startFailedServers(ctx, r)
-			if err = e.promptSafely(r, ctx, p); err != nil {
+		default:
+			if q.check {
+				e.holdAskedCheck(ctx, r)
+			} else if err = e.sendPrompt(ctx, r, q); err != nil {
 				log.Printf("engine: prompt: %s", e.redactText(err.Error()))
 			}
 			// The session stays busy through its check: messages wait, and Stop stops it.
@@ -829,6 +829,26 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 		r.turn = ctx
 		r.mu.Unlock()
 	}
+}
+
+// sendPrompt has the agent take q's turn, with what goes with its message.
+func (e *Engine) sendPrompt(ctx context.Context, r *runtime, q queued) error {
+	p := harness.Prompt{Text: q.text, Via: q.via}
+	if !q.noMentions {
+		p = e.embedMentions(r.sid, r.env, q.text)
+		p.Via = q.via
+	}
+	p.Images, p.Note = q.images, q.note
+	r.mu.Lock()
+	if r.handoff != nil {
+		p.Resources = append([]harness.Resource{*r.handoff}, p.Resources...)
+		r.handoff = nil
+	}
+	r.mu.Unlock()
+	p.Resources = append(p.Resources, q.inline...)
+	p.Resources = append(p.Resources, e.readResources(ctx, r, q.refs)...)
+	e.startFailedServers(ctx, r)
+	return e.promptSafely(r, ctx, p)
 }
 
 // promptSafely runs a prompt, and turns a panic in it into this session's error: a
@@ -1226,7 +1246,8 @@ func (e *Engine) readTail(ctx context.Context, sid string) (transcriptTail, erro
 	decided := map[string]bool{}
 	finished := map[string]bool{}
 	var running []string
-	status, checked := false, false
+	// checked says a check was recorded after the last turn, and over that it had ended.
+	status, checked, over := false, false, false
 	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
 		var d struct {
 			Status     string `json:"status"`
@@ -1240,9 +1261,9 @@ func (e *Engine) readTail(ctx context.Context, sid string) (transcriptTail, erro
 		case event.TurnCheck:
 			// The last one says whether the agent was to go on: a failure sent back whose
 			// turn never began is cut off too.
-			json.Unmarshal(ev.Data, &d)
-			tail.check = d.Command
-			checked = checked || event.TurnCheckData{Status: d.Status, Sent: d.Sent}.Over()
+			if json.Unmarshal(ev.Data, &d); !checked {
+				tail.check, checked, over = d.Command, true, event.TurnCheckData{Status: d.Status, Sent: d.Sent}.Over()
+			}
 		case event.SessionStatus:
 			if status {
 				return false
@@ -1278,7 +1299,8 @@ func (e *Engine) readTail(ctx context.Context, sid string) (transcriptTail, erro
 			// Every turn's end is followed by a status; one missing was lost.
 			tail.busy = tail.busy || !status
 			json.Unmarshal(ev.Data, &d)
-			tail.checking = d.Checking && !checked
+			// A check an AFK run asked for follows a turn that said nothing of one.
+			tail.checking = !over && (d.Checking || checked)
 			return true
 		case event.SessionImported:
 			// What came before is the imported history, which holds no turn of

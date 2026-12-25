@@ -301,6 +301,14 @@ func (e *Engine) mergeReviewed(ctx context.Context, r config.AFKRun, anchor sess
 	if len(ready) == 0 {
 		return
 	}
+	// Once a merge fails the project's check, one onto it would fail with it, after a
+	// session and its rounds.
+	if i := slices.IndexFunc(r.Steps, func(s config.AFKStep) bool { return s.State == config.StepFailed && s.Merge != "" }); i >= 0 && r.Winding != "" {
+		for _, s := range ready {
+			e.failMerge(r, s, "the project's check does not pass on the run's branch since "+r.Steps[i].Issue+" was merged into it")
+		}
+		return
+	}
 	slices.SortStableFunc(ready, func(a, b config.AFKStep) int { return a.EndedAt.Compare(b.EndedAt) })
 	env, err := e.localEnv(anchor.Worktree, nil)
 	if err != nil {
@@ -340,6 +348,19 @@ func (e *Engine) failMerge(r config.AFKRun, s config.AFKStep, why string) {
 		st.State, st.Starting, st.Waiting, st.Note = config.StepFailed, false, "", strings.TrimSpace(st.Note+" Done and reviewed, but not merged: "+why+".")
 		failRun(r, fmt.Sprintf("%s is done and reviewed, but its branch %s is not in the run's branch %s: %s. The branch is kept.", s.Issue, cmp.Or(st.Branch, "(unknown)"), r.Branch, why))
 	})
+}
+
+// failMergedCheck has the run wind down at an issue that git says is merged and whose merge
+// does not pass the project's check: the next issues would start from it (HRN-024). The
+// merge stays, for the user to look at, and the issue is open again on the run's branch.
+func (e *Engine) failMergedCheck(ctx context.Context, env environment.Environment, r config.AFKRun, s config.AFKStep, sid, why string) {
+	again := openAgain(ctx, env, s)
+	e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+		st.State, st.Merge, st.MergeID, st.Waiting = config.StepFailed, config.MergeSession, cmp.Or(st.MergeID, sid), ""
+		st.Note = strings.TrimSpace(st.Note + " Merged into the run's branch, but " + why + ". " + again)
+		failRun(r, fmt.Sprintf("%s is merged into the run's branch %s, but %s; see its merge session for more. %s", s.Issue, r.Branch, why, again))
+	})
+	e.KickRuns()
 }
 
 // mergeTitle starts the title of an issue's merge task and session; again for the
@@ -452,12 +473,32 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 			e.failMerge(r, s, "a budget is reached, "+note)
 		}
 	case config.TaskFailed, config.TaskDone:
-		// However its session ended, git says whether the issue is merged.
-		e.stopFinished(t.SessionID)
+		if e.askedCheckGoesOn(t.SessionID) {
+			return
+		}
+		// However its session ended, git says whether the issue is merged, and then the
+		// project's check, if it has one, whether the merge holds.
 		why := merged(ctx, env, r.Branch, s.Branch)
+		unchecked := ""
+		if why == "" {
+			var fails string
+			var wait bool
+			if unchecked, fails, wait = e.checkHolds(ctx, r.ID, t.SessionID); wait {
+				return
+			}
+			if fails != "" {
+				e.stopFinished(t.SessionID)
+				e.failMergedCheck(ctx, env, r, s, t.SessionID, fails)
+				return
+			}
+		}
+		e.stopFinished(t.SessionID)
 		if why == "" {
 			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 				st.State, st.Merge, st.MergeID = config.StepQA, config.MergeSession, cmp.Or(st.MergeID, t.SessionID)
+				if !strings.Contains(st.Note, unchecked) {
+					st.Note = strings.TrimSpace(st.Note + " " + unchecked)
+				}
 			})
 			e.KickRuns()
 			return

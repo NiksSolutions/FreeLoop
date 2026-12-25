@@ -1,0 +1,428 @@
+package engine
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/FinanceNik/Freeloop/internal/backlog"
+	"github.com/FinanceNik/Freeloop/internal/config"
+	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/secrets"
+	"github.com/FinanceNik/Freeloop/internal/session"
+)
+
+// An AFK run in a project with a check (HRN-024, WFL-005, WFL-007): an issue is done when
+// its file says so and the check passes.
+
+// checkRuns gives the project at root a check with rounds rounds.
+func checkRuns(t *testing.T, e *Engine, root, command string, rounds int) {
+	t.Helper()
+	if err := e.SetProjectCheck(context.Background(), mustProject(t, e, root).ID, config.Check{Command: command, Rounds: &rounds}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checksOf is how the checks of a session went, and what it was sent.
+func checksOf(t *testing.T, e *Engine, sid string) string {
+	t.Helper()
+	return checkedSession{e: e, sid: sid}.story(t)
+}
+
+// issueFileIn is an issue as a worktree has it, and whether that is committed.
+func issueFileIn(t *testing.T, dir, id string) (backlog.Issue, bool) {
+	t.Helper()
+	rel := "backlog/issues/" + id + ".md"
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return backlog.ParseIssue(rel, b), gitIn(t, dir, "status", "--porcelain", "--", rel) == ""
+}
+
+// moveRun moves the queue and the runs of an engine without a schedule loop on, until ok.
+func moveRun(t *testing.T, e *Engine, id, what string, ok func(r config.AFKRun) bool) config.AFKRun {
+	t.Helper()
+	deadline := time.Now().Add(runWait)
+	for {
+		e.moveQueue()
+		r := runNow(t, e, id)
+		if ok(r) {
+			return r
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("waited too long for %s: %+v", what, r)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func ended(r config.AFKRun) bool { return !r.Active() }
+
+// WFL-005, HRN-024: an issue whose check passes goes to its review as without one. The
+// check runs once for each issue, in the run's worktree, and not for the reviews.
+func TestARunsIssuesAreCheckedOnce(t *testing.T) {
+	t.Parallel()
+	e, root := afkEngine(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	checkRuns(t, e, root, "test -f work/001-store.txt && pwd >> "+shPath(ran), 3)
+	run, err := e.StartAFK(context.Background(), AFKStart{ProjectRoot: root, Allow: afkAllow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunFinished || len(run.Steps) != 2 {
+		t.Fatalf("run = %+v", run)
+	}
+	for _, s := range run.Steps {
+		if s.State != config.StepQA || s.ReviewID == "" || s.Note != "" {
+			t.Errorf("step %+v", s)
+		}
+		if got, want := checksOf(t, e, s.SessionID), "user end_turn passed idle"; got != want {
+			t.Errorf("%s went %q, want %q", s.Issue, got, want)
+		}
+		if got := checksOf(t, e, s.ReviewID); strings.Contains(got, "passed") {
+			t.Errorf("a review was checked: %q", got)
+		}
+	}
+	b, _ := os.ReadFile(ran)
+	if lines := strings.Fields(string(b)); len(lines) != 2 || !strings.Contains(lines[0], filepath.Base(run.Worktree)) {
+		t.Errorf("the check ran in %q, want twice in %s", lines, run.Worktree)
+	}
+}
+
+// WFL-005, HRN-024: an issue marked done whose check still fails after the last round
+// failed. The run stops with the reason before its review and the next issue, and the
+// issue's file, which the next run, Send back and what waits on it read, is open again.
+func TestAnIssueWhoseCheckFailsStopsTheRun(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	checkRuns(t, e, root, "echo two tests fail; exit 4", 1)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunStopped || len(run.Steps) != 1 {
+		t.Fatalf("run = %+v", run)
+	}
+	s := run.Steps[0]
+	if s.State != config.StepFailed || s.ReviewID != "" || s.EndedAt.IsZero() {
+		t.Errorf("step = %+v", s)
+	}
+	for _, part := range []string{"marked done", "check still fails", "exit code 4", "after 1 round"} {
+		if !strings.Contains(s.Note, part) || !strings.Contains(run.Reason, part) {
+			t.Errorf("%q is not in the note %q and the reason %q", part, s.Note, run.Reason)
+		}
+	}
+	if got, want := checksOf(t, e, s.SessionID), "user end_turn failed>round app:check end_turn failed idle"; got != want {
+		t.Errorf("the session went %q, want %q", got, want)
+	}
+	is, committed := issueFileIn(t, run.Worktree, s.Issue)
+	if is.Status != backlog.StatusOpen || !committed {
+		t.Errorf("the issue is %s in the run's worktree, committed %v", is.Status, committed)
+	}
+	if log := gitIn(t, run.Worktree, "log", "-1", "--format=%s"); !strings.Contains(log, "Open 001-store again") {
+		t.Errorf("the last commit is %q", log)
+	}
+	// The work itself stays, for whoever looks at it.
+	if !exists(filepath.Join(run.Worktree, "work", "001-store.txt")) {
+		t.Error("the issue's work is gone")
+	}
+	// Merged as it is, its branch does not call the issue done.
+	gitIn(t, root, "merge", "-q", run.Branch)
+	info, err := e.Backlog(ctx, root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range info.Issues {
+		if it.State == backlog.Done || it.ID == "002-search" && it.State != backlog.Blocked {
+			t.Errorf("after the merge %s is %s", it.ID, it.State)
+		}
+	}
+}
+
+// WFL-005, HRN-024: only a check that passed counts: one that ran out of time, could not
+// start or was stopped does not say that the work holds.
+func TestWhatARunMakesOfACheck(t *testing.T) {
+	t.Parallel()
+	code := 4
+	turn := func(stop string) []any { return []any{nil, event.TurnEndedData{StopReason: stop}} }
+	for _, c := range []struct {
+		name string
+		evs  []any
+		// fails is part of what is said, "" for a check that holds; again for one that is
+		// to be run by the run.
+		fails string
+		again bool
+	}{
+		{name: "passed", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckPassed})},
+		{name: "failed and shown", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, ExitCode: &code}), fails: "check fails (exit code 4)"},
+		{name: "held", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, ExitCode: &code, Rounds: 3, Held: "the budget is reached"}), fails: "not sent back to its session: the budget is reached"},
+		{name: "timeout", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckTimeout}), fails: "ran out of time"},
+		{name: "could not start", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckError, Error: "no shell here."}), fails: "could not start: no shell here"},
+		{name: "stopped", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckStopped}), fails: "was stopped"},
+		{name: "round stopped", evs: append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, Sent: event.SentRound},
+			event.MessageChunk{Via: CheckVia}), turn("cancelled")...), fails: "failed, and the turn after it was stopped"},
+		{name: "round failed", evs: append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, Sent: event.SentRound},
+			event.MessageChunk{Via: CheckVia}), turn("error")...), fails: "failed, and the turn after it failed"},
+		{name: "no check", evs: turn("end_turn"), again: true},
+		{name: "unchanged", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckUnchanged}), again: true},
+		{name: "the app quit", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckInterrupted}), again: true},
+		{name: "a message since", evs: append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckPassed}, event.MessageChunk{}), turn("cancelled")...), again: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := builtinChecked(t, "")
+			for _, d := range c.evs {
+				switch d := d.(type) {
+				case event.TurnEndedData:
+					s.e.emit(s.sid, event.TurnEnded, d)
+				case event.TurnCheckData:
+					s.e.emit(s.sid, event.TurnCheck, d)
+				case event.MessageChunk:
+					s.e.emit(s.sid, event.UserMessageChunk, d)
+				default:
+					s.e.emit(s.sid, event.TurnStarted, struct{}{})
+				}
+			}
+			fails, again := s.e.lastCheck(context.Background(), s.sid)
+			if again != c.again || (fails == "") != (c.fails == "") || !strings.Contains(fails, c.fails) {
+				t.Errorf("fails %q, again %v; want %q, %v", fails, again, c.fails, c.again)
+			}
+		})
+	}
+}
+
+// WFL-005, HRN-024: a session that ended before the project had a check was not checked:
+// the run has the check run once for it, and a failure goes back to the agent as at a
+// turn's end, whose rounds are checked also when they change nothing.
+func TestARunChecksASessionThatWasNot(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, c := range []struct {
+		name, command string
+		rounds        int
+		state, story  string
+	}{
+		{"passes", "", 1, config.StepReviewing, "user end_turn idle failed>round app:check end_turn passed idle"},
+		{"fails", "exit 1", 1, config.StepFailed, "user end_turn idle failed>round app:check end_turn failed idle"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1, ScheduleInterval: -1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { e.Close() })
+			e, root := afkProject(t, e)
+			run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow})
+			if err != nil {
+				t.Fatal(err)
+			}
+			run = moveRun(t, e, run.ID, "the issue's session", func(r config.AFKRun) bool { return len(r.Steps) == 1 && r.Steps[0].SessionID != "" })
+			sid := run.Steps[0].SessionID
+			until(t, "its turn to end", func() bool { return e.taskState(ctx, sid) == config.TaskDone })
+			if c.command == "" {
+				c.command = failsOnce(t)
+			}
+			checkRuns(t, e, root, c.command, c.rounds)
+			run = moveRun(t, e, run.ID, "the check", func(r config.AFKRun) bool { return r.Steps[0].State != config.StepWorking })
+			if run.Steps[0].State != c.state {
+				t.Errorf("step = %+v", run.Steps[0])
+			}
+			if got := checksOf(t, e, sid); got != c.story {
+				t.Errorf("the session went\n %s\nwant\n %s", got, c.story)
+			}
+		})
+	}
+}
+
+// WFL-005, HRN-024: an app stopped during a check runs it again when it comes back, before
+// the issue counts, whether it had time to say so or was killed under the run's own check.
+func TestACheckTheAppWasStoppedUnderRunsAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir, home, mem := t.TempDir(), t.TempDir(), secrets.NewMemory()
+	open := func() *Engine {
+		e, err := Open(Options{DataDir: dir, Secrets: mem, Home: home, WatchInterval: -1, ScheduleInterval: -1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	e, root := afkProject(t, open())
+	defer func() { e.Close() }()
+	began := filepath.Join(t.TempDir(), "began")
+	slow := "test -f " + shPath(began) + " && exit 0; echo x > " + shPath(began) + "; sleep 120"
+	checkRuns(t, e, root, slow, 1)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moveRun(t, e, run.ID, "the check to run", func(config.AFKRun) bool { return exists(began) })
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Killed under the check the run asks for: nothing says how that ended.
+	os.Remove(began)
+	e = open()
+	withScript(e, "s")
+	run = moveRun(t, e, run.ID, "the check to run again", func(config.AFKRun) bool { return exists(began) })
+	sid := run.Steps[0].SessionID
+	if run.Steps[0].State != config.StepWorking {
+		t.Errorf("before its check the step is %+v", run.Steps[0])
+	}
+	if got, want := checksOf(t, e, sid), "user end_turn interrupted idle"; got != want {
+		t.Errorf("the session went %q, want %q", got, want)
+	}
+	e.Close()
+	e = open()
+	withScript(e, "s")
+	run = moveRun(t, e, run.ID, "the review", func(r config.AFKRun) bool { return r.Steps[0].State != config.StepWorking })
+	if run.Steps[0].State != config.StepReviewing {
+		t.Errorf("after its check the step is %+v", run.Steps[0])
+	}
+	if got, want := checksOf(t, e, sid), "user end_turn interrupted idle interrupted idle passed idle"; got != want {
+		t.Errorf("the session went %q, want %q", got, want)
+	}
+}
+
+// HRN-024: the user can switch the check off for an issue's session as for any other: the
+// issue then counts by its file, and the step says that it was not checked. A check that
+// waits for approval is not switched off, so an issue does not count without it.
+func TestARunWithoutTheCheckOfItsProject(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	t.Run("switched off", func(t *testing.T) {
+		t.Parallel()
+		s := builtinChecked(t, "")
+		s.setCheck(t, config.Check{Command: "exit 1"})
+		if err := s.e.SetSessionCheck(ctx, s.sid, false); err != nil {
+			t.Fatal(err)
+		}
+		note, fails, wait := s.e.checkHolds(ctx, "", s.sid)
+		if !strings.Contains(note, "Not checked") || fails != "" || wait {
+			t.Errorf("note %q, fails %q, wait %v", note, fails, wait)
+		}
+		s.setCheck(t, config.Check{})
+		if note, _, _ := s.e.checkHolds(ctx, "", s.sid); note != "" {
+			t.Errorf("without a check it says %q", note)
+		}
+	})
+	t.Run("waits for approval", func(t *testing.T) {
+		t.Parallel()
+		s := builtinChecked(t, "")
+		file := filepath.Join(s.root, ProjectDir, config.CheckFileName)
+		os.MkdirAll(filepath.Dir(file), 0o755)
+		for text, want := range map[string]string{"command: make test\n": "waits for your approval", "comand: make test\n": "has a mistake in it"} {
+			if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, fails, wait := s.e.checkHolds(ctx, "", s.sid); !strings.Contains(fails, want) || wait {
+				t.Errorf("%q: fails %q, wait %v", text, fails, wait)
+			}
+		}
+	})
+}
+
+// WFL-007, HRN-024: a run of several issues at once winds down at an issue whose check
+// fails, and the one in flight goes on to its end.
+func TestAParallelRunWindsDownAtAFailedCheck(t *testing.T) {
+	t.Parallel()
+	e, root := afkEngine(t)
+	independent(t, root, "", "")
+	checkRuns(t, e, root, "test ! -f work/001-store.txt", 0)
+	run, err := e.StartAFK(context.Background(), AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunStopped || !strings.Contains(run.Reason, "001-store is marked done, but the project's check fails (exit code 1)") {
+		t.Fatalf("run = %+v", run)
+	}
+	states := map[string]string{}
+	for _, s := range run.Steps {
+		states[s.Issue] = s.State
+	}
+	if states["001-store"] != config.StepFailed || states["002-search"] != config.StepQA {
+		t.Errorf("steps = %+v", run.Steps)
+	}
+}
+
+// WFL-007, HRN-024: a merge whose check still fails after the last round is a failed
+// merge, though git has it: the step says so, the issue is open again on the run's branch,
+// and nothing more is merged onto it.
+func TestAMergeWhoseCheckFailsIsAFailedMerge(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	independent(t, root, "", "")
+	writeIssue(t, root, "003-sort", "title: Sort drafts\nstatus: open\ntype: afk\nprd: drafts")
+	commitBacklog(t, root)
+	// Each issue holds alone; what a merge made of two of them does not.
+	checkRuns(t, e, root, `if git rev-parse --quiet --verify "HEAD^2"; then echo they do not fit; exit 1; fi`, 1)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = waitRun(t, e, run.ID)
+	if run.State != config.RunStopped || len(run.Steps) != 3 {
+		t.Fatalf("run = %+v", run)
+	}
+	var forwarded, broke, left *config.AFKStep
+	for i := range run.Steps {
+		switch s := &run.Steps[i]; {
+		case s.State == config.StepQA:
+			forwarded = s
+		case s.MergeID != "":
+			broke = s
+		default:
+			left = s
+		}
+	}
+	if forwarded == nil || broke == nil || left == nil || broke.State != config.StepFailed || left.State != config.StepFailed {
+		t.Fatalf("steps = %+v", run.Steps)
+	}
+	if forwarded.Merge != config.MergeFastForward || broke.Merge != config.MergeSession || left.Merge != "" {
+		t.Errorf("steps = %+v", run.Steps)
+	}
+	for _, part := range []string{broke.Issue + " is merged into the run's branch " + run.Branch, "check still fails", "after 1 round"} {
+		if !strings.Contains(run.Reason, part) {
+			t.Errorf("the reason %q lacks %q", run.Reason, part)
+		}
+	}
+	if !strings.Contains(left.Note, "not merged") || !strings.Contains(left.Note, broke.Issue) {
+		t.Errorf("the issue left out says %q", left.Note)
+	}
+	if got, want := checksOf(t, e, broke.MergeID), "user end_turn failed>round app:check end_turn failed idle"; got != want {
+		t.Errorf("the merge session went %q, want %q", got, want)
+	}
+	if n := len(mergeSessions(t, e)); n != 1 {
+		t.Errorf("%d merge sessions", n)
+	}
+	for _, s := range []*config.AFKStep{forwarded, broke} {
+		is, committed := issueFileIn(t, run.Worktree, s.Issue)
+		want := backlog.StatusDone
+		if s == broke {
+			want = backlog.StatusOpen
+		}
+		if is.Status != want || !committed {
+			t.Errorf("%s is %s on the run's branch, committed %v", s.Issue, is.Status, committed)
+		}
+	}
+	if exists(filepath.Join(run.Worktree, "work", left.Issue+".txt")) {
+		t.Errorf("%s was merged onto a branch that fails its check", left.Issue)
+	}
+	if ses, err := e.store.GetSession(ctx, broke.SessionID); err != nil || ses.Status == session.StatusArchived {
+		t.Errorf("the session of the failed merge: %+v %v", ses, err)
+	}
+	if !slices.Contains(broke.Merges(), broke.MergeID) {
+		t.Errorf("merges = %v", broke.Merges())
+	}
+}

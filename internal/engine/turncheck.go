@@ -289,6 +289,12 @@ func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 	base, began := r.turnBase, r.turnBegan
 	if !q.fromApp() {
 		r.round = 0
+		r.mu.Lock()
+		r.asked = q.check
+		r.mu.Unlock()
+	}
+	if q.check {
+		return // no turn begins
 	}
 	e.checkpoint(ctx, r)
 	if q.via == CheckVia || q.note != "" {
@@ -298,6 +304,53 @@ func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 
 // fromApp reports a message the app wrote, to report helpers or a failed check.
 func (q queued) fromApp() bool { return q.via == CheckVia || q.via == HelpersVia }
+
+// startCheck runs the project's check in a session whose turn is over, as the end of a
+// turn that changed files does, its rounds included: for an AFK run whose issue's session
+// ended without one (checkHolds). It goes on in the background, and does nothing in a
+// session at work.
+func (e *Engine) startCheck(ctx context.Context, sid string, gate func() error) error {
+	_, err := e.enqueue(ctx, sid, queued{check: true, noMentions: true, gate: gate})
+	return err
+}
+
+// holdAskedCheck readies the check startCheck asked for, for checkTurn to run.
+func (e *Engine) holdAskedCheck(ctx context.Context, r *runtime) {
+	c := e.checkOf(ctx, r.sid)
+	if c.Empty() {
+		return
+	}
+	r.mu.Lock()
+	r.check = &c
+	r.mu.Unlock()
+	e.emit(r.sid, event.SessionStatus, event.SessionStatusData{Status: string(session.StatusRunning)})
+}
+
+// checkNotStarted records a check that was asked for and stopped before it began.
+func (e *Engine) checkNotStarted(sid, why string) {
+	d := event.TurnCheckData{Status: event.CheckStopped, Command: e.checkOf(context.Background(), sid).Command}
+	if e.isClosing() {
+		d.Status = event.CheckInterrupted
+	}
+	if why != "" {
+		e.emit(sid, event.Notice, event.NoticeData{Message: why})
+	}
+	e.emit(sid, event.TurnCheck, d)
+}
+
+// askedCheckGoesOn reports a session at work on a check that was asked for: running it,
+// or in a round after it.
+func (e *Engine) askedCheckGoesOn(sid string) bool {
+	e.mu.Lock()
+	r := e.runtimes[sid]
+	e.mu.Unlock()
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.busy && r.asked
+}
 
 // checkTurn runs the check q's turn, which just ended, is held for, if any, under the
 // turn's context, and lets the session be idle. When it failed and the agent is to know,
@@ -432,7 +485,7 @@ func (e *Engine) runCheck(ctx context.Context, r *runtime, c config.Check) event
 		}
 		return d
 	}
-	changed := e.turnChangedFiles(ctx, r)
+	changed := r.asked || e.turnChangedFiles(ctx, r)
 	if ctx.Err() != nil {
 		return stopped()
 	}
