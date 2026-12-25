@@ -54,6 +54,15 @@ test("what trusting lets run is said in the language set", () => {
 
 // Security audit, 2026-12-14: trusting approves the worktree scripts too, so every
 // trust prompt lists them.
+test("the trust list names the project's check, its rounds and its time (HRN-024)", () => {
+  assert.deepEqual(trustLines({ check: { command: "make test\nrm -rf x", rounds: 0, minutes: 45 } }), [
+    "After each turn that changed files, run: make test ⏎ rm -rf x",
+    "A failed check goes back to the agent, rounds: 0",
+    "Minutes a check may take: 45",
+  ]);
+  assert.deepEqual(trustLines({ check: { command: "", rounds: null, minutes: 0 } }), []);
+});
+
 test("the trust list names the worktree scripts", () => {
   const lines = trustLines({ worktree: { copy: [".env", "data/"], setup: "npm ci", archive: "rm -rf tmp" } });
   assert.deepEqual(lines, ["Each worktree session copies in: .env, data/", "Worktree setup script: npm ci", "Worktree archive script: rm -rf tmp"]);

@@ -364,6 +364,18 @@ An external agent gets the tools from `internal/helpermcp`, the app's own MCP se
 
 Starting one is a broker request on the parent's session that the engine makes, whatever the harness: tool `helper:<profile>`, kind `other`. A rule names it that way: `allow helper:codex` lets the session's agent start helpers on the profile `codex` unasked, `deny helper:*` refuses every helper, in bypass too. "Allow always" saves the first for the helper's profile. Plan mode does not refuse it. The broker runs a session's hooks before allowing anything and fails closed for a session whose agent is not running, so a test that calls the service directly starts the parent's agent first (`askingLeadSession` in `helpers_test.go`).
 
+## A project's check (HRN-024)
+
+A trusted project brings its check in `.freeloop/check.yaml`, a file of its own, so that a change to its worktree scripts does not hold the check back or the other way round:
+
+```yaml
+command: make test   # any exit code but 0 is a failure
+rounds: 3            # optional, 0 to 10: how often a failure goes back to the agent
+minutes: 10          # optional, 1 to 120: how long the command may take
+```
+
+An unknown key or a value out of range refuses the whole file, and the session says so. The same fields can be set for the project in the app, in the new-session form; the app's win field by field. `internal/engine/turncheck.go` reads both (`ProjectCheck`) and runs the check at a turn's end; `config.ProjectCheckFingerprint` is what trusting the project approves, all three fields, and a file that differs since waits in Settings → Permissions. The file is read from the project's folder, not from a session's worktree, so an agent's branch cannot bring another.
+
 ## A stuck session (HRN-020)
 
 `internal/engine/stuck.go` follows every saved event through the store's `OnAppend` and says a session is stuck, once a turn, when its account limit is rejected, its turn limit is reached, one tool fails three times in a row (refusals do not count), two rewinds happen in a turn, or two turns in a row end in an error. Anything it emits goes out on its own goroutine, since it runs inside the store's append. `HandOff` stops the old turn, ends its pending requests (`Broker.CancelSession`), continues with HRN-012's `SwitchProfile`, records `handed_off` in the old session, and returns the message that carries the last request over; with a profile's `onLimit` it sends that message itself when the turn ends. `DismissStuck`, the banner's ×, records `stuck_dismissed` naming the stuck event it answers, found in the transcript by `ScanBack` since the watch starts empty with the app, and clears the watch's entry first, so whatever the event wakes reads Needs attention without it.

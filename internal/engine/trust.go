@@ -53,6 +53,8 @@ type ProjectSettings struct {
 	// Worktree is the project's .freeloop/worktree.yaml (SES-016), shown
 	// whether or not the project is trusted, like Hooks.
 	Worktree config.WorktreeScripts `json:"worktree"`
+	// Check is the project's .freeloop/check.yaml (HRN-024), shown like Hooks.
+	Check config.Check `json:"check"`
 	// AgentConfig is what the repository brings for the agents themselves, shown
 	// like Hooks: an agent reads it, and once the project is trusted Claude Code runs
 	// the hooks in it (SEC-006, SEC-015).
@@ -63,7 +65,7 @@ type ProjectSettings struct {
 	// can run, and the user chose no default environment; nothing else applies it.
 	Environment string         `json:"environment"`
 	Issues      []config.Issue `json:"issues"`
-	// TrustDigest names what trusting lets run or try, Hooks, Worktree and
+	// TrustDigest names what trusting lets run or try, Hooks, Worktree, Check and
 	// AgentConfig as listed here: TrustProject trusts only what the user saw.
 	TrustDigest string `json:"trustDigest"`
 }
@@ -177,6 +179,7 @@ func (e *Engine) ProjectSettings(ctx context.Context, root string) (ProjectSetti
 		// what trusting would run.
 		empty.Hooks = e.previewHooks(environment.Canonical(root))
 		empty.Worktree, _ = e.repoScripts(environment.Canonical(root))
+		empty.Check, _ = e.repoCheck(environment.Canonical(root))
 		empty.AgentConfig = e.agentConfig(environment.Canonical(root))
 		empty.TrustDigest = trustDigest(empty)
 		return empty, nil
@@ -185,6 +188,7 @@ func (e *Engine) ProjectSettings(ctx context.Context, root string) (ProjectSetti
 	s := pc.ProjectSettings
 	s.Hooks = e.previewHooks(p.Root)
 	s.Worktree, _ = e.repoScripts(p.Root)
+	s.Check, _ = e.repoCheck(p.Root)
 	s.AgentConfig = e.agentConfig(p.Root)
 	s.TrustDigest = trustDigest(s)
 	// The cached issues are shared; what is added here is this answer's own.
@@ -363,7 +367,7 @@ func (e *Engine) previewHooks(root string) []config.Hook {
 }
 
 func trustDigest(s ProjectSettings) string {
-	b, _ := json.Marshal([]any{s.Hooks, s.Worktree, s.AgentConfig})
+	b, _ := json.Marshal([]any{s.Hooks, s.Worktree, s.Check, s.AgentConfig})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
@@ -391,15 +395,15 @@ func (e *Engine) SetProjectTrust(ctx context.Context, root string, trusted bool)
 	if err != nil {
 		return ProjectInfo{}, err
 	}
-	// Trusting approves the project's hooks and worktree scripts as they are now;
+	// Trusting approves the project's hooks, worktree scripts and check as they are now;
 	// distrusting ends that, so trusting again approves what is there then.
-	// Distrusting always goes ahead: an untrusted project runs neither anyway.
+	// Distrusting always goes ahead: an untrusted project runs none of them anyway.
 	if trusted {
 		if err := e.approveProjectCommands(p); err != nil {
-			return ProjectInfo{}, fmt.Errorf("approve the project's hooks and worktree scripts: %w", err)
+			return ProjectInfo{}, fmt.Errorf("approve the project's hooks, worktree scripts and check: %w", err)
 		}
 	} else if err := e.revokeProjectCommands(p); err != nil {
-		log.Printf("engine: end the approval of %s's hooks and worktree scripts: %v", p.Root, err)
+		log.Printf("engine: end the approval of %s's hooks, worktree scripts and check: %v", p.Root, err)
 	}
 	p.Trusted = trusted
 	if err := e.store.UpdateProject(ctx, p); err != nil {

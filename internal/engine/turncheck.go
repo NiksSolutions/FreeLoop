@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +34,10 @@ import (
 // Through its rounds the session stays busy, and its turns are compared with the files as
 // they were before the user's message.
 //
-// The command is the user's, set in the app, and needs no permission request, as worktree
+// The command is the user's, set in the app, or a trusted project's own in
+// .freeloop/check.yaml, which runs only as the user approved it: trusting the project
+// approves the file as it is then, and one that changed since waits in Settings, as
+// worktree scripts do (worktreescripts.go, SEC-006). Either needs no permission request, as
 // scripts and hooks need none; a project the user has not trusted runs none. What it runs,
 // though, the agent may just have written: it has the reach of the agent's own commands in
 // the session's environment, not the wider one of the user's scripts (ENV-009).
@@ -47,12 +52,17 @@ const CheckVia = "check"
 // checkLimit is how long a check may take, shortened by a test.
 var checkLimit = config.Check.TimeLimit
 
-// ProjectCheckInfo is a project's check: the one set in the app, and the one that
-// applies, which is none while the project is untrusted.
+// ProjectCheckInfo is a project's check: the one its .freeloop/check.yaml sets, the one
+// set in the app, and the one that applies, which is none while the project is untrusted.
 type ProjectCheckInfo struct {
 	Trusted   bool         `json:"trusted"`
+	Repo      config.Check `json:"repo"`
+	RepoError string       `json:"repoError,omitempty"`
 	App       config.Check `json:"app"`
 	Effective config.Check `json:"effective"`
+	// RepoWaiting says the project's file differs from what was approved, so none of it
+	// applies until the user approves it in Settings.
+	RepoWaiting bool `json:"repoWaiting,omitempty"`
 	// What a check without rounds or minutes of its own has, and the most it may have.
 	DefaultRounds  int `json:"defaultRounds"`
 	MaxRounds      int `json:"maxRounds"`
@@ -77,20 +87,95 @@ func (e *Engine) ProjectCheck(ctx context.Context, projectID string) (ProjectChe
 			return ProjectCheckInfo{}, err
 		}
 	}
+	repo, err := e.repoCheck(p.Root)
+	if err != nil {
+		info.RepoError = err.Error()
+	}
+	info.Repo = repo
 	if p.Trusted {
-		info.Effective = info.App
+		if fp := config.ProjectCheckFingerprint(p.ID, p.Root, repo); fp != "" && !e.commandApproved(fp) {
+			info.RepoWaiting, repo = true, config.Check{}
+		}
+		info.Effective = repo.Over(info.App)
 	}
 	return info, nil
 }
 
-// SetProjectCheck records the check set in the app for a project; an empty one has none.
+// repoCheck reads a project's .freeloop/check.yaml, if any. One with a mistake in it is
+// none, with the reason: half a check is not what its author meant.
+func (e *Engine) repoCheck(root string) (config.Check, error) {
+	env, err := e.localEnv(root, nil)
+	if err != nil {
+		return config.Check{}, err
+	}
+	b, err := env.FS().ReadFile(path.Join(ProjectDir, config.CheckFileName))
+	if err != nil {
+		return config.Check{}, nil // no file
+	}
+	c, err := config.ParseCheck(b)
+	if err != nil {
+		return config.Check{}, fmt.Errorf("%s/%s: %w", ProjectDir, config.CheckFileName, err)
+	}
+	return c, nil
+}
+
+// checkFile is where a project's check is, as Settings names it.
+func checkFile(root string) string {
+	return filepath.Join(root, ProjectDir, config.CheckFileName)
+}
+
+// describeCheck is what a check.yaml runs, for an approval.
+func describeCheck(c config.Check) string {
+	command := c.Command
+	if c.Empty() {
+		command = "the command set in the app"
+	}
+	minutes, rounds := int(c.TimeLimit().Minutes()), c.RoundLimit()
+	return fmt.Sprintf("%s; after each turn that changed files, for up to %d %s, and a failure goes back to the agent up to %d %s",
+		command, minutes, plural(minutes, "minute", "minutes"), rounds, plural(rounds, "time", "times"))
+}
+
+// projectCheckItems lists every trusted project's own check, for PendingCommands.
+func (e *Engine) projectCheckItems(projects []session.Project) []PendingCommand {
+	var out []PendingCommand
+	for _, p := range projects {
+		if !p.Trusted {
+			continue
+		}
+		c, err := e.repoCheck(p.Root)
+		if err != nil {
+			continue
+		}
+		if fp := config.ProjectCheckFingerprint(p.ID, p.Root, c); fp != "" {
+			out = append(out, PendingCommand{Kind: pendingProjectCheck, Source: checkFile(p.Root), Runs: describeCheck(c), Fingerprint: fp})
+		}
+	}
+	return out
+}
+
+// projectCheckMark is the mark approving a project's check as its file holds it now, read
+// afresh; "" when it sets none.
+func (e *Engine) projectCheckMark(p session.Project) (string, error) {
+	c, err := e.repoCheck(p.Root)
+	if err != nil {
+		return "", nil
+	}
+	fp := config.ProjectCheckFingerprint(p.ID, p.Root, c)
+	if fp == "" {
+		return "", nil
+	}
+	return e.approvalMark(fp)
+}
+
+// SetProjectCheck records the check set in the app for a project; it overrides its
+// .freeloop/check.yaml field by field.
 func (e *Engine) SetProjectCheck(ctx context.Context, projectID string, c config.Check) error {
 	c.Command = strings.TrimSpace(c.Command)
 	if err := c.Validate(); err != nil {
 		return err
 	}
 	raw := ""
-	if !c.Empty() {
+	if !c.Unset() {
 		b, _ := json.Marshal(c)
 		raw = string(b)
 	}
@@ -100,16 +185,50 @@ func (e *Engine) SetProjectCheck(ctx context.Context, projectID string, c config
 // checkOf is the check a turn of session sid ends with, read afresh so a change applies to
 // the next turn's end. A helper's turn has none, nor has a review's, which only reads.
 func (e *Engine) checkOf(ctx context.Context, sid string) config.Check {
+	info, _ := e.sessionCheck(ctx, sid)
+	return info.Effective
+}
+
+func (e *Engine) sessionCheck(ctx context.Context, sid string) (ProjectCheckInfo, session.Session) {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil || ses.ParentID != "" || ses.ProjectID == "" {
-		return config.Check{}
+		return ProjectCheckInfo{}, ses
 	}
 	info, err := e.ProjectCheck(ctx, ses.ProjectID)
 	if err != nil {
 		log.Printf("engine: the check of %s: %v", sid, err)
-		return config.Check{}
+		return ProjectCheckInfo{}, ses
 	}
-	return info.Effective
+	return info, ses
+}
+
+// sayCheckWaits says once per session, and once per state of the file, that the project's
+// own check does not run as it stands, so that a session without a result is not taken
+// for one whose work was checked.
+func (e *Engine) sayCheckWaits(ctx context.Context, r *runtime) {
+	info, ses := e.sessionCheck(ctx, r.sid)
+	var why string
+	switch {
+	case !info.Trusted:
+		return
+	case info.RepoWaiting:
+		why = fmt.Sprintf("The check in %s is not the one approved when the project was trusted, so it does not run until you approve it as it is now in Settings, Permissions: %s",
+			checkFile(ses.ProjectRoot), capText(describeCheck(info.Repo)))
+	case info.RepoError != "":
+		why = fmt.Sprintf("The check in %s has a mistake in it, so none of it applies: %s", checkFile(ses.ProjectRoot), info.RepoError)
+	default:
+		return
+	}
+	r.callsMu.Lock()
+	said := r.unapproved[why]
+	if r.unapproved == nil {
+		r.unapproved = map[string]bool{}
+	}
+	r.unapproved[why] = true
+	r.callsMu.Unlock()
+	if !said {
+		e.emit(r.sid, event.Notice, event.NoticeData{Message: why})
+	}
 }
 
 // holdForCheck looks at what a harness records as its turn ends: a turn that a check
@@ -179,6 +298,9 @@ func (e *Engine) checkTurn(ctx context.Context, r *runtime, q queued, ended bool
 		r.check = nil
 	}
 	r.mu.Unlock()
+	if ended {
+		e.sayCheckWaits(ctx, r)
+	}
 	if c == nil || !ended {
 		return queued{}, nil, false
 	}

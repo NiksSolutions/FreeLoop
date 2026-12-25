@@ -23,6 +23,8 @@ test("labels name a hook's event", () => {
   // Issue 064: a trusted project's changed worktree scripts wait beside its changed hooks.
   assert.equal(pendingLabel({ kind: "project_worktree", event: "" }), "A trusted project's changed worktree scripts");
   assert.equal(groupPending([{ kind: "project_worktree" }])[0].title, "Commands that would run");
+  assert.equal(pendingLabel({ kind: "project_check", event: "" }), "A trusted project's changed check");
+  assert.equal(groupPending([{ kind: "project_check" }])[0].title, "Commands that would run");
 });
 
 test("approving all says how many of what", () => {

@@ -23,8 +23,8 @@ import (
 // checkout, runs none of its hooks until the user approves it in Settings, where
 // it waits with the app's other approvals; the session says so, since a guard
 // may be among them. A project with no hooks needs nothing, and untrusting one
-// ends the approval of what it holds. Its worktree scripts are approved the same
-// way, on their own mark (worktreescripts.go).
+// ends the approval of what it holds. Its worktree scripts and its check are approved
+// the same way, each on a mark of its own (worktreescripts.go, turncheck.go).
 
 // pendingProjectHooks is the PendingCommand kind of a project's hook set.
 const pendingProjectHooks = "project_hooks"
@@ -32,6 +32,9 @@ const pendingProjectHooks = "project_hooks"
 // pendingProjectWorktree is the PendingCommand kind of a project's worktree scripts
 // (worktreescripts.go).
 const pendingProjectWorktree = "project_worktree"
+
+// pendingProjectCheck is the PendingCommand kind of a project's check (turncheck.go).
+const pendingProjectCheck = "project_check"
 
 // projectHookSet is a project's hooks as one set: hooks.yaml, then its profiles'.
 func projectHookSet(pc projectConfig) []config.Hook {
@@ -95,17 +98,17 @@ func describeHooks(hooks []config.Hook) string {
 func (e *Engine) projectList() []session.Project {
 	projects, err := e.store.ListProjects(context.Background())
 	if err != nil {
-		log.Printf("engine: projects' hooks and scripts: %v", err)
+		log.Printf("engine: projects' hooks, scripts and checks: %v", err)
 		return nil
 	}
 	return projects
 }
 
-// projectItems lists every trusted project's hook set and worktree scripts, for
+// projectItems lists every trusted project's hook set, worktree scripts and check, for
 // PendingCommands.
 func (e *Engine) projectItems() []PendingCommand {
 	projects := e.projectList()
-	return append(e.projectHookItems(projects), e.projectWorktreeItems(projects)...)
+	return slices.Concat(e.projectHookItems(projects), e.projectWorktreeItems(projects), e.projectCheckItems(projects))
 }
 
 // projectHookItems lists every trusted project's hook set.
@@ -133,11 +136,11 @@ func (e *Engine) projectHooksMark(p session.Project) (string, error) {
 	return e.approvalMark(fp)
 }
 
-// projectMarks are the marks approving a project's hooks and worktree scripts as its
-// files hold them now, read afresh.
+// projectMarks are the marks approving a project's hooks, worktree scripts and check as
+// its files hold them now, read afresh.
 func (e *Engine) projectMarks(p session.Project) ([]string, error) {
 	var marks []string
-	for _, markOf := range []func(session.Project) (string, error){e.projectHooksMark, e.projectWorktreeMark} {
+	for _, markOf := range []func(session.Project) (string, error){e.projectHooksMark, e.projectWorktreeMark, e.projectCheckMark} {
 		mark, err := markOf(p)
 		if err != nil {
 			return nil, err
@@ -149,8 +152,8 @@ func (e *Engine) projectMarks(p session.Project) ([]string, error) {
 	return marks, nil
 }
 
-// approveProjectCommands approves a project's hooks and worktree scripts as they are
-// now, as trusting it does.
+// approveProjectCommands approves a project's hooks, worktree scripts and check as they
+// are now, as trusting it does.
 func (e *Engine) approveProjectCommands(p session.Project) error {
 	marks, err := e.projectMarks(p)
 	if err != nil {
@@ -159,8 +162,8 @@ func (e *Engine) approveProjectCommands(p session.Project) error {
 	return e.addApprovals(marks)
 }
 
-// revokeProjectCommands ends the approval of a project's hooks and worktree scripts
-// as they are now.
+// revokeProjectCommands ends the approval of a project's hooks, worktree scripts and
+// check as they are now.
 func (e *Engine) revokeProjectCommands(p session.Project) error {
 	marks, err := e.projectMarks(p)
 	approved := func(m string) bool { return slices.Contains(marks, m) }
