@@ -426,3 +426,96 @@ func TestAMergeWhoseCheckFailsIsAFailedMerge(t *testing.T) {
 		t.Errorf("merges = %v", broke.Merges())
 	}
 }
+
+// WFL-005, HRN-024: the plan of a run says which check it will use; a project without one
+// is offered its own commands, as commands that run, and the one chosen becomes its check
+// in the app when the run starts.
+func TestAPlanOffersAProjectsCommandsAsItsCheck(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1, ScheduleInterval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.Close() })
+	e, root := afkProject(t, e)
+	for name, text := range map[string]string{"Makefile": "test:\n\ttrue\ntest-slow:\n\ttrue\n", "go.mod": "module x\n", "Cargo.toml": ""} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := func() AFKPlan {
+		t.Helper()
+		p, err := e.PrepareAFK(ctx, root, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := plan()
+	want := []string{"make test", "go test ./...", "go vet ./...", "go build ./...", "cargo test", "cargo check"}
+	if p.Problem != "" || !p.Check.Effective.Empty() || !slices.Equal(p.CheckOffers, want) {
+		t.Fatalf("problem %q, check %+v, offers %q; want %q", p.Problem, p.Check.Effective, p.CheckOffers, want)
+	}
+	id := mustProject(t, e, root).ID
+	app := func() config.Check {
+		info, err := e.ProjectCheck(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.App
+	}
+	if _, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Check: "make deploy"}); err == nil || !app().Empty() {
+		t.Errorf("a command that was not offered: %v, the check is %+v", err, app())
+	}
+	// A limit set before the command stays.
+	checkRuns(t, e, root, "", 1)
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Check: "go test ./..."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := app(); c.Command != "go test ./..." || c.RoundLimit() != 1 {
+		t.Errorf("the project's check is %+v", c)
+	}
+	if _, err := e.StopAFK(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p := plan(); p.Check.Effective.Command != "go test ./..." || len(p.CheckOffers) != 0 {
+		t.Errorf("with a check: %+v, offers %q", p.Check.Effective, p.CheckOffers)
+	}
+	if _, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Check: "make test"}); err == nil || app().Command != "go test ./..." {
+		t.Errorf("a run replaced the project's check: %v, %+v", err, app())
+	}
+}
+
+// WFL-005, HRN-024: a project's own check that waits for approval or has a mistake in it
+// is a problem named before the start; one set in the app runs meanwhile.
+func TestAPlanNamesACheckThatWaits(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, root := afkEngine(t)
+	file := filepath.Join(root, ProjectDir, config.CheckFileName)
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	for _, c := range []struct {
+		text, problem string
+		waits         bool
+	}{
+		{"command: make test\n", "waits for your approval in Settings", true},
+		{"comand: make test\n", "has a mistake in it", false},
+	} {
+		if err := os.WriteFile(file, []byte(c.text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		p, err := e.PrepareAFK(ctx, root, "")
+		if err != nil || !strings.Contains(p.Problem, c.problem) || p.CheckWaits != c.waits || len(p.CheckOffers) != 0 {
+			t.Errorf("%q: %v, problem %q, waits %v, offers %q", c.text, err, p.Problem, p.CheckWaits, p.CheckOffers)
+		}
+		if _, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root}); err == nil {
+			t.Error("a run started without the check its project asks for")
+		}
+	}
+	checkRuns(t, e, root, "make check", 0)
+	if p, err := e.PrepareAFK(ctx, root, ""); err != nil || p.Problem != "" || p.Check.Effective.Command != "make check" {
+		t.Errorf("with a check of the app's: %v, %q, %+v", err, p.Problem, p.Check.Effective)
+	}
+}

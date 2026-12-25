@@ -4,6 +4,7 @@ import { EngineService, modeName, type AFKPlan, type AFKRun, type ModelChoice, t
 import { atOnceOf, chosenIssues, commandFrom, commandOutcome, commandsFor, defaultAllow, planProblem } from "./afk.ts";
 import { shortId } from "./board.ts";
 import { fromSetNote, keptEffort, modelOffered } from "./modelChoice.ts";
+import AFKCheck from "./AFKCheck.tsx";
 import ModelSelect from "./ModelSelect.tsx";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
@@ -45,6 +46,8 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
   // Commands the user types in to allow as well, such as a check the plan missed (WFL-009).
   const [extra, setExtra] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
+  // The command that becomes the project's check, of a project without one (HRN-024).
+  const [check, setCheck] = useState("");
   // Pickers whose model the chosen profile cannot have, which hold Start (WFL-014).
   const [blocked, setBlocked] = useState<Record<string, boolean>>({});
   // The workflow's model set starts the pickers off (WFL-014).
@@ -89,7 +92,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
     if (!plan || !several) return;
     setBusy(true);
     // With every issue ticked the run is told none, so it is not said to be of a choice.
-    EngineService.StartAFK({ issues: ticked.length === issues.length ? [] : issues.filter((i) => ticked.includes(i.id)).map((i) => i.id), atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow: allow.filter((c) => offered.some((o) => o.command === c)), extra, startedBy, fromSession: fromSession ?? "" })
+    EngineService.StartAFK({ issues: ticked.length === issues.length ? [] : issues.filter((i) => ticked.includes(i.id)).map((i) => i.id), atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow: allow.filter((c) => offered.some((o) => o.command === c)), extra, check, startedBy, fromSession: fromSession ?? "" })
       .then(onStarted)
       .catch(onError)
       .finally(() => setBusy(false));
@@ -255,6 +258,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
                 )}
               </label>
             </div>
+            <AFKCheck plan={plan} chosen={check} onChoose={setCheck} />
             {offered.length > 0 && (
               <fieldset className="afk-commands">
                 <legend>{t("afk.dialog.allow")}</legend>

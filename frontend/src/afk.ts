@@ -75,10 +75,19 @@ export interface RunLike {
   effort?: string;
 }
 
-// planProblem is why a run cannot start, as the start dialog says it: the last run's
-// branch not merged yet in the window's language (OQ-040), else the engine's text.
-export function planProblem(plan: { problem: string; unmerged?: string }): string {
+// planProblem is why a run cannot start, as the start dialog says it: in the window's
+// language the last run's branch not merged yet (OQ-040) and the project's check waiting
+// for approval (HRN-024), else the engine's text.
+export function planProblem(plan: { problem: string; unmerged?: string; checkWaits?: boolean }): string {
+  if (plan.checkWaits) return t("afk.dialog.checkWaits", { file: ".freeloop/check.yaml" });
   return plan.unmerged ? t("afk.dialog.unmerged", { branch: plan.unmerged }) : plan.problem;
+}
+
+// checkRounds says what the project's check means for a run's issues: done once it
+// passes, and how often a failure goes back to the issue's session.
+export function checkRounds(info: { effective: { rounds: number | null }; defaultRounds: number }): string {
+  const count = info.effective.rounds ?? info.defaultRounds;
+  return count === 0 ? t("afk.dialog.checkNoRounds") : t("afk.dialog.checkRounds", { count });
 }
 
 // atOnceOf reads the start dialog's "Issues at once" (WFL-007): a whole number from 1

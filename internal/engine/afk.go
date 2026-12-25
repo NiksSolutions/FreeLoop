@@ -164,6 +164,12 @@ type AFKPlan struct {
 	// a row's model cannot be had, by row (WFL-014).
 	ModelSet            *config.ModelSet  `json:"modelSet"`
 	ModelSetUnavailable map[string]string `json:"modelSetUnavailable"`
+	// Check is the project's check, which decides with an issue's file whether it is done
+	// (HRN-024); CheckOffers are the project's commands to choose one from while it has
+	// none, and CheckWaits says that Problem is its own check waiting for approval.
+	Check       ProjectCheckInfo `json:"check"`
+	CheckOffers []string         `json:"checkOffers"`
+	CheckWaits  bool             `json:"checkWaits"`
 }
 
 // PlanIssue is an open AFK issue a run could do.
@@ -266,6 +272,20 @@ func projectMoreChecks(env environment.Environment) []string {
 	return out
 }
 
+// checkOffers are the commands of a project's files a run's dialog offers as the project's
+// check: those it offers to allow, as commands that run rather than as patterns.
+func checkOffers(env environment.Environment) []string {
+	out := []string{}
+	for _, pattern := range projectChecks(env) {
+		c := example(pattern)
+		if strings.HasPrefix(c, "go ") {
+			c += " ./..."
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
 // example is a command a rule pattern matches: "git commit *" matches "git commit".
 func example(pattern string) string {
 	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(pattern), "*"))
@@ -304,7 +324,7 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 		return AFKPlan{}, err
 	}
 	plan := AFKPlan{ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, WorkflowName: w.Name, Mode: w.AFKMode(), MaxIssues: w.IssueCap(), Commands: []AFKCommand{}, Issues: []PlanIssue{}, ReviewOff: w.Review.Off,
-		AtOnce: 1, AtOnceMax: config.DefaultQueueLimit, AtOnceWorkflow: w.IssuesAtOnce()}
+		AtOnce: 1, AtOnceMax: config.DefaultQueueLimit, AtOnceWorkflow: w.IssuesAtOnce(), CheckOffers: []string{}}
 	if !slices.ContainsFunc(w.Stages, func(s config.WorkflowStage) bool { return s.StageKind() == config.StageAFK }) {
 		plan.Problem = w.Name + " has no AFK stage."
 		return plan, nil
@@ -365,9 +385,19 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 	case plan.Next == nil:
 		plan.Problem = "No AFK issue is ready: each is done, blocked, or for a person."
 	}
+	if plan.Check, err = e.ProjectCheck(ctx, project.ID); err != nil {
+		return plan, err
+	}
+	if why := plan.Check.held(project.Root); why != "" && plan.Problem == "" {
+		// Every issue would fail for it once its session has done the work (checkHolds).
+		plan.Problem, plan.CheckWaits = strings.ToUpper(why[:1])+why[1:]+".", plan.Check.RepoWaiting
+	}
 	env, err := e.localEnv(project.Root, nil)
 	if err != nil {
 		return plan, nil
+	}
+	if plan.Check.Effective.Empty() && plan.Problem == "" {
+		plan.CheckOffers = checkOffers(env)
 	}
 	seen := map[string]bool{}
 	add := func(c, from string) {
@@ -478,6 +508,9 @@ type AFKStart struct {
 	StartedBy string `json:"startedBy"`
 	// FromSession is the session it was started from, where it was planned (WFL-015).
 	FromSession string `json:"fromSession"`
+	// Check is the one of the plan's CheckOffers the user chose, which becomes the
+	// project's check in the app (HRN-024); empty leaves the project as it is.
+	Check string `json:"check"`
 }
 
 // StartAFK starts a run of a project's backlog: its first issue is queued at once.
@@ -512,6 +545,9 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		if !slices.Contains(allow, c) {
 			allow = append(allow, c)
 		}
+	}
+	if req.Check != "" && !slices.Contains(plan.CheckOffers, req.Check) {
+		return config.AFKRun{}, fmt.Errorf("%q is not among the commands the run offered as the project's check", req.Check)
 	}
 	w0, _ := e.findWorkflow(plan.WorkflowID)
 	atOnce := plan.AtOnce
@@ -586,6 +622,13 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 	run.Backlog = w0.BacklogDir()
 	if run.Approved, err = e.grantMark(run.ProjectRoot, run.Mode, run.Allow); err != nil {
 		return config.AFKRun{}, err
+	}
+	if req.Check != "" {
+		c := plan.Check.App
+		c.Command = req.Check
+		if err := e.SetProjectCheck(ctx, project.ID, c); err != nil {
+			return config.AFKRun{}, err
+		}
 	}
 	e.afkMu.Lock()
 	all, err := config.LoadAFKRuns(e.dataDir)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atOnceOf, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
+import { atOnceOf, checkRounds, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a run offers to allow what would ask, never what is denied", () => {
@@ -79,6 +79,23 @@ test("a run's branch not merged yet is said in each language", () => {
   assert.equal(new Set(said).size, 3);
   assert.match(said[0], /^Merge freeloop\/afk-1-abc first/);
   assert.equal(planProblem({ problem: "No AFK issue is ready: each is done, blocked, or for a person.", unmerged: "" }), "No AFK issue is ready: each is done, blocked, or for a person.");
+});
+
+// HRN-024: the start dialog says in each language that the project's own check waits for
+// approval, and what a check means for the issues: the project's rounds, else the usual.
+test("the start dialog says what the project's check does", () => {
+  const plan = { problem: "The check in /p/.freeloop/check.yaml waits for your approval in Settings, Permissions.", checkWaits: true };
+  const said: string[] = [];
+  for (const lang of ["en", "de", "nl"] as const) {
+    setLanguage(lang);
+    said.push(planProblem(plan));
+    assert.match(checkRounds({ effective: { rounds: null }, defaultRounds: 3 }), /3/);
+  }
+  setLanguage("en");
+  assert.equal(new Set(said).size, 3);
+  for (const text of said) assert.ok(text.includes(".freeloop/check.yaml"), text);
+  assert.match(checkRounds({ effective: { rounds: 1 }, defaultRounds: 3 }), /back to its session once/);
+  assert.match(checkRounds({ effective: { rounds: 0 }, defaultRounds: 3 }), /not sent back/);
 });
 
 // WFL-007: the start dialog's "Issues at once" is a whole number from 1 to the queue's limit.

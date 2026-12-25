@@ -2549,6 +2549,17 @@ export const en = {
   "afk.dialog.effortIssues": "Effort for the issues",
   "afk.dialog.effortReviews": "Effort for the reviews",
   "afk.dialog.reviewHint": "A stronger model than the issues' catches more. Each finished issue is reviewed, read-only, before it waits for your QA.",
+  "afk.dialog.check": "Check",
+  // After the command; "it" is the check.
+  "afk.dialog.checkRounds": {
+    one: "An issue is done once it passes. A failure goes back to its session once.",
+    other: "An issue is done once it passes. A failure goes back to its session up to {count} times.",
+  },
+  "afk.dialog.checkNoRounds": "An issue is done once it passes. A failure is not sent back to its session.",
+  "afk.dialog.checkHint": "With a check, an issue is done only once the command passes, and a failure goes back to its session. The one chosen becomes the project's check, for its other sessions too.",
+  "afk.dialog.checkNone": "No check: done is the agent's word",
+  "afk.dialog.checkNothing": "No check: an issue is done when its agent says so. A check for the project is set in the new-session form.",
+  "afk.dialog.checkWaits": "The check in {file} waits for approval in Settings → Permissions. Until then no issue could be done.",
   "afk.dialog.allow": "Allow for this run's sessions",
   "afk.dialog.allowHint": "Unattended, a command that asks waits until you answer. Allow the ones it needs now; they hold for the run's sessions only. Anything else still asks.",
   // Beside a command the user typed in.

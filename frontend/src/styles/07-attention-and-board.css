@@ -517,6 +517,11 @@ button.issue-title:hover {
   overflow-wrap: anywhere;
 }
 
+/* The project's check in the start dialog (HRN-024): a long command wraps. */
+.afk-check code {
+  overflow-wrap: anywhere;
+}
+
 /* Adding an issue (GUI-016): the link at the Backlog heading's end, and its form, a card
    at the column's top. */
 .board-add-issue {

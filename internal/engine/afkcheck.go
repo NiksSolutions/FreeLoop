@@ -48,20 +48,14 @@ func (e *Engine) checkHolds(ctx context.Context, run, sid string) (note, fails s
 	}
 	has := !info.Effective.Empty()
 	switch {
-	case !info.Trusted:
-		return "", "", false
 	case ses.CheckOff && has:
 		return uncheckedNote, "", false
 	case ses.CheckOff:
 		return "", "", false
-	case !has && info.RepoWaiting && !info.Repo.Empty():
-		// Going on without it would count an issue by the agent's word in a project that
-		// asks for more.
-		return "", "the check in " + checkFile(ses.ProjectRoot) + " waits for your approval in Settings, Permissions", false
-	case !has && info.RepoError != "":
-		return "", "the project's check has a mistake in it (" + info.RepoError + ")", false
 	case !has:
-		return "", "", false
+		// One that is held is not switched off: going on without it would count an issue by
+		// the agent's word in a project that asks for more.
+		return "", info.held(ses.ProjectRoot), false
 	}
 	fails, again := e.lastCheck(ctx, sid)
 	if !again {

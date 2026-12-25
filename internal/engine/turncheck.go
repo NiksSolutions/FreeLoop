@@ -101,6 +101,21 @@ func (e *Engine) ProjectCheck(ctx context.Context, projectID string) (ProjectChe
 	return info, nil
 }
 
+// held says, as a sentence without its full stop, why a trusted project that has a check
+// of its own runs none: the file at root waits for approval, or has a mistake in it. ""
+// when a check runs or the project has none.
+func (info ProjectCheckInfo) held(root string) string {
+	switch {
+	case !info.Trusted || !info.Effective.Empty():
+		return ""
+	case info.RepoWaiting && !info.Repo.Empty():
+		return "the check in " + checkFile(root) + " waits for your approval in Settings, Permissions"
+	case info.RepoError != "":
+		return "the project's check has a mistake in it (" + info.RepoError + ")"
+	}
+	return ""
+}
+
 // repoCheck reads a project's .freeloop/check.yaml, if any. One with a mistake in it is
 // none, with the reason: half a check is not what its author meant.
 func (e *Engine) repoCheck(root string) (config.Check, error) {
