@@ -69,7 +69,8 @@ In **In Prüfung** steht ein Issue auf **Agent prüft**, solange der zweite Agen
 - **Für die Sitzungen dieses Laufs erlauben** lässt diese Befehle ohne Rückfrage laufen, nur in den Sitzungen des Laufs. Alles andere fragt weiterhin und wartet in **Braucht Aufmerksamkeit** auf eine Antwort.
 - Der Lauf bearbeitet ein Issue nach dem anderen, jedes in einer neuen Sitzung, in einem eigenen Git-Worktree und Branch. Der eigene Checkout bleibt, wie er ist. Er kann auch mehrere gleichzeitig bearbeiten; siehe unten.
 - Ein Issue ist erledigt, wenn seine Datei `status: done` sagt. Dann committet der Lauf, was übrig ist, und ein zweiter Agent prüft es, bevor das nächste Issue beginnt.
-- Er hält an, wenn kein AFK-Issue bereit ist, bei seiner Obergrenze, wenn ein Budget erreicht ist oder wenn eine Sitzung endet, ohne ihr Issue als erledigt zu markieren. **Pausieren** und **Stoppen** sind auf dem Board.
+- In einem Projekt mit einer **Prüfung** (siehe **Sitzungen und Bereiche**) ist das Issue erst erledigt, wenn auch sie besteht. Der Dialog nennt die Prüfung des Projekts oder bietet dessen eigene Befehle zur Auswahl an, etwa `make test`. Ein Fehlschlag geht zuerst an die Sitzung des Issues zurück; schlägt die Prüfung nach dem letzten Versuch weiter fehl, ist das Issue wieder offen.
+- Er hält an, wenn kein AFK-Issue bereit ist, bei seiner Obergrenze, wenn ein Budget erreicht ist, wenn eine Sitzung endet, ohne ihr Issue als erledigt zu markieren, oder wenn die Prüfung eines Issues weiter fehlschlägt. **Pausieren** und **Stoppen** sind auf dem Board.
 
 > Das Backlog muss zuerst committet sein: Der Lauf startet vom letzten Commit.
 
@@ -80,7 +81,7 @@ Ein Zeitplan kann einen Lauf über Nacht starten: Unter **Einstellungen → Zeit
 Steht **Issues gleichzeitig** im Dialog des Laufs über 1, höchstens bei **Gleichzeitig** unter Einstellungen → Workflows, bearbeitet der Lauf so viele nicht blockierte Issues nebeneinander.
 
 - Jedes Issue bekommt einen neuen eigenen Worktree und Branch, ausgehend vom Branch des Laufs. Der Branch des Laufs gehört zu einer Sitzung namens **AFK run: <Projekt>**, die selbst nichts bearbeitet.
-- Ist ein Issue erledigt und geprüft, kommt es in den Branch des Laufs. Kam nichts dazwischen, rückt die App den Branch vor. Sonst führt eine Merge-Sitzung es zusammen, löst Konflikte auf und führt die Tests aus; die Karte sagt **Wartet auf den Merge**, dann **Wird in den Lauf zusammengeführt**.
+- Ist ein Issue erledigt und geprüft, kommt es in den Branch des Laufs. Kam nichts dazwischen, rückt die App den Branch vor. Sonst führt eine Merge-Sitzung es zusammen, löst Konflikte auf und führt die Tests aus, und die Prüfung des Projekts muss bestehen; die Karte sagt **Wartet auf den Merge**, dann **Wird in den Lauf zusammengeführt**.
 - Erst dann ist das Issue **Bereit für die QA**, und erst dann starten die Issues, die es blockiert hat. Seine Sitzung wird archiviert; das entfernt ihren Worktree und behält ihren Branch.
 - Der Dialog bietet `git merge *` mit den anderen Befehlen zum Erlauben an. Ohne das fragt die Merge-Sitzung und wartet auf der Karte des Issues.
 - Nach einem Fehler läuft der Lauf aus: Er startet nichts Neues, lässt die laufenden Issues fertig werden und zusammenführen, hält dann an und sagt, warum. **Stoppen** beendet ihn sofort, samt seinen Sitzungen.

@@ -134,6 +134,34 @@ await step("the palette", async () => {
   await until("the palette to close", () => !document.querySelector(".palette"), 4000);
 });
 
+// The project's check (HRN-024), set in the new-session form; then the login page's
+// session is let go on: its page fails the check, goes back to the agent and passes.
+await step("a check", async () => {
+  await place("sessions", 0);
+  const form = await until("the form", () => document.querySelector("main.main form"));
+  const project = all("select", form).find((s) => [...s.options].some((o) => o.value.endsWith("/webshop")));
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(project, [...project.options].find((o) => o.value.endsWith("/webshop")).value);
+  project.dispatchEvent(new Event("change", { bubbles: true }));
+  (await until("its check", () => form.querySelector(".project-check button.link"))).click();
+  const command = await until("the command", () => form.querySelector(".project-check input"));
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(command, "make test");
+  command.dispatchEvent(new Event("input", { bubbles: true }));
+  await sleep(100);
+  form.querySelector(".project-check button.primary").click();
+  await until("the check set", () => form.querySelector(".project-check p code")?.textContent === "make test");
+  openSession(shotTitles.login);
+  await until("the conversation", () => document.querySelector(".session-header h2")?.textContent === shotTitles.login);
+  await until("the check to pass", () => {
+    document.querySelector(".approval-buttons button.primary")?.click();
+    return document.querySelector(".check-card.check-passed");
+  }, 60000);
+  const [failed, passed] = [document.querySelector(".check-card.check-failed"), document.querySelector(".check-card.check-passed")];
+  failed.scrollIntoView({ block: "start" });
+  await settle();
+  const from = box(failed);
+  await shot("check", { ...from, h: box(passed).y + box(passed).h - from.y }, 12);
+});
+
 await step("the demo", async () => {
   await place("getting-started", 0);
   await until("its first request", () => document.querySelector(".approval-buttons"), 30000);

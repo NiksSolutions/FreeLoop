@@ -32,6 +32,26 @@ Met de muis naar een van de eigen berichten wijzen:
 
 Is de context voor 80% vol, dan vat **Context comprimeren** in de kop het gesprek samen, zodat elk bericht minder verstuurt.
 
+## Het werk controleren aan het eind van een beurt
+
+Een project kan een **controle** hebben: een opdracht die laat zien of het werk klopt, zoals `make test`. Sluit een agent een beurt af waarin bestanden zijn veranderd, dan voert Freeloop de controle zelf uit. „Klaar” is dan meer dan het woord van de agent. Het werkt bij elke agent hetzelfde.
+
+De controle wordt ingesteld in het formulier voor een nieuwe sessie van een vertrouwd project, met **Controle toevoegen…**:
+
+- **Opdracht** draait op de plek waar de opdrachten van de sessie draaien. Elke exitcode behalve 0 is een mislukking.
+- **Rondes** is hoe vaak een mislukking per verstuurd bericht teruggaat naar de agent: 3 keer, als er niets anders is ingevuld. Elke ronde is een beurt van de agent en kost evenveel. 0 toont alleen het resultaat.
+- **Minuten** is hoe lang de opdracht mag duren: 10, als er niets anders is ingevuld. Een controle die te lang duurt, wordt getoond en niet teruggestuurd.
+
+![Een controle die mislukte, terugging naar de agent en daarna slaagde](check)
+
+Het gesprek toont elke controle, hoe ze afliep en het eind van de uitvoer. Tot de controle voorbij is, geldt de sessie als bezig, en **Stoppen** beëindigt haar. Een beurt die geen bestand veranderde, mislukte of werd gestopt, heeft geen controle.
+
+Voor één sessie is ze uit te zetten in het tabblad **Instellingen** van het rechterpaneel: **Uitvoeren na elke beurt die bestanden veranderde** uitvinken.
+
+Een project kan een eigen controle meebrengen in `.freeloop/check.yaml`. Wat in Freeloop is ingesteld, gaat voor.
+
+> Een controle weet alleen wat de opdracht test. Ze merkt niet dat de agent een test heeft afgezwakt om haar te laten slagen; de review van een tweede agent leest de wijzigingen en kan het zien. En ze draait zonder te vragen, met de tests en buildbestanden zoals de agent ze heeft achtergelaten.
+
 ## Sessies gescheiden houden met worktrees
 
 **In een eigen Git-worktree en branch werken**, in het formulier voor een nieuwe sessie, geeft de sessie een eigen checkout, zodat sessies in één project niet dezelfde bestanden bewerken. Daarvoor moet het project vertrouwd zijn.

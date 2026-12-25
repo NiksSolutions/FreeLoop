@@ -50,13 +50,13 @@ In der Seitenleiste **Neue Sitzung** wählen, oder ⌘K drücken und dort auswä
 
 Ein Projektordner gilt als nicht vertrauenswürdig, bis etwas anderes festgelegt wird, denn ein Repository kann Dateien enthalten, die einen Agenten steuern. Bis dahin nutzen Sitzungen darin nur die globalen Einstellungen. Freeloop liest weder seine `AGENTS.md` oder `CLAUDE.md` noch seine `.freeloop/`-Einstellungen, führt seine Hooks nicht aus und führt darin kein `git status` aus.
 
-- Im Formular für neue Sitzungen listet **Diesem Ordner vertrauen?** die Hook-Befehle auf, die Vertrauen erlauben würde. **Diesem Projekt vertrauen** wählen oder ohne Vertrauen starten.
+- Im Formular für neue Sitzungen listet **Diesem Ordner vertrauen?** die Befehle auf, die Vertrauen erlauben würde: die Hooks des Projekts und seine Prüfung. **Diesem Projekt vertrauen** wählen oder ohne Vertrauen starten.
 - In einer laufenden Sitzung im Banner **Projekt vertrauen** wählen.
 - Um das Vertrauen zurückzunehmen, **Diesem Projekt nicht mehr vertrauen…** unter **Weitere Aktionen** (**⋯** in der Kopfzeile) oder in der Befehlspalette wählen.
 
 Die Arbeit in einem eigenen Worktree, der Umgehungsmodus, der Start aus einem GitHub-Issue und der Vergleich von Profilen setzen Vertrauen voraus.
 
-> Vertrauen schaltet Freigaben nicht ab: Der Agent fragt weiterhin, Verbotsregeln haben weiterhin Vorrang, und die `.freeloop/`-Dateien eines Projekts können Berechtigungen verschärfen, aber nie lockern. Vertrauen lässt jedoch die Hooks des Projekts laufen; daher nur Ordnern vertrauen, deren Inhalt bekannt ist.
+> Vertrauen schaltet Freigaben nicht ab: Der Agent fragt weiterhin, Verbotsregeln haben weiterhin Vorrang, und die `.freeloop/`-Dateien eines Projekts können Berechtigungen verschärfen, aber nie lockern. Vertrauen lässt jedoch die Hooks des Projekts und seine Prüfung laufen; daher nur Ordnern vertrauen, deren Inhalt bekannt ist.
 
 ## Wie es weitergeht
 

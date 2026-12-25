@@ -3322,7 +3322,7 @@ await step("the Board's rows collapse, a filter picks a project, and Done is cap
 
   // The filter lists the projects that have a row, and shows one or all.
   const filter = await until("the filter", () => document.querySelector(".board-filter select"), 4000);
-  check("the filter lists all projects and each one with a row", [...filter.options].map((o) => o.textContent).join("|") === "All projects|pile|workflow", [...filter.options].map((o) => o.textContent).join("|"));
+  check("the filter lists all projects and each one with a row", [...filter.options].map((o) => o.textContent).join("|") === "All projects|gate|pile|workflow", [...filter.options].map((o) => o.textContent).join("|"));
   setSelect(filter, [...filter.options].find((o) => o.textContent === "workflow").value);
   await until("one row", () => !rowOf("pile") && rowOf("workflow"), 4000);
   check("the filter shows one project's row", !rowOf("pile") && !!rowOf("workflow"));
@@ -3501,6 +3501,103 @@ await step("the Board adds an issue, and its panel edits, marks and deletes it",
   window.fetch = real;
   check("deleting asks first, then the card and its panel are gone", asked === 1 && !edited() && !panel(), `asked ${asked} times`);
   check("every change was committed", !rowOf("pile").querySelector(".board-lane-title").textContent.includes("not committed"), rowOf("pile").querySelector(".board-lane-title").textContent);
+});
+
+// HRN-024: a project with a check. The run's dialog offers the command the project already
+// has, and the one chosen becomes its check. The issue's agent marks it done with a wrong
+// answer (scripted.CheckMarker): the check fails, goes back to it and passes, and only then
+// is the issue reviewed and ready for QA.
+await step("an issue of a run is done once the project's check passes", async () => {
+  const setSelect = (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  named(".footer-links button", "Board").click();
+  const row = () => document.querySelector('.board-lane[aria-label="Backlog of gate"]');
+  const untrusted = await until("the untrusted row", () => document.querySelector('.board-lane-untrusted[aria-label="Backlog of gate"]'), 15000);
+  withText("button", "Trust project", untrusted).click();
+  await until("the project's row", () => row() && all(".board-col", row()).length === 4, 20000);
+  const card = () => all(".backlog-card", row() ?? document).find((c) => c.getAttribute("aria-label")?.startsWith("001:"));
+  const column = () => card()?.closest(".board-col")?.getAttribute("aria-label");
+
+  withText("button", "Run AFK issues…", row()).click();
+  const dialog = await until("the run's dialog", () => document.querySelector(".afk-dialog"), 8000);
+  const checkBox = await until("the check", () => dialog.querySelector(".afk-check"), 8000);
+  const choices = all("label", checkBox).map((l) => l.textContent);
+  check("the run's dialog offers the project's own command as its check, chosen by nobody yet", choices.join("|") === "No check: done is the agent's word|make test" && checkBox.querySelector("input:checked") === checkBox.querySelector("input"), checkBox.textContent);
+  withText("label", "make test", checkBox).querySelector("input").click();
+  for (const label of ["Profile for the issues", "Profile for the reviews"]) {
+    const select = all("label", dialog).find((l) => l.textContent.startsWith(label))?.querySelector("select");
+    if (select) setSelect(select, "afk-demo");
+  }
+  (await until("Start", () => { const b = withText("button", "Start the run", dialog); return b && !b.disabled && b; }, 8000)).click();
+  await until("the dialog closed", () => !document.querySelector(".afk-dialog"), 8000);
+  await until("the issue ready for QA", () => card()?.querySelector(".issue-mark-qa"), 120000).catch((e) => { throw new Error(`${e.message}: ${column()}: ${row()?.textContent.slice(0, 400)}`); });
+  check("the issue is ready for QA", column() === "In review", column());
+
+  // What went on in its session: marked done, checked, sent back, repaired, checked.
+  withText("button", "Open its session", card()).click();
+  await until("the issue's session", () => /AFK 001/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane().querySelector(".check-card.check-passed"), 10000);
+  const cards = all(".check-card", activePane()).map((c) => c.className.replace("check-card check-", ""));
+  check("its session shows the check that failed and the one that passed", cards.join(" ") === "failed passed", cards.join(" "));
+  named(".footer-links button", "Board").click();
+  await until("the card again", card, 8000);
+  withText("button", "QA done", card()).click();
+  await until("the issue in Done", () => column() === "Done", 15000);
+});
+
+// HRN-024: the same check after a turn of an ordinary session. The agent writes a wrong
+// answer (scripted.CheckPrompt); what the check printed goes back to it, and the next one
+// passes. All of it is in the conversation, and the session's settings can switch it off.
+await step("a session's failed check goes back to its agent, and the next one passes", async () => {
+  openSession("Check gate");
+  await until("the conversation", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check gate" && activePane().querySelector(".conversation"), 8000);
+  const pane = activePane();
+  const box = await until("the message box", () => pane.querySelector(".composer textarea"));
+  box.focus();
+  type(box, "[check] what is the answer?");
+  await sleep(80);
+  (await until("Send", () => { const b = pane.querySelector(".composer-send"); return b && !b.disabled && b; })).click();
+  const kinds = () => all(".check-card", pane).map((c) => c.className.replace("check-card check-", ""));
+  let failed = "";
+  let folded = "";
+  await until("the check to pass", () => {
+    pane.querySelector(".approval-buttons button.primary")?.click();
+    failed = pane.querySelector(".check-card.check-failed")?.textContent ?? failed;
+    const back = all(".msg-user details", pane).find((d) => d.querySelector("summary")?.textContent.includes("check"));
+    folded = back ? `${back.open ? "open" : "folded"} ${back.textContent}` : folded;
+    return kinds().at(-1) === "passed";
+  }, 60000).catch((e) => { throw new Error(`${e.message}: ${kinds().join(" ")}: ${pane.querySelector(".conversation")?.textContent.slice(-300)}`); });
+  check("a failed check says so, with its command, its exit code and what it printed", ["Check failed", "make test", "exit code 2", "answer.txt does not say 42"].every((s) => failed.includes(s)), failed);
+  check("and that it went back to the agent", failed.includes("Sent back to the agent, round 1 of 3."), failed);
+  check("what the agent got of it is folded in the conversation", folded.startsWith("folded") && folded.includes("this project has a check"), folded.slice(0, 200));
+  check("the next check passes, and there are no more", kinds().join(" ") === "failed passed", kinds().join(" "));
+  const order = [...pane.querySelectorAll(".check-card, .msg-user")].map((e) => (e.matches(".check-card") ? e.className.replace("check-card check-", "") : e.querySelector("details") ? "sent back" : "asked"));
+  check("they stand in the order they came", order.join(" > ") === "asked > failed > sent back > passed", order.join(" > "));
+
+  // The switch, for this session alone.
+  const panelButton = named(".session-actions button", "Panel", pane);
+  if (panelButton.getAttribute("aria-pressed") !== "true") panelButton.click();
+  (await until("the Settings tab", () => document.querySelector("#panel-tab-settings"), 8000)).click();
+  const part = await until("the check in the session's settings", () => document.querySelector(".session-check"), 8000);
+  const box2 = () => document.querySelector(".session-check input[type=checkbox]");
+  check("the session's settings name the check, on", part.textContent.includes("make test") && box2()?.checked, part.textContent);
+  box2().click();
+  await soon("it can be switched off for the session", () => box2() && !box2().checked);
+  box2().click();
+  await soon("and on again", () => box2()?.checked);
+  withText(".panel-tabs [role=tab]", "Approvals")?.click();
+
+  // The new-session form says which check the project has.
+  named(".sidebar header button", "New session").click();
+  const pick = await until("the form's project", () => [...document.querySelectorAll("main.main form label")].find((l) => l.firstChild?.textContent?.trim() === "Project")?.querySelector("select"), 8000);
+  const gate = [...pick.options].find((o) => /(^|\W)gate(\W|$)/.test(o.textContent));
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(pick, gate.value);
+  pick.dispatchEvent(new Event("change", { bubbles: true }));
+  const said = await until("its check", () => document.querySelector(".project-check")?.textContent.includes("make test") && document.querySelector(".project-check"), 8000).catch(() => null);
+  check("the new-session form names the project's check, set in Freeloop", !!said?.textContent.includes("set in Freeloop") && !!withText("button", "Edit…", said), document.querySelector(".project-check")?.textContent);
+  openSession("Check gate");
+  await until("the conversation again", () => activePane().querySelector(".conversation"), 8000);
 });
 
 await step("the Diff tab draws a trusted project's changed files", async () => {

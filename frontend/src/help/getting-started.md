@@ -50,13 +50,13 @@ Choose **New session** in the sidebar, or press ⌘K and pick it.
 
 A project folder is untrusted until you say otherwise, because a repository can hold files that steer an agent. Until then, sessions in it use your global settings only. Freeloop doesn't read its `AGENTS.md` or `CLAUDE.md` or its `.freeloop/` settings, run its hooks, or run `git status` in it.
 
-- In the new-session form, **Do you trust this folder?** lists the hook commands that trusting would allow. Choose **Trust this project**, or start without it.
+- In the new-session form, **Do you trust this folder?** lists the commands that trusting would allow: the project's hooks and its check. Choose **Trust this project**, or start without it.
 - In a running session, choose **Trust project** in the banner.
 - To take trust back, choose **Stop trusting this project…** in **More actions** (**⋯** in the header) or the command palette.
 
 Working in its own worktree, Bypass mode, starting from a GitHub issue and comparing profiles need trust.
 
-> Trust doesn't turn off approvals: the agent still asks, deny rules still win, and a project's `.freeloop/` files can tighten permissions but never loosen them. Trust does let the project's hooks run, so trust only folders whose contents you know.
+> Trust doesn't turn off approvals: the agent still asks, deny rules still win, and a project's `.freeloop/` files can tighten permissions but never loosen them. Trust does let the project's hooks and its check run, so trust only folders whose contents you know.
 
 ## Where to go next
 

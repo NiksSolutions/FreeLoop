@@ -167,6 +167,10 @@ YAML
   issue "$P/webshop" 2 "$(words "$lang" dark)" open human
   issue "$P/webshop" 3 "$(words "$lang" prices)" done afk
   git -C "$P/webshop" add . && git -C "$P/webshop" -c user.name=Freeloop -c user.email=help@example.com commit -q -m "Backlog"
+  # Its own command says whether every field of its pages has a label, for the project's
+  # check (HRN-024), which shots.js sets.
+  printf 'test:\n\t@! grep -Hn "<input" *.html | grep -v "<label" || { echo "FAIL: a field has no label"; exit 1; }\n\t@echo "ok: every field has a label"\n' > "$P/webshop/Makefile"
+  git -C "$P/webshop" add . && git -C "$P/webshop" -c user.name=Freeloop -c user.email=help@example.com commit -q -m "Check the pages"
   project "$P/api"
   project "$P/docs"
   readme=$("$APP" new "$P/docs" -title "$(words "$lang" readme)" -provider showcase -model claude-sonnet-5-5 -mode ask)

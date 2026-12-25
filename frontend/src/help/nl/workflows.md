@@ -69,7 +69,8 @@ In **In beoordeling** staat een issue op **Agent beoordeelt** zolang de tweede a
 - **Toestaan voor de sessies van deze run** laat die opdrachten zonder vragen draaien, alleen in de sessies van de run. Al het andere vraagt nog steeds en wacht in **Vraagt aandacht** op een antwoord.
 - De run doet één issue tegelijk, elk in een nieuwe sessie, in een eigen Git-worktree en branch. De eigen checkout blijft zoals hij is. Hij kan er ook meerdere tegelijk doen; zie hieronder.
 - Een issue is klaar als het bestand `status: done` zegt. Dan commit de run wat er over is en beoordeelt een tweede agent het, voordat het volgende issue begint.
-- De run stopt als er geen AFK-issue gereed is, bij het maximum, als een budget is bereikt of als een sessie eindigt zonder haar issue als klaar te markeren. **Pauzeren** en **Stoppen** staan op het Bord.
+- In een project met een **controle** (zie **Sessies en panelen**) is het issue pas klaar als ook die slaagt. Het dialoogvenster noemt de controle van het project, of biedt de eigen opdrachten van het project aan om uit te kiezen, zoals `make test`. Een mislukking gaat eerst terug naar de sessie van het issue; mislukt de controle na de laatste ronde nog steeds, dan is het issue weer open.
+- De run stopt als er geen AFK-issue gereed is, bij het maximum, als een budget is bereikt, als een sessie eindigt zonder haar issue als klaar te markeren, of als de controle van een issue blijft mislukken. **Pauzeren** en **Stoppen** staan op het Bord.
 
 > De backlog moet eerst gecommit zijn: de run start vanaf de laatste commit.
 
@@ -80,7 +81,7 @@ Een planning kan 's nachts een run starten: in **Instellingen → Planningen** o
 Staat **Issues tegelijk** in het dialoogvenster van de run boven 1, hoogstens op **Tegelijk** onder Instellingen → Workflows, dan werkt de run aan zoveel niet-geblokkeerde issues naast elkaar.
 
 - Elk issue krijgt een nieuwe eigen worktree en branch, vertrokken vanaf de branch van de run. De branch van de run hoort bij een sessie met de naam **AFK run: <project>**, die zelf geen werk doet.
-- Is een issue klaar en beoordeeld, dan komt het in de branch van de run. Kwam er niets tussen, dan zet de app de branch vooruit. Anders voegt een merge-sessie het samen, lost conflicten op en draait de tests; de kaart zegt **Wacht op de merge**, daarna **Wordt samengevoegd in de run**.
+- Is een issue klaar en beoordeeld, dan komt het in de branch van de run. Kwam er niets tussen, dan zet de app de branch vooruit. Anders voegt een merge-sessie het samen, lost conflicten op en draait de tests, en de controle van het project moet slagen; de kaart zegt **Wacht op de merge**, daarna **Wordt samengevoegd in de run**.
 - Pas dan is het issue **Klaar voor QA**, en pas dan starten de issues die het blokkeerde. De sessie wordt gearchiveerd; dat verwijdert haar worktree en behoudt haar branch.
 - Het dialoogvenster biedt `git merge *` aan om toe te staan, bij de andere opdrachten. Zonder dat vraagt de merge-sessie en wacht ze op de kaart van het issue.
 - Na een fout loopt de run af: hij start niets nieuws, laat de lopende issues afmaken en samenvoegen, stopt dan en zegt waarom. **Stoppen** beëindigt hem meteen, met zijn sessies.

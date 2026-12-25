@@ -204,6 +204,18 @@ git -C "$DATA/projects/pile" add .
 git -C "$DATA/projects/pile" -c user.name=check -c user.email=check@example.com commit -q -m "Seven finished issues"
 "$APP" new "$DATA/projects/pile" -title "Check pile" -provider demo -model scripted -mode ask >/dev/null
 
+# A project whose own command says whether its answer is right, for the project's check
+# (HRN-024), and an issue whose agent writes a wrong one first (scripted.CheckMarker).
+mkdir -p "$DATA/projects/gate/backlog/issues"
+git -C "$DATA/projects/gate" init -q
+printf 'test:\n\t@grep -q 42 answer.txt || { echo "answer.txt does not say 42"; exit 1; }\n\t@echo "answer.txt says 42"\n' > "$DATA/projects/gate/Makefile"
+printf -- '---\ntitle: The answer\nstatus: open\ntype: afk\nblockedBy: []\n---\n\n## What\nWrite the answer to answer.txt. Its first answer is wrong.\n' > "$DATA/projects/gate/backlog/issues/001-answer.md"
+git -C "$DATA/projects/gate" config user.name check
+git -C "$DATA/projects/gate" config user.email check@example.com
+git -C "$DATA/projects/gate" add .
+git -C "$DATA/projects/gate" commit -q -m "A question with one answer"
+"$APP" new "$DATA/projects/gate" -title "Check gate" -provider demo -model scripted -mode ask >/dev/null
+
 # "Check helpers" starts two helpers (HRN-023). It is made first, the oldest: an empty
 # pane offers the six sessions used last, and "Check beta" has to be among them.
 for name in helpers alpha beta menu full plan workflow; do

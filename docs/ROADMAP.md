@@ -734,6 +734,21 @@ A session's agent starts helpers that work for it in the background, steers them
 
 Not tried yet: a real Claude Code or Codex using the app's helper server (issue 144); Gemini CLI, OpenCode and Copilot are expected to ask twice for a helper, since their adapters mark nothing that tells the app's own tools apart.
 
+## The project's check (planned 2026-12-24, at the user's request)
+
+When an agent says it is done, Freeloop runs the project's own check, such as `make test`, and sends a failure back to the agent (HRN-024, `backlog/prds/check-at-the-end.md`, issues 163 to 171). Built on the branch `check-at-end` for 1.2.0:
+
+1. **A check after a turn that changed files.** *Built 2026-12-25 (issue 163).* `internal/engine/turncheck.go` over `internal/config/check.go`, the `turn_check` event, `ProjectCheck.tsx` in the new-session form and `src/turnCheck.ts` for the conversation.
+2. **A failure goes back to the agent, for up to three rounds.** *Built 2026-12-25 (issue 164).*
+3. **A project's own check, `.freeloop/check.yaml`.** *Built 2026-12-25 (issue 165).* It waits for approval when it changes, as worktree scripts do.
+4. **A switch for one session.** *Built 2026-12-25 (issue 166).* `SessionCheck.tsx` in the Settings tab.
+5. **An AFK issue is done once its check passes.** *Built 2026-12-25 (issue 167).* `internal/engine/afkcheck.go`; a merge into the run's branch has to pass too.
+6. **The run's dialog names the check, or offers one.** *Built 2026-12-25 (issue 168).* `AFKCheck.tsx`.
+7. **Helpers leave the check to their parent.** *Built 2026-12-25 (issue 169).*
+8. **The app check and the help.** *Built 2026-12-25 (issue 170).* Two app-check steps, a session whose check fails once and an AFK run whose issue needs its check; a section on the help's Sessions and panes page in the three languages.
+
+Not tried yet: a real model, and with it what the rounds cost (issue 171, for a person); an external agent other than the reference agent; the check on a Windows or a Linux desktop. Not in: writing tests for a project that has none, noticing a test weakened to pass, a check after every edit, a second model as the judge.
+
 ## Later (unscheduled)
 
 PRV-013, HRN-015, SKL-009, EXT-006, EXT-007, a native Windows sandbox (OQ-044), general work agents beyond coding, team features.

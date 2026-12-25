@@ -32,6 +32,26 @@ Auf eine der eigenen Nachrichten zeigen:
 
 Ist der Kontext zu 80 % voll, fasst **Kontext verdichten** im Kopf das Gespräch zusammen, damit jede Nachricht weniger sendet.
 
+## Die Arbeit am Ende einer Runde prüfen
+
+Ein Projekt kann eine **Prüfung** haben: einen Befehl, der zeigt, ob die Arbeit hält, etwa `make test`. Beendet ein Agent eine Runde, in der sich Dateien geändert haben, führt Freeloop die Prüfung selbst aus. „Fertig“ ist damit mehr als das Wort des Agenten. Das ist bei jedem Agenten gleich.
+
+Festgelegt wird sie im Formular für neue Sitzungen eines vertrauenswürdigen Projekts, mit **Prüfung hinzufügen…**:
+
+- **Befehl** läuft dort, wo auch die Befehle der Sitzung laufen. Jeder Exit-Code außer 0 ist ein Fehlschlag.
+- **Versuche** legt fest, wie oft ein Fehlschlag je gesendeter Nachricht an den Agenten zurückgeht: 3-mal, wenn nichts anderes eingetragen ist. Jeder Versuch ist eine Runde des Agenten und kostet so viel. 0 zeigt nur das Ergebnis.
+- **Minuten** legt fest, wie lange der Befehl dauern darf: 10, wenn nichts anderes eingetragen ist. Eine Prüfung, die zu lange dauert, wird angezeigt und nicht zurückgegeben.
+
+![Eine Prüfung, die fehlschlug, an den Agenten zurückging und dann bestand](check)
+
+Das Gespräch zeigt jede Prüfung, wie sie ausging und das Ende ihrer Ausgabe. Bis die Prüfung vorbei ist, gilt die Sitzung als beschäftigt, und **Stoppen** beendet sie. Eine Runde, die keine Datei geändert hat, fehlschlug oder angehalten wurde, hat keine Prüfung.
+
+Für eine einzelne Sitzung lässt sie sich im Tab **Einstellungen** des rechten Seitenbereichs ausschalten: **Nach jeder Runde ausführen, die Dateien geändert hat** abwählen.
+
+Ein Projekt kann seine eigene Prüfung in `.freeloop/check.yaml` mitbringen. Was in Freeloop festgelegt ist, hat Vorrang.
+
+> Eine Prüfung weiß nur, was ihr Befehl testet. Sie bemerkt keinen Test, den der Agent abgeschwächt hat, damit sie besteht; das Review eines zweiten Agenten liest die Änderungen und kann es sehen. Und sie läuft ohne Rückfrage, mit den Tests und Build-Dateien, wie der Agent sie hinterlassen hat.
+
 ## Sitzungen mit Worktrees trennen
 
 **In einem eigenen Git-Worktree und Branch arbeiten** im Formular für eine neue Sitzung gibt der Sitzung einen eigenen Checkout, damit Sitzungen im selben Projekt nicht dieselben Dateien bearbeiten. Dafür muss das Projekt vertrauenswürdig sein.

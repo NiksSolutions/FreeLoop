@@ -50,13 +50,13 @@ In de zijbalk **Nieuwe sessie** kiezen, of op ⌘K drukken en het daar kiezen.
 
 Een projectmap is niet vertrouwd tot anders wordt aangegeven, omdat een repository bestanden kan bevatten die een agent sturen. Tot dan gebruiken sessies erin alleen de globale instellingen. Freeloop leest de `AGENTS.md` of `CLAUDE.md` en de `.freeloop/`-instellingen ervan niet, voert de hooks ervan niet uit en voert er geen `git status` in uit.
 
-- In het formulier voor een nieuwe sessie somt **Deze map vertrouwen?** de hook-opdrachten op die vertrouwen zou toestaan. **Dit project vertrouwen** kiezen, of zonder vertrouwen starten.
+- In het formulier voor een nieuwe sessie somt **Deze map vertrouwen?** de opdrachten op die vertrouwen zou toestaan: de hooks van het project en zijn controle. **Dit project vertrouwen** kiezen, of zonder vertrouwen starten.
 - In een lopende sessie **Project vertrouwen** in de banner kiezen.
 - Om het vertrouwen in te trekken: **Dit project niet meer vertrouwen…** kiezen in **Meer acties** (**⋯** in de kopregel) of in het opdrachtenpalet.
 
 Werken in een eigen worktree, de omzeilmodus, starten vanuit een GitHub-issue en profielen vergelijken vereisen vertrouwen.
 
-> Vertrouwen zet goedkeuringen niet uit: de agent vraagt nog steeds, weigerregels gaan nog steeds voor, en de `.freeloop/`-bestanden van een project kunnen toestemmingen verscherpen maar nooit versoepelen. Vertrouwen laat wel de hooks van het project draaien, dus alleen mappen vertrouwen waarvan de inhoud bekend is.
+> Vertrouwen zet goedkeuringen niet uit: de agent vraagt nog steeds, weigerregels gaan nog steeds voor, en de `.freeloop/`-bestanden van een project kunnen toestemmingen verscherpen maar nooit versoepelen. Vertrouwen laat wel de hooks van het project en zijn controle draaien, dus alleen mappen vertrouwen waarvan de inhoud bekend is.
 
 ## Verder lezen
 

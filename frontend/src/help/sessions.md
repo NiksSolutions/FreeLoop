@@ -32,6 +32,26 @@ Point at one of your messages:
 
 When the context is 80% full, **Compact context** in the header summarises the conversation so each message sends less.
 
+## Check the work when a turn ends
+
+A project can have a **check**: a command that shows whether the work holds, such as `make test`. When an agent ends a turn in which files changed, Freeloop runs the check itself, so "done" is more than the agent's word. It is the same for every agent.
+
+Set it in the new-session form of a trusted project, with **Add a check…**:
+
+- **Command** runs where the session's own commands run. Any exit code but 0 is a failure.
+- **Rounds** is how often a failure goes back to the agent for each message you send: 3 times, unless you set another number. Each round is a turn of the agent and costs one. 0 only shows the result.
+- **Minutes** is how long the command may take: 10, unless you set another number. A check that runs out of time is shown and not sent back.
+
+![A check that failed, went back to the agent and passed](check)
+
+The conversation shows each check, how it ended and the end of what it printed. The session counts as working until the check is over, and **Stop** ends it. A turn that changed no file, failed or was stopped has no check.
+
+To switch it off for one session, open the right panel's **Settings** tab and untick **Run it after each turn that changed files**.
+
+A project can bring its own check in `.freeloop/check.yaml`. What you set in Freeloop comes first.
+
+> A check knows only what its command tests. It doesn't notice a test the agent weakened to make it pass; a second agent's review reads the changes and may see it. And it runs without asking, with the tests and build files as the agent left them.
+
 ## Keep sessions apart with worktrees
 
 **Work in its own git worktree and branch**, in the new-session form, gives the session its own checkout, so sessions in one project don't edit the same files. It needs a trusted project.

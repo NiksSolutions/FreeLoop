@@ -69,7 +69,8 @@ In **In review**, an issue is **Agent reviewing** while the second agent reads i
 - **Allow for this run's sessions** lets those commands run without asking, for the run's sessions only. Anything else still asks, and waits in **Needs attention** until you answer.
 - The run does one issue at a time, each in a fresh session, in a git worktree and branch of its own. Your checkout stays as it is. It can also do several at once; see below.
 - An issue is done when its file says `status: done`. Then the run commits what's left and a second agent reviews it, before the next issue starts.
-- It stops when no AFK issue is ready, at its cap, when a budget is reached, or when a session ends without marking its issue done. **Pause** and **Stop** are on the Board.
+- In a project with a **check** (see **Sessions and panes**), the issue is done only once the check passes too. The dialog names the project's check, or offers the project's own commands, such as `make test`, to choose one from. A failure goes back to the issue's session first; if the check still fails after the last round, the issue is open again.
+- It stops when no AFK issue is ready, at its cap, when a budget is reached, when a session ends without marking its issue done, or when an issue's check still fails. **Pause** and **Stop** are on the Board.
 
 > The backlog must be committed first: the run starts from the last commit.
 
@@ -80,7 +81,7 @@ A schedule can start a run overnight: in **Settings → Schedules**, choose **An
 Set **Issues at once** in the run's dialog above 1, up to **Sessions at once** in Settings → Workflows, and the run works on that many unblocked issues side by side.
 
 - Each issue gets a fresh worktree and branch of its own, started from the run's branch. The run's branch belongs to a session named **AFK run: <project>**, which does no work itself.
-- When an issue is done and reviewed, it joins the run's branch. If nothing else came in between, the app moves the branch forward. Otherwise a merge session merges it, resolves conflicts and runs the tests; the card says **Waiting to merge**, then **Merging into the run**.
+- When an issue is done and reviewed, it joins the run's branch. If nothing else came in between, the app moves the branch forward. Otherwise a merge session merges it, resolves conflicts and runs the tests, and the project's check has to pass; the card says **Waiting to merge**, then **Merging into the run**.
 - Only then is the issue **Ready for your QA**, and only then do the issues it blocked start. Its session is archived, which removes its worktree and keeps its branch.
 - The dialog offers `git merge *` to allow with the other commands. Without it, the merge session asks and waits on the issue's card.
 - After a failure the run winds down: it starts nothing new, lets the issues under way finish and merge, then stops and says why. **Stop** ends it at once, and its sessions with it.

@@ -62,6 +62,63 @@ func helpersStep(msgs []provider.Message) (Step, bool) {
 	return Step{Text: "Both helpers are done. They said:\n\n" + said}, true
 }
 
+// CheckPrompt starts a prompt that gets a file with a wrong answer in it, answer.txt, for
+// a project whose check looks for the right one (HRN-024). Told that the check failed, the
+// agent writes the right answer, so the next check passes. CheckMarker in an issue's text
+// makes the AFK session for it do the same.
+const (
+	CheckPrompt = "[check]"
+	CheckMarker = "Its first answer is wrong."
+)
+
+// answer is the file CheckPrompt is about, saying n. 42 is right.
+func answer(n string) Call {
+	return Call{Name: "write_file", Input: map[string]any{"path": "answer.txt", "content": "The answer is " + n + ".\n"}}
+}
+
+// checkStep plays an agent whose work fails its project's check once (HRN-024). In an AFK
+// run it commits the repair, as it did the work.
+func checkStep(msgs []provider.Message) (Step, bool) {
+	prompt, pos := lastPrompt(msgs)
+	var steps []Step
+	switch {
+	case strings.HasPrefix(prompt, CheckPrompt):
+		steps = []Step{{Text: "I'll write the answer down.", Calls: []Call{answer("41")}}, {Text: "Done: the answer is in answer.txt."}}
+	case strings.HasPrefix(prompt, "Note from Freeloop") && strings.Contains(prompt, "this project has a check") && strings.Contains(prompt, "answer.txt"):
+		steps = []Step{{Text: "The check is right: the answer is 42.", Calls: []Call{answer("42")}}}
+		if saidBefore(msgs, "# Workflow stage: afk") {
+			steps = append(steps,
+				Step{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git add -A"}}}},
+				Step{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git commit -q -m 'Correct the answer'"}}}})
+		}
+		steps = append(steps, Step{Text: "Corrected: answer.txt says 42 now."})
+	case strings.HasPrefix(prompt, "Note from Freeloop") && strings.Contains(prompt, "this project has a check") && strings.Contains(prompt, "login.html"):
+		// Showcase's login page, for the help's picture of a check.
+		steps = []Step{
+			{Text: "The check is right: neither field says what belongs in it. I'll give both a label.", Calls: []Call{{Name: "write_file", Input: map[string]any{
+				"path": "login.html", "content": "<form method=post action=/login>\n  <label>Name <input name=name></label>\n  <label>Password <input name=password type=password></label>\n  <button>Sign in</button>\n</form>\n",
+			}}}},
+			{Text: "Both fields have a label now."},
+		}
+	default:
+		return Step{}, false
+	}
+	if pos < len(steps) {
+		return steps[pos], true
+	}
+	return Step{Text: "Done."}, true
+}
+
+// saidBefore reports whether one of the messages starts with text.
+func saidBefore(msgs []provider.Message, text string) bool {
+	for _, m := range msgs {
+		if m.Role == provider.RoleUser && len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, text) {
+			return true
+		}
+	}
+	return false
+}
+
 // Step is one scripted model response.
 type Step struct {
 	Text  string
@@ -156,6 +213,9 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 		step = s
 	}
 	if s, ok := helpersStep(req.Messages); ok {
+		step = s
+	}
+	if s, ok := checkStep(req.Messages); ok {
 		step = s
 	}
 	input := inputTokens(req.Messages)
@@ -437,6 +497,9 @@ func workflowStep(msgs []provider.Message) (Step, bool) {
 	}
 	if strings.Contains(prompt, ShareMarker) {
 		steps[0].Calls = append(steps[0].Calls, Call{Name: "write_file", Input: map[string]any{"path": "work/shared.txt", "content": "Kept by " + id + ".\n"}})
+	}
+	if strings.Contains(prompt, CheckMarker) {
+		steps[0].Calls = append(steps[0].Calls, answer("41"))
 	}
 	if strings.Contains(prompt, askMarker) {
 		steps = append([]Step{{Text: "One question before I start.", Calls: []Call{{Name: "ask_user", Input: map[string]any{"questions": []map[string]any{
