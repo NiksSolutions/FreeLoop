@@ -151,6 +151,19 @@ func TestBackgroundedProcessesStop(t *testing.T) {
 		t.Error("the background process outlived its session")
 	}
 
+	// One that keeps the command's output open: the command ended all the same, as it says.
+	for code, command := range map[int]string{0: "sleep 60 & echo $!", 3: "sleep 60 & echo $!; exit 3"} {
+		res, err := l.Exec(context.Background(), ExecSpec{Command: command})
+		left := pidOf(res.Output)
+		if left != 0 {
+			t.Cleanup(func() { syscall.Kill(left, syscall.SIGKILL) })
+		}
+		if err != nil || res.ExitCode != code || left == 0 {
+			t.Errorf("%q: exit code %d, output %q, error %v", command, res.ExitCode, res.Output, err)
+		}
+	}
+	l.StopLingering()
+
 	// An agent that exits: its children go with it.
 	p, err := l.Spawn(context.Background(), SpawnSpec{Argv: []string{"sh", "-c", "sleep 60 >/dev/null 2>&1 & echo $!"}})
 	if err != nil {

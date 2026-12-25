@@ -259,7 +259,8 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	}
 	var exitErr *exec.ExitError
 	switch {
-	case waitErr == nil:
+	// The command ended well, and something it left running holds its output open.
+	case waitErr == nil, errors.Is(waitErr, exec.ErrWaitDelay):
 	case errors.As(waitErr, &exitErr):
 		res.ExitCode = exitErr.ExitCode()
 	default:
