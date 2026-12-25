@@ -166,7 +166,8 @@ test("a prompt, a turn's end, a permission request or question and a wait for a 
       e.type,
     );
   }
-  const still = [ev(1, "session_status", "c", { status: "idle" }), ev(1, "session_status", "c", { status: "queued" }), ev(1, "session_status", "c", { status: "archived" }), ev(1, "session_info_update", "c", { title: "T" }), ev(1, "stuck", "c")];
+  assert.equal(moves(ev(1, "turn_check", "c", { status: "passed" })), true);
+  const still = [ev(1, "turn_check", "c", { status: "running" }), ev(1, "session_status", "c", { status: "idle" }), ev(1, "session_status", "c", { status: "queued" }), ev(1, "session_status", "c", { status: "archived" }), ev(1, "session_info_update", "c", { title: "T" }), ev(1, "stuck", "c")];
   for (const e of [...streaming("c", 1), ...still]) {
     assert.equal(moves(e), false, `${e.type} ${JSON.stringify(e.data)}`);
   }

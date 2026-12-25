@@ -363,7 +363,7 @@ func defaultOption(pending []permission.Request, id string, deny bool) string {
 
 // prompt sends a message and prints the agent's reply as it streams, and
 // tool calls and requests waiting for the user as they come, until the
-// turn ends.
+// turn ends, and the project's check after it, when it has one.
 func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 	// The reply starts after the session's last event, which may be pages away: the
 	// app gives at most engine.MaxEventsPage at a time.
@@ -381,6 +381,7 @@ func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 	if err := c.Call("sessions.prompt", map[string]any{"id": sid, "text": text}, nil); err != nil {
 		return err
 	}
+	stop := ""
 	for deadline := time.Now().Add(time.Hour); time.Now().Before(deadline); {
 		var evs []event.Event
 		if err := c.Call("sessions.wait", map[string]any{"id": sid, "after": after, "timeoutMs": 30000}, &evs); err != nil {
@@ -403,14 +404,35 @@ func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 				fmt.Fprintf(out, "\n[error: %s]\n", oneLine(fmt.Sprint(d["message"])))
 			case event.TurnEnded:
 				fmt.Fprintln(out)
-				if r, _ := d["stopReason"].(string); r != "" && r != "end_turn" {
-					return fmt.Errorf("the turn ended: %s", r)
+				stop, _ = d["stopReason"].(string)
+				// The project's check follows (HRN-024): the session is not done yet.
+				if checking, _ := d["checking"].(bool); !checking {
+					return endedTurn(stop)
 				}
-				return nil
+			case event.TurnCheck:
+				var c event.TurnCheckData
+				json.Unmarshal(ev.Data, &c)
+				switch c.Status {
+				case event.CheckRunning:
+					fmt.Fprintf(out, "[check: %s]\n", oneLine(c.Command))
+				case event.CheckPassed, event.CheckUnchanged:
+					return endedTurn(stop)
+				default:
+					fmt.Fprint(out, c.Output)
+					return fmt.Errorf("the check did not pass: %s", c.Status)
+				}
 			}
 		}
 	}
 	return fmt.Errorf("gave up waiting for the turn to end")
+}
+
+// endedTurn is what a turn that ended for a reason makes of the command.
+func endedTurn(stop string) error {
+	if stop != "" && stop != "end_turn" {
+		return fmt.Errorf("the turn ended: %s", stop)
+	}
+	return nil
 }
 
 // optimizerHookLimit keeps a slow answer from holding up the agent's command.

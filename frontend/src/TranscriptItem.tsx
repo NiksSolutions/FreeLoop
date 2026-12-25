@@ -4,6 +4,7 @@ import { visibleCommand } from "./a11y.ts";
 // list over the message box. Taken out of SessionView.tsx, which lays them out.
 import { Browser, Clipboard } from "@wailsio/runtime";
 import { memo, useState } from "react";
+import { duration } from "./activity.ts";
 import { EngineService, modeName } from "./api.ts";
 import { phoneName, type Item } from "./transcript.ts";
 import AttachedImages from "./AttachedImages.tsx";
@@ -172,6 +173,8 @@ function ItemBody({
       return <div className={item.warn ? "turn-end turn-end-warn" : "turn-end"}>{item.message}</div>;
     case "setup":
       return <SetupCard sid={sid} item={item} onError={onError} />;
+    case "check":
+      return <CheckCard item={item} />;
     case "pull_request": {
       const title = item.url.startsWith("https://") ? (
         <a
@@ -315,6 +318,42 @@ function SetupCard({ sid, item, onError }: { sid: string; item: Extract<Item, { 
             {t("session.setup.skip")}
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+// What a check's card says, by how the check stands.
+const CHECK_TITLES: Record<string, PlainKey> = {
+  running: "session.check.running",
+  passed: "session.check.passed",
+  failed: "session.check.failed",
+  timeout: "session.check.timeout",
+  error: "session.check.error",
+  stopped: "session.check.stopped",
+  interrupted: "session.check.interrupted",
+};
+
+// CheckCard shows the project's check after a turn (HRN-024): the command, how it ended
+// and the end of its output, open when it did not pass.
+function CheckCard({ item }: { item: Extract<Item, { kind: "check" }> }) {
+  const bad = item.status === "failed" || item.status === "timeout" || item.status === "error";
+  const facts = [item.exitCode && item.exitCode > 0 ? t("session.check.exitCode", { code: item.exitCode }) : "", item.durationMs > 0 ? duration(item.durationMs) : ""].filter(Boolean);
+  return (
+    <div className={`check-card check-${bad ? "failed" : item.status}`} role={bad ? "alert" : undefined}>
+      <div>
+        <strong>{t(CHECK_TITLES[item.status] ?? "session.check.failed")}</strong>
+        {facts.length > 0 && <span className="muted"> · {facts.join(" · ")}</span>}
+      </div>
+      <div className="muted">
+        <code>{visibleCommand(item.command)}</code>
+      </div>
+      {item.error && <div className="error-text">{item.error}</div>}
+      {item.output && (
+        <details open={bad}>
+          <summary className="muted">{t("session.setup.output")}</summary>
+          <pre className="setup-output">{item.output}</pre>
+        </details>
       )}
     </div>
   );

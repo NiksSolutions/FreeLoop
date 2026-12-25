@@ -96,7 +96,14 @@ type runtime struct {
 	// follows the message.
 	starting bool
 	stopWhy  string
-	cancel   context.CancelFunc
+	// check is the project's check the turn that just ended is held for, until its
+	// outcome is recorded (HRN-024, turncheck.go); guarded by mu.
+	check *config.Check
+	// turnBase is the checkpoint the turn began from, "" without one, and turnBegan
+	// when it began. Only the turn running reads or writes them.
+	turnBase  string
+	turnBegan time.Time
+	cancel    context.CancelFunc
 	// closeEgress stops the session's proxy to its listed hosts (ENV-010).
 	closeEgress func()
 	// handoff goes with the session's first prompt (HRN-012).
@@ -396,6 +403,10 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 				// An agent's own commands, listed with the profile's.
 				data = withAgentCommands(r.advertised, data)
 			}
+			data, held := e.holdForCheck(r, typ, data)
+			if held {
+				return
+			}
 			e.emit(sid, typ, data)
 			e.toolHooks(r, typ, data)
 			if changesFiles(typ, data) {
@@ -519,7 +530,7 @@ func (e *Engine) takeMode(ctx context.Context, sid string, hs harness.Session) e
 }
 
 // changesFiles reports events after which the checkout may have changed: a
-// finished tool call or a finished turn.
+// finished tool call or a finished turn. A check that ran is refreshed after on its own.
 func changesFiles(typ event.Type, data any) bool {
 	if typ == event.TurnEnded {
 		return true
@@ -750,6 +761,8 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 			if err = e.promptSafely(r, ctx, p); err != nil {
 				log.Printf("engine: prompt: %s", e.redactText(err.Error()))
 			}
+			// The session stays busy through its check: messages wait, and Stop stops it.
+			e.checkTurn(ctx, r, err == nil)
 		}
 		r.mu.Lock()
 		r.cancel()
@@ -878,7 +891,11 @@ func (e *Engine) release(r *runtime) {
 // Cancel stops a session's running turn and drops its queued prompts; the
 // user asked for it.
 func (e *Engine) Cancel(sid string) error {
-	e.stopTurn(sid, "You stopped the turn.")
+	why := "You stopped the turn."
+	if e.checking(sid) {
+		why = "You stopped the check."
+	}
+	e.stopTurn(sid, why)
 	return nil
 }
 
@@ -1160,6 +1177,10 @@ func (e *Engine) recover(ctx context.Context) {
 		if tail.inTurn {
 			e.emit(ses.ID, event.TurnEnded, event.TurnEndedData{StopReason: string(harness.StopCancelled)})
 		}
+		// The turn had ended and its check had not (HRN-024).
+		if tail.checking {
+			e.emit(ses.ID, event.TurnCheck, event.TurnCheckData{Status: event.CheckInterrupted, Command: tail.check})
+		}
 		// An archived session stays archived.
 		status := session.StatusIdle
 		if ses.Status == session.StatusArchived {
@@ -1176,13 +1197,16 @@ func busy(s session.Status) bool {
 
 // transcriptTail is what the end of a transcript says about its last turn: whether
 // it is still open, which of its permission requests are undecided (requestId to
-// toolCallId), which of its tool calls never finished, oldest first, and whether the
-// last status recorded is busy, or was lost after the turn ended.
+// toolCallId), which of its tool calls never finished, oldest first, whether the
+// last status recorded is busy, or was lost after the turn ended, and whether the check
+// after it was still to come or running, with its command once it had begun.
 type transcriptTail struct {
-	inTurn  bool
-	busy    bool
-	open    map[string]string
-	running []string
+	inTurn   bool
+	busy     bool
+	open     map[string]string
+	running  []string
+	checking bool
+	check    string
 }
 
 // readTail reads a transcript from its end only as far as the answer needs: back to
@@ -1193,14 +1217,22 @@ func (e *Engine) readTail(ctx context.Context, sid string) (transcriptTail, erro
 	decided := map[string]bool{}
 	finished := map[string]bool{}
 	var running []string
-	status := false
+	status, checked := false, false
 	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
 		var d struct {
 			Status     string `json:"status"`
 			RequestID  string `json:"requestId"`
 			ToolCallID string `json:"toolCallId"`
+			Command    string `json:"command"`
+			Checking   bool   `json:"checking"`
 		}
 		switch ev.Type {
+		case event.TurnCheck:
+			if json.Unmarshal(ev.Data, &d); d.Status == event.CheckRunning {
+				tail.check = d.Command
+			} else {
+				checked = true
+			}
 		case event.SessionStatus:
 			if status {
 				return false
@@ -1235,6 +1267,8 @@ func (e *Engine) readTail(ctx context.Context, sid string) (transcriptTail, erro
 		case event.TurnEnded:
 			// Every turn's end is followed by a status; one missing was lost.
 			tail.busy = tail.busy || !status
+			json.Unmarshal(ev.Data, &d)
+			tail.checking = d.Checking && !checked
 			return true
 		case event.SessionImported:
 			// What came before is the imported history, which holds no turn of

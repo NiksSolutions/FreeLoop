@@ -27,8 +27,10 @@ type Notice struct {
 	// error says, as given.
 	Session string `json:"session,omitempty"`
 	Detail  string `json:"detail,omitempty"`
-	// StopReason is a finished turn's.
+	// StopReason is a finished turn's, and Check how the project's check after it ended,
+	// a TurnCheckData status, when one ran (HRN-024).
 	StopReason string `json:"stopReason,omitempty"`
+	Check      string `json:"check,omitempty"`
 	// Budget is the budget a budget notice is about.
 	Budget *BudgetState `json:"budget,omitempty"`
 }
@@ -40,10 +42,20 @@ var finishedLabel = map[string]string{
 	"refusal":    "The model declined the request",
 }
 
+// checkLabel says how a check ended, for a notice; one the user stopped, or that the app
+// quitting cut off, is no news.
+var checkLabel = map[string]string{
+	event.CheckPassed:    "The check passed.",
+	event.CheckFailed:    "The check failed.",
+	event.CheckTimeout:   "The check ran out of time.",
+	event.CheckError:     "The check could not start.",
+	event.CheckUnchanged: "",
+}
+
 // noticeFor returns the notice ev calls for, if any. Notifications turned
 // off in config.yaml and muted projects get none.
 func (e *Engine) noticeFor(ctx context.Context, ev event.Event) (Notice, bool) {
-	var kind, body, reason string
+	var kind, body, reason, check string
 	switch ev.Type {
 	case event.PermissionRequested:
 		var d struct{ Title, Command string }
@@ -60,10 +72,27 @@ func (e *Engine) noticeFor(ctx context.Context, ev event.Event) (Notice, bool) {
 		var d event.TurnEndedData
 		json.Unmarshal(ev.Data, &d)
 		label, ok := finishedLabel[d.StopReason]
-		if !ok {
-			return Notice{}, false // cancelled by the user, or an error noticed already
+		if !ok || d.Checking {
+			// Cancelled by the user, an error noticed already, or not over: the check's
+			// end is the notice.
+			return Notice{}, false
 		}
 		kind, body, reason = "finished", label, d.StopReason
+	case event.TurnCheck:
+		var d event.TurnCheckData
+		json.Unmarshal(ev.Data, &d)
+		says, over := checkLabel[d.Status]
+		if !over {
+			return Notice{}, false
+		}
+		var turn event.TurnEndedData
+		e.store.ScanBack(ctx, ev.SID, func(ev event.Event) bool {
+			return ev.Type == event.TurnEnded && json.Unmarshal(ev.Data, &turn) == nil
+		})
+		kind, body, reason = "finished", finishedLabel[turn.StopReason], turn.StopReason
+		if says != "" {
+			body, check = body+". "+says, d.Status
+		}
 	default:
 		return Notice{}, false
 	}
@@ -86,7 +115,7 @@ func (e *Engine) noticeFor(ctx context.Context, ev event.Event) (Notice, bool) {
 	return Notice{
 		SessionID: ses.ID, ProjectID: ses.ProjectID, Kind: kind,
 		Title: title + ": " + ses.Title, Body: truncate(strings.TrimSpace(body), 200),
-		Session: ses.Title, Detail: detail, StopReason: reason,
+		Session: ses.Title, Detail: detail, StopReason: reason, Check: check,
 	}, true
 }
 

@@ -31,12 +31,13 @@ type ActivityEvent = { seq: number; ts: string; type: string; data?: unknown };
 const THINKING: PlainKey = "status.activity.thinking";
 const WRITING: PlainKey = "status.activity.writing";
 const TOOL_CALL: PlainKey = "status.activity.toolCall";
-const OWN_WORDS: readonly string[] = [THINKING, WRITING, TOOL_CALL];
+const CHECKING: PlainKey = "status.activity.checking";
+const OWN_WORDS: readonly string[] = [THINKING, WRITING, TOOL_CALL, CHECKING];
 
 // foldActivity takes one event. Replayed events are older than what it has seen.
 export function foldActivity(a: Activity, ev: ActivityEvent): Activity {
   if (ev.seq <= a.seq) return a;
-  const d = (ev.data ?? {}) as { contextTokens?: number; contextWindow?: number; afterTokens?: number; status?: string; toolCallId?: string; title?: string; tool?: string; requestId?: string; command?: string; stopReason?: string; dirty?: number };
+  const d = (ev.data ?? {}) as { contextTokens?: number; contextWindow?: number; afterTokens?: number; status?: string; toolCallId?: string; title?: string; tool?: string; requestId?: string; command?: string; stopReason?: string; checking?: boolean; dirty?: number };
   const next = { ...a, seq: ev.seq };
   switch (ev.type) {
     case "turn_started":
@@ -56,7 +57,11 @@ export function foldActivity(a: Activity, ev: ActivityEvent): Activity {
       return { ...next, waiting: [...a.waiting, { requestId: d.requestId ?? "", what: d.command || a.tools[d.toolCallId ?? ""] || d.title || "" }] };
     case "permission_decided":
       return { ...next, waiting: a.waiting.filter((w) => w.requestId !== d.requestId) };
+    case "turn_check":
+      return d.status === "running" ? { ...next, doing: CHECKING } : { ...next, doing: "", finishedAt: ev.ts };
     case "turn_ended":
+      // The project's check follows (HRN-024): the session is still at work.
+      if (d.checking) return { ...next, doing: CHECKING, waiting: [], stopReason: d.stopReason ?? "" };
       return { ...next, doing: "", waiting: [], finishedAt: ev.ts, stopReason: d.stopReason ?? "" };
     case "git_state":
       return { ...next, changed: d.dirty ?? 0 };

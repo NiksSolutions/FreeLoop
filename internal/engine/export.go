@@ -203,6 +203,13 @@ func renderMarkdown(ses session.Session, events []event.Event) string {
 				blocks = append(blocks, mdBlock{text: "*Turn ended: " + stop + "*"})
 			}
 			blocks = append(blocks, mdBlock{text: "---"})
+		case event.TurnCheck:
+			var c event.TurnCheckData
+			json.Unmarshal(ev.Data, &c)
+			if s := exportCheck(c); s != "" {
+				flush()
+				blocks = append(blocks, mdBlock{text: s})
+			}
 		case event.CompactionUpdate:
 			if str("status") == "completed" {
 				note("Context compacted (" + str("reason") + ").")

@@ -94,6 +94,9 @@ const (
 	// FoldersChanged sets the folders the user added to a session (ENV-011). Only the
 	// engine's AddFolder and RemoveFolder write it.
 	FoldersChanged Type = "folders_changed"
+	// TurnCheck reports the project's check after a turn (HRN-024): it runs, then how
+	// it ended.
+	TurnCheck Type = "turn_check"
 )
 
 // ACPTypes lists the variants that come from ACP, in schema order.
@@ -109,7 +112,7 @@ var FreeloopTypes = []Type{
 	GitState, ModelChanged, EnvHealth, HookRan, Error, HistoryMessage, Checkpoint, Rewind, Handoff,
 	PullRequest, TagsChanged, WorktreeSetup, OptimizerChanged, EffortChanged, SessionRuleChanged, SessionImported,
 	LimitUpdate, ModeRefused, Stuck, HandedOff, StuckDismissed, ModelContext, WorkflowChanged, WorkflowStage, Helper,
-	FoldersChanged,
+	FoldersChanged, TurnCheck,
 }
 
 // AllTypes returns every known variant.
@@ -278,6 +281,39 @@ type CurrentModeData struct {
 // TurnEndedData is the payload of turn_ended.
 type TurnEndedData struct {
 	StopReason string `json:"stopReason"`
+	// Checking says the project's check follows (HRN-024): the session is still at work,
+	// and a turn_check event that is not running, then an idle status, end it.
+	Checking bool `json:"checking,omitempty"`
+}
+
+// How a project's check stands (TurnCheckData.Status).
+const (
+	CheckRunning = "running"
+	CheckPassed  = "passed"
+	// CheckFailed is any exit code but 0.
+	CheckFailed = "failed"
+	// CheckTimeout ran out of time, and CheckError could not start.
+	CheckTimeout = "timeout"
+	CheckError   = "error"
+	// CheckStopped was stopped by the user, or with the session; CheckInterrupted was
+	// cut off by the app quitting.
+	CheckStopped     = "stopped"
+	CheckInterrupted = "interrupted"
+	// CheckUnchanged did not run, since the turn changed no file.
+	CheckUnchanged = "unchanged"
+)
+
+// TurnCheckData is the payload of turn_check (HRN-024).
+type TurnCheckData struct {
+	Status  string `json:"status"`
+	Command string `json:"command"`
+	// ExitCode is set once the command ended by itself: 0 passed, -1 was killed.
+	ExitCode   *int  `json:"exitCode,omitempty"`
+	DurationMs int64 `json:"durationMs,omitempty"`
+	// Output is the end of what the command printed.
+	Output string `json:"output,omitempty"`
+	// Error is why the command could not start.
+	Error string `json:"error,omitempty"`
 }
 
 // CheckpointData is the payload of checkpoint: the snapshot of the

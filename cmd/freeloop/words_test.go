@@ -16,6 +16,7 @@ func TestNoticesInTheInterfaceLanguage(t *testing.T) {
 	approval := engine.Notice{Kind: "approval", Title: "Approval needed: Fix login", Body: "git push", Session: "Fix login", Detail: "git push"}
 	failed := engine.Notice{Kind: "error", Title: "Session failed: Fix login", Body: "provider: 529 overloaded", Session: "Fix login", Detail: "provider: 529 overloaded"}
 	finished := engine.Notice{Kind: "finished", Title: "Session finished: Fix login", Body: "Stopped at the turn limit", Session: "Fix login", StopReason: "max_turns"}
+	checked := engine.Notice{Kind: "finished", Title: "Session finished: Fix login", Body: "Finished. The check failed.", Session: "Fix login", StopReason: "end_turn", Check: "failed"}
 	warning := engine.Notice{Kind: "budget", Title: "Budget nearly spent", Body: "…", Budget: &engine.BudgetState{
 		Budget: config.Budget{Period: config.BudgetDay, Amount: 1250}, Spent: 1100, Level: engine.BudgetWarning}}
 	reached := engine.Notice{Kind: "budget", Title: "Budget reached", Body: "…", Budget: &engine.BudgetState{
@@ -33,6 +34,9 @@ func TestNoticesInTheInterfaceLanguage(t *testing.T) {
 		{finished, "en", "Session finished: Fix login", "Stopped at the turn limit"},
 		{finished, "de", "Sitzung beendet: Fix login", "Angehalten: Rundenlimit erreicht"},
 		{finished, "nl", "Sessie klaar: Fix login", "Gestopt: beurtlimiet bereikt"},
+		{checked, "en", "Session finished: Fix login", "Finished. The check failed."},
+		{checked, "de", "Sitzung beendet: Fix login", "Fertig. Die Prüfung ist fehlgeschlagen."},
+		{checked, "nl", "Sessie klaar: Fix login", "Klaar. De controle is mislukt."},
 		{warning, "en", "Budget nearly spent", "The daily budget of $1,250.00: $1,100.00 spent so far, 88%."},
 		{warning, "de", "Kostenrahmen fast ausgeschöpft", "Der tägliche Kostenrahmen von 1.250,00 $: bisher 1.100,00 $ ausgegeben, 88 %."},
 		{warning, "nl", "Budget bijna op", "Het dagbudget van $ 1.250,00: tot nu toe $ 1.100,00 uitgegeven, 88%."},

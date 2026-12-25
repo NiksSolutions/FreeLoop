@@ -7,9 +7,15 @@ export const UNREAD_KEY = "freeloop.unread";
 // A turn the user stopped, or one that failed and shows as an error, is not news.
 const NOT_NEWS = new Set(["cancelled", "error"]);
 
+// A turn a project's check follows is finished when the check is over (HRN-024), unless
+// that was the user's stop or the app quitting.
+const CHECK_NOT_NEWS = new Set(["running", "stopped", "interrupted"]);
+
 export function finishedTurn(ev: { type: string; data?: unknown }): boolean {
-  if (ev.type !== "turn_ended") return false;
-  return !NOT_NEWS.has((ev.data as { stopReason?: string } | undefined)?.stopReason ?? "");
+  const d = (ev.data ?? {}) as { stopReason?: string; checking?: boolean; status?: string };
+  if (ev.type === "turn_check") return !CHECK_NOT_NEWS.has(d.status ?? "");
+  if (ev.type !== "turn_ended" || d.checking) return false;
+  return !NOT_NEWS.has(d.stopReason ?? "");
 }
 
 // onScreen is the sessions the user can see now: none when the window is not in

@@ -259,3 +259,80 @@ func TestAgentTextStaysOnItsRow(t *testing.T) {
 		t.Errorf("an error's message began a row: %q", out.String())
 	}
 }
+
+// HRN-024: `freeloop prompt` waits for the project's check, says how it ended, and fails
+// when it did not pass.
+func TestPromptWaitsForTheCheck(t *testing.T) {
+	ev := func(seq int64, typ event.Type, data string) event.Event {
+		return event.Event{V: 1, Seq: seq, SID: "ses", Type: typ, Data: []byte(data)}
+	}
+	ended := ev(1, event.TurnEnded, `{"stopReason":"end_turn","checking":true}`)
+	running := ev(2, event.TurnCheck, `{"status":"running","command":"make test"}`)
+	for name, c := range map[string]struct {
+		events     []event.Event
+		fails      bool
+		says, last string
+	}{
+		"passed":    {[]event.Event{ended, running, ev(3, event.TurnCheck, `{"status":"passed","command":"make test","exitCode":0}`)}, false, "[check: make test]", ""},
+		"unchanged": {[]event.Event{ended, ev(2, event.TurnCheck, `{"status":"unchanged","command":"make test"}`)}, false, "", ""},
+		"failed":    {[]event.Event{ended, running, ev(3, event.TurnCheck, `{"status":"failed","command":"make test","exitCode":1,"output":"--- FAIL"}`)}, true, "--- FAIL", "failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, err := os.MkdirTemp("", "chk")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.RemoveAll(dir)
+			sock := filepath.Join(dir, "s")
+			l, err := net.Listen("unix", sock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.Close()
+			go func() {
+				conn, err := l.Accept()
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				dec := json.NewDecoder(conn)
+				for {
+					var req struct {
+						ID     int    `json:"id"`
+						Method string `json:"method"`
+						Params struct {
+							After int64 `json:"after"`
+						} `json:"params"`
+					}
+					if dec.Decode(&req) != nil {
+						return
+					}
+					var result any = struct{}{}
+					switch req.Method {
+					case "sessions.events":
+						result = []event.Event{}
+					case "sessions.wait":
+						// One at a time, as they come while the check runs.
+						evs := []event.Event{}
+						if int(req.Params.After) < len(c.events) {
+							evs = c.events[req.Params.After : req.Params.After+1]
+						}
+						result = evs
+					}
+					b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+					conn.Write(append(b, '\n'))
+				}
+			}()
+			rc, err := rpc.Dial(sock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rc.Close()
+			var out strings.Builder
+			err = prompt(rc, "ses", "hello", &out)
+			if (err != nil) != c.fails || (c.fails && !strings.Contains(err.Error(), c.last)) || !strings.Contains(out.String(), c.says) {
+				t.Errorf("printed %q, error %v", out.String(), err)
+			}
+		})
+	}
+}

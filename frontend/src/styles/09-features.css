@@ -1386,6 +1386,28 @@
   border-radius: var(--r-sm);
 }
 
+/* The project's check after a turn (HRN-024). */
+.check-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: calc(13rem / 14);
+}
+
+.check-running {
+  border-color: var(--accent);
+}
+
+.check-failed {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
 .worktree-scripts {
   margin: 4px 0 2px 24px;
   font-size: calc(12.5rem / 14);

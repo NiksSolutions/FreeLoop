@@ -488,6 +488,7 @@ export const en = {
   "status.activity.thinking": "Thinking",
   "status.activity.writing": "Writing",
   "status.activity.toolCall": "Tool call",
+  "status.activity.checking": "Running the check",
   "status.activity.needsYou": "Needs you: {what}",
   "status.activity.queued": "Waiting for a slot",
   "status.activity.working": "Working",
@@ -1057,6 +1058,15 @@ export const en = {
   "session.setup.output": "Output",
   "session.setup.retry": "Retry",
   "session.setup.skip": "Start anyway",
+  // The project's check after a turn (HRN-024).
+  "session.check.running": "Running the check…",
+  "session.check.passed": "Check passed",
+  "session.check.failed": "Check failed",
+  "session.check.timeout": "The check ran out of time",
+  "session.check.error": "The check could not start",
+  "session.check.stopped": "Check stopped",
+  "session.check.interrupted": "The check was cut off when Freeloop quit",
+  "session.check.exitCode": "exit code {code}",
   // The agent's to-do list, folded to one line.
   "session.todo": "To-do · {done} of {total} done",
 
@@ -3069,6 +3079,15 @@ export const en = {
   "worktreeScripts.waiting": "The scripts in {file} changed since they were approved, so none of their commands run and nothing is copied until they are approved in Settings → Permissions.",
   "worktreeScripts.copy": "Copy from the main checkout",
   "worktreeScripts.copyHint": "(one path a line, such as .env)",
+
+  // A project's check under the new-session form (ProjectCheck.tsx, HRN-024).
+  "projectCheck.label": "Check",
+  "projectCheck.none": "No check: a session is done when its agent says so.",
+  "projectCheck.add": "Add a check…",
+  "projectCheck.edit": "Edit…",
+  "projectCheck.intro": "A command that shows whether the work holds, such as make test. Freeloop runs it whenever an agent ends a turn in which files changed, where the session's own commands run, and shows in the conversation whether it passed. Leave it empty for no check.",
+  "projectCheck.command": "Command",
+  "projectCheck.commandHint": "(any exit code but 0 is a failure)",
 
   // A line of the form's variables or headers that is not a pair; {line} is the line.
   "mcp.notPair.env": '"{line}" is not name=value',

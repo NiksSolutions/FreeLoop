@@ -159,6 +159,28 @@ func (s *Store) SetProjectScripts(ctx context.Context, id, scripts string) error
 	return nil
 }
 
+// ProjectCheck returns the check set in the app for a project, as JSON, or "" (HRN-024).
+func (s *Store) ProjectCheck(ctx context.Context, id string) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT turn_check FROM projects WHERE id = ?`, id).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrProjectNotFound
+	}
+	return v, err
+}
+
+// SetProjectCheck records a project's check, as JSON.
+func (s *Store) SetProjectCheck(ctx context.Context, id, check string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE projects SET turn_check = ? WHERE id = ?`, check, id)
+	if err != nil {
+		return fmt.Errorf("store: project check: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrProjectNotFound
+	}
+	return nil
+}
+
 // PortBases returns the port blocks of the sessions that are not archived.
 func (s *Store) PortBases(ctx context.Context) ([]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT port_base FROM sessions WHERE port_base > 0 AND status != 'archived'`)

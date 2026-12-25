@@ -105,20 +105,45 @@ func (e *Engine) snapshot(ctx context.Context, host *environment.Local, sid, mes
 			return "", err
 		}
 	}
+	if err := e.stageFolder(ctx, host, sid); err != nil {
+		return "", err
+	}
+	if _, err := e.shadowGit(ctx, host, sid, 30*time.Second, "commit", "-q", "--allow-empty", "--no-verify", "-m", message); err != nil {
+		return "", err
+	}
+	return e.shadowGit(ctx, host, sid, 10*time.Second, "rev-parse", "HEAD")
+}
+
+// changedSince reports whether the folder's files are not what they were at a commit of
+// its checkpoint store. It holds what a snapshot holds, and leaves no commit.
+func (e *Engine) changedSince(ctx context.Context, host *environment.Local, sid, commit string) (bool, error) {
+	if err := e.stageFolder(ctx, host, sid); err != nil {
+		return false, err
+	}
+	now, err := e.shadowGit(ctx, host, sid, 30*time.Second, "write-tree")
+	if err != nil {
+		return false, err
+	}
+	then, err := e.shadowGit(ctx, host, sid, 10*time.Second, "rev-parse", "--verify", commit+"^{tree}")
+	return now != then, err
+}
+
+// stageFolder puts the folder's current state in the store's index.
+func (e *Engine) stageFolder(ctx context.Context, host *environment.Local, sid string) error {
 	e.clearLocks(ctx, host, sid)
 	// A nested repository stays out too. For one the index knows, git add
 	// starts git in it to see whether it changed, under that repository's own
 	// config, which can run programs and which a container can write. A
 	// snapshot never held its files anyway, only the commit it stood at.
 	if err := e.dropNested(ctx, host, sid); err != nil {
-		return "", err
+		return err
 	}
 	// The project's .claude/ is never written (a hard rule) and .freeloop/
 	// holds the user's own settings and deny rules: snapshots leave both out,
 	// so a rewind never changes them. Files attached to messages, which can be
 	// hundreds of megabytes, stay out too.
 	if _, err := e.shadowGit(ctx, host, sid, checkpointTimeout, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".claude", ProjectDir, attachDir); err != nil {
-		return "", err
+		return err
 	}
 	if snapshotHook != nil {
 		snapshotHook(ctx, e.checkpointStore(sid))
@@ -126,15 +151,9 @@ func (e *Engine) snapshot(ctx context.Context, host *environment.Local, sid, mes
 	// The exclusions are pathspec magic, and every path here is the app's own, so this
 	// add reads patterns (see gitEnv).
 	if _, err := e.shadowGitWith(ctx, host, sid, checkpointTimeout, gitPatterns, append([]string{"add", "-A", "--", "."}, e.snapshotExclusions(ctx, host, sid)...)...); err != nil {
-		return "", err
+		return err
 	}
-	if err := e.dropNested(ctx, host, sid); err != nil {
-		return "", err
-	}
-	if _, err := e.shadowGit(ctx, host, sid, 30*time.Second, "commit", "-q", "--allow-empty", "--no-verify", "-m", message); err != nil {
-		return "", err
-	}
-	return e.shadowGit(ctx, host, sid, 10*time.Second, "rev-parse", "HEAD")
+	return e.dropNested(ctx, host, sid)
 }
 
 // clearLocks removes the lock files git leaves in the store when a snapshot is cut
@@ -194,6 +213,9 @@ func (e *Engine) dropNested(ctx context.Context, host *environment.Local, sid st
 // meanwhile, since a large folder takes a while. A failure turns checkpoints off for
 // the runtime and says so once.
 func (e *Engine) checkpoint(ctx context.Context, r *runtime) {
+	// What the turn's check compares with (HRN-024). A little early, so that a coarse
+	// clock does not put the turn's first call before it.
+	r.turnBase, r.turnBegan = "", time.Now().Add(-time.Millisecond)
 	if r.noCheckpoints {
 		return
 	}
@@ -214,6 +236,7 @@ func (e *Engine) checkpoint(ctx context.Context, r *runtime) {
 	if h, ok := r.hs.(History); ok {
 		d.HistoryLen = h.HistoryLen()
 	}
+	r.turnBase = commit
 	e.emit(r.sid, event.Checkpoint, d)
 }
 

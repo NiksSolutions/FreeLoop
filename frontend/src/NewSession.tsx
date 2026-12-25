@@ -1,6 +1,7 @@
 import { visibleCommand } from "./a11y.ts";
 import ContextLimit from "./ContextLimit.tsx";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import ProjectCheck from "./ProjectCheck.tsx";
 import WorktreeScripts from "./WorktreeScripts.tsx";
 import IssuePicker from "./IssuePicker.tsx";
 import {
@@ -654,6 +655,7 @@ export default function NewSession({ providers, projects, environments, profiles
               </label>
             )}
             {project && settings?.trusted && worktree && <WorktreeScripts projectId={project.id} onError={onError} />}
+            {project && settings?.trusted && <ProjectCheck projectId={project.id} onError={onError} />}
             {project && (project.folders ?? []).length > 0 && <p className="muted">{t("newSession.folders", { folders: (project.folders ?? []).join(", ") })}</p>}
           </div>
         )}

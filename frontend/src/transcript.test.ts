@@ -397,6 +397,30 @@ test("pictures the user attached join their message (SES-015)", () => {
   assert.deepEqual(user.images, [{ name: "ab.png", mimeType: "image/png" }]);
 });
 
+test("a project's check is one card after the turn, and the session runs until it is over (HRN-024)", () => {
+  const ev = (seq: number, type: string, data: object) => ({ v: 1, seq, ts: "2026-12-25T10:00:00Z", sid: "s", type, data });
+  const begun = [ev(1, "turn_started", {}), ev(2, "turn_ended", { stopReason: "end_turn", checking: true })];
+  assert.equal(buildView(begun).running, true);
+  const running = buildView([...begun, ev(3, "turn_check", { status: "running", command: "make test" })]);
+  assert.equal(running.running, true);
+  assert.deepEqual(
+    running.items.map((i) => (i.kind === "check" ? i.status : i.kind)),
+    ["turn_end", "running"],
+  );
+  const failed = buildView([...begun, ev(3, "turn_check", { status: "running", command: "make test" }), ev(4, "turn_check", { status: "failed", command: "make test", exitCode: 2, durationMs: 1500, output: "--- FAIL" }), ev(5, "session_status", { status: "idle" })]);
+  assert.equal(failed.running, false);
+  const card = failed.items.filter((i) => i.kind === "check");
+  assert.equal(card.length, 1);
+  assert.ok(card[0].kind === "check" && card[0].status === "failed" && card[0].exitCode === 2 && card[0].output === "--- FAIL" && card[0].key === "3");
+  // A turn that changed nothing ran no check, and shows none.
+  const quiet = buildView([...begun, ev(3, "turn_check", { status: "unchanged", command: "make test" }), ev(4, "session_status", { status: "idle" })]);
+  assert.deepEqual(
+    quiet.items.map((i) => i.kind),
+    ["turn_end"],
+  );
+  assert.equal(quiet.running, false);
+});
+
 test("the worktree setup is one card that follows its run (SES-016)", () => {
   const ev = (seq: number, data: object) => ({ v: 1, seq, ts: "2026-10-31T10:00:00Z", sid: "s", type: "worktree_setup", data });
   const v = buildView([

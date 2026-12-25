@@ -1,6 +1,6 @@
 ---
 title: A project's check runs when a turn ends
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: check-at-the-end
@@ -27,3 +27,10 @@ A project can have a check, set in the app. When an agent's turn ends and files 
 - A checkpoint honours the project's .gitignore and leaves out nested repositories, `.claude/` and `.freeloop/`, and can be off for a session. Without one, fall back on `changedFilesSince`, which reads the tool calls.
 - The app's setting sits beside the project's worktree scripts. A project's own file is issue 165.
 - A new event type: follow DEVELOPING.md's steps for one. Words in English, German and Dutch.
+
+## Done
+- `internal/engine/turncheck.go` runs the check in the turn loop, after the harness's prompt and before the session lets go. `turn_ended` gains `checking`, and `turn_check` is the result's event; ARCHITECTURE.md has how the two are read.
+- What waits for the check: the "finished" notification and the phone's (they say how it ended), the unread mark, the sidebar's line and order, a queue task, and `freeloop prompt`, which fails when the check does. What does not: today's cost, the git state, the watch for a stuck session, and a parent's word about its helpers. Continuing on another profile at a limit stops the check with the session.
+- The check runs with the agent's own reach in a sandbox and not with the wider network of the user's scripts, since it runs what the agent wrote (SECURITY.md).
+- A helper's turn and a review's run none from the start, so that no helper is reported to its parent before its check is over; the parent's side is issue 169.
+- `turncheck_test.go` runs each case for the built-in agent and the reference ACP agent. On this Mac only; the Windows build is vetted.

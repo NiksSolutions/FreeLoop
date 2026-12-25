@@ -815,6 +815,8 @@ var addedColumns = []struct{ table, column, definition string }{
 	// attributeUsage fills them for rows written without them.
 	{"usage", "profile_id", "TEXT NOT NULL DEFAULT ''"},
 	{"usage", "harness_id", "TEXT NOT NULL DEFAULT ''"},
+	// The project's check set in the app (HRN-024), as JSON; '' for none.
+	{"projects", "turn_check", "TEXT NOT NULL DEFAULT ''"},
 }
 
 // encodeFolders is a session's added folders as the row keeps them: a JSON list, or

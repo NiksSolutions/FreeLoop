@@ -140,6 +140,16 @@ func (s *EngineService) SetProjectScripts(ctx context.Context, projectID string,
 	return s.eng.SetProjectScripts(ctx, projectID, w)
 }
 
+// ProjectCheck returns a project's check (HRN-024).
+func (s *EngineService) ProjectCheck(ctx context.Context, projectID string) (engine.ProjectCheckInfo, error) {
+	return s.eng.ProjectCheck(ctx, projectID)
+}
+
+// SetProjectCheck records the check set in the app for a project.
+func (s *EngineService) SetProjectCheck(ctx context.Context, projectID string, c config.Check) error {
+	return s.eng.SetProjectCheck(ctx, projectID, c)
+}
+
 // RetrySetup runs a worktree session's setup again.
 func (s *EngineService) RetrySetup(ctx context.Context, sessionID string) error {
 	return s.eng.RetrySetup(ctx, sessionID)

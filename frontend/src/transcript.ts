@@ -216,7 +216,9 @@ type ItemKinds =
   | { kind: "handoff"; key: string; rev: number; fromTitle: string; summary: string; generated: boolean }
   | { kind: "pull_request"; key: string; rev: number; url: string; title: string; base: string; head: string; draft: boolean }
   // The setup of the session's own worktree (SES-016), updated in place.
-  | { kind: "setup"; key: string; rev: number; status: string; copied: string[]; missing: string[]; command: string; output: string; error: string };
+  | { kind: "setup"; key: string; rev: number; status: string; copied: string[]; missing: string[]; command: string; output: string; error: string }
+  // The project's check after a turn (HRN-024), updated in place while it runs.
+  | { kind: "check"; key: string; rev: number; status: string; command: string; exitCode: number | null; durationMs: number; output: string; error: string };
 
 export interface Usage {
   inputTokens: number;
@@ -576,6 +578,26 @@ function newFold(): Fold {
         else push(item);
         break;
       }
+      case "turn_check": {
+        // A turn that changed no file ran none: nothing to show.
+        if (d.status === "unchanged") break;
+        const prev = last();
+        const follows = prev?.kind === "check" && prev.status === "running";
+        const item = {
+          kind: "check" as const,
+          key: follows ? prev.key : key,
+          rev,
+          status: String(d.status ?? ""),
+          command: d.command ?? "",
+          exitCode: typeof d.exitCode === "number" ? d.exitCode : null,
+          durationMs: d.durationMs ?? 0,
+          output: d.output ?? "",
+          error: d.error ?? "",
+        };
+        if (follows) put(items.length - 1, item);
+        else push(item);
+        break;
+      }
       case "handoff":
         push({ kind: "handoff", key, rev, fromTitle: d.fromTitle ?? "", summary: d.summary ?? "", generated: !!d.generated });
         break;
@@ -738,7 +760,8 @@ function newFold(): Fold {
         });
         break;
       case "turn_ended":
-        running = false;
+        // A project's check follows (HRN-024): the session's idle status ends it.
+        running = d.checking === true;
         turnEnds++;
         push({ kind: "turn_end", key, rev, stopReason: d.stopReason ?? "", ts: ev.ts, calls: turnCalls });
         turnCalls = [];

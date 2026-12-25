@@ -43,6 +43,13 @@ test("a finished session says how it ended and what it changed", () => {
   assert.equal(describeActivity("idle", run([["turn_started"], ["turn_ended", { stopReason: "end_turn" }]]), [], now), "Finished · 29 min ago");
 });
 
+test("a session is at work until its project's check is over (HRN-024)", () => {
+  const checking = run([["turn_started"], ["turn_ended", { stopReason: "end_turn", checking: true }], ["turn_check", { status: "running", command: "make test" }]]);
+  assert.equal(describeActivity("running", checking, [], now), "Running the check · 30m");
+  const done = run([["turn_started"], ["turn_ended", { stopReason: "end_turn", checking: true }], ["turn_check", { status: "running" }], ["turn_check", { status: "passed" }]]);
+  assert.equal(describeActivity("idle", done, [], now), "Finished · 27 min ago");
+});
+
 test("a new turn clears how the last one ended", () => {
   const a = run([["turn_ended", { stopReason: "end_turn" }], ["turn_started"]]);
   assert.equal(a.finishedAt, null);

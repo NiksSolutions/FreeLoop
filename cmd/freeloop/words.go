@@ -74,7 +74,9 @@ var noticeWords = map[string]map[string]string{
 	"en": {
 		"approval": "Approval needed: %s", "error": "Session failed: %s", "finished": "Session finished: %s",
 		"end_turn": "Finished", "max_tokens": "Stopped at the output limit", "max_turns": "Stopped at the turn limit",
-		"refusal": "The model declined the request",
+		"refusal":      "The model declined the request",
+		"check_passed": "The check passed.", "check_failed": "The check failed.",
+		"check_timeout": "The check ran out of time.", "check_error": "The check could not start.",
 		"warning": "Budget nearly spent", "reached": "Budget reached",
 		"day": "The daily budget of %s", "month": "The monthly budget of %s", "profile": "%s for profile %s",
 		"spentWarning": "%s: %s spent so far, %s%%.", "spentReached": "%s: %s spent so far. Running sessions go on; the queue waits.",
@@ -82,7 +84,9 @@ var noticeWords = map[string]map[string]string{
 	"de": {
 		"approval": "Freigabe nötig: %s", "error": "Sitzung fehlgeschlagen: %s", "finished": "Sitzung beendet: %s",
 		"end_turn": "Fertig", "max_tokens": "Angehalten: Ausgabelimit erreicht", "max_turns": "Angehalten: Rundenlimit erreicht",
-		"refusal": "Das Modell hat die Anfrage abgelehnt",
+		"refusal":      "Das Modell hat die Anfrage abgelehnt",
+		"check_passed": "Die Prüfung ist bestanden.", "check_failed": "Die Prüfung ist fehlgeschlagen.",
+		"check_timeout": "Die Prüfung hat zu lange gedauert.", "check_error": "Die Prüfung konnte nicht starten.",
 		"warning": "Kostenrahmen fast ausgeschöpft", "reached": "Kostenrahmen erreicht",
 		"day": "Der tägliche Kostenrahmen von %s", "month": "Der monatliche Kostenrahmen von %s", "profile": "%s für das Profil %s",
 		"spentWarning": "%s: bisher %s ausgegeben, %s %%.", "spentReached": "%s: bisher %s ausgegeben. Laufende Sitzungen laufen weiter; die Warteschlange wartet.",
@@ -90,7 +94,9 @@ var noticeWords = map[string]map[string]string{
 	"nl": {
 		"approval": "Goedkeuring nodig: %s", "error": "Sessie mislukt: %s", "finished": "Sessie klaar: %s",
 		"end_turn": "Klaar", "max_tokens": "Gestopt: uitvoerlimiet bereikt", "max_turns": "Gestopt: beurtlimiet bereikt",
-		"refusal": "Het model heeft het verzoek geweigerd",
+		"refusal":      "Het model heeft het verzoek geweigerd",
+		"check_passed": "De controle is geslaagd.", "check_failed": "De controle is mislukt.",
+		"check_timeout": "De controle duurde te lang.", "check_error": "De controle kon niet starten.",
 		"warning": "Budget bijna op", "reached": "Budget bereikt",
 		"day": "Het dagbudget van %s", "month": "Het maandbudget van %s", "profile": "%s voor profiel %s",
 		"spentWarning": "%s: tot nu toe %s uitgegeven, %s%%.", "spentReached": "%s: tot nu toe %s uitgegeven. Lopende sessies gaan door; de wachtrij wacht.",
@@ -109,6 +115,9 @@ func noticeText(n engine.Notice, lang string) (title, body string) {
 		return fmt.Sprintf(w[n.Kind], n.Session), n.Detail
 	case "finished":
 		if reason, ok := w[n.StopReason]; ok {
+			if check, ok := w["check_"+n.Check]; ok {
+				reason += ". " + check
+			}
 			return fmt.Sprintf(w[n.Kind], n.Session), reason
 		}
 	case "budget":

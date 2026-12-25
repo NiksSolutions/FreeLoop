@@ -106,7 +106,8 @@ export function agentModel(data: unknown): string {
 }
 
 // moves says an event moves its session to the front of the sidebar (issue 117): a
-// prompt, which starts a turn, the turn's end, and the session starting to wait for the
+// prompt, which starts a turn, the turn's end, the end of the project's check after it
+// (HRN-024), and the session starting to wait for the
 // user, on a permission request or an agent's question (both permission_requested) or a
 // status saying so, an error's among them (an agent that could not start has no turn).
 // Nothing else moves a session, streaming least of all, so two sessions at work keep
@@ -114,6 +115,7 @@ export function agentModel(data: unknown): string {
 export function moves(ev: { type: string; data?: unknown }): boolean {
   if (ev.type === "turn_started" || ev.type === "turn_ended" || ev.type === "permission_requested") return true;
   const status = (ev.data as { status?: unknown } | null | undefined)?.status;
+  if (ev.type === "turn_check") return status !== "running";
   return ev.type === "session_status" && (status === "waiting_permission" || status === "waiting_input" || status === "error");
 }
 

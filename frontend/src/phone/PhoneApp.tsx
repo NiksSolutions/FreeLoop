@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { language, LANGUAGES, setLanguage, t, type Language } from "../i18n.ts";
+import { language, LANGUAGES, setLanguage, t, type Language, type PlainKey } from "../i18n.ts";
 import { visibleCommand, visibleText } from "../a11y.ts";
 import { Markdown } from "../Markdown.tsx";
 import { createBatcher } from "../eventBatch.ts";
@@ -653,6 +653,14 @@ function SentPictures({ sid, images }: { sid: string; images: { name: string }[]
   );
 }
 
+// How a check that did not pass ended (HRN-024).
+const CHECK_ENDS: Record<string, PlainKey> = {
+  timeout: "session.check.timeout",
+  error: "session.check.error",
+  stopped: "session.check.stopped",
+  interrupted: "session.check.interrupted",
+};
+
 function PhoneItem({ item, sid }: { item: Item; sid: string }) {
   switch (item.kind) {
     case "user":
@@ -694,6 +702,24 @@ function PhoneItem({ item, sid }: { item: Item; sid: string }) {
           {call}
           <RequestCard req={request} />
         </div>
+      );
+    }
+    case "check": {
+      const [mark, title] =
+        item.status === "running" ? ["…", t("session.check.running")] : item.status === "passed" ? ["✓", t("session.check.passed")] : ["✗", t(CHECK_ENDS[item.status] ?? "session.check.failed")];
+      return (
+        <details className={`phone-tool phone-tool-${item.status === "passed" ? "completed" : item.status === "running" ? "running" : "failed"}`}>
+          <summary>
+            <span className="phone-tool-mark" aria-hidden="true">
+              {mark}
+            </span>
+            <span className="phone-tool-title">{title}</span>
+          </summary>
+          <div className="phone-tool-full">
+            <pre>{visibleCommand(item.command)}</pre>
+            {(item.error || item.output) && <pre>{item.error || item.output}</pre>}
+          </div>
+        </details>
       );
     }
     case "error":

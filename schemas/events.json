@@ -57,7 +57,8 @@
         "workflow_changed",
         "workflow_stage",
         "helper",
-        "folders_changed"
+        "folders_changed",
+        "turn_check"
       ],
       "x-acp-types": [
         "user_message_chunk",
@@ -154,6 +155,10 @@
     {
       "if": { "properties": { "type": { "const": "folders_changed" } } },
       "then": { "properties": { "data": { "$ref": "#/$defs/folders" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "turn_check" } } },
+      "then": { "properties": { "data": { "$ref": "#/$defs/turnCheck" } } }
     },
     {
       "if": { "properties": { "type": { "const": "handed_off" } } },
@@ -391,7 +396,21 @@
       "type": "object",
       "required": ["stopReason"],
       "properties": {
-        "stopReason": { "enum": ["end_turn", "max_tokens", "max_turns", "refusal", "cancelled", "error"] }
+        "stopReason": { "enum": ["end_turn", "max_tokens", "max_turns", "refusal", "cancelled", "error"] },
+        "checking": { "type": "boolean", "description": "The project's check follows (HRN-024): the session is still at work until a turn_check that is not running, then an idle status." }
+      }
+    },
+    "turnCheck": {
+      "type": "object",
+      "description": "The project's check after a turn that ended with checking set (HRN-024): running while its command runs, then how it ended. unchanged: it did not run, since the turn changed no file. error: it could not start. stopped: by the user or with the session. interrupted: the app quit.",
+      "required": ["status", "command"],
+      "properties": {
+        "status": { "enum": ["running", "passed", "failed", "timeout", "error", "stopped", "interrupted", "unchanged"] },
+        "command": { "type": "string" },
+        "exitCode": { "type": "integer", "description": "Set once the command ended by itself; -1 when it was killed." },
+        "durationMs": { "type": "integer" },
+        "output": { "type": "string", "description": "The end of what the command printed." },
+        "error": { "type": "string", "description": "Why the command could not start." }
       }
     },
     "historyMessage": {
