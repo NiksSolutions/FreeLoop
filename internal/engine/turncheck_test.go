@@ -20,12 +20,28 @@ import (
 )
 
 // doer is a model that does what a prompt says: "write <path> <content>" writes a file,
-// "run <command>" runs a command, anything else gets an answer and no call.
-type doer struct{ byPrompt }
+// "run <command>" runs a command, anything else gets an answer and no call. A failed check
+// it is sent has it do onFailure, when that is set.
+type doer struct {
+	byPrompt
+	onFailure string
+	// notes are what came before a message, for the model alone.
+	notes []string
+}
 
 func (d *doer) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
 	last := req.Messages[len(req.Messages)-1]
+	if strings.HasPrefix(last.Parts[0].Text, "Note from Freeloop") && len(last.Parts) > 1 {
+		d.mu.Lock()
+		d.notes = append(d.notes, last.Parts[0].Text)
+		d.mu.Unlock()
+		last.Parts = last.Parts[1:]
+		req.Messages = append(slices.Clone(req.Messages[:len(req.Messages)-1]), last)
+	}
 	text := last.Parts[0].Text
+	if d.onFailure != "" && strings.HasPrefix(text, "Note from Freeloop") {
+		text = d.onFailure
+	}
 	if last.Parts[0].Type == provider.PartToolResult || strings.HasPrefix(text, "write ") {
 		return d.byPrompt.Stream(ctx, req)
 	}
@@ -58,13 +74,20 @@ type checkedSession struct {
 	nothing string
 }
 
+// set gives the project a check that only shows its result.
 func (s checkedSession) set(t *testing.T, command string) {
+	t.Helper()
+	none := 0
+	s.setCheck(t, config.Check{Command: command, Rounds: &none})
+}
+
+func (s checkedSession) setCheck(t *testing.T, c config.Check) {
 	t.Helper()
 	ses, err := s.e.store.GetSession(context.Background(), s.sid)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.e.SetProjectCheck(context.Background(), ses.ProjectID, config.Check{Command: command}); err != nil {
+	if err := s.e.SetProjectCheck(context.Background(), ses.ProjectID, c); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -305,7 +328,7 @@ func TestStopDuringACheck(t *testing.T) {
 	eachAgent(t, func(t *testing.T, s checkedSession) {
 		ctx := context.Background()
 		after := filepath.Join(t.TempDir(), "after")
-		s.set(t, "sleep 30; echo x > "+shPath(after))
+		s.setCheck(t, config.Check{Command: "sleep 30; echo x > " + shPath(after)})
 		if _, err := s.e.Prompt(ctx, s.sid, s.edit); err != nil {
 			t.Fatal(err)
 		}
@@ -376,7 +399,7 @@ func TestAFailedOrStoppedTurnRunsNoCheck(t *testing.T) {
 // start is shown with its reason.
 func TestACheckThatRunsOutOfTimeOrCannotStart(t *testing.T) {
 	old := checkLimit
-	checkLimit = 700 * time.Millisecond
+	checkLimit = func(config.Check) time.Duration { return 2 * time.Second }
 	defer func() { checkLimit = old }()
 	// Not parallel with the others, whose checks would get the short limit: a group of
 	// its own, waited for here.
@@ -384,13 +407,14 @@ func TestACheckThatRunsOutOfTimeOrCannotStart(t *testing.T) {
 		eachAgent(t, func(t *testing.T, s checkedSession) {
 			after := filepath.Join(t.TempDir(), "after")
 			// The part that would write the file is a child of the check's shell.
-			s.set(t, "echo waiting; (sleep 3; echo x > "+shPath(after)+") ; true")
+			// It would go back, and does not: only a failure does.
+			s.setCheck(t, config.Check{Command: "echo waiting; (sleep 5; echo x > " + shPath(after) + ") ; true"})
 			s.ask(t, s.edit)
 			got := s.checks(t)
 			if statuses(got) != "running timeout" || got[1].ExitCode != nil || !strings.Contains(got[1].Output, "waiting") {
 				t.Fatalf("checks = %+v", got)
 			}
-			time.Sleep(3 * time.Second)
+			time.Sleep(4 * time.Second)
 			if _, err := os.Stat(after); err == nil {
 				t.Error("a process of the check went on after its time")
 			}
@@ -398,7 +422,7 @@ func TestACheckThatRunsOutOfTimeOrCannotStart(t *testing.T) {
 	})
 	t.Run("cannot start", func(t *testing.T) {
 		s := builtinChecked(t, "")
-		s.set(t, "true")
+		s.setCheck(t, config.Check{Command: "true"})
 		s.ask(t, s.nothing)
 		s.e.mu.Lock()
 		r := s.e.runtimes[s.sid]
@@ -514,13 +538,24 @@ func TestACheckTheAppQuitIn(t *testing.T) {
 	s.e.emit(s.sid, event.TurnCheck, event.TurnCheckData{Status: event.CheckRunning, Command: "make test"})
 	s.e.Close()
 	s.e = openTest(t, dir)
-	defer s.e.Close()
 	got := s.checks(t)
 	if statuses(got) != "running interrupted running interrupted" || got[3].Command != "make test" {
 		t.Fatalf("after a kill: %+v", got)
 	}
 	if ses, _ := s.e.store.GetSession(ctx, s.sid); ses.Status != session.StatusIdle {
 		t.Errorf("the session is %s", ses.Status)
+	}
+	// Killed after a failure went back and before the round began.
+	s.e.emit(s.sid, event.TurnStarted, struct{}{})
+	s.e.emit(s.sid, event.TurnEnded, event.TurnEndedData{StopReason: "end_turn", Checking: true})
+	s.e.emit(s.sid, event.SessionStatus, event.SessionStatusData{Status: "running"})
+	s.e.emit(s.sid, event.TurnCheck, event.TurnCheckData{Status: event.CheckRunning, Command: "make test"})
+	s.e.emit(s.sid, event.TurnCheck, event.TurnCheckData{Status: event.CheckFailed, Command: "make test", Sent: event.SentRound, Rounds: 3})
+	s.e.Close()
+	s.e = openTest(t, dir)
+	defer s.e.Close()
+	if got := statuses(s.checks(t)[4:]); got != "running failed interrupted" {
+		t.Errorf("after a kill before a round: %q", got)
 	}
 }
 
@@ -553,7 +588,11 @@ func TestTheFinishedNoticeWaitsForTheCheck(t *testing.T) {
 	s.ask(t, s.nothing)
 	s.set(t, "false")
 	s.ask(t, "write notes.txt again")
-	want := []string{"Finished. The check passed. passed", "Finished", "Finished. The check failed. failed"}
+	// A failure the agent goes on with is no news, and the end of its rounds is.
+	one := 1
+	s.setCheck(t, config.Check{Command: "false", Rounds: &one})
+	s.ask(t, "write notes.txt once more")
+	want := []string{"Finished. The check passed. passed", "Finished", "Finished. The check failed. failed", "Finished. The check failed. failed"}
 	if got := notices(); !slices.Equal(got, want) {
 		t.Errorf("notices = %q, want %q", got, want)
 	}

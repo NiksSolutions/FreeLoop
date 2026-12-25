@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { language, LANGUAGES, setLanguage, t, type Language, type PlainKey } from "../i18n.ts";
+import { language, LANGUAGES, setLanguage, t, type Language } from "../i18n.ts";
 import { visibleCommand, visibleText } from "../a11y.ts";
 import { Markdown } from "../Markdown.tsx";
 import { createBatcher } from "../eventBatch.ts";
 import { apply, viewOf, emptyTranscript, hookFailedText, phoneName, transcriptFrom, type Item, type Transcript, type TranscriptEvent } from "../transcript.ts";
+import { checkFollows, checkRound, checkTitle } from "../turnCheck.ts";
 import { MAX_IMAGES, room } from "../images.ts";
 import { prepareImage } from "../imageprep.ts";
 import { api, followSession, followSummary, PasskeyNeeded, passkeyCeremony, SlowDown, Unpaired, type Picture, type PhoneRequest, type Summary } from "./api.ts";
@@ -653,21 +654,20 @@ function SentPictures({ sid, images }: { sid: string; images: { name: string }[]
   );
 }
 
-// How a check that did not pass ended (HRN-024).
-const CHECK_ENDS: Record<string, PlainKey> = {
-  timeout: "session.check.timeout",
-  error: "session.check.error",
-  stopped: "session.check.stopped",
-  interrupted: "session.check.interrupted",
-};
-
 function PhoneItem({ item, sid }: { item: Item; sid: string }) {
   switch (item.kind) {
     case "user":
       return (
         <div className="phone-msg phone-user">
           {(item.images ?? []).length > 0 && <SentPictures sid={sid} images={item.images!} />}
-          {item.text}
+          {item.via === "check" && (
+            <details>
+              <summary className="phone-muted">{t("session.item.fromCheck")}</summary>
+              {item.text}
+            </details>
+          )}
+          {item.via !== "check" && item.text}
+          {item.via === "helpers" && <div className="phone-muted">{t("session.item.fromHelpers")}</div>}
           {phoneName(item.via) && <div className="phone-muted">{t("session.item.fromPhone", { name: phoneName(item.via) })}</div>}
         </div>
       );
@@ -705,19 +705,20 @@ function PhoneItem({ item, sid }: { item: Item; sid: string }) {
       );
     }
     case "check": {
-      const [mark, title] =
-        item.status === "running" ? ["…", t("session.check.running")] : item.status === "passed" ? ["✓", t("session.check.passed")] : ["✗", t(CHECK_ENDS[item.status] ?? "session.check.failed")];
+      const mark = item.status === "running" ? "…" : item.status === "passed" ? "✓" : "✗";
+      const follows = checkFollows(item);
       return (
         <details className={`phone-tool phone-tool-${item.status === "passed" ? "completed" : item.status === "running" ? "running" : "failed"}`}>
           <summary>
             <span className="phone-tool-mark" aria-hidden="true">
               {mark}
             </span>
-            <span className="phone-tool-title">{title}</span>
+            <span className="phone-tool-title">{[checkTitle(item), checkRound(item)].filter(Boolean).join(" · ")}</span>
           </summary>
           <div className="phone-tool-full">
             <pre>{visibleCommand(item.command)}</pre>
             {(item.error || item.output) && <pre>{item.error || item.output}</pre>}
+            {follows && <span>{follows}</span>}
           </div>
         </details>
       );

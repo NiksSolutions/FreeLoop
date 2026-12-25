@@ -57,8 +57,11 @@ type ExecSpec struct {
 	// on this computer keeps them out of that program's own environment (Docker puts
 	// them on the docker command line, where they reach only the container).
 	RequestEnv map[string]string
-	// Timeout defaults to DefaultTimeout and is capped at MaxTimeout.
+	// Timeout defaults to DefaultTimeout and is capped at MaxTimeout, or at Longest
+	// when that is more: a time the user set for a command of their own (a project's
+	// check, HRN-024), never one an agent asks for.
 	Timeout time.Duration
+	Longest time.Duration
 	// MaxOutput caps the combined output kept, in bytes. Default 30 KB.
 	MaxOutput int
 	// Stdin, when set, is the command's standard input.
@@ -78,6 +81,14 @@ type ExecSpec struct {
 	Network        Network
 	ReadOnly       bool
 	OutsideSandbox bool
+}
+
+// timeout is how long the command may take.
+func (s ExecSpec) timeout() time.Duration {
+	if s.Timeout <= 0 {
+		return DefaultTimeout
+	}
+	return min(s.Timeout, max(s.Longest, MaxTimeout))
 }
 
 // ExecResult is a finished command.

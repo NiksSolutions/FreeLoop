@@ -1015,6 +1015,7 @@ export const en = {
   "session.item.you": "You",
   "session.item.fromPhone": "From the phone ({name})",
   "session.item.fromHelpers": "Sent by Freeloop: what this session's helpers did",
+  "session.item.fromCheck": "Sent by Freeloop: the failed check, for the agent",
   "session.item.agent": "Agent",
   "session.item.attachedFiles": "Attached files",
   "session.item.attachedTip": "Attached to this message",
@@ -1067,6 +1068,12 @@ export const en = {
   "session.check.stopped": "Check stopped",
   "session.check.interrupted": "The check was cut off when Freeloop quit",
   "session.check.exitCode": "exit code {code}",
+  "session.check.stillFails": "The check still fails",
+  "session.check.round": "after round {round} of {rounds}",
+  "session.check.sentBack": "Sent back to the agent, round {round} of {rounds}.",
+  "session.check.sentWithMessage": "Sent to the agent with the message that was waiting.",
+  "session.check.held": "Not sent back to the agent: {why}",
+  "session.check.lastRound": "That was the last round, so it is not sent back again.",
   // The agent's to-do list, folded to one line.
   "session.todo": "To-do · {done} of {total} done",
 
@@ -3085,9 +3092,13 @@ export const en = {
   "projectCheck.none": "No check: a session is done when its agent says so.",
   "projectCheck.add": "Add a check…",
   "projectCheck.edit": "Edit…",
-  "projectCheck.intro": "A command that shows whether the work holds, such as make test. Freeloop runs it whenever an agent ends a turn in which files changed, where the session's own commands run, and shows in the conversation whether it passed. Leave it empty for no check.",
+  "projectCheck.intro": "A command that shows whether the work holds, such as make test. Freeloop runs it whenever an agent ends a turn in which files changed, where the session's own commands run. A failure goes back to the agent, which goes on until the check passes or the rounds are used up. Leave the command empty for no check.",
   "projectCheck.command": "Command",
   "projectCheck.commandHint": "(any exit code but 0 is a failure)",
+  "projectCheck.rounds": "Rounds",
+  "projectCheck.roundsHint": "(how often a failure goes back to the agent for each message sent, every time a turn that costs; 0 only shows the result)",
+  "projectCheck.minutes": "Minutes",
+  "projectCheck.minutesHint": "(how long the command may take)",
 
   // A line of the form's variables or headers that is not a pair; {line} is the line.
   "mcp.notPair.env": '"{line}" is not name=value',

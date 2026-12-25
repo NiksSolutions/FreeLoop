@@ -218,7 +218,7 @@ type ItemKinds =
   // The setup of the session's own worktree (SES-016), updated in place.
   | { kind: "setup"; key: string; rev: number; status: string; copied: string[]; missing: string[]; command: string; output: string; error: string }
   // The project's check after a turn (HRN-024), updated in place while it runs.
-  | { kind: "check"; key: string; rev: number; status: string; command: string; exitCode: number | null; durationMs: number; output: string; error: string };
+  | { kind: "check"; key: string; rev: number; status: string; command: string; exitCode: number | null; durationMs: number; output: string; error: string; round: number; rounds: number; sent: string; held: string };
 
 export interface Usage {
   inputTokens: number;
@@ -593,6 +593,10 @@ function newFold(): Fold {
           durationMs: d.durationMs ?? 0,
           output: d.output ?? "",
           error: d.error ?? "",
+          round: d.round ?? 0,
+          rounds: d.rounds ?? 0,
+          sent: d.sent ?? "",
+          held: d.held ?? "",
         };
         if (follows) put(items.length - 1, item);
         else push(item);

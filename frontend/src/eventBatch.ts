@@ -1,5 +1,6 @@
 import type { Session } from "./api.ts";
 import type { TranscriptEvent } from "./transcript.ts";
+import { checkOver } from "./turnCheck.ts";
 
 // Events reach the window in batches, one per frame (NFR-PERF-001). The engine emits
 // one event per token; applying each on its own redraws the whole app for every token
@@ -115,7 +116,7 @@ export function agentModel(data: unknown): string {
 export function moves(ev: { type: string; data?: unknown }): boolean {
   if (ev.type === "turn_started" || ev.type === "turn_ended" || ev.type === "permission_requested") return true;
   const status = (ev.data as { status?: unknown } | null | undefined)?.status;
-  if (ev.type === "turn_check") return status !== "running";
+  if (ev.type === "turn_check") return checkOver(ev.data);
   return ev.type === "session_status" && (status === "waiting_permission" || status === "waiting_input" || status === "error");
 }
 

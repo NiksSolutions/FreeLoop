@@ -306,7 +306,8 @@ func (e *Engine) HandOff(ctx context.Context, sid, profileID, reason string, aut
 	return res, nil
 }
 
-// lastRequest is the text of the last message the user sent.
+// lastRequest is the text of the last message the user sent: not one the app wrote, to
+// report helpers or a failed check.
 func lastRequest(events []event.Event) string {
 	var cur, last strings.Builder
 	keep := func() {
@@ -322,7 +323,7 @@ func lastRequest(events []event.Event) string {
 			keep()
 		case event.UserMessageChunk:
 			var d event.MessageChunk
-			if json.Unmarshal(ev.Data, &d) == nil && d.Content.Type == "text" {
+			if json.Unmarshal(ev.Data, &d) == nil && d.Content.Type == "text" && !(queued{via: d.Via}).fromApp() {
 				cur.WriteString(d.Content.Text)
 			}
 		}

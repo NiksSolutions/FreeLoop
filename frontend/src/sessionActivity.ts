@@ -1,6 +1,7 @@
 import { quietCommand, visibleCommand } from "./a11y.ts";
 import { since } from "./board.ts";
 import { t, type PlainKey } from "./i18n.ts";
+import { checkOver } from "./turnCheck.ts";
 
 // What a session is doing right now, in a line (GUI-030), so the user can see without
 // opening it. Folded from the events every window receives, with no model call and
@@ -58,7 +59,9 @@ export function foldActivity(a: Activity, ev: ActivityEvent): Activity {
     case "permission_decided":
       return { ...next, waiting: a.waiting.filter((w) => w.requestId !== d.requestId) };
     case "turn_check":
-      return d.status === "running" ? { ...next, doing: CHECKING } : { ...next, doing: "", finishedAt: ev.ts };
+      if (d.status === "running") return { ...next, doing: CHECKING };
+      // A failure that goes back to the agent begins another turn.
+      return checkOver(d) ? { ...next, doing: "", finishedAt: ev.ts } : { ...next, doing: "" };
     case "turn_ended":
       // The project's check follows (HRN-024): the session is still at work.
       if (d.checking) return { ...next, doing: CHECKING, waiting: [], stopReason: d.stopReason ?? "" };

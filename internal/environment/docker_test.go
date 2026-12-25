@@ -432,3 +432,24 @@ func TestDockerMakesTheContainerAgainForOtherFolders(t *testing.T) {
 		t.Errorf("a running container was made again: %q, %v", did, err)
 	}
 }
+
+// HRN-024: a command the container's own timeout killed ran out of time, and did not fail
+// with exit code 137; one that was killed before its time did.
+func TestDockerSaysThatACommandRanOutOfTime(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in docker is a shell script")
+	}
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "docker"), []byte("#!/bin/sh\ncase \"$*\" in *slow*) sleep 1.1;; esac\nexit 137\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	d, err := NewDocker(DockerOptions{ID: "d", Container: "c", Root: Canonical(t.TempDir()), Image: "i", Guard: denyGuard{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for command, want := range map[string]bool{"slow": true, "quick": false} {
+		res, err := d.Exec(context.Background(), ExecSpec{Command: command, Timeout: time.Second})
+		if err != nil || res.TimedOut != want {
+			t.Errorf("%s: timed out %v after %s, %v", command, res.TimedOut, res.Duration, err)
+		}
+	}
+}

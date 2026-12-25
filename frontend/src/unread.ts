@@ -1,3 +1,5 @@
+import { checkOver } from "./turnCheck.ts";
+
 // Which sessions finished work the user has not seen (SES-022). Pure, so
 // unread.test.ts covers it. An idle row says nothing by design (GUI-026), so
 // without this a session that just finished looks like one idle for days.
@@ -7,13 +9,14 @@ export const UNREAD_KEY = "freeloop.unread";
 // A turn the user stopped, or one that failed and shows as an error, is not news.
 const NOT_NEWS = new Set(["cancelled", "error"]);
 
-// A turn a project's check follows is finished when the check is over (HRN-024), unless
-// that was the user's stop or the app quitting.
-const CHECK_NOT_NEWS = new Set(["running", "stopped", "interrupted"]);
+// A turn a project's check follows is finished when the check is over (HRN-024), and its
+// failure has not sent the agent back to work, unless that was the user's stop or the app
+// quitting.
+const CHECK_NOT_NEWS = new Set(["stopped", "interrupted"]);
 
 export function finishedTurn(ev: { type: string; data?: unknown }): boolean {
   const d = (ev.data ?? {}) as { stopReason?: string; checking?: boolean; status?: string };
-  if (ev.type === "turn_check") return !CHECK_NOT_NEWS.has(d.status ?? "");
+  if (ev.type === "turn_check") return checkOver(d) && !CHECK_NOT_NEWS.has(d.status ?? "");
   if (ev.type !== "turn_ended" || d.checking) return false;
   return !NOT_NEWS.has(d.stopReason ?? "");
 }

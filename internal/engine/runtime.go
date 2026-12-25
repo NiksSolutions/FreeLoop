@@ -99,10 +99,12 @@ type runtime struct {
 	// check is the project's check the turn that just ended is held for, until its
 	// outcome is recorded (HRN-024, turncheck.go); guarded by mu.
 	check *config.Check
-	// turnBase is the checkpoint the turn began from, "" without one, and turnBegan
-	// when it began. Only the turn running reads or writes them.
+	// turnBase is the checkpoint the turn began from, "" without one, turnBegan when it
+	// began, and round how many failed checks went back to the agent since the user's
+	// message. Only the turn running reads or writes them.
 	turnBase  string
 	turnBegan time.Time
+	round     int
 	cancel    context.CancelFunc
 	// closeEgress stops the session's proxy to its listed hosts (ENV-010).
 	closeEgress func()
@@ -624,6 +626,9 @@ type queued struct {
 	noMentions bool
 	// via is where the user sent it from, when not this computer's window.
 	via string
+	// note is for the model, before the message, and not shown: a failed check that goes
+	// with a message which was waiting (HRN-024).
+	note string
 	// gate says why the prompt is not to be sent after all, asked as its turn starts,
 	// when a stop of the turn already reaches it: an AFK run's, once the run ended.
 	gate func() error
@@ -728,7 +733,7 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 		r.mu.Lock()
 		r.starting = true
 		r.mu.Unlock()
-		e.checkpoint(ctx, r)
+		e.beginRound(ctx, r, q)
 		r.mu.Lock()
 		r.starting = false
 		stopped, why := ctx.Err() != nil, r.stopWhy
@@ -748,7 +753,7 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 				p = e.embedMentions(r.sid, r.env, q.text)
 				p.Via = q.via
 			}
-			p.Images = q.images
+			p.Images, p.Note = q.images, q.note
 			r.mu.Lock()
 			if r.handoff != nil {
 				p.Resources = append([]harness.Resource{*r.handoff}, p.Resources...)
@@ -762,7 +767,11 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 				log.Printf("engine: prompt: %s", e.redactText(err.Error()))
 			}
 			// The session stays busy through its check: messages wait, and Stop stops it.
-			e.checkTurn(ctx, r, err == nil)
+			// A failure goes back to the agent, by itself or with a message that waits.
+			if next, nextCtx, again := e.checkTurn(ctx, r, q, err == nil); again {
+				q, ctx = next, nextCtx
+				continue
+			}
 		}
 		r.mu.Lock()
 		r.cancel()
@@ -834,7 +843,7 @@ func (e *Engine) promptSafely(r *runtime, ctx context.Context, p harness.Prompt)
 			e.emit(r.sid, event.SessionStatus, map[string]string{"status": string(session.StatusError)})
 		}
 	}()
-	p.Note = e.optimizerNote(ctx, r)
+	p.Note = strings.TrimSpace(e.optimizerNote(ctx, r) + "\n\n" + p.Note)
 	// A profile's slash command is written out here, for every harness alike: the
 	// agent gets its prompt, and the transcript keeps what the user typed.
 	if text := harness.ExpandCommand(p.Text, r.commands); text != strings.TrimSpace(p.Text) {
@@ -1225,14 +1234,15 @@ func (e *Engine) readTail(ctx context.Context, sid string) (transcriptTail, erro
 			ToolCallID string `json:"toolCallId"`
 			Command    string `json:"command"`
 			Checking   bool   `json:"checking"`
+			Sent       string `json:"sent"`
 		}
 		switch ev.Type {
 		case event.TurnCheck:
-			if json.Unmarshal(ev.Data, &d); d.Status == event.CheckRunning {
-				tail.check = d.Command
-			} else {
-				checked = true
-			}
+			// The last one says whether the agent was to go on: a failure sent back whose
+			// turn never began is cut off too.
+			json.Unmarshal(ev.Data, &d)
+			tail.check = d.Command
+			checked = checked || event.TurnCheckData{Status: d.Status, Sent: d.Sent}.Over()
 		case event.SessionStatus:
 			if status {
 				return false

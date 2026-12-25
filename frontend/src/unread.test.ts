@@ -11,6 +11,7 @@ test("a finished turn is news; a stopped or failed one is not", () => {
 });
 
 test("a turn its project's check follows is news when the check is over (HRN-024)", () => {
+  assert.equal(finishedTurn({ type: "turn_check", data: { status: "failed", sent: "round" } }), false);
   assert.equal(finishedTurn({ type: "turn_ended", data: { stopReason: "end_turn", checking: true } }), false);
   for (const [status, news] of [["running", false], ["passed", true], ["failed", true], ["timeout", true], ["error", true], ["unchanged", true], ["stopped", false], ["interrupted", false]] as const) {
     assert.equal(finishedTurn({ type: "turn_check", data: { status, command: "make test" } }), news, status);

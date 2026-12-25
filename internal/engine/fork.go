@@ -47,6 +47,10 @@ func (e *Engine) ForkSession(ctx context.Context, sid string, seq int64) (ForkRe
 			var c event.MessageChunk
 			if json.Unmarshal(ev.Data, &c) == nil && c.Content.Type == "text" {
 				at, text = i, c.Content.Text
+				// What the app wrote is not the user's to send again.
+				if (queued{via: c.Via}).fromApp() {
+					text = ""
+				}
 			}
 			break
 		}

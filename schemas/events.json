@@ -382,7 +382,7 @@
       "required": ["content"],
       "properties": {
         "content": { "$ref": "#/$defs/contentBlock" },
-        "via": { "type": "string", "description": "Where the message came from, when not this computer's window: phone:<device> (GUI-052), or helpers for the app's report of a session's helpers (HRN-023)." }
+        "via": { "type": "string", "description": "Where the message came from, when not this computer's window: phone:<device> (GUI-052), helpers for the app's report of a session's helpers (HRN-023), or check for a failed check the app sends back (HRN-024)." }
       }
     },
     "sessionStatus": {
@@ -397,12 +397,12 @@
       "required": ["stopReason"],
       "properties": {
         "stopReason": { "enum": ["end_turn", "max_tokens", "max_turns", "refusal", "cancelled", "error"] },
-        "checking": { "type": "boolean", "description": "The project's check follows (HRN-024): the session is still at work until a turn_check that is not running, then an idle status." }
+        "checking": { "type": "boolean", "description": "The project's check follows (HRN-024): the session is still at work until a turn_check that is over, then an idle status." }
       }
     },
     "turnCheck": {
       "type": "object",
-      "description": "The project's check after a turn that ended with checking set (HRN-024): running while its command runs, then how it ended. unchanged: it did not run, since the turn changed no file. error: it could not start. stopped: by the user or with the session. interrupted: the app quit.",
+      "description": "The project's check after a turn that ended with checking set (HRN-024): running while its command runs, then how it ended. unchanged: it did not run, since the turn changed no file. error: it could not start. stopped: by the user or with the session. interrupted: the app quit. The session is done when it is not running and sent is not round.",
       "required": ["status", "command"],
       "properties": {
         "status": { "enum": ["running", "passed", "failed", "timeout", "error", "stopped", "interrupted", "unchanged"] },
@@ -410,7 +410,11 @@
         "exitCode": { "type": "integer", "description": "Set once the command ended by itself; -1 when it was killed." },
         "durationMs": { "type": "integer" },
         "output": { "type": "string", "description": "The end of what the command printed." },
-        "error": { "type": "string", "description": "Why the command could not start." }
+        "error": { "type": "string", "description": "Why the command could not start." },
+        "round": { "type": "integer", "minimum": 0, "description": "How many failures went back to the agent since the user's message, before this check." },
+        "rounds": { "type": "integer", "minimum": 0, "description": "How many may." },
+        "sent": { "enum": ["round", "message"], "description": "How a failure went to the agent: round, as a message of the app's own, after which the check runs again; message, with one that was waiting." },
+        "held": { "type": "string", "description": "What kept a failure back before the last round: a budget or an account's limit." }
       }
     },
     "historyMessage": {

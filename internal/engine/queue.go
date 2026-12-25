@@ -340,14 +340,19 @@ func (e *Engine) neverPrompted(ctx context.Context, sid string) bool {
 
 // taskAgent names the agent a task's session would run, as account limits name it.
 func (e *Engine) taskAgent(ctx context.Context, t config.Task) string {
-	prof := e.taskProfile(ctx, t)
-	if prof.Harness == "" || prof.Harness == "builtin" {
+	return e.limitSource(e.taskProfile(ctx, t).Harness)
+}
+
+// limitSource names a harness as account limits name it, "" for the built-in one, which
+// has no account.
+func (e *Engine) limitSource(harness string) string {
+	if harness == "" || harness == "builtin" {
 		return ""
 	}
-	if p, err := e.preset(prof.Harness); err == nil {
+	if p, err := e.preset(harness); err == nil {
 		return p.Name
 	}
-	return prof.Harness
+	return harness
 }
 
 // taskProfile is the profile a task's session will have, chosen as CreateSession

@@ -495,11 +495,7 @@ func resolvesInside(root, p string) bool {
 func (d *Docker) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	id := newExecID()
 	args, env := d.execArgs(spec.Stdin != nil, spec.Cwd, spec.Env, spec.RequestEnv, id)
-	timeout := spec.Timeout
-	if timeout <= 0 {
-		timeout = DefaultTimeout
-	}
-	timeout = min(timeout, MaxTimeout)
+	timeout := spec.timeout()
 	if len(spec.Argv) > 0 && spec.LoginShell {
 		args = append(append(args, "sh", "-lc", `exec "$0" "$@"`), spec.Argv...)
 	} else if len(spec.Argv) > 0 {
@@ -508,12 +504,17 @@ func (d *Docker) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 		secs := fmt.Sprint(int(timeout.Seconds()))
 		args = append(args, "sh", "-c", `if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL "$1" sh -lc "$0"; else exec sh -lc "$0"; fi`, spec.Command, secs)
 	}
-	res, err := d.host.Exec(ctx, ExecSpec{Argv: d.cli(args...), Env: env, Timeout: timeout + 5*time.Second, MaxOutput: spec.MaxOutput,
+	res, err := d.host.Exec(ctx, ExecSpec{Argv: d.cli(args...), Env: env, Timeout: timeout + 5*time.Second, Longest: timeout + 5*time.Second, MaxOutput: spec.MaxOutput,
 		Stdin: spec.Stdin, SeparateStderr: spec.SeparateStderr, Live: spec.Live})
 	// Ending the docker CLI on the host leaves the command running in the
 	// container; a cancel or timeout ends it there too.
 	if ctx.Err() != nil || res.TimedOut {
 		d.killExec(id)
+	}
+	// The container's own timeout ends the command first, by a kill, which would read as
+	// the command failing.
+	if err == nil && res.ExitCode == 137 && len(spec.Argv) == 0 && res.Duration >= timeout.Truncate(time.Second) {
+		res.TimedOut = true
 	}
 	return res, err
 }

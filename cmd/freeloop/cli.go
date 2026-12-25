@@ -419,6 +419,11 @@ func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 					return endedTurn(stop)
 				default:
 					fmt.Fprint(out, c.Output)
+					// The agent goes on with the failure, and the check runs again.
+					if !c.Over() {
+						fmt.Fprintf(out, "[check: failed; sent back to the agent, round %d of %d]\n", c.Round+1, c.Rounds)
+						continue
+					}
 					return fmt.Errorf("the check did not pass: %s", c.Status)
 				}
 			}

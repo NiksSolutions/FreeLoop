@@ -139,11 +139,7 @@ func (l *Local) rel(p string) string {
 }
 
 func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
-	timeout := spec.Timeout
-	if timeout <= 0 {
-		timeout = DefaultTimeout
-	}
-	timeout = min(timeout, MaxTimeout)
+	timeout := spec.timeout()
 	limit := spec.MaxOutput
 	if limit <= 0 {
 		limit = DefaultMaxOutput

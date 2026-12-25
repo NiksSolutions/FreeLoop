@@ -57,6 +57,7 @@ import { costText, estimate, formatCost, tallyCalls, withHelpers, type CostTally
 import { trustLines, trustStep } from "./trust.ts";
 import { locale, t } from "./i18n.ts";
 import { rewindCheck } from "./rewind.ts";
+import { fromApp } from "./turnCheck.ts";
 
 interface Props {
   session: Session;
@@ -906,9 +907,10 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     const check = rewindCheck(await EngineService.RewindPreview(session.id, seq).catch(() => null));
     if (check.refuse) return onError(check.refuse);
     if (check.ask && !(await askUser(check.ask))) return;
-    // The message rewound to comes back to the box, in place of a draft once the user agrees.
+    // The message rewound to comes back to the box, in place of a draft once the user
+    // agrees; one the app wrote does not, and leaves the draft.
     return EngineService.Rewind(session.id, seq)
-      .then(() => putIn(text))
+      .then(() => (text ? putIn(text) : undefined))
       .catch(onError);
   };
   // What an item calls is the same functions from one render to the next, each going to
@@ -1086,7 +1088,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
       : []),
     ...rewindable.map((u, n) =>
       act(`rewind:${u.key}`, n === 0 ? t("session.palette.rewindLast") : t("session.palette.rewindTo", { text: u.text.slice(0, 60) }), async () => {
-        if ((await askUser(t("session.rewindConfirm")))) rewind(u.checkpointSeq!, u.text);
+        if ((await askUser(t("session.rewindConfirm")))) rewind(u.checkpointSeq!, fromApp(u.via) ? "" : u.text);
       }, { keywords: ["undo checkpoint restore", n === 0 ? u.text.slice(0, 60) : ""].join(" ") }),
     ),
     ...(view.items.some((i) => i.kind === "user")

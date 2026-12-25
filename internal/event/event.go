@@ -281,8 +281,8 @@ type CurrentModeData struct {
 // TurnEndedData is the payload of turn_ended.
 type TurnEndedData struct {
 	StopReason string `json:"stopReason"`
-	// Checking says the project's check follows (HRN-024): the session is still at work,
-	// and a turn_check event that is not running, then an idle status, end it.
+	// Checking says the project's check follows (HRN-024): the session is still at work
+	// until a turn_check event that is over (TurnCheckData.Over), then an idle status.
 	Checking bool `json:"checking,omitempty"`
 }
 
@@ -303,6 +303,15 @@ const (
 	CheckUnchanged = "unchanged"
 )
 
+// How a failed check's output went to the agent (TurnCheckData.Sent).
+const (
+	// SentRound is as a message of the app's own: the agent goes on, and the check runs
+	// again when it ends.
+	SentRound = "round"
+	// SentMessage is with a message that was waiting already.
+	SentMessage = "message"
+)
+
 // TurnCheckData is the payload of turn_check (HRN-024).
 type TurnCheckData struct {
 	Status  string `json:"status"`
@@ -314,7 +323,19 @@ type TurnCheckData struct {
 	Output string `json:"output,omitempty"`
 	// Error is why the command could not start.
 	Error string `json:"error,omitempty"`
+	// Round is how many failures went back to the agent since the user's message, before
+	// this check, and Rounds how many may.
+	Round  int `json:"round,omitempty"`
+	Rounds int `json:"rounds,omitempty"`
+	// Sent is how a failure went to the agent, "" when it did not, and Held what kept it
+	// back, a budget or an account's limit, when that was not the last round.
+	Sent string `json:"sent,omitempty"`
+	Held string `json:"held,omitempty"`
 }
+
+// Over reports that nothing follows the check: it is not running, and the agent has not
+// been sent back to work.
+func (d TurnCheckData) Over() bool { return d.Status != CheckRunning && d.Sent != SentRound }
 
 // CheckpointData is the payload of checkpoint: the snapshot of the
 // session's files before a turn and, for the built-in harness, how many

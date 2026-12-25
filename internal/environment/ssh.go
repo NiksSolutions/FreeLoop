@@ -551,11 +551,7 @@ func (s *SSH) allowed() error {
 
 // run runs one command over there, with no sync.
 func (s *SSH) run(ctx context.Context, spec ExecSpec) (ExecResult, error) {
-	timeout := spec.Timeout
-	if timeout <= 0 {
-		timeout = DefaultTimeout
-	}
-	timeout = min(timeout, MaxTimeout)
+	timeout := spec.timeout()
 	cwd, err := s.remoteCwd(spec.Cwd)
 	if err != nil {
 		return ExecResult{}, err
@@ -585,7 +581,7 @@ func (s *SSH) run(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	stdin = append(stdin, spec.Stdin...)
 	id := newExecID()
 	res, err := s.host.Exec(ctx, ExecSpec{Argv: s.sshArgv(execScript, s.state, id, fmt.Sprint(int(timeout.Seconds()))), Cwd: "/",
-		Timeout: timeout + 5*time.Second, MaxOutput: spec.MaxOutput, Stdin: stdin, SeparateStderr: spec.SeparateStderr, Live: spec.Live})
+		Timeout: timeout + 5*time.Second, Longest: timeout + 5*time.Second, MaxOutput: spec.MaxOutput, Stdin: stdin, SeparateStderr: spec.SeparateStderr, Live: spec.Live})
 	// Ending ssh here leaves the command running there.
 	if ctx.Err() != nil || res.TimedOut {
 		killCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)

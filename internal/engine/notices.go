@@ -82,7 +82,7 @@ func (e *Engine) noticeFor(ctx context.Context, ev event.Event) (Notice, bool) {
 		var d event.TurnCheckData
 		json.Unmarshal(ev.Data, &d)
 		says, over := checkLabel[d.Status]
-		if !over {
+		if !over || !d.Over() {
 			return Notice{}, false
 		}
 		var turn event.TurnEndedData

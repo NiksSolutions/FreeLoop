@@ -14,6 +14,7 @@ import { CheckIcon, CopyIcon, ForkIcon, RewindIcon } from "./icons.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { locale, t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { checkFollows, checkRound, checkTitle, fromApp } from "./turnCheck.ts";
 
 const STOP_LABEL: Partial<Record<string, PlainKey>> = {
   end_turn: "session.stop.endTurn",
@@ -103,9 +104,16 @@ function ItemBody({
       return (
         <div className="user-turn">
           <div className="msg msg-user">
-            <h3 className="sr-only">{t("session.item.you")}</h3>
+            <h3 className="sr-only">{fromApp(item.via) ? "Freeloop" : t("session.item.you")}</h3>
             {item.images && item.images.length > 0 && <AttachedImages sid={sid} images={item.images} />}
-            {item.text}
+            {/* A failed check is on its card already, so what the agent got of it is folded. */}
+            {item.via === "check" && (
+              <details>
+                <summary className="muted msg-via">{t("session.item.fromCheck")}</summary>
+                {item.text}
+              </details>
+            )}
+            {item.via !== "check" && item.text}
             {phoneName(item.via) && <div className="muted msg-via">{t("session.item.fromPhone", { name: phoneName(item.via) })}</div>}
             {item.via === "helpers" && <div className="muted msg-via">{t("session.item.fromHelpers")}</div>}
             {item.files.length > 0 && (
@@ -121,7 +129,7 @@ function ItemBody({
           <MessageActions
             text={item.text}
             onFork={item.rewound ? undefined : () => onFork(Number(item.key))}
-            rewind={item.checkpointSeq && !item.rewound ? { filesOnly: !!item.filesOnly, run: () => onRewind(item.checkpointSeq!, item.text) } : undefined}
+            rewind={item.checkpointSeq && !item.rewound ? { filesOnly: !!item.filesOnly, run: () => onRewind(item.checkpointSeq!, fromApp(item.via) ? "" : item.text) } : undefined}
           />
         </div>
       );
@@ -323,26 +331,16 @@ function SetupCard({ sid, item, onError }: { sid: string; item: Extract<Item, { 
   );
 }
 
-// What a check's card says, by how the check stands.
-const CHECK_TITLES: Record<string, PlainKey> = {
-  running: "session.check.running",
-  passed: "session.check.passed",
-  failed: "session.check.failed",
-  timeout: "session.check.timeout",
-  error: "session.check.error",
-  stopped: "session.check.stopped",
-  interrupted: "session.check.interrupted",
-};
-
 // CheckCard shows the project's check after a turn (HRN-024): the command, how it ended
 // and the end of its output, open when it did not pass.
 function CheckCard({ item }: { item: Extract<Item, { kind: "check" }> }) {
   const bad = item.status === "failed" || item.status === "timeout" || item.status === "error";
-  const facts = [item.exitCode && item.exitCode > 0 ? t("session.check.exitCode", { code: item.exitCode }) : "", item.durationMs > 0 ? duration(item.durationMs) : ""].filter(Boolean);
+  const follows = checkFollows(item);
+  const facts = [checkRound(item), item.exitCode && item.exitCode > 0 ? t("session.check.exitCode", { code: item.exitCode }) : "", item.durationMs > 0 ? duration(item.durationMs) : ""].filter(Boolean);
   return (
-    <div className={`check-card check-${bad ? "failed" : item.status}`} role={bad ? "alert" : undefined}>
+    <div className={`check-card check-${bad ? "failed" : item.status}`} role={bad && item.sent !== "round" ? "alert" : undefined}>
       <div>
-        <strong>{t(CHECK_TITLES[item.status] ?? "session.check.failed")}</strong>
+        <strong>{checkTitle(item)}</strong>
         {facts.length > 0 && <span className="muted"> · {facts.join(" · ")}</span>}
       </div>
       <div className="muted">
@@ -355,6 +353,7 @@ function CheckCard({ item }: { item: Extract<Item, { kind: "check" }> }) {
           <pre className="setup-output">{item.output}</pre>
         </details>
       )}
+      {follows && <div className="muted">{follows}</div>}
     </div>
   );
 }

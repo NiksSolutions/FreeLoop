@@ -412,6 +412,20 @@ test("a project's check is one card after the turn, and the session runs until i
   const card = failed.items.filter((i) => i.kind === "check");
   assert.equal(card.length, 1);
   assert.ok(card[0].kind === "check" && card[0].status === "failed" && card[0].exitCode === 2 && card[0].output === "--- FAIL" && card[0].key === "3");
+  // A failure that goes back to the agent keeps the session at work, and what the app
+  // sent is told from the user's (via).
+  const round = buildView([
+    ...begun,
+    ev(3, "turn_check", { status: "running", command: "make test" }),
+    ev(4, "turn_check", { status: "failed", command: "make test", exitCode: 2, rounds: 3, sent: "round" }),
+    ev(5, "turn_started", {}),
+    ev(6, "user_message_chunk", { content: { type: "text", text: "Note from Freeloop" }, via: "check" }),
+  ]);
+  assert.equal(round.running, true);
+  assert.deepEqual(
+    round.items.map((i) => (i.kind === "check" ? [i.status, i.sent, i.round, i.rounds] : i.kind === "user" ? i.via : i.kind)),
+    ["turn_end", ["failed", "round", 0, 3], "check"],
+  );
   // A turn that changed nothing ran no check, and shows none.
   const quiet = buildView([...begun, ev(3, "turn_check", { status: "unchanged", command: "make test" }), ev(4, "session_status", { status: "idle" })]);
   assert.deepEqual(
