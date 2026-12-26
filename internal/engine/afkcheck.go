@@ -73,9 +73,18 @@ func (e *Engine) checkHolds(ctx context.Context, r config.AFKRun, sid string) (n
 		if ctx.Err() != nil || e.isClosing() {
 			return "", "", true
 		}
-		return "", "the project's check could not be run in its session" + withProblem(err.Error()), false
+		return "", e.checkNotRun(ctx, r.ProjectRoot, sid, err), false
 	}
 	return "", "", true
+}
+
+// checkNotRun says why a check that could not be started in session sid does not hold. The
+// session may have been deleted since the run looked it up.
+func (e *Engine) checkNotRun(ctx context.Context, root, sid string, err error) string {
+	if _, gone := e.store.GetSession(ctx, sid); errors.Is(gone, store.ErrNotFound) {
+		return e.checkGone(ctx, root)
+	}
+	return "the project's check could not be run in its session" + withProblem(err.Error())
 }
 
 // checkGone says why the work of a session that was deleted does not count in the project

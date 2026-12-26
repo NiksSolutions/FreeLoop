@@ -17,6 +17,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/session"
+	"github.com/FinanceNik/Freeloop/internal/store"
 )
 
 // An AFK run in a project with a check (HRN-024, WFL-005, WFL-007): an issue is done when
@@ -488,6 +489,10 @@ func TestAMergeWhoseSessionIsDeleted(t *testing.T) {
 	const gone = "its session is gone, and what the project's check said with it"
 	if _, fails, wait := e.checkHolds(ctx, config.AFKRun{ProjectRoot: mustProject(t, e, root).Root}, "ses_gone"); fails != gone || wait {
 		t.Errorf("with a check: fails %q, wait %v", fails, wait)
+	}
+	// Deleted after the run looked it up, so that the check could not start in it.
+	if fails := e.checkNotRun(ctx, mustProject(t, e, root).Root, "ses_gone", store.ErrNotFound); fails != gone {
+		t.Errorf("deleted before its check started: %q", fails)
 	}
 	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllowMerge, AtOnce: 2})
 	if err != nil {
