@@ -622,6 +622,16 @@ Not covered: a single tool that Codex or Copilot CLI runs unasked because its se
 
 Tests: `TestPresetsNameTheirMCPTools`, with each pinned agent but Cortex Code on a stand-in model (`make verify-agents`); `TestADenyRuleHoldsForAnAgentsMCPTool`, `TestAnAgentsOwnToolsAreNotMCPTools` and `TestCodexsMCPToolIsNoCommand` (`internal/harness/acp`); `TestARuleForAnMCPToolInAnExternalAgentsSession`, `TestACallThatDoesNotSayItsToolIsNotWavedThrough` and `TestClosesMCPServer` (`internal/permission`); `TestAServerARuleClosesIsNotGivenToAnAgent`, `TestAGuardHookSeesAnAgentsMCPTool` and `TestCheckPolicyOfAnAgentsMCPTool` (`internal/engine`).
 
+## What the app sets for an agent holds over the user's shell, 2026-12-26
+
+Found while goose was brought under the rules (the next section). An external agent starts through the user's login shell, so that `npx` and the like are found, and a variable that shell's startup files export took the place of the one its preset sets. With `COPILOT_ALLOW_ALL=true` in `.zprofile` Copilot CLI wrote a file in ask mode and nobody was asked, and so did OpenCode with `OPENCODE_PERMISSION='{"*":"allow"}'` (both seen with the pinned versions). An MCP server's variables and secrets gave way in the same manner. An export in `.zshrc` did nothing: zsh reads that file in a terminal only.
+
+Now the app sets them once more after those files ran, on this computer and in a container (`envAgain` in `internal/environment`). PATH stays as the files leave it. The values are not on the shell's command line, which every user of the computer can read.
+
+Not covered: a variable the startup files make read-only, which the shell lets nobody set again; the variables of the session's environment, which those files can still change, for commands and for agents.
+
+Tests: `TestAProcessKeepsWhatItIsGiven` (`internal/environment`); `TestPresetScenarios`, with the pinned agents and such a file (`make verify-agents`).
+
 ## goose's own tools under the rules, 2026-12-26
 
 Found while the rules above were built (issue 176). goose reports each of its tools as of no particular kind, and never uses the app's files or terminals, so the broker saw neither a command nor a path. In bypass mode goose 1.57.0 ran `touch` against `deny shell(touch *)`, changed a file against `deny edit_file(keep.txt)` and wrote `.git/hooks/pre-commit`. In the other modes the user was asked about what a rule forbids.

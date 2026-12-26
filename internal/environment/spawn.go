@@ -19,7 +19,8 @@ import (
 type SpawnSpec struct {
 	Argv []string
 	Cwd  string
-	Env  map[string]string
+	// Env holds whatever the login shell's startup files set, PATH aside.
+	Env map[string]string
 	// LoginShell runs Argv through the environment's shell as
 	// `exec "$0" "$@"`, so commands such as npx resolve on the user's login
 	// PATH while the arguments stay exactly as given.
@@ -92,13 +93,14 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	if len(spec.Argv) == 0 || spec.Argv[0] == "" {
 		return nil, errors.New("environment: no command to start")
 	}
-	argv := l.viaShellIfBatch(spec.Argv)
+	argv, env := l.viaShellIfBatch(spec.Argv), spec.Env
 	if spec.LoginShell {
-		script := `exec "$0" "$@"`
+		var script string
+		script, env = envAgain(spec.Env)
 		if spec.PathFirst != "" {
-			script = PathFirst(spec.PathFirst) + script
+			script += PathFirst(spec.PathFirst)
 		}
-		argv = append(append(append([]string{}, l.shell...), script), spec.Argv...)
+		argv = append(append(append([]string{}, l.shell...), script+`exec "$0" "$@"`), spec.Argv...)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = l.root
@@ -109,7 +111,7 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	for k, v := range l.env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
-	for k, v := range spec.Env {
+	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	if spec.PathFirst != "" && !spec.LoginShell {

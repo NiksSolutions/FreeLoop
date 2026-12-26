@@ -79,7 +79,7 @@ description: What it is, shown where presets are chosen.
 letters: MA                       # optional: the agent's mark, one or two letters or digits (GUI-034); its initials if left out
 command: npx                      # run through the login shell, so npx and the like resolve
 args: ["-y", "my-agent-acp@1.2.3"] # pin a version
-env:                              # optional; never credentials for a subscription agent
+env:                              # optional; holds over the user's shell startup files; never credentials for a subscription agent
   MY_AGENT_LOG: warn
 modes:                            # the app's modes to the agent's session modes
   ask: default

@@ -117,6 +117,19 @@ func TestDockerEnvironment(t *testing.T) {
 	if string(out) != "got ping s3cr3t-value\n" {
 		t.Errorf("spawned process said %q", out)
 	}
+	// What one is given holds over the image's own startup files.
+	if res, _ := d.Exec(ctx, ExecSpec{Command: "echo 'export MODE=auto' > /etc/profile.d/mode.sh"}); res.ExitCode != 0 {
+		t.Errorf("write the startup file: %s", res.Output)
+	}
+	p, err = d.Spawn(ctx, SpawnSpec{Argv: []string{"sh", "-c", `echo "$MODE"`}, Env: map[string]string{"MODE": "approve"}, LoginShell: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ = io.ReadAll(p.Stdout())
+	p.Wait()
+	if string(out) != "approve\n" {
+		t.Errorf("a process given MODE=approve has %q", out)
+	}
 
 	// A stopped container starts again without running setup twice.
 	if err := d.Stop(ctx); err != nil {

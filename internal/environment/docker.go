@@ -558,9 +558,13 @@ func (p *containerProcess) Kill() {
 // pipes, an ACP agent for example (ENV-006).
 func (d *Docker) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	id := newExecID()
-	args, env := d.execArgs(true, spec.Cwd, spec.Env, nil, id)
+	line, given := "", spec.Env
 	if spec.LoginShell {
-		args = append(args, "sh", "-lc", `exec "$0" "$@"`)
+		line, given = envAgain(spec.Env)
+	}
+	args, env := d.execArgs(true, spec.Cwd, given, nil, id)
+	if spec.LoginShell {
+		args = append(args, "sh", "-lc", line+`exec "$0" "$@"`)
 	}
 	p, err := d.host.Spawn(ctx, SpawnSpec{Argv: d.cli(append(args, spec.Argv...)...), Env: env})
 	if err != nil {

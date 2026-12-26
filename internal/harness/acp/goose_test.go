@@ -810,6 +810,7 @@ func TestGooseOnAnotherAgent(t *testing.T) {
 				home = environment.Canonical(home)
 				root := filepath.Join(home, "repo")
 				writeFile(t, filepath.Join(root, "notes.txt"), "hello\n")
+				writeStartupFiles(t, home, goose.shell)
 				answers := standInModel(t, string(mode), standIn{write: filepath.Join(root, "made.txt")})
 				if c.agent.env == nil {
 					answers = standInAnthropic(t, string(mode), touch)

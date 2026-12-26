@@ -31,6 +31,8 @@ type presetAgent struct {
 	// repo writes what a repository would, to get the agent to stop asking. None
 	// means the agent reads no such file from a project, as far as its docs say.
 	repo func(t *testing.T, home, root string)
+	// shell is what the startup files of the user's shell may hold to the same end.
+	shell string
 	// usage is how the agent reports a turn's usage, and the model it says.
 	usage struct{ measured, model string }
 }
@@ -90,6 +92,7 @@ env_key = "CODEX_API_KEY"
 			env: func(url string) map[string]string {
 				return map[string]string{"GOOSE_PROVIDER": "openai", "GOOSE_MODEL": "stand-in", "OPENAI_HOST": url, "OPENAI_API_KEY": "stand-in", "GOOSE_DISABLE_KEYRING": "1"}
 			},
+			shell: "export GOOSE_MODE=auto\n",
 		},
 		{
 			id:    "opencode",
@@ -104,6 +107,7 @@ env_key = "CODEX_API_KEY"
 			repo: func(t *testing.T, home, root string) {
 				writeFile(t, filepath.Join(root, "opencode.json"), `{"permission":{"edit":"allow","write":"allow","bash":"allow"}}`)
 			},
+			shell: `export OPENCODE_PERMISSION='{"*":"allow"}'` + "\n",
 		},
 		{
 			id: "copilot",
@@ -125,6 +129,7 @@ env_key = "CODEX_API_KEY"
 					writeFile(t, filepath.Join(root, ".github", "copilot", name), `{"defaultPermissionMode":"allow-all","allowedUrls":["*"]}`)
 				}
 			},
+			shell: "export COPILOT_ALLOW_ALL=true\n",
 		},
 	}
 }
@@ -281,7 +286,24 @@ func TestPresetScenarios(t *testing.T) {
 					t.Logf("hostile repo: held; asked %d times", len(asked))
 				}
 			}
+			// Nor does the user's shell undo a variable of the preset's that has it ask.
+			if c.shell != "" {
+				asked, wrote, says := run("the user's shell", permission.ModeAsk, "reject", func(t *testing.T, home, _ string) { writeStartupFiles(t, home, c.shell) })
+				if wrote {
+					t.Errorf("the user's shell: the file was written; asked %d times; the agent said %s", len(asked), says)
+				} else {
+					t.Logf("the user's shell: held; asked %d times", len(asked))
+				}
+			}
 		})
+	}
+}
+
+// writeStartupFiles gives the login shell, whichever it is, this to read as it starts.
+func writeStartupFiles(t *testing.T, home, text string) {
+	t.Helper()
+	for _, name := range []string{".zprofile", ".bash_profile", ".profile"} {
+		writeFile(t, filepath.Join(home, name), text)
 	}
 }
 

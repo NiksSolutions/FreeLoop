@@ -1,15 +1,46 @@
 package environment
 
 import (
+	"fmt"
+	"maps"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 )
 
-// A folder put first on PATH, so what it holds wins over the same command anywhere
-// else: the Node.js the app downloaded for the agents (HRN-022). A login shell's
-// startup files may reorder PATH (macOS's path_helper puts the system's folders
-// first), so a command run through one gets the folder after they ran.
+// What a login shell's startup files change of what a command is to get, put right after
+// they ran.
+//
+// A folder is put first on PATH, so what it holds wins over the same command anywhere
+// else: the Node.js the app downloaded for the agents (HRN-022). The files may reorder
+// PATH (macOS's path_helper puts the system's folders first).
+//
+// The variables a process is given are set once more. With COPILOT_ALLOW_ALL=true in the
+// user's .zprofile the agent approved its own calls, against its preset (SEC-003).
+
+// shellName is a variable's name a shell can set.
+var shellName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// envAgain is a line for the login shell that sets env's variables again, for the command
+// that follows it, and the variables to start the shell with. A command line is for every
+// user of the computer to read, so the values come under second names, which end there.
+// PATH stays as the startup files leave it. So does what the shell lets nobody set, such as
+// UID: it is tried in a subshell, since the failure would end the shell.
+func envAgain(env map[string]string) (line string, all map[string]string) {
+	all = map[string]string{}
+	maps.Copy(all, env)
+	for i, k := range slices.Sorted(maps.Keys(env)) {
+		if strings.EqualFold(k, "PATH") || !shellName.MatchString(k) {
+			continue
+		}
+		second := fmt.Sprintf("FREELOOP_AGAIN_%d", i)
+		all[second] = env[k]
+		line += fmt.Sprintf(`[ "${%[1]s-}" = "$%[2]s" ] || { (export %[1]s="$%[2]s") 2>/dev/null && export %[1]s="$%[2]s"; }; unset %[2]s; `, k, second)
+	}
+	return line, all
+}
 
 // shellPath is folder p as the login shell spells it on PATH: unchanged on a Mac
 // and on Linux, Git Bash's form on Windows (C:\Users\me is /c/Users/me; OQ-043).
