@@ -751,6 +751,19 @@ A review of the whole branch on 2026-12-25 found seven gaps between these, each 
 
 Not tried yet: a real model, and with it what the rounds cost (issue 171, for a person); an external agent other than the reference agent; the check on a Windows or a Linux desktop. Not in: writing tests for a project that has none, noticing a test weakened to pass, a check after every edit, a second model as the judge. An app that quits during a round stops the run at that issue, as quitting in an issue's first turn does; a run that goes on after a restart is a feature of its own. A run the user stops leaves its issues' files as they are.
 
+## A run that lasts the night (planned 2026-12-26, for 1.2.0)
+
+From a review of the app on 2026-12-26, at the user's request. An AFK run is started to work while nobody is there, and four things end it or leave it standing. The first three were reproduced with a test, the fourth was read in the code.
+
+1. **An account limit reached in the middle of an issue** (issue 172). The run is to wait for the reset and go on in the same session, as the queue waits before an issue starts.
+2. **The same with a profile set to continue on** (issue 173). The run is to follow the session that took over, which works on today without the run's mode, rules, cost or Stop.
+3. **The app being closed** (issue 174). The run is to go on at the next start, and a review that was cut off is not to count as answered. *Open:* whether it goes on by itself (OQ-070).
+4. **The computer going to sleep** (issue 175). A run at work is to keep it awake. *Open:* whether it does so without being asked (OQ-071).
+
+172 comes first; the other three build on it.
+
+**Deny rules for an external agent's MCP tools (SEC-002, EXT-005, MCP-004).** *Built 2026-12-26*, from the same review: a rule such as `deny mcp__github__*` held for the built-in agent alone. `internal/permission/mcprules.go`, `internal/harness/acp/mcptool.go` for what each agent says, and `RuleCall.tsx`, with which the rule forms offer MCP servers and their tools; what it does not cover is in SECURITY.md. Allow rules for such tools are open (OQ-069). Found on the way: goose's commands and file changes escape the rules for commands and paths (issue 176), and Copilot CLI refuses the app's local MCP servers (issue 177).
+
 ## Later (unscheduled)
 
 PRV-013, HRN-015, SKL-009, EXT-006, EXT-007, a native Windows sandbox (OQ-044), general work agents beyond coding, team features.
