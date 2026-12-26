@@ -136,18 +136,38 @@ func (e *Engine) RestartAgent(ctx context.Context, sid string) error {
 	if ses.HarnessID == builtin.ID {
 		return errors.New("the built-in agent takes up MCP servers and skills on every call; it needs no restart")
 	}
+	e.restartWhenIdle(sid, restartWhy)
+	return nil
+}
+
+// restartForTrust restarts session ses's external agent when the user gave its project
+// trust or took it back: an agent takes up a project's settings, or leaves them alone, as
+// it starts (SEC-006). The built-in agent asks on every call.
+func (e *Engine) restartForTrust(ses session.Session, trusted bool) {
+	switch {
+	case ses.HarnessID == builtin.ID:
+	case trusted:
+		e.restartWhenIdle(ses.ID, "to take up the project's own settings, which you trust now")
+	default:
+		e.restartWhenIdle(ses.ID, "to leave the project's own settings alone, which you no longer trust")
+	}
+}
+
+// restartWhenIdle stops session sid's agent, saying why in the transcript: at once when it
+// is idle, otherwise when its turn ends. One that is not running takes everything up at its
+// next start.
+func (e *Engine) restartWhenIdle(sid, why string) {
 	e.mu.Lock()
 	r := e.runtimes[sid]
 	e.mu.Unlock()
 	if r == nil {
-		return nil // not running: its next start takes them up
+		return
 	}
 	// Asked first, so a turn that ends between here and the stop below restarts it.
 	r.mu.Lock()
-	r.restart = restartWhy
+	r.restart = why
 	r.mu.Unlock()
-	e.restartIdle(sid, restartWhy)
-	return nil
+	e.restartIdle(sid, why)
 }
 
 // restartIdle stops session sid's agent if it is idle, saying why in the transcript;

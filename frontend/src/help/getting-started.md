@@ -50,13 +50,19 @@ Choose **New session** in the sidebar, or press ⌘K and pick it.
 
 A project folder is untrusted until you say otherwise, because a repository can hold files that steer an agent. Until then, sessions in it use your global settings only. Freeloop doesn't read its `AGENTS.md` or `CLAUDE.md` or its `.freeloop/` settings, run its hooks, or run `git status` in it.
 
-- In the new-session form, **Do you trust this folder?** lists the commands that trusting would allow: the project's hooks and its check. Choose **Trust this project**, or start without it.
+A repository can also hold settings for the agents themselves, such as `.mcp.json` or `.claude/settings.json`, and those can start programs without asking. In a project you haven't trusted, Claude Code leaves all of them alone, and Codex CLI, Copilot CLI, Cortex Code, goose and OpenCode don't start while it has any for them. Gemini CLI takes a project's settings only in a folder you trusted in Gemini CLI itself.
+
+- In the new-session form, **Do you trust this folder?** lists what trusting would allow: the project's hooks, its check, and the files an agent acts on by itself. Choose **Trust this project**, or start without it.
 - In a running session, choose **Trust project** in the banner.
 - To take trust back, choose **Stop trusting this project…** in **More actions** (**⋯** in the header) or the command palette.
 
+An agent that is running takes up your answer by starting again, as soon as it is idle.
+
+Codex CLI, Copilot CLI, goose and OpenCode read a project's `AGENTS.md` and skills by themselves, also in one you haven't trusted. What those say can steer the agent, but your mode and your rules still decide what it may do when it asks.
+
 Working in its own worktree, Bypass mode, starting from a GitHub issue and comparing profiles need trust.
 
-> Trust doesn't turn off approvals: the agent still asks, deny rules still win, and a project's `.freeloop/` files can tighten permissions but never loosen them. Trust does let the project's hooks and its check run, so trust only folders whose contents you know.
+> Trust doesn't turn off approvals: the agent still asks, deny rules still win, and a project's `.freeloop/` files can tighten permissions but never loosen them. Trust does let the project's hooks, its check and what it sets up for an agent run, so trust only folders whose contents you know.
 
 ## Where to go next
 

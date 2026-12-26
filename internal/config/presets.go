@@ -75,13 +75,16 @@ type HarnessPreset struct {
 	// no permission request reaching the broker: folders whose JSON files are hooks,
 	// and JSON settings files with a "hooks" key, or that cannot be read here. In a
 	// project the user has not trusted, the agent does not start while one holds any
-	// (SEC-006).
+	// (SEC-006). A name that starts with ../ is one in each folder above the project's,
+	// up to the top of its Git repository.
 	RepoHooks []string `yaml:"repoHooks,omitempty" json:"repoHooks"`
 	// RepoRuns are where in a project the agent finds what else it acts on by itself:
 	// programs it starts, such as a plugin's or an MCP server's, and rules that allow its
-	// calls. A file or folder counts when it is there, whatever is in it, and a name that
-	// ends in /* stands for each folder in the one before. It keeps the agent from
-	// starting as RepoHooks does. Left out of JSON when empty, as Letters is.
+	// calls. A file or folder counts when it is there, whatever is in it; a name that
+	// ends in /* stands for each folder in the one before, and one that starts with ../
+	// for the folders above, as in RepoHooks. It keeps the agent from starting as
+	// RepoHooks does, but for one on the Claude Agent SDK (LeavesProject). Left out of
+	// JSON when empty, as Letters is.
 	RepoRuns []string `yaml:"repoRuns,omitempty" json:"repoRuns,omitempty"`
 	// InputCountsCache says the input tokens the agent reports for a turn include
 	// the cached ones, as OpenAI's and Gemini's APIs count them, where the app counts
@@ -139,6 +142,11 @@ func (p HarnessPreset) TakesCommandHook() bool { return p.Skills == SkillsClaude
 // finishes, and not only what a turn did when the turn ends (PRV-008).
 func (p HarnessPreset) ReportsCalls() bool { return p.Skills == SkillsClaudePlugin }
 
+// LeavesProject reports an agent the app can tell to take the user's settings and none
+// of the project's, so that in a project the user has not trusted it starts and leaves
+// alone what it would act on there (SEC-006).
+func (p HarnessPreset) LeavesProject() bool { return p.Skills == SkillsClaudePlugin }
+
 // SkillsClaudePlugin is the HarnessPreset.Skills way of agents built on the
 // Claude Agent SDK, whose ACP adapter passes _meta.claudeCode.options on to
 // the SDK.
@@ -171,8 +179,15 @@ func BuiltinPresets() []HarnessPreset {
 		DecidesItself: []AgentNote{{
 			Mode: "auto",
 			Text: "In auto mode Claude Code approves its own tool calls: what it does not ask about never reaches Freeloop, and your deny rules do not apply to it.",
+		}, {
+			Text: "Claude Code runs without asking what its own settings allow: the allow rules in ~/.claude/settings.json, what you chose in its terminal not to be asked about again, and commands in its own sandbox when that is on. Your deny rules do not apply to those.",
+		}, {
+			Text: "In a trusted project Claude Code starts the MCP servers of the project's .mcp.json and the helpers its .claude/settings.json names without asking. In a project you have not trusted it leaves the project's settings, its CLAUDE.md included, alone.",
 		}},
-		Builtin: true,
+		// It reads a .mcp.json in every folder above the project's, past the repository's
+		// top too, and settings in the project's own folder alone.
+		RepoRuns: []string{".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "../.mcp.json"},
+		Builtin:  true,
 	}, {
 		ID:          "gemini-cli",
 		Name:        "Gemini CLI",
@@ -214,8 +229,13 @@ func BuiltinPresets() []HarnessPreset {
 		Notes: "Needs Node.js, which Freeloop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Codex's own login there; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
 		DecidesItself: []AgentNote{
 			{Text: "Codex runs an MCP tool its server marks as read-only without asking, so a deny rule for that tool alone does not stop it. Under a deny rule for all of a server's tools Freeloop does not give Codex the server."},
+			{Text: "The MCP servers in a trusted project's .codex/config.toml start without asking, and what its .codex/rules allow runs without asking. In a project you have not trusted, Codex does not start while it has any."},
 		},
-		Builtin: true,
+		// Its adapter tells it that each session's folder is a trusted one, so it takes these
+		// whatever the user answered Codex about the folder. An agent of .codex/agents can
+		// have servers and a sandbox of its own, by Codex's documents.
+		RepoRuns: []string{".codex/config.toml", ".codex/rules", ".codex/agents"},
+		Builtin:  true,
 	}, {
 		ID:          "goose",
 		Name:        "goose",
@@ -256,7 +276,15 @@ func BuiltinPresets() []HarnessPreset {
 		Notes: "Needs Node.js, which Freeloop can download for it. Add a provider once with Sign in, in the session's Terminal tab, which runs OpenCode's own opencode auth login there, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there.",
 		// Each call is first titled by its tool's name, github_create_issue.
 		MCPTitle: "_",
-		Builtin:  true,
+		DecidesItself: []AgentNote{
+			{Text: "The plugins, tools and MCP servers a trusted project sets up for OpenCode (opencode.json and .opencode) start without asking, and what its permissions allow there runs without asking. In a project you have not trusted, OpenCode does not start while it has any."},
+		},
+		// Its settings to leave a project's out still load the project's plugins. What
+		// is left out here holds text alone, such as .opencode/skill and the plans it writes.
+		RepoRuns: andAbove("opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc",
+			".opencode/agent", ".opencode/agents", ".opencode/command", ".opencode/commands", ".opencode/mode", ".opencode/modes",
+			".opencode/plugin", ".opencode/plugins", ".opencode/tool", ".opencode/tools"),
+		Builtin: true,
 	}, {
 		// GitHub's own agent, which GitHub offers over ACP for other apps to start;
 		// it signs in by itself (HRN-008).
@@ -279,8 +307,9 @@ func BuiltinPresets() []HarnessPreset {
 		},
 		MCPUnsaid: true,
 		// Its ACP mode trusts the folder it is started in, and runs these hooks even
-		// there; it has no setting the app could pass to stop them.
-		RepoHooks: []string{".github/hooks", ".github/copilot/settings.json", ".github/copilot/settings.local.json", ".claude/settings.json", ".claude/settings.local.json"},
+		// there, and those of the repository the folder is in; it has no setting the app
+		// could pass to stop them.
+		RepoHooks: andAbove(".github/hooks", ".github/copilot/settings.json", ".github/copilot/settings.local.json", ".claude/settings.json", ".claude/settings.local.json"),
 		// Its turn's input is the model's prompt_tokens, which hold the cached part; it
 		// keeps the uncached input as a figure of its own.
 		InputCountsCache: true,
@@ -307,10 +336,19 @@ func BuiltinPresets() []HarnessPreset {
 			{Text: "A trusted project's hooks for Cortex Code run without asking and can approve its tool calls. In a project you have not trusted, Cortex Code does not start while it has any."},
 		},
 		// Its documents name these as a project's settings and hooks, Claude Code's
-		// among them.
-		RepoHooks: []string{".cortex/settings.json", ".cortex/settings.local.json", ".claude/settings.json", ".claude/settings.local.json", ".snowflake/cortex/settings.json"},
+		// among them. They do not say whether it looks in the folders above.
+		RepoHooks: andAbove(".cortex/settings.json", ".cortex/settings.local.json", ".claude/settings.json", ".claude/settings.local.json", ".snowflake/cortex/settings.json"),
 		Builtin:   true,
 	}}
+}
+
+// andAbove is these places in a project, and the same in the folders above it (RepoHooks).
+func andAbove(places ...string) []string {
+	out := slices.Clone(places)
+	for _, p := range places {
+		out = append(out, "../"+p)
+	}
+	return out
 }
 
 // askingModes maps the app's modes to an agent's: plan to its read-only mode,

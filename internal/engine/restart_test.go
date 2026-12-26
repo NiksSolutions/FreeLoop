@@ -157,6 +157,52 @@ func TestRestartWaitsForTheTurn(t *testing.T) {
 	}
 }
 
+// SEC-006, issue 181: an external agent goes by the trust its project had when it started,
+// so one that runs starts again once the user gives trust or takes it back, and the
+// transcript says why. Trusting what is trusted already stops nothing.
+func TestAChangeOfTrustRestartsTheAgent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, ses, _ := loadingAgentSession(t, "accept_edits")
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	trust := func(trusted bool) {
+		t.Helper()
+		if _, err := e.SetProjectTrust(ctx, ses.ProjectRoot, trusted); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trust(false)
+	for _, c := range []struct {
+		trusted, stops bool
+		says           string
+	}{
+		{true, true, "you trust"},
+		{true, false, ""},
+		{false, true, "no longer trust"},
+	} {
+		if _, err := e.Prompt(ctx, ses.ID, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		waitIdle(t, e, ch, ses.ID)
+		trust(c.trusted)
+		if stopped := !running(e, ses.ID); stopped != c.stops {
+			t.Errorf("trusted %v: the agent stopped %v, want %v", c.trusted, stopped, c.stops)
+		}
+		if c.says != "" && !noticed(t, e, ses.ID, c.says) {
+			t.Errorf("trusted %v: the transcript does not say %q", c.trusted, c.says)
+		}
+	}
+	if _, err := e.Prompt(ctx, ses.ID, "again"); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, e, ch, ses.ID)
+	if got := said(t, e, ses.ID); !strings.Contains(got, "loaded: s1") {
+		t.Errorf("the restarted agent did not load the session: %s", got)
+	}
+}
+
 // SES-026: the built-in agent looks its servers and skills up on every call, so there
 // is nothing to restart.
 func TestTheBuiltInAgentNeedsNoRestart(t *testing.T) {

@@ -28,8 +28,8 @@ type Browser struct {
 
 // Browse starts the agent. In a project the user has not trusted it refuses to
 // start while the agent would run what the project sets up for it by itself, and Claude
-// Code is told to run no hooks as it copies or loads a session there, as for a session
-// (SEC-006). The caller closes the Browser.
+// Code is told to leave the project's settings alone as it copies or loads a session
+// there, as for a session (SEC-006). The caller closes the Browser.
 func (h Harness) Browse(ctx context.Context, env environment.Environment, trusted bool) (*Browser, error) {
 	sp, ok := env.(environment.Spawner)
 	if !ok {
@@ -94,7 +94,7 @@ func (b *Browser) CanFork() bool { return b.s.caps.SessionCapabilities.Fork != n
 
 // Fork copies a session in the agent's own store and returns the copy's ID.
 func (b *Browser) Fork(ctx context.Context, id string) (string, error) {
-	res, err := b.s.conn.UnstableForkSession(ctx, sdk.UnstableForkSessionRequest{SessionId: sdk.SessionId(id), Cwd: b.s.env.Root(), Meta: b.s.hooksOff()})
+	res, err := b.s.conn.UnstableForkSession(ctx, sdk.UnstableForkSessionRequest{SessionId: sdk.SessionId(id), Cwd: b.s.env.Root(), Meta: b.s.browsingMeta()})
 	if err != nil {
 		return "", fmt.Errorf("%s: copy the session: %w", b.s.preset.Name, err)
 	}
@@ -112,7 +112,7 @@ func (b *Browser) Replay(ctx context.Context, id string, emit func(event.Type, m
 		s.replay = nil
 		s.mu.Unlock()
 	}()
-	if _, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), McpServers: s.mcpServers(), Meta: s.hooksOff()}); err != nil {
+	if _, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), McpServers: s.mcpServers(), Meta: s.browsingMeta()}); err != nil {
 		return fmt.Errorf("%s: load the session: %w", s.preset.Name, err)
 	}
 	return nil

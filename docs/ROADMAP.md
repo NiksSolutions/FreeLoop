@@ -768,7 +768,7 @@ From a review of the app on 2026-12-26, at the user's request. An AFK run is sta
 
 **goose's own tools under the rules (SEC-001, SEC-002, SEC-005).** *Built 2026-12-26* (issue 176): goose calls each of its tools `other`, so its commands and file changes were judged as neither. `internal/harness/acp/goose.go` says what each does; what it does not cover is in SECURITY.md. An agent goose runs as its provider asks about each call, and Claude Code's own program there no longer runs commands unasked. Found on the way: goose runs the plugins of a project nobody trusted (issue 178, the next entry), and on four of its providers, Gemini CLI among them, it asks nobody (issue 179).
 
-**A project's programs before it is trusted (SEC-006).** *Built 2026-12-26* (issue 178): goose does not start in an untrusted project that has plugins for it, and the trust prompt names what keeps any agent from starting. `repoRuns` in a preset, `internal/harness/acp/project.go`.
+**A project's programs before it is trusted (SEC-006).** *Built 2026-12-26* (issues 178 and 181): in a project nobody had trusted, Claude Code, Codex, goose and OpenCode started the programs the repository's own settings named, and Claude Code could be sent to another server with the user's key. Now Claude Code leaves an untrusted project's settings alone, the others do not start while there are any for them, and the trust prompt names the files. `repoRuns` in a preset, `internal/harness/acp/project.go`, `leaveProject` in `acp.go`; what it does not cover is in SECURITY.md.
 
 ## Later (unscheduled)
 

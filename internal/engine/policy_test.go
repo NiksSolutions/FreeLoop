@@ -120,7 +120,10 @@ func TestCheckPolicy(t *testing.T) {
 	asks := check(cc)
 	cc.Mode = "auto"
 	auto := check(cc)
-	if asks.Harness != config.ClaudeCodePresetID || len(asks.Agent) != 1 || len(auto.Agent) != 2 || !strings.Contains(auto.Agent[1], "auto mode") {
+	says := func(notes []string, part string) bool {
+		return slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, part) })
+	}
+	if asks.Harness != config.ClaudeCodePresetID || says(asks.Agent, "auto mode") || !says(auto.Agent, "auto mode") || !says(asks.Agent, "~/.claude/settings.json") || !says(auto.Agent, "~/.claude/settings.json") {
 		t.Errorf("Claude Code's notes: ask %q, auto %q", asks.Agent, auto.Agent)
 	}
 

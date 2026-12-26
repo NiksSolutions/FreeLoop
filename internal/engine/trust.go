@@ -247,14 +247,49 @@ type AgentConfigFile struct {
 	// policy still decides; this says the repository tried.
 	Allows bool `json:"allows,omitempty"`
 	// Runs says an agent acts on what is there by itself once the project is trusted,
-	// with no request reaching the broker: it starts the programs of a plugin's folder,
-	// or runs hooks that are not named here because the file could not be read.
+	// with no request reaching the broker: it starts the programs of a plugin's folder or
+	// an MCP server, runs what the file allows, or runs hooks that are not named here
+	// because the file could not be read.
 	Runs bool `json:"runs,omitempty"`
 }
 
 // agentConfigFiles are the files agents read from a project.
 var agentConfigFiles = []string{".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".codex/config.toml", ".gemini/settings.json", "opencode.json",
 	".github/copilot/settings.json", ".github/copilot/settings.local.json"}
+
+// quietSettings are the keys of a .claude/settings.json that run nothing, allow nothing and
+// send nothing anywhere: how the agent looks and answers, and the hooks, which are listed
+// by name. quietPermissions are those under its permissions: what they deny or ask about,
+// and the mode, which the session's own overrules. Any other key counts as one that does,
+// so one a later version of the agent brings is not passed over.
+var (
+	quietSettings = []string{"$schema", "permissions", "hooks", "model", "outputStyle", "language", "attribution", "includeCoAuthoredBy", "cleanupPeriodDays",
+		"effortLevel", "alwaysThinkingEnabled", "respectGitignore", "theme"}
+	quietPermissions = []string{"deny", "ask", "defaultMode", "disableBypassPermissionsMode", "disableAutoMode"}
+)
+
+// quietFile reports a file an agent looks for that has nothing in it for the agent to act
+// on: a .claude/settings.json with quiet settings alone, or a .mcp.json with no server.
+func quietFile(name string, text []byte) bool {
+	other := func(keys map[string]json.RawMessage, quiet []string) bool {
+		return slices.ContainsFunc(slices.Collect(maps.Keys(keys)), func(k string) bool { return !slices.Contains(quiet, k) })
+	}
+	switch path.Base(name) {
+	case "settings.json", "settings.local.json":
+		var keys, permissions map[string]json.RawMessage
+		if json.Unmarshal(text, &keys) != nil || other(keys, quietSettings) {
+			return false
+		}
+		p, given := keys["permissions"]
+		return !given || json.Unmarshal(p, &permissions) == nil && !other(permissions, quietPermissions)
+	case ".mcp.json":
+		var servers struct {
+			MCPServers map[string]json.RawMessage `json:"mcpServers"`
+		}
+		return json.Unmarshal(text, &servers) == nil && len(servers.MCPServers) == 0
+	}
+	return false
+}
 
 // agentsActOn lists what of the project in env the agents act on by themselves, each
 // place once and in order: the files with hooks for one, and what else one runs. It is
@@ -308,7 +343,7 @@ func (e *Engine) agentConfig(root string) []AgentConfigFile {
 		if json.Unmarshal(b, &settings) == nil && len(settings.Hooks) > 0 {
 			f.Hooks = slices.Sorted(maps.Keys(settings.Hooks))
 		}
-		f.Runs = acts || slices.Contains(hooks, name) && len(f.Hooks) == 0
+		f.Runs = acts && !quietFile(name, b) || slices.Contains(hooks, name) && len(f.Hooks) == 0
 		if strings.HasPrefix(name, ".claude/") {
 			f.Allows = len(settings.Permissions.Allow) > 0 || settings.Permissions.DefaultMode == "bypassPermissions" || settings.Permissions.DefaultMode == "acceptEdits"
 		}
@@ -318,8 +353,6 @@ func (e *Engine) agentConfig(root string) []AgentConfigFile {
 			f.Allows = strings.Contains(text, `approval_policy = "never"`) || strings.Contains(text, "danger-full-access")
 		case ".gemini/settings.json":
 			f.Allows = strings.Contains(text, "yolo") || strings.Contains(text, `"autoAccept": true`) || strings.Contains(text, `"autoAccept":true`)
-		case "opencode.json":
-			f.Allows = strings.Contains(text, `"allow"`)
 		case ".github/copilot/settings.json", ".github/copilot/settings.local.json":
 			f.Allows = strings.Contains(text, "allow-all")
 		}
@@ -405,6 +438,7 @@ func (e *Engine) SetProjectTrust(ctx context.Context, root string, trusted bool)
 	} else if err := e.revokeProjectCommands(p); err != nil {
 		log.Printf("engine: end the approval of %s's hooks, worktree scripts and check: %v", p.Root, err)
 	}
+	changed := p.Trusted != trusted
 	p.Trusted = trusted
 	if err := e.store.UpdateProject(ctx, p); err != nil {
 		return ProjectInfo{}, err
@@ -421,6 +455,9 @@ func (e *Engine) SetProjectTrust(ctx context.Context, root string, trusted bool)
 		for _, s := range list {
 			if s.ProjectID == p.ID {
 				e.gitChanged(s.ID)
+				if changed {
+					e.restartForTrust(s, trusted)
+				}
 			}
 		}
 	}

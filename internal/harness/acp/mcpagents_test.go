@@ -35,21 +35,10 @@ func TestPresetsNameTheirMCPTools(t *testing.T) {
 	// These run a tool its server calls read-only without asking anyone, so only a rule
 	// that closes the whole server keeps it from them (permission.ClosesMCPServer).
 	unasked := []string{"codex", "copilot"}
-	claude := presetAgent{
-		id: config.ClaudeCodePresetID, argv: []string{filepath.Join(dir, "claude/node_modules/.bin/claude-agent-acp")},
-		env: func(url string) map[string]string {
-			return map[string]string{
-				"ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY": "stand-in",
-				"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1",
-				// It has its model search for an MCP tool first, which the stand-in cannot.
-				"ENABLE_TOOL_SEARCH": "false",
-			}
-		},
-	}
 	deny := func(tool string) permission.Rule {
 		return permission.Rule{Effect: permission.Deny, Tool: tool, Scope: permission.ScopeGlobal}
 	}
-	for _, c := range append(presetAgents(dir), claude) {
+	for _, c := range append(presetAgents(dir), claudeAgent(dir)) {
 		t.Run(c.id, func(t *testing.T) {
 			if _, err := os.Stat(c.argv[0]); err != nil {
 				t.Skip(err)

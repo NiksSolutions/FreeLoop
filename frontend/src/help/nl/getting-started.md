@@ -50,13 +50,19 @@ In de zijbalk **Nieuwe sessie** kiezen, of op ⌘K drukken en het daar kiezen.
 
 Een projectmap is niet vertrouwd tot anders wordt aangegeven, omdat een repository bestanden kan bevatten die een agent sturen. Tot dan gebruiken sessies erin alleen de globale instellingen. Freeloop leest de `AGENTS.md` of `CLAUDE.md` en de `.freeloop/`-instellingen ervan niet, voert de hooks ervan niet uit en voert er geen `git status` in uit.
 
-- In het formulier voor een nieuwe sessie somt **Deze map vertrouwen?** de opdrachten op die vertrouwen zou toestaan: de hooks van het project en zijn controle. **Dit project vertrouwen** kiezen, of zonder vertrouwen starten.
+Een repository kan ook instellingen voor de agents zelf bevatten, zoals `.mcp.json` of `.claude/settings.json`, en die kunnen programma's starten zonder te vragen. In een project dat niet wordt vertrouwd laat Claude Code ze allemaal buiten beschouwing, en starten Codex CLI, Copilot CLI, Cortex Code, goose en OpenCode niet zolang het zulke instellingen voor hen bevat. Gemini CLI neemt de instellingen van een project alleen over in een map die in Gemini CLI zelf wordt vertrouwd.
+
+- In het formulier voor een nieuwe sessie somt **Deze map vertrouwen?** op wat vertrouwen zou toestaan: de hooks van het project, zijn controle en de bestanden waarnaar een agent uit zichzelf handelt. **Dit project vertrouwen** kiezen, of zonder vertrouwen starten.
 - In een lopende sessie **Project vertrouwen** in de banner kiezen.
 - Om het vertrouwen in te trekken: **Dit project niet meer vertrouwen…** kiezen in **Meer acties** (**⋯** in de kopregel) of in het opdrachtenpalet.
 
+Een agent die al draait neemt het antwoord over door opnieuw te starten zodra hij vrij is.
+
+Codex CLI, Copilot CLI, goose en OpenCode lezen de `AGENTS.md` en de skills van een project uit zichzelf, ook in een project dat niet wordt vertrouwd. Wat daarin staat kan de agent sturen, maar wat hij mag doen als hij het vraagt, bepalen nog steeds de modus en de eigen regels.
+
 Werken in een eigen worktree, de omzeilmodus, starten vanuit een GitHub-issue en profielen vergelijken vereisen vertrouwen.
 
-> Vertrouwen zet goedkeuringen niet uit: de agent vraagt nog steeds, weigerregels gaan nog steeds voor, en de `.freeloop/`-bestanden van een project kunnen toestemmingen verscherpen maar nooit versoepelen. Vertrouwen laat wel de hooks van het project en zijn controle draaien, dus alleen mappen vertrouwen waarvan de inhoud bekend is.
+> Vertrouwen zet goedkeuringen niet uit: de agent vraagt nog steeds, weigerregels gaan nog steeds voor, en de `.freeloop/`-bestanden van een project kunnen toestemmingen verscherpen maar nooit versoepelen. Vertrouwen laat wel de hooks van het project, zijn controle en wat het voor een agent instelt draaien, dus alleen mappen vertrouwen waarvan de inhoud bekend is.
 
 ## Verder lezen
 

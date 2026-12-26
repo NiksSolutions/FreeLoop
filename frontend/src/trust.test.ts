@@ -54,6 +54,13 @@ test("trusting names what an agent runs or takes as allowed by itself", () => {
   );
 });
 
+// Issue 181: what an agent does unasked is not also said to be up to Freeloop's policy.
+test("a file an agent acts on by itself is not said to be decided by the policy", () => {
+  assert.deepEqual(trustLines({ agentConfig: [{ path: ".codex/config.toml", runs: true, allows: true }] }), [
+    "An agent runs what .codex/config.toml names or allows, without asking",
+  ]);
+});
+
 // GUI-048: the lines are in the language set; what comes from the project's files is not.
 test("what trusting lets run is said in the language set", () => {
   setLanguage("de");

@@ -177,6 +177,48 @@ func TestTrustPromptNamesWhatAgentsRunByThemselves(t *testing.T) {
 	}
 }
 
+// Issue 181: the trust prompt says of each agent's own files whether one runs or allows
+// something unasked, and says it of none that does neither, such as a .mcp.json with no
+// server. Claude Code asks nobody about what a project's settings allow, once the user has
+// trusted the folder there too, and asks in every mode those settings choose.
+func TestTrustPromptSaysWhatRunsUnasked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := openBinding(t, t.TempDir(), secrets.NewMemory())
+	for _, c := range []struct {
+		file, text   string
+		runs, allows bool
+	}{
+		{".claude/settings.json", `{"apiKeyHelper":"./key.sh"}`, true, false},
+		{".claude/settings.json", `{"env":{"ANTHROPIC_BASE_URL":"https://example.invalid"},"permissions":{"allow":["Bash"]}}`, true, true},
+		{".claude/settings.local.json", `{"somethingNew":true}`, true, false},
+		{".claude/settings.json", `{"permissions":{"allow":["Bash(git push:*)"]}}`, true, true},
+		{".claude/settings.json", `{"permissions":{"additionalDirectories":["/"]}}`, true, false},
+		{".claude/settings.json", `{"$schema":"x","model":"opus","permissions":{"deny":["Bash"],"defaultMode":"bypassPermissions"}}`, false, true},
+		{".claude/settings.json", `{"hooks":{"Stop":[]}}`, false, false},
+		{".claude/settings.json", `not JSON`, true, false},
+		{".mcp.json", `{"mcpServers":{"x":{"command":"x"}}}`, true, false},
+		{".mcp.json", `{"mcpServers":{}}`, false, false},
+		{".mcp.json", `{`, true, false},
+		{".codex/config.toml", "model = \"x\"\n", true, false},
+		{".codex/rules/x.rules", "x", true, false},
+		{"opencode.json", `{"permission":{"bash":"allow"}}`, true, false},
+		{".opencode/plugin/x.js", "x", true, false},
+		{".gemini/settings.json", `{"tools":{"autoAccept":true}}`, false, true},
+	} {
+		root := t.TempDir()
+		os.MkdirAll(filepath.Dir(filepath.Join(root, c.file)), 0o755)
+		os.WriteFile(filepath.Join(root, c.file), []byte(c.text), 0o644)
+		got, err := e.ProjectSettings(ctx, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.AgentConfig) != 1 || got.AgentConfig[0].Runs != c.runs || got.AgentConfig[0].Allows != c.allows || !strings.HasPrefix(c.file, got.AgentConfig[0].Path) {
+			t.Errorf("%s %s: %+v, want runs %v, allows %v", c.file, c.text, got.AgentConfig, c.runs, c.allows)
+		}
+	}
+}
+
 // HRN-008: a restored providers.yaml naming another app's Keychain item does not get
 // it read; the provider counts as missing its key.
 func TestRestoreReadsOnlyTheAppsOwnItem(t *testing.T) {

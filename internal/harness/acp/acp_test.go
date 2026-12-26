@@ -639,16 +639,27 @@ func TestBrowseKeepsAnUntrustedProjectsHooks(t *testing.T) {
 	}
 	b.Close()
 
-	claude := config.HarnessPreset{Skills: config.SkillsClaudePlugin}
-	off := (&session{preset: claude, p: harness.Params{Trusted: func() bool { return false }}}).hooksOff()
-	if got, _ := json.Marshal(off); string(got) != `{"claudeCode":{"options":{"settings":{"disableAllHooks":true}}}}` {
-		t.Errorf("untrusted: %s", got)
+	// Claude Code starts, with the user's settings and none of the project's (issue 181).
+	claude := config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: map[string]string{acptest.EnvVar: "1", acptest.ImportVar: "1"}, Skills: config.SkillsClaudePlugin, RepoRuns: []string{".github/hooks"}}
+	if b, err := (Harness{Preset: claude}).Browse(context.Background(), env, false); err != nil {
+		t.Errorf("an agent that leaves the project's settings alone: %v", err)
+	} else {
+		b.Close()
 	}
-	if off := (&session{preset: claude, p: harness.Params{Trusted: func() bool { return true }}}).hooksOff(); off != nil {
-		t.Errorf("trusted: %v", off)
+	meta := func(preset config.HarnessPreset, trusted bool) string {
+		s := &session{preset: preset, p: harness.Params{Trusted: func() bool { return trusted }}}
+		b, _ := json.Marshal([]any{s.browsingMeta(), s.sessionMeta()})
+		return string(b)
 	}
-	if off := (&session{p: harness.Params{Trusted: func() bool { return false }}}).hooksOff(); off != nil {
-		t.Errorf("an agent not on the Claude Agent SDK: %v", off)
+	const left = `"settingSources":["user"],"settings":{"disableAllHooks":true}`
+	if got := meta(claude, false); strings.Count(got, `"settingSources":["user"]`) != 2 || strings.Count(got, `"settings":{"disableAllHooks":true}`) != 2 {
+		t.Errorf("untrusted, want %s twice: %s", left, got)
+	}
+	if got := meta(claude, true); strings.Contains(got, "settingSources") || strings.Contains(got, "disableAllHooks") {
+		t.Errorf("trusted: %s", got)
+	}
+	if got := meta(config.HarnessPreset{}, false); got != "[null,null]" {
+		t.Errorf("an agent not on the Claude Agent SDK: %s", got)
 	}
 }
 

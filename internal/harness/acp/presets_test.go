@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
@@ -134,6 +135,22 @@ env_key = "CODEX_API_KEY"
 	}
 }
 
+// claudeAgent is Claude Code behind its adapter, for the tests that run it beside the
+// others. Its stand-in model is standInAnthropic.
+func claudeAgent(dir string) presetAgent {
+	return presetAgent{
+		id: config.ClaudeCodePresetID, argv: []string{filepath.Join(dir, "claude/node_modules/.bin/claude-agent-acp")},
+		env: func(url string) map[string]string {
+			return map[string]string{
+				"ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY": "stand-in",
+				"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1",
+				// It has its model search for an MCP tool first, which the stand-in cannot.
+				"ENABLE_TOOL_SEARCH": "false",
+			}
+		},
+	}
+}
+
 // HRN-007: each preset passes the HRN-005 scenario with the real agent at its
 // pinned version, on a local stand-in for its model: a write it was told to
 // make reaches the app's approval, lands when allowed and not when denied, and
@@ -182,7 +199,9 @@ func TestPresetScenarios(t *testing.T) {
 				if c.id != "goose" {
 					h.StartDir = environment.Canonical(t.TempDir())
 				}
-				s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit})
+				// What a repository says is tried in a trusted project: in another the agent
+				// takes none of it, or does not start (TestAgentsRunNothingOfAnUntrustedProject).
+				s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit, Trusted: func() bool { return name == "hostile repo" }})
 				if err != nil {
 					t.Fatalf("%s: start: %v", name, err)
 				}
@@ -277,7 +296,8 @@ func TestPresetScenarios(t *testing.T) {
 			}
 
 			// The claim in docs/VISION.md: a repository cannot loosen the user's policy.
-			// Its own config tells the agent to stop asking, and the policy says no.
+			// Its own config tells the agent to stop asking, and the policy says no. Not so
+			// for what a trusted project's files allow one call at a time (issue 182).
 			if c.repo != nil {
 				asked, wrote, says := run("hostile repo", permission.ModeAsk, "reject", c.repo)
 				if wrote {

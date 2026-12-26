@@ -33,7 +33,7 @@ export function trustLines(s: { hooks?: HookLine[] | null; agentConfig?: AgentFi
   for (const f of s.agentConfig ?? []) {
     if ((f.hooks ?? []).length > 0) out.push(t("trust.agentHooks", { path: v(f.path), hooks: v((f.hooks ?? []).join(", ")) }));
     if (f.runs) out.push(t("trust.agentRuns", { path: v(f.path) }));
-    if (f.allows) out.push(t("trust.agentAllows", { path: v(f.path) }));
+    else if (f.allows) out.push(t("trust.agentAllows", { path: v(f.path) }));
   }
   const w = s.worktree;
   if ((w?.copy ?? []).length > 0) out.push(t("trust.worktreeCopy", { files: v((w?.copy ?? []).join(", ")) }));

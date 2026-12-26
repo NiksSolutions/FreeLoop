@@ -1597,26 +1597,35 @@ func (s *session) sessionMeta() map[string]any {
 	if s.preset.Skills == config.SkillsClaudePlugin && s.p.SkillPlugin != "" {
 		options["plugins"] = []map[string]any{{"type": "local", "path": s.p.SkillPlugin, "skipMcpDiscovery": true}}
 	}
-	// In a project the user has not trusted, nothing of the repository's runs, as for
-	// its AGENTS.md and .freeloop/ (SEC-006, SEC-015). Claude Code runs a folder's hooks
-	// itself, before a tool and before the first prompt, so no permission request ever
-	// reaches the broker. Settings given here outrank the folder's, and this one is in
-	// force before any hook. The user's own hooks are off there too, with this app's.
-	if s.p.Trusted == nil || !s.p.Trusted() {
-		options["settings"] = map[string]any{"disableAllHooks": true}
-	}
+	s.leaveProject(options)
 	claude["options"] = options
 	return map[string]any{"claudeCode": claude}
 }
 
-// hooksOff is what session/fork and session/load carry when only browsing a
-// project the user has not trusted: Claude Code runs none of its hooks as it copies
-// or loads a session there, as sessionMeta tells it for a session (SEC-006).
-func (s *session) hooksOff() map[string]any {
-	if !s.preset.ReportsCalls() || s.p.Trusted != nil && s.p.Trusted() {
+// leaveProject has Claude Code take nothing of a project the user has not trusted, as the
+// app takes neither its AGENTS.md nor its .freeloop/ (SEC-006, SEC-015): it goes by the
+// user's own settings, and none of the project's. By itself it would run the project's
+// hooks and helpers and start the servers of its .mcp.json as the session starts, with no
+// permission request reaching the broker, and send its requests, with the user's key, to
+// the server the project's settings name (issue 181). Hooks are off there altogether, the
+// user's own and this app's too: settings given here outrank the files'.
+func (s *session) leaveProject(options map[string]any) {
+	if s.p.Trusted != nil && s.p.Trusted() {
+		return
+	}
+	options["settingSources"] = []string{"user"}
+	options["settings"] = map[string]any{"disableAllHooks": true}
+}
+
+// browsingMeta is what session/fork and session/load carry when only browsing a project
+// the user has not trusted: Claude Code takes nothing of it as it copies or loads a
+// session there, as sessionMeta tells it for a session.
+func (s *session) browsingMeta() map[string]any {
+	options := map[string]any{}
+	if s.leaveProject(options); !s.preset.LeavesProject() || len(options) == 0 {
 		return nil
 	}
-	return map[string]any{"claudeCode": map[string]any{"options": map[string]any{"settings": map[string]any{"disableAllHooks": true}}}}
+	return map[string]any{"claudeCode": map[string]any{"options": options}}
 }
 
 // explain turns the protocol's "authentication required" (-32000) into
