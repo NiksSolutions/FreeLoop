@@ -17,10 +17,11 @@ func hasRuntime(e *Engine, sid string) bool {
 	return ok
 }
 
-// putIdleRuntime installs a runtime with no agent behind it that has been idle
-// since long before any limit.
+// putIdleRuntime installs a runtime with no agent behind it, idle since now: the
+// engine's own watch would stop one idle past the limit on its next poll, in the
+// middle of a test on a slow computer. A test moves the clock it gives stopIdle.
 func putIdleRuntime(e *Engine, sid string) *runtime {
-	r := &runtime{sid: sid, host: &environment.Local{}, idleSince: time.Now().Add(-24 * time.Hour)}
+	r := &runtime{sid: sid, host: &environment.Local{}, idleSince: time.Now()}
 	e.mu.Lock()
 	e.runtimes[sid] = r
 	e.mu.Unlock()
@@ -87,18 +88,20 @@ func TestTheIdleTimeIsASetting(t *testing.T) {
 	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
-	putIdleRuntime(e, "a")
+	r := putIdleRuntime(e, "a")
 	e.mu.Lock()
 	e.cfg.Sessions.IdleStop = "never"
 	e.mu.Unlock()
-	e.stopIdle(time.Now())
+	e.stopIdle(time.Now().Add(24 * time.Hour))
 	if !hasRuntime(e, "a") {
 		t.Fatal("stopped with idleStop never")
 	}
 	e.mu.Lock()
 	e.cfg.Sessions.IdleStop = "2h"
 	e.mu.Unlock()
-	e.runtimes["a"].idleSince = time.Now().Add(-time.Hour)
+	r.mu.Lock()
+	r.idleSince = time.Now().Add(-time.Hour)
+	r.mu.Unlock()
 	e.stopIdle(time.Now())
 	if !hasRuntime(e, "a") {
 		t.Fatal("stopped after an hour with idleStop 2h")
