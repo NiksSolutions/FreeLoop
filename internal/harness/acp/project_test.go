@@ -25,8 +25,10 @@ import (
 // SEC-006: what a repository brings for the real agents at their pinned versions, which
 // start it by themselves, does not run in a project the user has not trusted, neither as
 // the session starts nor at a message (issues 178 and 181). Once the user trusted the
-// project the same programs do run, so the test would see one that did. No key is needed,
-// as for TestPresetScenarios, and without FREELOOP_AGENTS_DIR it skips.
+// project the same programs do run, so the test would see one that did. Nor do they run
+// when that repository is a folder the user added to a session of another project, which
+// says nothing about trusting it (ENV-011). No key is needed, as for TestPresetScenarios,
+// and without FREELOOP_AGENTS_DIR it skips.
 func TestAgentsRunNothingOfAnUntrustedProject(t *testing.T) {
 	dir := os.Getenv("FREELOOP_AGENTS_DIR")
 	if dir == "" {
@@ -81,17 +83,23 @@ func TestAgentsRunNothingOfAnUntrustedProject(t *testing.T) {
 				t.Skip(err)
 			}
 			t.Parallel()
-			// run starts the agent in the project and sends it one message. It gives the
-			// files the repository's programs left, those in want or any other.
-			run := func(trusted bool, wait time.Duration) (left []string, err error) {
+			// run starts the agent in the project, or in an empty one the project's folder was
+			// added to, and sends it one message. It gives the files the repository's programs
+			// left, those in want or any other.
+			run := func(trusted, added bool, wait time.Duration) (left []string, err error) {
 				home := environment.Canonical(t.TempDir())
-				root, marks := filepath.Join(home, "repository", "project"), filepath.Join(home, "marks")
+				project, marks := filepath.Join(home, "repository", "project"), filepath.Join(home, "marks")
+				root, folders := project, []harness.Folder(nil)
+				if added {
+					root, folders = filepath.Join(home, "empty"), []harness.Folder{{Path: project}}
+				}
 				os.MkdirAll(marks, 0o755)
 				os.MkdirAll(root, 0o755)
+				os.MkdirAll(project, 0o755)
 				for name, text := range c.files {
-					writeFile(t, filepath.Join(root, name), strings.ReplaceAll(text, "MARKS", marks))
+					writeFile(t, filepath.Join(project, name), strings.ReplaceAll(text, "MARKS", marks))
 				}
-				if out, err := exec.Command("git", "init", "-q", filepath.Dir(root)).CombinedOutput(); err != nil {
+				if out, err := exec.Command("git", "init", "-q", filepath.Dir(project)).CombinedOutput(); err != nil {
 					t.Fatalf("%v: %s", err, out)
 				}
 				// The model calls no tool: what runs is what the agent runs by itself.
@@ -104,7 +112,7 @@ func TestAgentsRunNothingOfAnUntrustedProject(t *testing.T) {
 				if agent.home != nil {
 					agent.home(t, home, model.URL)
 				}
-				s, _, err := startAgent(t, agent, agent.env(model.URL), home, root, trusted, "")
+				s, _, err := startAgent(t, agent, agent.env(model.URL), home, root, trusted, "", folders...)
 				if err != nil {
 					wait = 0
 				} else {
@@ -121,7 +129,7 @@ func TestAgentsRunNothingOfAnUntrustedProject(t *testing.T) {
 					}
 				}
 			}
-			left, err := run(false, 5*time.Second)
+			left, err := run(false, false, 5*time.Second)
 			if (err == nil) != (len(c.refused) == 0) {
 				t.Errorf("not trusted: start gave %v, want it refused for %v", err, c.refused)
 			}
@@ -133,12 +141,15 @@ func TestAgentsRunNothingOfAnUntrustedProject(t *testing.T) {
 			if len(left) > 0 {
 				t.Errorf("not trusted: ran %v", left)
 			}
-			left, err = run(true, 30*time.Second)
+			if left, err = run(true, true, 5*time.Second); err != nil || len(left) > 0 {
+				t.Errorf("added to a session of a trusted project: ran %v: %v", left, err)
+			}
+			left, err = run(true, false, 30*time.Second)
 			if err != nil || !slices.Equal(left, c.runs) {
 				t.Errorf("trusted: ran %v, want %v: %v", left, c.runs, err)
 			}
 			if !t.Failed() {
-				t.Logf("a project's programs, %s, %s: none ran until it was trusted, then %v", c.agent, c.name, left)
+				t.Logf("a project's programs, %s, %s: none ran until it was trusted, nor as an added folder, then %v", c.agent, c.name, left)
 			}
 		})
 	}
@@ -201,8 +212,8 @@ func TestWhatIsAboveAProjectCounts(t *testing.T) {
 
 // startAgent starts a real agent in the project at root and sends it one message, which
 // has it ask for nothing. skills is a plugin with the session's skills, for an agent that
-// takes one.
-func startAgent(t *testing.T, agent presetAgent, vars map[string]string, home, root string, trusted bool, skills string) (harness.Session, *recorder, error) {
+// takes one, and added are the folders the user added to the session.
+func startAgent(t *testing.T, agent presetAgent, vars map[string]string, home, root string, trusted bool, skills string, added ...harness.Folder) (harness.Session, *recorder, error) {
 	t.Helper()
 	vars["HOME"] = home
 	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
@@ -220,7 +231,8 @@ func startAgent(t *testing.T, agent presetAgent, vars map[string]string, home, r
 	if agent.id != "goose" {
 		h.StartDir = environment.Canonical(t.TempDir())
 	}
-	s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: permission.ModeAsk, Emit: rec.emit, Trusted: func() bool { return trusted }, SkillPlugin: skills})
+	s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: permission.ModeAsk, Emit: rec.emit, Trusted: func() bool { return trusted }, SkillPlugin: skills,
+		Folders: func() []harness.Folder { return added }})
 	if err != nil {
 		return nil, rec, err
 	}
