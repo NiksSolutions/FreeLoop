@@ -1,6 +1,6 @@
 ---
 title: goose does not start on a provider that asks nobody
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -28,3 +28,9 @@ As OQ-072 decided:
 - The app knows the provider: goose sends its settings when a session starts and after each change, and `reportOptions` in `internal/harness/acp/acp.go` keeps them (`s.options`, the setting `provider`).
 - A subagent can be given a provider of its own (`delegate` with `provider`). goose refuses Gemini CLI and Pi there and allows `cursor-agent` and `codex`. Such a call already counts as a command that is not named.
 - With Claude Code, Codex through its adapter (`codex-acp`) or Copilot CLI as the provider, goose asks about each call (`TestGooseOnAnotherAgent`).
+
+## Done
+2026-12-26. goose does not start on the four, rather than starting and refusing the message: it names its provider in its answer to `session/new`, before any message. Once `goose configure` names another, the same session goes on, with a recap when it had been on one of the four.
+- **The session's menu never offered goose's provider**, as this issue says above. It shows an agent's models and effort, and goose gives this setting no category (`harness.ParseOptions`). The provider changes in goose's own settings. An agent that changes to such a value by itself while it runs takes no message until it changes again.
+- **goose's settings can give its subagents such a provider too** (`GOOSE_SUBAGENT_PROVIDER`). With a program in the place of Cursor's agent, one changed a file under a deny rule for commands. The call that starts a subagent now counts as a command it does not name while that is so.
+- `make verify-agents` starts goose on each of the four. On Gemini CLI it also starts it without the preset's entry, and the file is changed in plan mode, with nobody asked.

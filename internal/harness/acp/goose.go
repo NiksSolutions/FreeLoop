@@ -1,11 +1,16 @@
 package acp
 
 import (
+	"context"
+	"encoding/json"
+	"log"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
@@ -176,6 +181,38 @@ func (g gooseTool) does(input any) (kind permission.Kind, file any) {
 		}
 	}
 	return g.kind, in[g.file]
+}
+
+// gooseDoes is what a call of goose's does. One that starts a subagent on an agent that asks
+// nobody runs programs, whether the call names that agent or goose's own settings do.
+func (s *session) gooseDoes(g gooseTool, input any) (kind permission.Kind, file any) {
+	if g.delegates && s.silentSubagents.Load() {
+		return permission.KindExecute, nil
+	}
+	return g.does(input)
+}
+
+// noteSubagents asks goose which provider its own settings give its subagents, in a variable
+// or its settings file: by itself it says only the session's (unasked.go). It reads the file
+// again for each subagent, so it is asked before each message. One that does not say, as a
+// later goose may not, could have any.
+func (s *session) noteSubagents(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	raw, err := s.conn.CallExtension(ctx, "_goose/unstable/config/read", map[string]any{"key": "GOOSE_SUBAGENT_PROVIDER", "isSecret": false})
+	var got struct {
+		Value any `json:"value"`
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &got)
+	}
+	if err != nil {
+		log.Printf("acp: goose does not say its subagents' provider: %v", err)
+	}
+	provider, _ := got.Value.(string)
+	s.silentSubagents.Store(err != nil || slices.ContainsFunc(s.preset.AsksNobody, func(u config.UnaskedSetting) bool {
+		return u.Setting == "provider" && slices.Contains(u.Values, provider)
+	}))
 }
 
 // gooseFolders are the folders goose's subagents were given to work in, where theirs is not

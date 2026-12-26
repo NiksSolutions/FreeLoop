@@ -49,7 +49,7 @@ func (s *session) noteCall(t event.Type, m, meta map[string]any) callSaid {
 	if c.tool == (calledTool{}) {
 		c.tool = markedTool(meta, m["rawInput"])
 	}
-	if does, _ := c.tool.goose.does(m["rawInput"]); does != "" && t == event.ToolCall {
+	if does, _ := s.gooseDoes(c.tool.goose, m["rawInput"]); does != "" && t == event.ToolCall {
 		m["kind"] = string(does)
 		c.execute = does == permission.KindExecute
 	}

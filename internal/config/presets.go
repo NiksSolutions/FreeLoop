@@ -86,6 +86,12 @@ type HarnessPreset struct {
 	// RepoHooks does, but for one on the Claude Agent SDK (LeavesProject). Left out of
 	// JSON when empty, as Letters is.
 	RepoRuns []string `yaml:"repoRuns,omitempty" json:"repoRuns,omitempty"`
+	// AsksNobody are settings of the agent's own on which it asks nobody about what it does,
+	// as goose on a provider that is an agent it starts with the questions turned off: no
+	// rule, no protected path and no mode of the session would hold. While one has such a
+	// value the agent does not start and takes no message (SEC-003, OQ-072). Left out of
+	// JSON when empty, as Letters is.
+	AsksNobody []UnaskedSetting `yaml:"asksNobody,omitempty" json:"asksNobody,omitempty"`
 	// InputCountsCache says the input tokens the agent reports for a turn include
 	// the cached ones, as OpenAI's and Gemini's APIs count them, where the app counts
 	// them apart and prices them lower (PRV-008). Without it a turn that mostly read
@@ -146,6 +152,15 @@ func (p HarnessPreset) ReportsCalls() bool { return p.Skills == SkillsClaudePlug
 // of the project's, so that in a project the user has not trusted it starts and leaves
 // alone what it would act on there (SEC-006).
 func (p HarnessPreset) LeavesProject() bool { return p.Skills == SkillsClaudePlugin }
+
+// UnaskedSetting is a setting an agent says it has (ACP's session config options), by its ID,
+// and the values on which the agent asks nobody.
+type UnaskedSetting struct {
+	Setting string   `yaml:"setting" json:"setting"`
+	Values  []string `yaml:"values" json:"values"`
+	// Instead says what the user can do, after what is wrong: "Choose another provider."
+	Instead string `yaml:"instead" json:"instead"`
+}
 
 // SkillsClaudePlugin is the HarnessPreset.Skills way of agents built on the
 // Claude Agent SDK, whose ACP adapter passes _meta.claudeCode.options on to
@@ -252,12 +267,17 @@ func BuiltinPresets() []HarnessPreset {
 		Notes: gooseNotes(),
 		DecidesItself: []AgentNote{
 			{Text: "goose does not ask about a tool you set to always allow in goose itself, so your deny rules do not apply to it."},
-			{Text: "A script in goose's Code Mode and a subagent started from a recipe can run commands goose does not ask about. While you have a deny rule for commands, you are asked about each of the two, and bypass mode refuses them."},
+			{Text: "A script in goose's Code Mode, and a subagent started from a recipe or with another agent as its provider, can run commands goose does not ask about. While you have a deny rule for commands, you are asked about each of them, and bypass mode refuses them."},
 			{Text: "goose can run another agent as its provider, such as Claude Code or Copilot CLI. It does not say what kind of call that agent asks about, so you are asked about each one, and bypass mode refuses them."},
-			// Until issue 179 is done.
-			{Text: "With gemini-cli, cursor-agent, pi-acp or codex as goose's provider nobody is asked about a call, so your rules and the session's mode do not apply to it. Choose another provider, or start Gemini CLI or Codex itself in Freeloop."},
 			{Text: "The plugins in a trusted project's .agents/plugins folder run their hooks and start their programs without asking. In a project you have not trusted, goose does not start while it has any."},
 		},
+		// It starts Gemini CLI with --yolo and Cursor's agent with --force, whatever its mode,
+		// Pi asks nobody by its own documents, and Codex's own program cannot ask there. The
+		// other agents it can run ask (TestGooseOnAnotherAgent).
+		AsksNobody: []UnaskedSetting{{
+			Setting: "provider", Values: []string{"gemini-cli", "cursor-agent", "pi-acp", "codex"},
+			Instead: "Choose another provider with goose configure (or in GOOSE_PROVIDER, if you set it), or start Gemini CLI or Codex itself in Freeloop.",
+		}},
 		// It turns on every plugin it finds there. Its setting to leave them out takes the
 		// place of the user's own list, and misses a path goose spells another way.
 		RepoRuns: []string{".agents/plugins/*"},
@@ -392,6 +412,11 @@ func (p HarnessPreset) Validate() error {
 	for k := range p.Env {
 		if !varName.MatchString(k) {
 			return fieldErr("env", "%q is not a valid variable name", k)
+		}
+	}
+	for i, u := range p.AsksNobody {
+		if strings.TrimSpace(u.Setting) == "" || len(u.Values) == 0 || slices.Contains(u.Values, "") {
+			return fieldErr(fmt.Sprintf("asksNobody[%d]", i), "needs the setting and the values on which the agent asks nobody")
 		}
 	}
 	return nil

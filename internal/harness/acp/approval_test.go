@@ -21,6 +21,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
 	"github.com/FinanceNik/Freeloop/internal/permission"
+	"github.com/FinanceNik/Freeloop/internal/provider"
 )
 
 // Review finding: a read the policy allowed without asking left an
@@ -408,6 +409,10 @@ func TestAnAgentThatCannotLoadGetsARecap(t *testing.T) {
 	s := got.(*session)
 	if !strings.Contains(rec.text(event.Notice), "recap") {
 		t.Errorf("notice: %s", rec.text(event.Notice))
+	}
+	// A message the agent never had does not use it up.
+	if _, err := s.Prompt(context.Background(), harness.Prompt{Text: "look", Images: []provider.Image{{Name: "a.png", MediaType: "image/png"}}}); err == nil {
+		t.Error("an agent that reads no images took one")
 	}
 	if r := s.takeRecap(); r != "the story so far" {
 		t.Errorf("recap = %q", r)

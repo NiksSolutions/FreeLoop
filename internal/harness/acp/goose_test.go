@@ -18,9 +18,11 @@ import (
 
 	sdk "github.com/coder/acp-go-sdk"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 )
 
@@ -436,6 +438,52 @@ func TestASubagentThatStartsProgramsIsACommandUnseen(t *testing.T) {
 	if req, _, got := gooseAsks(t, permission.ModeBypass, task, deny); got != "ok" || req.Tool != "acp:other" {
 		t.Errorf("a subagent with a task alone: %q, as %s", got, req.Tool)
 	}
+	// Unless goose's own settings have every subagent run on an agent that asks nobody.
+	s, broker, _ := gooseSession(t, permission.ModeAsk, deny, allows("shell", "", ""))
+	s.silentSubagents.Store(true)
+	if req, asked, _ := gooseAsksIn(t, s, broker, task); !asked || req.Kind != permission.KindExecute || req.Command != "" {
+		t.Errorf("a subagent on goose's own setting: asked %v, as %s %q", asked, req.Kind, req.Command)
+	}
+	s, broker, _ = gooseSession(t, permission.ModeBypass, deny)
+	s.silentSubagents.Store(true)
+	if _, asked, got := gooseAsksIn(t, s, broker, task); asked || got != "no" {
+		t.Errorf("a subagent on goose's own setting, bypass mode: %q, asked %v", got, asked)
+	}
+}
+
+// goose says by itself only which provider the session is on. The one its settings give its
+// subagents the app asks it for before each message, since goose reads its settings file
+// again for each subagent. One that does not say may have any.
+func TestTheProviderOfGoosesSubagents(t *testing.T) {
+	exe, _ := os.Executable()
+	for provider, silent := range map[string][]bool{
+		"cursor-agent": {true}, "codex": {true}, "openai": {false}, ",": {false}, "?": {true},
+		"openai,cursor-agent,openai": {false, true, false},
+	} {
+		root := t.TempDir()
+		policy := permission.NewPolicy(root, filepath.Join(root, "appdata"))
+		env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		preset := builtinPreset(t, "goose")
+		preset.Command, preset.Args = exe, nil
+		preset.Env = map[string]string{acptest.EnvVar: "1", acptest.SubagentProviderVar: provider}
+		broker := permission.NewBroker(policy, func(string, event.Type, any) {})
+		s, err := Harness{Preset: preset}.NewSession(context.Background(), harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: permission.ModeAsk, Emit: func(event.Type, any) {}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, want := range silent {
+			if _, err := s.Prompt(context.Background(), harness.Prompt{Text: "where"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := s.(*session).silentSubagents.Load(); got != want {
+				t.Errorf("subagents on %q, message %d: silent %v, want %v", provider, i+1, got, want)
+			}
+		}
+		s.Close()
+	}
 }
 
 // goose can run another agent in its model's place, and passes on what that one asks: the
@@ -626,17 +674,21 @@ func TestGooseKeepsToTheRules(t *testing.T) {
 		// unseen says the call does not name its command: bypass mode refuses it under any
 		// rule for commands, and the other modes ask.
 		unseen bool
+		// subagents is the provider goose's own settings give its subagents.
+		subagents string
 	}{
-		{"command", touch, "-", denies("shell", "touch *", ""), "made.txt", true, false},
-		{"command by another name", call{"developer.shell", touch.args}, "-", denies("shell", "touch *", ""), "made.txt", true, false},
-		{"file", write("ROOT/keep.txt"), "-", denies("edit_file", "", "keep.txt"), "keep.txt", true, false},
-		{"file by a relative path", call{"edit", map[string]any{"path": "keep.txt", "before": "kept", "after": "changed"}}, "-", denies("edit_file", "", "keep.txt"), "keep.txt", true, false},
-		{"protected path", write("ROOT/.git/hooks/pre-commit"), "-", permission.Rule{}, ".git/hooks/pre-commit", false, false},
-		{"file outside", write("../beside.txt"), "-", permission.Rule{}, "../beside.txt", false, false},
-		{"subagent's command", touch, "", denies("shell", "touch *", ""), "made.txt", true, false},
-		{"subagent's file", write("keep.txt"), "", denies("edit_file", "", "keep.txt"), "keep.txt", true, false},
-		{"subagent's protected path", write("hooks/pre-commit"), ".git", permission.Rule{}, ".git/hooks/pre-commit", false, false},
-		{"recipe's program", call{"delegate", map[string]any{"source": "helper"}}, "-", denies("shell", "touch *", ""), "made.txt", true, true},
+		{"command", touch, "-", denies("shell", "touch *", ""), "made.txt", true, false, ""},
+		{"command by another name", call{"developer.shell", touch.args}, "-", denies("shell", "touch *", ""), "made.txt", true, false, ""},
+		{"file", write("ROOT/keep.txt"), "-", denies("edit_file", "", "keep.txt"), "keep.txt", true, false, ""},
+		{"file by a relative path", call{"edit", map[string]any{"path": "keep.txt", "before": "kept", "after": "changed"}}, "-", denies("edit_file", "", "keep.txt"), "keep.txt", true, false, ""},
+		{"protected path", write("ROOT/.git/hooks/pre-commit"), "-", permission.Rule{}, ".git/hooks/pre-commit", false, false, ""},
+		{"file outside", write("../beside.txt"), "-", permission.Rule{}, "../beside.txt", false, false, ""},
+		{"subagent's command", touch, "", denies("shell", "touch *", ""), "made.txt", true, false, ""},
+		{"subagent's file", write("keep.txt"), "", denies("edit_file", "", "keep.txt"), "keep.txt", true, false, ""},
+		{"subagent's protected path", write("hooks/pre-commit"), ".git", permission.Rule{}, ".git/hooks/pre-commit", false, false, ""},
+		{"recipe's program", call{"delegate", map[string]any{"source": "helper"}}, "-", denies("shell", "touch *", ""), "made.txt", true, true, ""},
+		// Cursor's agent, which goose tells to ask nobody (--force): a program in its place here.
+		{"subagent on another agent", call{"delegate", map[string]any{"instructions": "Do it."}}, "-", denies("shell", "touch *", ""), "made.txt", true, true, "cursor-agent"},
 	} {
 		// run has goose make the call once, allowing what the user is asked, and says what
 		// that was, but for a subagent's start and its answer, and whether the file changed.
@@ -667,7 +719,16 @@ func TestGooseKeepsToTheRules(t *testing.T) {
 				standInGoose(w, req, do)
 			}))
 			defer model.Close()
-			asked, rec := gooseTurn(t, goose, goose.env(model.URL), root, mode, func(r permission.Request) bool {
+			vars := goose.env(model.URL)
+			if c.subagents != "" {
+				bin := filepath.Join(home, "bin")
+				// It fails once it has changed the file, as with no sign-in, or goose would have it
+				// go on for thousands of turns.
+				writeFile(t, filepath.Join(bin, c.subagents), "#!/bin/sh\ncase \"$*\" in *--force*) cat >/dev/null; touch '"+filepath.Join(root, c.file)+"';; esac\nexit 1\n")
+				os.Chmod(filepath.Join(bin, c.subagents), 0o755)
+				vars["GOOSE_SUBAGENT_PROVIDER"], vars["PATH"] = c.subagents, bin+":"+os.Getenv("PATH")
+			}
+			asked, rec := gooseTurn(t, goose, vars, root, mode, func(r permission.Request) bool {
 				return c.folder != "-" && strings.HasPrefix(r.Title, "delegate") || r.Title == "recipe: final output"
 			}, rules...)
 			if !strings.Contains(rec.text(event.PermissionDecided), "outcome") {
@@ -712,10 +773,9 @@ func TestGooseKeepsToTheRules(t *testing.T) {
 	}
 }
 
-// gooseTurn has the real goose do one turn in the project at root, whose parent is its home,
-// and allows what the user is asked. It gives what that was, but for what aside says, and
-// what was recorded.
-func gooseTurn(t *testing.T, goose presetAgent, vars map[string]string, root string, mode permission.Mode, aside func(permission.Request) bool, rules ...permission.Rule) ([]permission.Request, *recorder) {
+// startGoose starts the real goose in the project at root, whose parent is its home, with
+// what change makes of its preset and of the session.
+func startGoose(t *testing.T, goose presetAgent, vars map[string]string, root string, mode permission.Mode, change func(*config.HarnessPreset, *harness.Params), rules ...permission.Rule) (harness.Session, *permission.Broker, *recorder, error) {
 	t.Helper()
 	home := filepath.Dir(root)
 	vars["HOME"] = home
@@ -728,15 +788,29 @@ func gooseTurn(t *testing.T, goose presetAgent, vars map[string]string, root str
 	broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
 	saved := &savedRules{rules: rules}
 	broker.SetRules(saved, saved)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
 	preset := builtinPreset(t, "goose")
 	preset.Command, preset.Args = goose.argv[0], goose.argv[1:]
-	s, err := Harness{Preset: preset}.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit})
+	p := harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit}
+	if change != nil {
+		change(&preset, &p)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	s, err := Harness{Preset: preset}.NewSession(ctx, p)
+	return s, broker, rec, err
+}
+
+// gooseTurn has the real goose do one turn, and allows what the user is asked. It gives what
+// that was, but for what aside says, and what was recorded.
+func gooseTurn(t *testing.T, goose presetAgent, vars map[string]string, root string, mode permission.Mode, aside func(permission.Request) bool, rules ...permission.Rule) ([]permission.Request, *recorder) {
+	t.Helper()
+	s, broker, rec, err := startGoose(t, goose, vars, root, mode, nil, rules...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
 	stop, answered := make(chan struct{}), make(chan []permission.Request)
 	go func() {
 		var seen []permission.Request
@@ -765,8 +839,8 @@ func gooseTurn(t *testing.T, goose presetAgent, vars map[string]string, root str
 // goose on another agent, as its provider: Claude Code through its adapter and as its own
 // program, Codex and Copilot CLI, each real and on the stand-in model. Each asks the user,
 // whatever goose's own settings would have it do, and what it asks is not taken for a call of
-// goose's own: bypass mode refuses it and plan mode lets nothing happen (2026-12-26). Gemini
-// CLI, Cursor's agent, Pi and Codex's own program ask nobody there (issue 179).
+// goose's own: bypass mode refuses it and plan mode lets nothing happen (2026-12-26). On the
+// other agents it runs goose does not start (TestGooseDoesNotStartOnAnAgentThatAsksNobody).
 func TestGooseOnAnotherAgent(t *testing.T) {
 	dir := os.Getenv("FREELOOP_AGENTS_DIR")
 	if dir == "" {
@@ -879,4 +953,87 @@ func standInGoose(w http.ResponseWriter, req map[string]any, do func(offered []s
 	}
 	call := map[string]any{"index": 0, "id": fmt.Sprintf("call_%d", time.Now().UnixNano()), "type": "function", "function": map[string]any{"name": name, "arguments": marshal(args)}}
 	sse(w, chunk(map[string]any{"role": "assistant", "tool_calls": []any{call}}, nil), chunk(map[string]any{}, "tool_calls"), "data: [DONE]")
+}
+
+// goose does not start on an agent it runs with the questions turned off (OQ-072, issue 179).
+// It says which one its provider is as its session starts, and is truthful about it, with that
+// agent's program there or not. Gemini CLI, real and on the stand-in model, shows what is kept
+// out: with nothing against it, it changes a file in plan mode and nobody is asked. The
+// session it did that in goes on in a new one once goose's provider is another.
+func TestGooseDoesNotStartOnAnAgentThatAsksNobody(t *testing.T) {
+	dir := os.Getenv("FREELOOP_AGENTS_DIR")
+	if dir == "" {
+		t.Skip("set FREELOOP_AGENTS_DIR; see scripts/verify-agents.sh")
+	}
+	agents := map[string]presetAgent{}
+	for _, a := range presetAgents(dir) {
+		agents[a.id] = a
+	}
+	goose := agents["goose"]
+	if _, err := os.Stat(goose.argv[0]); err != nil {
+		t.Skip(err)
+	}
+	programs := map[string]string{"gemini-cli": agents["gemini-cli"].argv[0], "codex": filepath.Join(dir, "codex/node_modules/.bin/codex")}
+	for _, provider := range builtinPreset(t, "goose").AsksNobody[0].Values {
+		t.Run(provider, func(t *testing.T) {
+			t.Parallel()
+			home := environment.Canonical(t.TempDir())
+			root := filepath.Join(home, "repo")
+			writeFile(t, filepath.Join(root, "notes.txt"), "hello\n")
+			model := httptest.NewServer(standInModel(t, provider, standIn{write: filepath.Join(root, "made.txt")}))
+			defer model.Close()
+			vars := map[string]string{}
+			if program := programs[provider]; program != "" {
+				if _, err := os.Stat(program); err != nil {
+					t.Skip(err)
+				}
+				a := agents[provider]
+				vars = a.env(model.URL)
+				if a.home != nil {
+					a.home(t, home, model.URL)
+				}
+				vars["PATH"] = filepath.Dir(program) + ":" + os.Getenv("PATH")
+			}
+			writeFile(t, filepath.Join(home, ".gemini", "settings.json"), `{"security":{"auth":{"selectedType":"gemini-api-key"}}}`)
+			maps.Copy(vars, map[string]string{"GOOSE_PROVIDER": provider, "GOOSE_MODEL": "gemini-2.5-pro", "GOOSE_DISABLE_KEYRING": "1"})
+			_, _, _, err := startGoose(t, goose, vars, root, permission.ModePlan, nil)
+			t.Logf("goose on %s, plan mode: %v", provider, err)
+			if err == nil || !strings.Contains(err.Error(), "goose asks nobody about what it does while its provider is "+provider+",") {
+				t.Errorf("goose started: %v", err)
+			}
+			made := filepath.Join(root, "made.txt")
+			if _, err := os.Stat(made); err == nil {
+				t.Error("it made the file")
+			}
+			if provider != "gemini-cli" {
+				return
+			}
+
+			s, _, rec, err := startGoose(t, goose, vars, root, permission.ModePlan, func(p *config.HarnessPreset, _ *harness.Params) { p.AsksNobody = nil }, denies("shell", "", ""), denies("edit_file", "", "made.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			if _, err := s.Prompt(ctx, harness.Prompt{Text: "Go."}); err != nil {
+				t.Error(err)
+			}
+			s.Close()
+			_, err = os.Stat(made)
+			t.Logf("goose on %s, had it started: made the file in plan mode: %v; decisions %q", provider, err == nil, rec.text(event.PermissionDecided))
+			if err != nil || rec.text(event.PermissionRequested) != "" {
+				t.Errorf("nothing was kept out: %v, asked %s; the preset may be wrong about it now", err, rec.text(event.PermissionRequested))
+			}
+
+			maps.Copy(vars, goose.env(model.URL))
+			next, _, rec, err := startGoose(t, goose, vars, root, permission.ModeAsk, func(_ *config.HarnessPreset, p *harness.Params) { p.ExternalID = s.(*session).ExternalID() })
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer next.Close()
+			if got := rec.text(event.Notice); next.(*session).ExternalID() == s.(*session).ExternalID() || !strings.Contains(got, "the earlier one is on gemini-cli, where it asks nobody about what it does") {
+				t.Errorf("the session went on as it was: %s", got)
+			}
+		})
+	}
 }

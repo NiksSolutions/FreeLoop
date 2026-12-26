@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
@@ -68,6 +69,23 @@ const FoldersVar = "FREELOOP_ACP_TEST_FOLDERS"
 // CommandsVar set to 1 makes the agent advertise two slash commands of its own, status
 // and review, at each prompt, and only say "got: <the prompt's text>" (GUI-004).
 const CommandsVar = "FREELOOP_ACP_TEST_COMMANDS"
+
+// ProviderVar names the provider the agent says it is on, in a setting of no category as
+// goose has it, and after a comma the one a session it loads is on. On a prompt
+// "USE <provider>" it changes to that one by itself.
+const ProviderVar = "FREELOOP_ACP_TEST_PROVIDER"
+
+// SubagentProviderVar is the provider the agent's own settings give its subagents, which
+// it says only when asked for the setting, and with it goes by goose's name. After a comma
+// is the one from the next question on; "?" is an agent that knows no such question.
+const SubagentProviderVar = "FREELOOP_ACP_TEST_SUBAGENT_PROVIDER"
+
+// providerOption is the provider setting the agent reports with ProviderVar.
+func providerOption(current string) []sdk.SessionConfigOption {
+	var out []sdk.SessionConfigOption
+	json.Unmarshal([]byte(fmt.Sprintf(`[{"type":"select","id":"provider","name":"Provider","currentValue":%q,"options":[{"value":%q,"name":"One"},{"value":"another","name":"Another"}]}]`, current, current)), &out)
+	return out
+}
 
 // modeOption is the mode setting the agent reports with ModeOptionVar.
 func modeOption(current string) []sdk.SessionConfigOption {
@@ -123,6 +141,8 @@ type agent struct {
 	callTokens bool
 	// mode is the mode setting's value, with ModeOptionVar.
 	mode string
+	// asked counts the questions for its subagents' provider, with SubagentProviderVar.
+	asked atomic.Int32
 	// servers are the MCP servers session/new gave, for PromptHook.
 	servers []sdk.McpServer
 	// cwd is the project session/new named.
@@ -208,7 +228,11 @@ func (a *agent) Initialize(_ context.Context, r sdk.InitializeRequest) (sdk.Init
 	if os.Getenv(AuthVar) == "session" {
 		methods = append(methods, sdk.AuthMethod{Agent: &sdk.AuthMethodAgent{Id: "login", Name: "Log in"}})
 	}
-	return sdk.InitializeResponse{ProtocolVersion: sdk.ProtocolVersionNumber, AuthMethods: methods,
+	var info *sdk.Implementation
+	if os.Getenv(SubagentProviderVar) != "" {
+		info = &sdk.Implementation{Name: "goose", Version: "1"}
+	}
+	return sdk.InitializeResponse{ProtocolVersion: sdk.ProtocolVersionNumber, AuthMethods: methods, AgentInfo: info,
 		AgentCapabilities: sdk.AgentCapabilities{LoadSession: os.Getenv(LoadVar) == "1" || os.Getenv(ImportVar) == "1", SessionCapabilities: sessions, McpCapabilities: sdk.McpCapabilities{Http: true},
 			PromptCapabilities: sdk.PromptCapabilities{Image: os.Getenv(ImageVar) == "1"}}}, nil
 }
@@ -231,7 +255,28 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 		a.mode = "standard"
 		res.ConfigOptions = append(res.ConfigOptions, modeOption(a.mode)...)
 	}
+	if now, _, _ := strings.Cut(os.Getenv(ProviderVar), ","); now != "" {
+		res.ConfigOptions = append(res.ConfigOptions, providerOption(now)...)
+	}
 	return res, nil
+}
+
+// HandleExtensionMethod answers a client that asks for one of its settings, as goose does.
+func (a *agent) HandleExtensionMethod(_ context.Context, method string, params json.RawMessage) (any, error) {
+	var in struct {
+		Key string `json:"key"`
+	}
+	json.Unmarshal(params, &in)
+	settings := os.Getenv(SubagentProviderVar)
+	if settings == "" || settings == "?" || method != "_goose/unstable/config/read" {
+		return nil, sdk.NewMethodNotFound(method)
+	}
+	each := strings.Split(settings, ",")
+	to := each[min(int(a.asked.Add(1)), len(each))-1]
+	if in.Key != "GOOSE_SUBAGENT_PROVIDER" || to == "" {
+		return map[string]any{"value": nil}, nil
+	}
+	return map[string]any{"value": to}, nil
 }
 
 func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResponse, error) {
@@ -256,6 +301,10 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 			a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{ConfigOptionUpdate: &sdk.SessionConfigOptionUpdate{ConfigOptions: modeOption(a.mode)}}})
 		}
 		say("mode: " + a.mode)
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+	}
+	if to, ok := strings.CutPrefix(text, "USE "); ok {
+		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{ConfigOptionUpdate: &sdk.SessionConfigOptionUpdate{ConfigOptions: providerOption(to)}}})
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	// "where" asks where the process started and which project it was given.
@@ -470,7 +519,11 @@ func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.
 	}
 	os.Stdout.WriteString(burst.String())
 	a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.UpdateAgentMessageText("replayed history")})
-	return sdk.LoadSessionResponse{}, nil
+	res := sdk.LoadSessionResponse{}
+	if _, then, ok := strings.Cut(os.Getenv(ProviderVar), ","); ok {
+		res.ConfigOptions = providerOption(then)
+	}
+	return res, nil
 }
 
 // onePixel is the smallest PNG, as an agent replays a picture from a prompt.

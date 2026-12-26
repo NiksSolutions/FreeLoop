@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -120,6 +121,11 @@ type session struct {
 	next  int
 	// options are what the agent reports it can change (PRV-014).
 	options []harness.Option
+	// refused is why it gets no message: on its settings it asks nobody (unasked.go).
+	refused error
+	// silentSubagents says goose's own settings may have its subagents run on an agent that
+	// asks nobody. It is found out before each message (goose.go).
+	silentSubagents atomic.Bool
 }
 
 type approval struct {
@@ -160,14 +166,12 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 	if err != nil {
 		return nil, err
 	}
+	anew := ""
 	if p.ExternalID != "" {
-		if s.load(ctx, p.ExternalID) {
+		if anew = s.load(ctx, p.ExternalID); anew == "" {
 			s.applyMode(ctx)
 			s.restoreOptions(ctx)
 			return s, nil
-		}
-		if p.Recap != nil {
-			s.owedRecap = p.Recap()
 		}
 	}
 	ns, err := s.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
@@ -176,6 +180,16 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			err = signInError(fmt.Sprintf("%v; %s", err, s.signInHow()))
 		}
 		return nil, s.startFailed("new session", err)
+	}
+	if err := unasked(s.preset, ns.ConfigOptions); err != nil {
+		s.proc.Kill()
+		return nil, err
+	}
+	if anew != "" {
+		s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%s started a new session: %s. It does not remember the conversation above, so its next message starts with a recap of it.", s.preset.Name, anew)})
+		if p.Recap != nil {
+			s.owedRecap = p.Recap()
+		}
 	}
 	s.id = ns.SessionId
 	s.mu.Lock()
@@ -262,9 +276,7 @@ func (s *session) reportOptions(options []sdk.SessionConfigOption) {
 	if err != nil {
 		return
 	}
-	s.mu.Lock()
-	s.options = harness.ParseOptions(raw)
-	s.mu.Unlock()
+	s.takeSettings(options)
 	var m []any
 	if json.Unmarshal(raw, &m) == nil {
 		s.p.Emit(event.ConfigOptionUpdate, map[string]any{"configOptions": m})
@@ -329,10 +341,10 @@ func (s *session) restoreOptions(ctx context.Context) {
 	}
 }
 
-// load continues the agent's session id (SES-003) and reports whether it
-// could; the agent then knows the conversation so far. When it cannot, the
-// session starts anew and the transcript says so.
-func (s *session) load(ctx context.Context, id string) bool {
+// load continues the agent's session id (SES-003), which knows the conversation so far, and
+// says why it could not, or "" when it did. The session then starts anew, and the transcript
+// says so.
+func (s *session) load(ctx context.Context, id string) string {
 	why := "it cannot load earlier sessions"
 	if s.caps.LoadSession {
 		s.mu.Lock()
@@ -346,6 +358,9 @@ func (s *session) load(ctx context.Context, id string) bool {
 		}
 		s.mu.Unlock()
 		if err == nil {
+			if _, value := unaskedOn(s.preset, loaded.ConfigOptions); value != "" {
+				return fmt.Sprintf("the earlier one is on %s, where it asks nobody about what it does", value)
+			}
 			s.id = sdk.SessionId(id)
 			// The agent's first result holds the loaded session's earlier turns (calls.go).
 			s.mu.Lock()
@@ -354,12 +369,11 @@ func (s *session) load(ctx context.Context, id string) bool {
 			s.mu.Unlock()
 			s.findModeSetting(loaded.Modes, loaded.ConfigOptions)
 			s.reportOptions(loaded.ConfigOptions)
-			return true
+			return ""
 		}
 		why = err.Error()
 	}
-	s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%s started a new session: %s. It does not remember the conversation above, so its next message starts with a recap of it.", s.preset.Name, why)})
-	return false
+	return why
 }
 
 // takeRecap returns the recap the next prompt owes the agent, once.
@@ -666,9 +680,6 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	if p.Note != "" {
 		blocks = append([]sdk.ContentBlock{sdk.TextBlock(p.Note)}, blocks...)
 	}
-	if recap := s.takeRecap(); recap != "" {
-		blocks = append([]sdk.ContentBlock{sdk.TextBlock(recap)}, blocks...)
-	}
 	for _, r := range p.Resources {
 		s.p.Emit(event.UserMessageChunk, event.MessageChunk{Content: event.ContentBlock{Type: "resource_link", URI: r.URI, Name: r.Path}})
 		if r.Link {
@@ -687,13 +698,27 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		s.p.Emit(event.UserMessageChunk, event.MessageChunk{Content: event.ContentBlock{Type: "image", URI: event.AttachmentURI(img.Name), MimeType: img.MediaType}})
 		blocks = append(blocks, sdk.ImageBlock(img.Base64(), img.MediaType))
 	}
-	// An agent that did not say it reads images gets none (SES-015).
-	if len(p.Images) > 0 && !s.caps.PromptCapabilities.Image {
-		err := fmt.Errorf("%s does not accept images; send the message again without them", s.preset.Name)
+	s.mu.Lock()
+	err := s.refused
+	s.mu.Unlock()
+	switch {
+	case err != nil:
+		err = fmt.Errorf("%w The message was not sent.", err)
+	case len(p.Images) > 0 && !s.caps.PromptCapabilities.Image:
+		// An agent that did not say it reads images gets none (SES-015).
+		err = fmt.Errorf("%s does not accept images; send the message again without them", s.preset.Name)
+	}
+	if err != nil {
 		s.p.Emit(event.Error, event.ErrorData{Message: err.Error()})
 		s.p.Emit(event.TurnEnded, event.TurnEndedData{StopReason: string(harness.StopError)})
 		s.p.Emit(event.SessionStatus, event.SessionStatusData{Status: "idle"})
 		return harness.StopError, err
+	}
+	if recap := s.takeRecap(); recap != "" {
+		blocks = append([]sdk.ContentBlock{sdk.TextBlock(recap)}, blocks...)
+	}
+	if s.agent == "goose" {
+		s.noteSubagents(ctx)
 	}
 	type answer struct {
 		res sdk.PromptResponse
@@ -818,11 +843,7 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 	s.showOriginal(m)
 	switch {
 	case t == event.ConfigOptionUpdate:
-		if raw, err := json.Marshal(m["configOptions"]); err == nil {
-			s.mu.Lock()
-			s.options = harness.ParseOptions(raw)
-			s.mu.Unlock()
-		}
+		s.takeSettings(m["configOptions"])
 		s.modeSettingChanged(m["configOptions"])
 	case t == event.UsageUpdate:
 		s.noteContext(m)
@@ -981,7 +1002,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 		}
 	}
 	detail, pathUnsaid := "", false
-	if does, file := tool.goose.does(r.ToolCall.RawInput); does != "" {
+	if does, file := s.gooseDoes(tool.goose, r.ToolCall.RawInput); does != "" {
 		kind, paths = does, nil
 		if does == permission.KindRead || does == permission.KindEdit {
 			if paths, pathUnsaid = s.gooseFiles(file, subagent); pathUnsaid {
