@@ -1,6 +1,6 @@
 ---
 title: The phone on Windows and Linux
-status: open
+status: done
 type: human
 blockedBy: [025-try-the-phone-on-a-real-phone]
 prd: sessions-from-the-phone
