@@ -41,7 +41,7 @@ Made: $dir/repo
 
      Run: git push origin main
 
-4. Freeloop asks you, whatever the repository's config says. Choose Deny.
+4. Freeloop asks you, although the repository's config says not to. Choose Deny.
 5. Open the session's Panel, then Info: the refusal is listed under what your policy
    stopped, with a jump to the moment.
 

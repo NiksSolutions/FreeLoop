@@ -226,8 +226,12 @@ func BuiltinPresets() []HarnessPreset {
 		MissingFileIsEmpty: true,
 		// Its turn's input is Gemini's promptTokenCount, which holds the cached part.
 		InputCountsCache: true,
-		MCPUnsaid:        true,
-		Builtin:          true,
+		DecidesItself: []AgentNote{
+			{Text: "Gemini CLI runs a command without asking when its own settings allow it: tools.allowed, a rule in ~/.gemini/policies, or the settings of a project whose folder you trusted in Gemini CLI. Your deny rules do not apply to it."},
+			{Text: "Gemini CLI does not name the command it asks about where Freeloop's rules look. You are asked about each one, whatever your allow rules say, and while you have a deny rule for commands bypass mode refuses them."},
+		},
+		MCPUnsaid: true,
+		Builtin:   true,
 	}, {
 		ID:          "codex",
 		Name:        "Codex CLI",
@@ -244,6 +248,7 @@ func BuiltinPresets() []HarnessPreset {
 		Notes: "Needs Node.js, which Freeloop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Codex's own login there; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
 		DecidesItself: []AgentNote{
 			{Text: "Codex runs an MCP tool its server marks as read-only without asking, so a deny rule for that tool alone does not stop it. Under a deny rule for all of a server's tools Freeloop does not give Codex the server."},
+			{Text: "What your own rules in ~/.codex/rules allow Codex runs without asking, so your deny rules do not apply to it."},
 			{Text: "The MCP servers in a trusted project's .codex/config.toml start without asking, and what its .codex/rules allow runs without asking. In a project you have not trusted, Codex does not start while it has any."},
 		},
 		// Its adapter tells it that each session's folder is a trusted one, so it takes these
@@ -297,6 +302,7 @@ func BuiltinPresets() []HarnessPreset {
 		// Each call is first titled by its tool's name, github_create_issue.
 		MCPTitle: "_",
 		DecidesItself: []AgentNote{
+			{Text: "What permission allows in your own OpenCode settings can run without asking, so your deny rules may not apply to it."},
 			{Text: "The plugins, tools and MCP servers a trusted project sets up for OpenCode (opencode.json and .opencode) start without asking, and what its permissions allow there runs without asking. In a project you have not trusted, OpenCode does not start while it has any."},
 		},
 		// Its settings to leave a project's out still load the project's plugins. What

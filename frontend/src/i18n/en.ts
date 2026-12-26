@@ -3410,7 +3410,7 @@ export const en = {
   "rules.anyCall": "{tool}: any call",
   // {star} is the * that ends a shell rule, as code.
   "rules.intro":
-    "Rules decide tool calls before you are asked. Deny rules win over allow rules in every scope and in every mode, bypass included, except an agent's own auto mode, where the agent approves for itself. Allow rules never lift plan mode or protected paths. A shell rule ending in {star} matches a prefix and only ever approves a single plain command, never a chain, pipe or redirection.",
+    "Rules decide tool calls before you are asked. Deny rules win over allow rules in every scope and in every mode, bypass included. They do not reach what an agent does without asking, in its own auto mode or because its own settings allow it: “What else decides” below says what that is. Allow rules never lift plan mode or protected paths. A shell rule ending in {star} matches a prefix and only ever approves a single plain command, never a chain, pipe or redirection.",
   "rules.global.title": "Global",
   "rules.global.note":
     "Stored in rules.yaml in the app data folder; hand edits are picked up on the next tool call, and an allow rule added there waits for your approval in Settings.",

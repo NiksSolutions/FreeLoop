@@ -62,7 +62,7 @@ Codex CLI, Copilot CLI, goose and OpenCode read a project's `AGENTS.md` and skil
 
 Working in its own worktree, Bypass mode, starting from a GitHub issue and comparing profiles need trust.
 
-> Trust doesn't turn off approvals: the agent still asks, deny rules still win, and a project's `.freeloop/` files can tighten permissions but never loosen them. Trust does let the project's hooks, its check and what it sets up for an agent run, so trust only folders whose contents you know.
+> Trust doesn't turn off approvals: the agent still asks, and a project's `.freeloop/` files can tighten permissions but never loosen them. Trust does let the project's hooks, its check and what it sets up for an agent run. What its settings for an agent allow, such as the allow rules in `.claude/settings.json`, can then run without asking, past your deny rules too. So trust only folders whose contents you know.
 
 ## Where to go next
 

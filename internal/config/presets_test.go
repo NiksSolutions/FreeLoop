@@ -69,3 +69,13 @@ func TestGoosesProvidersThatAskNobody(t *testing.T) {
 		}
 	}
 }
+
+// SEC-018: what an agent does without asking never reaches the rules, and each one that comes
+// with the app does something so. The policy page says what (issue 182).
+func TestEveryAgentSaysWhatItDecidesItself(t *testing.T) {
+	for _, p := range BuiltinPresets() {
+		if len(p.DecidesItself) == 0 {
+			t.Errorf("%s says nothing of it", p.Name)
+		}
+	}
+}

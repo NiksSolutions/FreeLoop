@@ -772,6 +772,8 @@ From a review of the app on 2026-12-26, at the user's request. An AFK run is sta
 
 **goose on a provider that asks nobody (SEC-003).** *Built 2026-12-26* (issue 179, OQ-072): with Gemini CLI, Cursor's agent, Pi or Codex's own program as goose's provider nobody was asked about anything, and on Gemini CLI goose changed a file in plan mode. goose no longer starts on them and says what to do instead, and a subagent that goose's settings put on one counts as a command it does not name. `asksNobody` in a preset, `internal/harness/acp/unasked.go`, `noteSubagents` in `goose.go`.
 
+**What still gets past the rules, or past what they say (SEC-002, SEC-015).** *Open, found 2026-12-26 while those above were built.* What an agent's own settings allow it does without asking, so a deny rule in Freeloop does not hold for it: Claude Code, Codex, Gemini CLI and OpenCode, by the user's settings and a trusted project's (issue 182). Whether Freeloop's rules alone are to decide is OQ-073; for Claude Code and OpenCode a way was tried that works. And Gemini CLI does not name the command it asks about where the rules look, so each one asks and no rule settles it (issue 183).
+
 ## Later (unscheduled)
 
 PRV-013, HRN-015, SKL-009, EXT-006, EXT-007, a native Windows sandbox (OQ-044), general work agents beyond coding, team features.

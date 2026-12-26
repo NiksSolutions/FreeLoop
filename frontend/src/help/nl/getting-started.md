@@ -62,7 +62,7 @@ Codex CLI, Copilot CLI, goose en OpenCode lezen de `AGENTS.md` en de skills van 
 
 Werken in een eigen worktree, de omzeilmodus, starten vanuit een GitHub-issue en profielen vergelijken vereisen vertrouwen.
 
-> Vertrouwen zet goedkeuringen niet uit: de agent vraagt nog steeds, weigerregels gaan nog steeds voor, en de `.freeloop/`-bestanden van een project kunnen toestemmingen verscherpen maar nooit versoepelen. Vertrouwen laat wel de hooks van het project, zijn controle en wat het voor een agent instelt draaien, dus alleen mappen vertrouwen waarvan de inhoud bekend is.
+> Vertrouwen zet goedkeuringen niet uit: de agent vraagt nog steeds, en de `.freeloop/`-bestanden van een project kunnen toestemmingen verscherpen maar nooit versoepelen. Vertrouwen laat wel de hooks van het project, zijn controle en wat het voor een agent instelt draaien. Wat zijn instellingen voor een agent toestaan, zoals de toestaanregels in `.claude/settings.json`, kan dan zonder te vragen worden uitgevoerd, ook langs de weigerregels heen. Dus alleen mappen vertrouwen waarvan de inhoud bekend is.
 
 ## Verder lezen
 

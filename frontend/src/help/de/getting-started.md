@@ -62,7 +62,7 @@ Codex CLI, Copilot CLI, goose und OpenCode lesen die `AGENTS.md` und die Skills 
 
 Die Arbeit in einem eigenen Worktree, der Umgehungsmodus, der Start aus einem GitHub-Issue und der Vergleich von Profilen setzen Vertrauen voraus.
 
-> Vertrauen schaltet Freigaben nicht ab: Der Agent fragt weiterhin, Verbotsregeln haben weiterhin Vorrang, und die `.freeloop/`-Dateien eines Projekts können Berechtigungen verschärfen, aber nie lockern. Vertrauen lässt jedoch die Hooks des Projekts, seine Prüfung und das laufen, was es für einen Agenten einrichtet; daher nur Ordnern vertrauen, deren Inhalt bekannt ist.
+> Vertrauen schaltet Freigaben nicht ab: Der Agent fragt weiterhin, und die `.freeloop/`-Dateien eines Projekts können Berechtigungen verschärfen, aber nie lockern. Vertrauen lässt jedoch die Hooks des Projekts, seine Prüfung und das laufen, was es für einen Agenten einrichtet. Was seine Einstellungen für einen Agenten erlauben, etwa die Erlaubnisregeln in `.claude/settings.json`, kann dann ohne Rückfrage laufen, auch an den Verbotsregeln vorbei. Daher nur Ordnern vertrauen, deren Inhalt bekannt ist.
 
 ## Wie es weitergeht
 
