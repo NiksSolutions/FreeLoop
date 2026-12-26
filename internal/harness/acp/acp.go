@@ -84,6 +84,9 @@ type session struct {
 	// loading drops the history an agent replays on session/load: the
 	// transcript has it already.
 	loading bool
+	// notLoaded is the session that could not be loaded: what is left of its replay is
+	// dropped too.
+	notLoaded sdk.SessionId
 	// replay, while a session is imported (SES-020), takes what the agent replays.
 	replay func(event.Type, map[string]any)
 	// browsing marks a process started only to list, copy or read the agent's
@@ -175,6 +178,11 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 		return nil, s.startFailed("new session", err)
 	}
 	s.id = ns.SessionId
+	s.mu.Lock()
+	if s.notLoaded == s.id {
+		s.notLoaded = ""
+	}
+	s.mu.Unlock()
 	s.findModeSetting(ns.Modes, ns.ConfigOptions)
 	s.applyMode(ctx)
 	s.reportOptions(ns.ConfigOptions)
@@ -235,7 +243,8 @@ func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.Initia
 		return sdk.InitializeResponse{}, err
 	}
 	s.proc = proc
-	s.conn = sdk.NewClientSideConnection(guarded{s}, proc.Stdin(), proc.Stdout())
+	pace := newPaced(proc.Stdout())
+	s.conn = sdk.NewClientSideConnection(pacedClient{guarded{s}, pace}, proc.Stdin(), pace)
 	init, err := s.conn.Initialize(ctx, sdk.InitializeRequest{
 		ProtocolVersion: sdk.ProtocolVersionNumber,
 		// Forms (HRN-021): an agent's questions to the user, Claude Code's AskUserQuestion
@@ -376,6 +385,9 @@ func (s *session) load(ctx context.Context, id string) bool {
 		loaded, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
 		s.mu.Lock()
 		s.loading = false
+		if err != nil {
+			s.notLoaded = sdk.SessionId(id)
+		}
 		s.mu.Unlock()
 		if err == nil {
 			s.id = sdk.SessionId(id)
@@ -806,7 +818,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 // schema are left out, and the context usage goes to the meter (GUI-036).
 func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) error {
 	s.mu.Lock()
-	loading, replay := s.loading, s.replay
+	loading, replay := s.loading || s.notLoaded != "" && n.SessionId == s.notLoaded, s.replay
 	s.mu.Unlock()
 	if loading || s.browsing && replay == nil {
 		return nil

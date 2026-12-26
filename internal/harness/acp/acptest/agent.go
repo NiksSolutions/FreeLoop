@@ -38,6 +38,10 @@ const AuthVar = "FREELOOP_ACP_TEST_AUTH"
 // on the next prompt.
 const LoadVar = "FREELOOP_ACP_TEST_LOAD"
 
+// HistoryVar is how many tool calls the agent replays first on session/load, as one
+// with a long session does.
+const HistoryVar = "FREELOOP_ACP_TEST_HISTORY"
+
 // ImageVar, set to 1, makes the agent declare that it reads images, and
 // say "images: <n>" for the image blocks of each prompt (SES-015).
 const ImageVar = "FREELOOP_ACP_TEST_IMAGE"
@@ -458,6 +462,13 @@ func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.
 	if os.Getenv(ImportVar) == "1" {
 		a.replay(ctx, r.SessionId)
 	}
+	// Written at once and past the connection, which sends slower than a client reads.
+	history, _ := strconv.Atoi(os.Getenv(HistoryVar))
+	var burst strings.Builder
+	for i := range history {
+		fmt.Fprintf(&burst, `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":%q,"update":{"sessionUpdate":"tool_call","toolCallId":"old-%d","title":"Earlier call","rawInput":{"command":%q}}}}`+"\n", r.SessionId, i, strings.Repeat("x", 500))
+	}
+	os.Stdout.WriteString(burst.String())
 	a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.UpdateAgentMessageText("replayed history")})
 	return sdk.LoadSessionResponse{}, nil
 }
