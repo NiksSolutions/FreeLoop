@@ -17,6 +17,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
@@ -245,60 +246,58 @@ type AgentConfigFile struct {
 	// Allows says the file lets the agent run commands without asking it. The app's
 	// policy still decides; this says the repository tried.
 	Allows bool `json:"allows,omitempty"`
+	// Runs says an agent acts on what is there by itself once the project is trusted,
+	// with no request reaching the broker: it starts the programs of a plugin's folder,
+	// or runs hooks that are not named here because the file could not be read.
+	Runs bool `json:"runs,omitempty"`
 }
 
 // agentConfigFiles are the files agents read from a project.
 var agentConfigFiles = []string{".claude/settings.json", ".claude/settings.local.json", ".mcp.json", ".codex/config.toml", ".gemini/settings.json", "opencode.json",
 	".github/copilot/settings.json", ".github/copilot/settings.local.json"}
 
-// agentHookPlaces are the files and folders of hooks the agents run by themselves,
-// from their presets' RepoHooks, so the trust prompt lists every one a preset names.
-func (e *Engine) agentHookPlaces() (files, dirs []string) {
+// agentsActOn lists what of the project in env the agents act on by themselves, each
+// place once and in order: the files with hooks for one, and what else one runs. It is
+// what keeps them from starting while the project is not trusted (acp.ActsOn).
+func (e *Engine) agentsActOn(env environment.Environment) (hooks, runs []string) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	for _, p := range e.presets {
-		for _, h := range p.RepoHooks {
-			if strings.HasSuffix(h, ".json") {
-				files = append(files, h)
-			} else {
-				dirs = append(dirs, h)
-			}
-		}
+	presets := slices.Clone(e.presets)
+	e.mu.Unlock()
+	for _, p := range presets {
+		h, r := acp.ActsOn(env, p)
+		hooks, runs = append(hooks, h...), append(runs, r...)
 	}
-	return files, dirs
+	return slices.Compact(slices.Sorted(slices.Values(hooks))), slices.Compact(slices.Sorted(slices.Values(runs)))
 }
 
 // agentConfig reads what a repository brings for the agents. Reading shows it; only
-// trust lets an agent use it.
+// trust lets an agent use it. What an agent acts on by itself is listed even when it
+// cannot be read here, since it keeps the agent from starting until then.
 func (e *Engine) agentConfig(root string) []AgentConfigFile {
 	out := []AgentConfigFile{}
 	env, err := e.localEnv(root, nil)
 	if err != nil {
 		return out
 	}
-	files, dirs := e.agentHookPlaces()
+	hooks, runs := e.agentsActOn(env)
 	names := slices.Clone(agentConfigFiles)
-	for _, f := range files {
-		if !slices.Contains(names, f) {
-			names = append(names, f)
-		}
-	}
-	for _, dir := range slices.Compact(slices.Sorted(slices.Values(dirs))) {
-		entries, _ := env.FS().ReadDir(dir)
-		for _, de := range entries {
-			if !de.IsDir && strings.HasSuffix(de.Name, ".json") {
-				names = append(names, dir+"/"+de.Name)
-			}
+	for _, name := range slices.Sorted(slices.Values(slices.Concat(hooks, runs))) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
 		}
 	}
 	for _, name := range names {
 		b, err := env.FS().ReadFile(name)
-		if err != nil {
+		acts := slices.Contains(runs, name)
+		if acts && err != nil {
+			// A plugin's folder keeps its hooks in a file of its own.
+			b, _ = env.FS().ReadFile(name + "/hooks/hooks.json")
+		} else if err != nil && !slices.Contains(hooks, name) {
 			continue
 		}
 		f := AgentConfigFile{Path: name}
-		// Claude Code's settings and Copilot CLI's settings and hook files keep their
-		// hooks under the same key.
+		// Claude Code's settings, Copilot CLI's settings and hook files and a plugin's
+		// hooks keep them under the same key.
 		var settings struct {
 			Hooks       map[string]json.RawMessage `json:"hooks"`
 			Permissions struct {
@@ -306,9 +305,10 @@ func (e *Engine) agentConfig(root string) []AgentConfigFile {
 				DefaultMode string   `json:"defaultMode"`
 			} `json:"permissions"`
 		}
-		if strings.HasSuffix(name, ".json") && json.Unmarshal(b, &settings) == nil {
+		if json.Unmarshal(b, &settings) == nil && len(settings.Hooks) > 0 {
 			f.Hooks = slices.Sorted(maps.Keys(settings.Hooks))
 		}
+		f.Runs = acts || slices.Contains(hooks, name) && len(f.Hooks) == 0
 		if strings.HasPrefix(name, ".claude/") {
 			f.Allows = len(settings.Permissions.Allow) > 0 || settings.Permissions.DefaultMode == "bypassPermissions" || settings.Permissions.DefaultMode == "acceptEdits"
 		}

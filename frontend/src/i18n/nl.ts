@@ -797,6 +797,7 @@ export const nl = translationOf<typeof en>()({
   "trust.hook": "Hook-opdracht, {event}: {command}",
   "trust.hookMatching": "Hook-opdracht, {event} ({match}): {command}",
   "trust.agentHooks": "Hooks die een agent uit {path} uitvoert: {hooks}",
+  "trust.agentRuns": "Wat {path} noemt of toestaat, voert een agent uit zonder te vragen",
   "trust.agentAllows": "{path} zegt tegen zijn agent niet te vragen. Het beleid van Freeloop beslist nog steeds.",
   "trust.worktreeCopy": "Elke worktree-sessie kopieert erin: {files}",
   "trust.worktreeScript": "Worktree-script {step}: {command}",

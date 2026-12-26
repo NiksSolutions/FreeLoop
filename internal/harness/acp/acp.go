@@ -149,7 +149,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 		mode = permission.ModeAsk
 	}
 	if p.Trusted == nil || !p.Trusted() {
-		if err := untrustedHooks(p.Env.FS(), h.Preset); err != nil {
+		if err := untrustedProject(p.Env, h.Preset); err != nil {
 			return nil, err
 		}
 	}
@@ -188,50 +188,6 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 	s.reportOptions(ns.ConfigOptions)
 	s.restoreOptions(ctx)
 	return s, nil
-}
-
-// untrustedHooks refuses to start an agent in a project the user has not trusted
-// while it would run the project's hooks by itself (SEC-006).
-func untrustedHooks(fsys environment.FileSystem, preset config.HarnessPreset) error {
-	if found := repoHooks(fsys, preset.RepoHooks); len(found) > 0 {
-		return fmt.Errorf("%s would run this project's hooks by itself, without asking: %s. Trust the project to let them run, or remove them", preset.Name, strings.Join(found, ", "))
-	}
-	return nil
-}
-
-// repoHooks lists the project's files from which an agent would run hooks by itself
-// (HarnessPreset.RepoHooks): each JSON file in a folder named there, and each
-// settings file named there whose "hooks" key holds any. One that is there but cannot
-// be read here, too large or not readable, may still be one the agent reads, so it
-// counts as one with hooks; only one that is not there counts as none.
-func repoHooks(fsys environment.FileSystem, places []string) []string {
-	var out []string
-	for _, place := range places {
-		if entries, err := fsys.ReadDir(place); err == nil {
-			for _, e := range entries {
-				if !e.IsDir && strings.HasSuffix(e.Name, ".json") {
-					out = append(out, place+"/"+e.Name)
-				}
-			}
-			continue
-		}
-		b, err := fsys.ReadFile(place)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			out = append(out, place)
-			continue
-		}
-		var settings struct {
-			Hooks json.RawMessage `json:"hooks"`
-		}
-		// A file it cannot read may still be one the agent reads.
-		if json.Unmarshal(b, &settings) != nil || !slices.Contains([]string{"", "null", "{}", "[]"}, strings.Join(strings.Fields(string(settings.Hooks)), "")) {
-			out = append(out, place)
-		}
-	}
-	return out
 }
 
 // start spawns the agent and initializes it.

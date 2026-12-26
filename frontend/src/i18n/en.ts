@@ -851,6 +851,7 @@ export const en = {
   "trust.hook": "Hook, {event}: {command}",
   "trust.hookMatching": "Hook, {event} ({match}): {command}",
   "trust.agentHooks": "Hooks an agent runs from {path}: {hooks}",
+  "trust.agentRuns": "An agent runs what {path} names or allows, without asking",
   "trust.agentAllows": "{path} tells its agent not to ask. Freeloop's policy still decides.",
   "trust.worktreeCopy": "Each worktree session copies in: {files}",
   "trust.worktreeScript": "Worktree {step} script: {command}",

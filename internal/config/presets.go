@@ -77,6 +77,12 @@ type HarnessPreset struct {
 	// project the user has not trusted, the agent does not start while one holds any
 	// (SEC-006).
 	RepoHooks []string `yaml:"repoHooks,omitempty" json:"repoHooks"`
+	// RepoRuns are where in a project the agent finds what else it acts on by itself:
+	// programs it starts, such as a plugin's or an MCP server's, and rules that allow its
+	// calls. A file or folder counts when it is there, whatever is in it, and a name that
+	// ends in /* stands for each folder in the one before. It keeps the agent from
+	// starting as RepoHooks does. Left out of JSON when empty, as Letters is.
+	RepoRuns []string `yaml:"repoRuns,omitempty" json:"repoRuns,omitempty"`
 	// InputCountsCache says the input tokens the agent reports for a turn include
 	// the cached ones, as OpenAI's and Gemini's APIs count them, where the app counts
 	// them apart and prices them lower (PRV-008). Without it a turn that mostly read
@@ -230,10 +236,12 @@ func BuiltinPresets() []HarnessPreset {
 			{Text: "goose can run another agent as its provider, such as Claude Code or Copilot CLI. It does not say what kind of call that agent asks about, so you are asked about each one, and bypass mode refuses them."},
 			// Until issue 179 is done.
 			{Text: "With gemini-cli, cursor-agent, pi-acp or codex as goose's provider nobody is asked about a call, so your rules and the session's mode do not apply to it. Choose another provider, or start Gemini CLI or Codex itself in Freeloop."},
-			// Until issue 178 is done.
-			{Text: "goose runs the hooks and starts the programs of the plugins in a project's .agents/plugins folder without asking, also in a project you have not trusted. Do not use it in a project whose files you do not know."},
+			{Text: "The plugins in a trusted project's .agents/plugins folder run their hooks and start their programs without asking. In a project you have not trusted, goose does not start while it has any."},
 		},
-		Builtin: true,
+		// It turns on every plugin it finds there. Its setting to leave them out takes the
+		// place of the user's own list, and misses a path goose spells another way.
+		RepoRuns: []string{".agents/plugins/*"},
+		Builtin:  true,
 	}, {
 		ID:          "opencode",
 		Name:        "OpenCode",

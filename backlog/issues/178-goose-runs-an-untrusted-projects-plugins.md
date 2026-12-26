@@ -1,6 +1,6 @@
 ---
 title: goose runs the plugins of a project nobody trusted
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -23,3 +23,7 @@ Found on 2026-12-26 at 44ed498, while goose's own tools were brought under the r
 - goose reads the hooks from the folder it is started in and the servers from the session's folder. In the app the two are the same.
 - goose can be started with plugins turned off: the variable `PLUGINS` with `{"<the plugin's folder>": {"enabled": false}}` stopped both here. But it takes the place of the user's own list in goose's settings, and a path goose spells another way is not matched. Not starting is the safer answer.
 - An agent that writes a plugin is asked about it in accept-edits mode already, since `.agents` is among the files acted on later (`ActedOnLater`).
+
+## Done
+2026-12-26. goose's preset names `.agents/plugins/*` in a new setting, `repoRuns`: what else in a project an agent acts on by itself, besides its hooks. While an untrusted project has any the agent does not start, and the trust prompt lists the same places (`internal/harness/acp/project.go` is behind both). `TestAgentsRunNothingOfAnUntrustedProject` starts the pinned goose in such a repository; without the preset's entry its hooks and its server ran.
+- The prompt now also names a hook file whose events the app cannot read. It kept Copilot CLI from starting, and nothing said why trusting the project mattered.

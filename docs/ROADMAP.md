@@ -766,7 +766,9 @@ From a review of the app on 2026-12-26, at the user's request. An AFK run is sta
 
 **What the app sets for an agent holds over the user's shell (SEC-003, SEC-008).** *Built 2026-12-26*: a variable exported in `.zprofile` took the place of the one a preset sets, and with `COPILOT_ALLOW_ALL=true` there Copilot CLI asked nobody. Found while goose was brought under the rules; `envAgain` in `internal/environment/pathfirst.go`.
 
-**goose's own tools under the rules (SEC-001, SEC-002, SEC-005).** *Built 2026-12-26* (issue 176): goose calls each of its tools `other`, so its commands and file changes were judged as neither. `internal/harness/acp/goose.go` says what each does; what it does not cover is in SECURITY.md. An agent goose runs as its provider asks about each call, and Claude Code's own program there no longer runs commands unasked. Found on the way: goose runs the plugins of a project nobody trusted (issue 178), and on four of its providers, Gemini CLI among them, it asks nobody (issue 179).
+**goose's own tools under the rules (SEC-001, SEC-002, SEC-005).** *Built 2026-12-26* (issue 176): goose calls each of its tools `other`, so its commands and file changes were judged as neither. `internal/harness/acp/goose.go` says what each does; what it does not cover is in SECURITY.md. An agent goose runs as its provider asks about each call, and Claude Code's own program there no longer runs commands unasked. Found on the way: goose runs the plugins of a project nobody trusted (issue 178, the next entry), and on four of its providers, Gemini CLI among them, it asks nobody (issue 179).
+
+**A project's programs before it is trusted (SEC-006).** *Built 2026-12-26* (issue 178): goose does not start in an untrusted project that has plugins for it, and the trust prompt names what keeps any agent from starting. `repoRuns` in a preset, `internal/harness/acp/project.go`.
 
 ## Later (unscheduled)
 

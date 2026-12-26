@@ -9,9 +9,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -159,6 +161,12 @@ type Guard interface {
 
 // ErrProtected wraps a Guard refusal.
 var ErrProtected = errors.New("protected path")
+
+// Missing reports an error that says nothing is there: no such file, or a file where a
+// folder of its path would be.
+func Missing(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
 
 // IsDir reports whether path is an existing directory on this machine.
 func IsDir(path string) bool {

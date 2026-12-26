@@ -36,6 +36,24 @@ test("trusting names every hook it would let run, and agent settings that try to
 });
 
 
+// Issue 178: a plugin's folder can hold more than hooks, and a file of hooks may be one
+// the app could not read, so the list says that an agent acts on it.
+test("trusting names what an agent runs or takes as allowed by itself", () => {
+  assert.deepEqual(
+    trustLines({
+      agentConfig: [
+        { path: ".agents/plugins/lint", hooks: ["SessionStart"], runs: true },
+        { path: ".github/hooks/broken\n.json", runs: true },
+      ],
+    }),
+    [
+      "Hooks an agent runs from .agents/plugins/lint: SessionStart",
+      "An agent runs what .agents/plugins/lint names or allows, without asking",
+      "An agent runs what .github/hooks/broken ⏎ .json names or allows, without asking",
+    ],
+  );
+});
+
 // GUI-048: the lines are in the language set; what comes from the project's files is not.
 test("what trusting lets run is said in the language set", () => {
   setLanguage("de");

@@ -27,8 +27,8 @@ type Browser struct {
 }
 
 // Browse starts the agent. In a project the user has not trusted it refuses to
-// start while the agent would run the project's hooks by itself, and Claude Code is
-// told to run none as it copies or loads a session there, as for a session
+// start while the agent would run what the project sets up for it by itself, and Claude
+// Code is told to run no hooks as it copies or loads a session there, as for a session
 // (SEC-006). The caller closes the Browser.
 func (h Harness) Browse(ctx context.Context, env environment.Environment, trusted bool) (*Browser, error) {
 	sp, ok := env.(environment.Spawner)
@@ -36,7 +36,7 @@ func (h Harness) Browse(ctx context.Context, env environment.Environment, truste
 		return nil, errors.New("acp: this environment cannot start processes")
 	}
 	if !trusted {
-		if err := untrustedHooks(env.FS(), h.Preset); err != nil {
+		if err := untrustedProject(env, h.Preset); err != nil {
 			return nil, err
 		}
 	}

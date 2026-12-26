@@ -12,18 +12,19 @@ export function trustStep(hooks: readonly unknown[] | null, ask: boolean): Trust
 }
 
 type HookLine = { event: string; match?: string; command: string };
-type AgentFile = { path: string; hooks?: string[] | null; allows?: boolean };
+type AgentFile = { path: string; hooks?: string[] | null; allows?: boolean; runs?: boolean };
 type Worktree = { copy?: string[] | null; setup?: string; run?: string; archive?: string };
 type Check = { command?: string; rounds?: number | null; minutes?: number };
 
 // trustLines says what trusting a project lets run or try (SEC-006, SEC-015): its
-// .freeloop/ hooks, the hooks an agent such as Claude Code or Copilot CLI would run
-// from the repository's own settings, agent settings that tell the agent not to ask,
-// which the app's policy still overrules, its worktree scripts (SES-016), and its check
-// with the rounds and the time it asks for (HRN-024). Every trust button shows these, and
-// the engine trusts only what was shown (trustDigest). The project's files wrote every
-// value in them, so a line break or a character that hides or reorders text shows as what
-// it is, as in an approval (visibleCommand).
+// .freeloop/ hooks, the hooks an agent such as Claude Code or Copilot CLI would run from
+// the repository's own settings, what else an agent acts on by itself, such as a plugin's
+// folder, agent settings that tell the agent not to ask, which the app's policy still
+// overrules, its worktree scripts (SES-016), and its check with the rounds and the time it
+// asks for (HRN-024). Every trust button shows these, and the engine trusts only what was
+// shown (trustDigest). The project's files wrote every value in them, so a line break or a
+// character that hides or reorders text shows as what it is, as in an approval
+// (visibleCommand).
 export function trustLines(s: { hooks?: HookLine[] | null; agentConfig?: AgentFile[] | null; worktree?: Worktree | null; check?: Check | null }): string[] {
   const v = visibleCommand;
   const out = (s.hooks ?? []).map((h) =>
@@ -31,6 +32,7 @@ export function trustLines(s: { hooks?: HookLine[] | null; agentConfig?: AgentFi
   );
   for (const f of s.agentConfig ?? []) {
     if ((f.hooks ?? []).length > 0) out.push(t("trust.agentHooks", { path: v(f.path), hooks: v((f.hooks ?? []).join(", ")) }));
+    if (f.runs) out.push(t("trust.agentRuns", { path: v(f.path) }));
     if (f.allows) out.push(t("trust.agentAllows", { path: v(f.path) }));
   }
   const w = s.worktree;

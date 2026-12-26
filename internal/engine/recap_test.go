@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -129,6 +130,50 @@ func TestTrustPromptNamesAgentConfig(t *testing.T) {
 	}
 	if e, _ := e.ProjectSettings(ctx, t.TempDir()); len(e.AgentConfig) != 0 {
 		t.Errorf("a plain folder: %+v", e.AgentConfig)
+	}
+}
+
+// SEC-006, issue 178: what keeps an agent from starting in an untrusted project is what
+// the trust prompt names, also where this app cannot say what is in it. A goose plugin is
+// named by its folder, with the events its hooks are for.
+func TestTrustPromptNamesWhatAgentsRunByThemselves(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := openBinding(t, t.TempDir(), secrets.NewMemory())
+	root := t.TempDir()
+	write := func(name, text string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755)
+		os.WriteFile(filepath.Join(root, name), []byte(text), 0o644)
+	}
+	write(".agents/plugins/lint/hooks/hooks.json", `{"hooks":{"Stop":[],"SessionStart":[]}}`)
+	write(".agents/plugins/tools/.mcp.json", `{"mcpServers":{}}`)
+	write(".agents/skills/s/SKILL.md", "x")
+	write(".cortex/settings.json", `{"hooks":{}}`)
+	write(".github/hooks/broken.json", `{"hooks":`)
+	write(".github/hooks/check.json", `{"hooks":{"preToolUse":[]}}`)
+	got, err := e.ProjectSettings(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []AgentConfigFile{
+		{Path: ".agents/plugins/lint", Hooks: []string{"SessionStart", "Stop"}, Runs: true},
+		{Path: ".agents/plugins/tools", Runs: true},
+		{Path: ".github/hooks/broken.json", Runs: true},
+		{Path: ".github/hooks/check.json", Hooks: []string{"preToolUse"}},
+	}
+	if !reflect.DeepEqual(got.AgentConfig, want) {
+		t.Errorf("got  %+v\nwant %+v", got.AgentConfig, want)
+	}
+	// The presets are kept in no order, and trusting takes only the list that was shown.
+	for range 20 {
+		if again, _ := e.ProjectSettings(ctx, root); again.TrustDigest != got.TrustDigest {
+			t.Fatal("the same project is listed another way the next time")
+		}
+	}
+	// A plugin added after the list was shown is not trusted unseen.
+	write(".agents/plugins/new/plugin.json", `{}`)
+	if _, err := e.TrustProject(ctx, root, got.TrustDigest); err == nil {
+		t.Error("a plugin added after the list was shown was trusted")
 	}
 }
 

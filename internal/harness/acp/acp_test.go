@@ -510,12 +510,16 @@ func TestReadingAMissingFile(t *testing.T) {
 func TestRepoHooksKeepAnAgentFromStarting(t *testing.T) {
 	exe, _ := os.Executable()
 	copilot := []string{".github/hooks", ".claude/settings.json"}
-	var cortex []string
+	var cortex, goose []string
 	for _, p := range config.BuiltinPresets() {
-		if p.ID == "cortex-code" {
+		switch p.ID {
+		case "cortex-code":
 			cortex = p.RepoHooks
+		case "goose":
+			goose = p.RepoRuns
 		}
 	}
+	none := []string{}
 	for _, c := range []struct {
 		name    string
 		files   map[string]string
@@ -523,8 +527,14 @@ func TestRepoHooksKeepAnAgentFromStarting(t *testing.T) {
 		refused string
 		// hooks are the preset's places, Copilot CLI's when empty.
 		hooks []string
+		// runs are the preset's other places, goose's in the cases for it.
+		runs []string
 		// unreadable is a file the agent could read but this app may not.
 		unreadable string
+		// folder is an empty folder in the project, and link one that links to another
+		// place: from a path in the project, to one, or out of it.
+		folder string
+		link   [2]string
 	}{
 		{name: "no hooks"},
 		{name: "settings without hooks", files: map[string]string{".claude/settings.json": `{"hooks":{},"permissions":{"allow":["Bash"]}}`}},
@@ -540,24 +550,44 @@ func TestRepoHooksKeepAnAgentFromStarting(t *testing.T) {
 		{name: "Cortex Code's settings", files: map[string]string{".cortex/settings.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".cortex/settings.json", hooks: cortex},
 		{name: "Cortex Code's local settings", files: map[string]string{".cortex/settings.local.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".cortex/settings.local.json", hooks: cortex},
 		{name: "Claude Code's local settings, for Cortex Code", files: map[string]string{".claude/settings.local.json": `{"hooks":{"PreToolUse":[]}}`}, refused: ".claude/settings.local.json", hooks: cortex},
+		// Issue 178: goose turns on every plugin it finds in the project. What a plugin
+		// brings is said in many ways, so its folder counts, whatever is in it.
+		{name: "a plugin of goose's", files: map[string]string{".agents/plugins/p/hooks/hooks.json": `{"hooks":{"SessionStart":[]}}`}, refused: ".agents/plugins/p", hooks: none, runs: goose},
+		{name: "a plugin with nothing in it", folder: ".agents/plugins/p", refused: ".agents/plugins/p", hooks: none, runs: goose},
+		{name: "a plugin that is a link in the project", folder: "tools/p", link: [2]string{".agents/plugins/p", "../../tools/p"}, refused: ".agents/plugins/p", hooks: none, runs: goose},
+		{name: "a plugin that is a link out of the project", link: [2]string{".agents/plugins/p", "../../../elsewhere"}, refused: ".agents/plugins/p", hooks: none, runs: goose},
+		{name: "a plugins folder that is a link out of the project", link: [2]string{".agents/plugins", "../../elsewhere"}, refused: ".agents/plugins", hooks: none, runs: goose},
+		{name: "a plugin this app may not read", files: map[string]string{".agents/plugins/p/plugin.json": `{}`}, unreadable: ".agents/plugins/p", refused: ".agents/plugins/p", hooks: none, runs: goose},
+		{name: "a trusted plugin", files: map[string]string{".agents/plugins/p/plugin.json": `{}`}, trusted: true, hooks: none, runs: goose},
+		{name: "no plugin but skills and agents", files: map[string]string{".agents/skills/s/SKILL.md": "x", ".agents/agents/a.md": "x", ".agents/plugins/README.md": "x"}, hooks: none, runs: goose},
+		{name: "a link to nothing", link: [2]string{".agents/plugins/p", "../../gone"}, hooks: none, runs: goose},
+		{name: "a file in place of the plugins folder", files: map[string]string{".agents": "x"}, hooks: none, runs: goose},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			hooks := c.hooks
 			if hooks == nil {
 				hooks = copilot
 			}
-			h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: map[string]string{acptest.EnvVar: "1"}, RepoHooks: hooks}}
+			h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: map[string]string{acptest.EnvVar: "1"}, RepoHooks: hooks, RepoRuns: c.runs}}
 			home := t.TempDir()
 			root := filepath.Join(home, "repo")
 			for name, text := range c.files {
 				writeFile(t, filepath.Join(root, name), text)
 			}
-			os.MkdirAll(root, 0o755)
+			os.MkdirAll(filepath.Join(root, c.folder), 0o755)
+			os.MkdirAll(filepath.Join(home, "elsewhere", "q"), 0o755)
+			if c.link[0] != "" {
+				os.MkdirAll(filepath.Dir(filepath.Join(root, c.link[0])), 0o755)
+				if err := os.Symlink(c.link[1], filepath.Join(root, c.link[0])); err != nil {
+					t.Skip(err)
+				}
+			}
 			if c.unreadable != "" {
 				if runtime.GOOS == "windows" || os.Getuid() == 0 {
 					t.Skip("a file's mode does not keep it from being read here")
 				}
 				os.Chmod(filepath.Join(root, c.unreadable), 0)
+				t.Cleanup(func() { os.Chmod(filepath.Join(root, c.unreadable), 0o755) })
 			}
 			policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
 			env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
