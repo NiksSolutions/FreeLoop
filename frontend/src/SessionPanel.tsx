@@ -4,7 +4,9 @@ import type { SourceNames } from "./sessionSettings.ts";
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { visibleCommand } from "./a11y.ts";
 import { scrollMotion, tabAfterKey } from "./a11y.ts";
-import { describeRule, RULE_TOOLS } from "./Rules.tsx";
+import { describeRule } from "./Rules.tsx";
+import RuleCall, { AllowsMCPNote } from "./RuleCall.tsx";
+import { isMCP, newRule } from "./rules.ts";
 import { EngineService, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
 import { panelData, type HelperInfo, type SessionView, type ToolItem } from "./transcript.ts";
 import { openSessionEvent } from "./ToolView.tsx";
@@ -334,8 +336,7 @@ function SessionRules({ session, version, onError }: { session: Session; version
   }, [session.id, version]);
   const add = (e: FormEvent) => {
     e.preventDefault();
-    const pattern = form.pattern.trim();
-    const rule = { effect: form.effect, tool: form.tool, command: form.tool === "shell" ? pattern : "", path: form.tool !== "shell" ? pattern : "", scope: form.scope, source: "" } as unknown as Rule;
+    const rule = newRule(form);
     (form.scope === "session" ? EngineService.AddSessionRule(session.id, rule) : EngineService.AddRule(rule))
       .then(() => {
         setForm({ ...form, pattern: "" });
@@ -369,26 +370,16 @@ function SessionRules({ session, version, onError }: { session: Session; version
             <option value="allow">{t("panel.rules.allow")}</option>
             <option value="deny">{t("panel.rules.deny")}</option>
           </select>
-          <select value={form.tool} onChange={(e) => setForm({ ...form, tool: e.target.value })} aria-label={t("hooks.tool")}>
-            {RULE_TOOLS.map((tool) => (
-              <option key={tool} value={tool}>
-                {tool === "*" ? t("panel.rules.anyTool") : tool}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label={form.tool === "shell" ? t("hooks.command") : t("panel.rules.path")}
-            placeholder={form.tool === "shell" ? "git *" : "src/**"}
-            value={form.pattern}
-            onChange={(e) => setForm({ ...form, pattern: e.target.value })}
-          />
+          <RuleCall brief tool={form.tool} pattern={form.pattern} version={version} onChange={(call) => setForm({ ...form, ...call })} />
           <select value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })} aria-label={t("panel.rules.appliesTo")}>
             <option value="session">{t("panel.rules.forSession")}</option>
             <option value="global">{t("panel.rules.forAll")}</option>
           </select>
-          <button type="submit" disabled={!form.pattern.trim()}>
+          {/* Every tool of a server is said by naming none. */}
+          <button type="submit" disabled={!form.pattern.trim() && !isMCP(form.tool)}>
             {t("panel.rules.add")}
           </button>
+          <AllowsMCPNote effect={form.effect} tool={form.tool} />
         </form>
       )}
       {rules.length === 0 && <p className="muted">{t("panel.rules.none")}</p>}

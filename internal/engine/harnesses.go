@@ -15,6 +15,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
@@ -209,11 +210,21 @@ func (e *Engine) presetProfiles(files []config.Profile) []config.Profile {
 	return out
 }
 
+// openServers are the approved MCP servers an external agent's session is given: those it
+// uses, without any a deny rule closes. An agent may run a tool without asking, as Copilot
+// CLI does one its server calls read-only, and no rule is looked at then; a server it was
+// not given it does not have.
+func (e *Engine) openServers(sid string, prof config.Profile) []config.MCPServer {
+	// Deny rules are in force whether or not every file could be read.
+	rules, _ := e.rules.Rules(sid)
+	return slices.DeleteFunc(e.sessionServers(prof), func(s config.MCPServer) bool { return permission.ClosesMCPServer(rules, s.ID) })
+}
+
 // agentServers are the session's approved MCP servers with their secrets,
 // for an external agent's session/new (MCP-004).
 func (e *Engine) agentServers(ses session.Session, prof config.Profile, env config.Environment) []harness.MCPServerSpec {
 	var out []harness.MCPServerSpec
-	for _, s := range e.sessionServers(prof) {
+	for _, s := range e.openServers(ses.ID, prof) {
 		// The app's own server has the name.
 		if s.ID == harness.HelperServer {
 			continue

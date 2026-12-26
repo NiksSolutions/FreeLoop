@@ -3417,6 +3417,14 @@ export const en = {
   "rules.command": "Command",
   "rules.command.placeholder": "git status, or git * for a prefix",
   "rules.path.placeholder": "src/**, or empty for any path",
+  // An MCP server's tools in the same form: the servers' heading in the menu of tools and
+  // its last choice, then the box for a tool's name. delete_* and github__ are as typed.
+  "rules.mcp": "MCP servers",
+  "rules.mcp.any": "any MCP server",
+  "rules.mcp.tool": "Name of the MCP tool",
+  "rules.mcp.placeholder": "delete_*, or empty for all",
+  "rules.mcp.anyPlaceholder": "github__delete_*, or empty for all",
+  "rules.mcp.allowNote": "An allow rule for MCP tools applies to the built-in agent. Other agents keep asking.",
   "rules.add": "Add rule",
   "rules.thisSession": "This session: {title}",
   "rules.newSessionIn": "New session in {name}",
@@ -3435,6 +3443,7 @@ export const en = {
   "rules.check.action": "Action",
   "rules.check.command": "Command to check",
   "rules.check.path": "Path to check",
+  "rules.check.mcp": "MCP tool to check",
   "rules.check.submit": "Check",
   // {rule} is the rule, as code; {where} its scope and file; {effect} one of panel.rule.*.
   "rules.verdict.rule": "Rule {rule}, {where}",
@@ -3474,6 +3483,7 @@ export const en = {
   "policy.tool.edit": "Edit a file",
   "policy.tool.read": "Read a file",
   "policy.tool.fetch": "Fetch a URL",
+  "policy.tool.mcp": "Use an MCP tool",
   "policy.allowed": "Allowed. {why}.",
   "policy.denied": "Denied. {why}.",
   "policy.asked": "You would be asked. {why}.",

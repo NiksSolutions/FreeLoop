@@ -38,6 +38,9 @@ A rule names a tool and, optionally, a command or path, and allows or denies it.
 - A shell rule ending in `*` matches a prefix, and only approves a single plain command, never a chain, pipe or redirection.
 - A shell deny rule matches the words the shell will run, so `git "push"`, `git p\ush`, `noglob git push`, `eval "git push"` and `sh -c 'git push'` are all `git push`, and flag letters are read as a set: a rule on `rm -rf *` also stops `rm -fr`, `rm -r -f`, `rm -rfv` and `rm --recursive --force`. A rule that ends in `*` finds its flags wherever they stand on the command: `git push --force *` also stops `git push origin main --force` and `git push -f origin`. A long option is a word of its own, so `--force-with-lease` needs its own rule.
 - A command that builds its program or its subcommand when it runs, such as `$a push` or `git "$sub"`, cannot be compared with a deny rule. While a shell deny rule could apply to it, no allow rule approves it (it asks) and bypass mode refuses it.
+- A deny rule for an MCP tool, such as `mcp__github__delete_*`, holds for external agents too. `mcp__github__*` closes the whole server, and an external agent isn't given it at all. An allow rule for an MCP tool covers only the built-in agent.
+- Gemini CLI and Copilot CLI don't say which MCP tool they ask about. While a deny rule names one, each of their MCP calls asks, and bypass mode refuses it. Codex and Copilot CLI run a tool without asking when its server marks it as read-only; only closing the whole server stops that.
+- Rules for commands and paths, and protected paths, don't hold for goose yet, because it asks about a command or a file change as about any other tool. Each one asks, and bypass mode runs them all, so don't use goose in that mode.
 
 On an approval card, **Allow always** saves a rule for exactly that command or path. When one rule can't cover the call, such as a call on several files, it allows the call once and saves nothing. The same goes for **Always: everywhere** on a command that carries what looks like a password or a token, which a rule would keep in `rules.yaml`; the card says so before you choose, and Settings → Policy marks such a rule saved earlier. The other answers are **Allow once** and **Deny**. The shortcuts are ⌘↩, ⌘⇧↩ and ⌘⇧⌫.
 
@@ -75,6 +78,6 @@ The hook gets the event as JSON on standard input, and its exit code decides:
 
 ## Check a decision and approve waiting items
 
-In Settings → Policy, **Would this be allowed?** judges a command, edit, read or fetch without running it. Pick where, a mode and an action, enter the command, path or URL, and press **Check** to see the verdict and why.
+In Settings → Policy, **Would this be allowed?** judges a command, edit, read, fetch or MCP tool without running it. Pick where, a mode and an action, enter the command, path, URL or tool, and press **Check** to see the verdict and why.
 
 A hook, allow rule, environment, agent preset, setting, token optimizer choice or MCP server address that arrived outside the app, such as from a restored backup or a hand edit, does nothing until you approve it under **Waiting for your approval** in Settings → Permissions. A trusted project's hooks, worktree scripts (`.freeloop/worktree.yaml`) and check (`.freeloop/check.yaml`) wait again when they change. Approve only what you recognize. Deny rules need no approval and apply at once.

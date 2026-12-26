@@ -15,6 +15,13 @@ test("a command goes in command, anything else in path", () => {
   assert.equal(edit.command, "");
 });
 
+test("an MCP tool is the call, by its name in full", () => {
+  for (const what of ["github__delete_repository", " mcp__github__delete_repository "]) {
+    const q = toQuery({ where: "session:ses_1", mode: "", tool: "mcp", what });
+    assert.deepEqual([q.tool, q.command, q.path], ["mcp__github__delete_repository", "", ""]);
+  }
+});
+
 test("a root with a colon stays whole", () => {
   assert.equal(toQuery({ where: "project:/a:b", mode: "", tool: "read", what: "x" }).projectRoot, "/a:b");
 });

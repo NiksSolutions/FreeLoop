@@ -6,9 +6,12 @@ package harness
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -182,6 +185,20 @@ type MCPSource interface {
 	Tools() []MCPTool
 	// Call runs the tool named as Tools listed it.
 	Call(ctx context.Context, name string, input json.RawMessage) (text string, isError bool, err error)
+}
+
+var unsafeToolChars = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+// MCPToolName is mcp__<server>__<tool>, how rules, hooks and models name an MCP tool
+// (MCP-003), made safe for providers that allow only letters, digits, _ and - in at most
+// 64 characters.
+func MCPToolName(server, tool string) string {
+	name := unsafeToolChars.ReplaceAllString("mcp__"+server+"__"+tool, "_")
+	if len(name) > 64 {
+		sum := sha256.Sum256([]byte(name))
+		name = name[:55] + "_" + hex.EncodeToString(sum[:])[:8]
+	}
+	return name
 }
 
 // MCPTool is one MCP tool as the model sees it: Name is

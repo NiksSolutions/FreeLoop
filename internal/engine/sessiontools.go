@@ -65,8 +65,12 @@ func (e *Engine) toolsNow(ctx context.Context, ses session.Session) (SessionTool
 	if err != nil {
 		return SessionTools{}, err
 	}
+	servers := e.sessionServers(prof)
+	if ses.HarnessID != builtin.ID {
+		servers = e.openServers(ses.ID, prof)
+	}
 	var ids []string
-	for _, s := range e.sessionServers(prof) {
+	for _, s := range servers {
 		ids = append(ids, s.ID)
 	}
 	out := SessionTools{MCPServers: e.serverNames(ids), Skills: []string{}, Folders: e.folderList(ses.ID)}

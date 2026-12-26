@@ -1274,6 +1274,21 @@
   min-width: 10rem;
 }
 
+/* A rule's form. Its button goes on a line of its own where the box would have no room
+   left for its hint, as in German. */
+.rule-form .row input {
+  min-width: min(17rem, 100%);
+}
+
+.rule-form p {
+  margin: 0;
+}
+
+/* An MCP server can have any name, and the menu is as wide as its longest. */
+.rule-tool {
+  max-width: 14rem;
+}
+
 .policy-verdict p {
   margin: 4px 0;
 }

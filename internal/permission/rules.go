@@ -1249,9 +1249,10 @@ func (r Rule) toolMatches(tool string) bool {
 
 // Matches reports whether r applies to req in a session rooted at root. An
 // allow rule with a path must cover every path the call touches; a deny rule
-// with a path matches if any path does.
+// with a path matches if any path does. A deny rule holds for an external agent's MCP
+// tool by its name too (Request.MCPTool).
 func (r Rule) Matches(req Request, root string) bool {
-	if !r.toolMatches(req.Tool) {
+	if !r.toolMatches(req.Tool) && (r.Effect != Deny || !slices.ContainsFunc(req.Names(), r.toolMatches)) {
 		return false
 	}
 	switch {

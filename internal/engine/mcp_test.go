@@ -16,6 +16,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
 	"github.com/FinanceNik/Freeloop/internal/mcp"
 	"github.com/FinanceNik/Freeloop/internal/permission"
@@ -156,6 +157,9 @@ func TestMCPServersInSessions(t *testing.T) {
 	if info, err = e.ApproveMCPServer(ctx, "test", info.Fingerprint); err != nil || info.Status.State != mcp.Running || len(info.Status.Tools) != 2 {
 		t.Fatalf("approve = %+v, %v", info, err)
 	}
+	if want := []string{"mcp__test__deploy", "mcp__test__echo"}; !slices.Equal(slices.Sorted(slices.Values(info.ToolNames)), want) {
+		t.Errorf("its tools by their rules' names: %v, want %v", info.ToolNames, want)
+	}
 
 	// Approved and enabled: the tool is offered and asks, unless a rule
 	// allows the server's namespace.
@@ -293,11 +297,11 @@ func TestMCPChangedSecretRestartsTheServer(t *testing.T) {
 
 func TestMCPToolNames(t *testing.T) {
 	t.Parallel()
-	if got := mcpToolName("github", "create.issue"); got != "mcp__github__create_issue" {
+	if got := harness.MCPToolName("github", "create.issue"); got != "mcp__github__create_issue" {
 		t.Errorf("name = %q", got)
 	}
-	long := mcpToolName("server", strings.Repeat("x", 80))
-	if len(long) != 64 || !strings.HasPrefix(long, "mcp__server__") || long == mcpToolName("server", strings.Repeat("x", 81)) {
+	long := harness.MCPToolName("server", strings.Repeat("x", 80))
+	if len(long) != 64 || !strings.HasPrefix(long, "mcp__server__") || long == harness.MCPToolName("server", strings.Repeat("x", 81)) {
 		t.Errorf("long name = %q", long)
 	}
 }

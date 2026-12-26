@@ -1,14 +1,16 @@
 // The policy page's check (SEC-018): what a person types, as the engine's query,
 // and the verdict in words.
 import { t, type PlainKey } from "./i18n.ts";
+import { ANY_MCP, toolName } from "./rules.ts";
 
 // Each action's label is a catalogue key, translated where it shows; the examples are
-// commands and paths, shown as given.
+// commands, paths and a tool's name, shown as given.
 export const CHECK_TOOLS = [
   { id: "shell", label: "policy.tool.shell", placeholder: "git push origin main" },
   { id: "edit", label: "policy.tool.edit", placeholder: ".git/hooks/pre-commit" },
   { id: "read", label: "policy.tool.read", placeholder: ".env" },
   { id: "fetch", label: "policy.tool.fetch", placeholder: "https://example.com" },
+  { id: "mcp", label: "policy.tool.mcp", placeholder: "github__delete_repository" },
 ] as const satisfies readonly { id: string; label: PlainKey; placeholder: string }[];
 
 export interface CheckInput {
@@ -33,16 +35,16 @@ export function toQuery(input: CheckInput): Query {
   const [kind, ...rest] = input.where.split(":");
   const at = rest.join(":");
   const what = input.what.trim();
-  const command = input.tool === "shell" ? what : "";
+  const mcp = input.tool === "mcp";
   return {
     sessionId: kind === "session" ? at : "",
     projectRoot: kind === "project" ? at : "",
     profileId: "",
     environmentId: "",
     mode: input.mode,
-    tool: input.tool,
-    command,
-    path: input.tool === "shell" ? "" : what,
+    tool: mcp ? toolName(ANY_MCP, what) : input.tool,
+    command: input.tool === "shell" ? what : "",
+    path: input.tool === "shell" || mcp ? "" : what,
   };
 }
 

@@ -3,32 +3,40 @@ package acp
 import (
 	"strings"
 
+	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 )
 
-// callFiles is what a tool call said about itself that its later titles are read
-// against: whether it runs a command, and the paths it named.
-type callFiles struct {
+// callSaid is what a tool call said about itself, kept until it ends: what its later
+// titles are read against, whether it runs a command and the paths it named, and what the
+// agent's question about it may leave out.
+type callSaid struct {
 	execute bool
 	paths   []string
 	// title is what the call was first called, which names an MCP tool's server for
-	// an agent that asks about the call later by its ID alone (ownTool).
+	// an agent that asks about the call later by its ID alone (ownTool, titledTool).
 	title string
+	// tool is the tool it uses, once the agent said (mcptool.go).
+	tool calledTool
 }
 
-// nameFile puts the file a tool call is about in its title the way the app names
-// files (fileTitle). An agent may name the file only in a call's first update and
-// retitle the call in a later one, so what each call named is kept until it ends.
-func (s *session) nameFile(m map[string]any) {
+// noteCall keeps what an update says about its call, and puts the file the call is about
+// in its title the way the app names files (fileTitle). An agent may name the file only in
+// a call's first update and retitle the call in a later one. meta is the update's _meta.
+func (s *session) noteCall(t event.Type, m, meta map[string]any) callSaid {
 	if s.env == nil {
-		return
+		return callSaid{}
 	}
 	id, _ := m["toolCallId"].(string)
 	s.mu.Lock()
-	if s.files == nil {
-		s.files = map[string]callFiles{}
+	if s.calling == nil {
+		s.calling = map[string]callSaid{}
 	}
-	c := s.files[id]
+	c, known := s.calling[id]
+	if t == event.ToolCall {
+		// A new call, whatever an earlier one of the same ID said.
+		c, known = callSaid{}, true
+	}
 	if kind, ok := m["kind"].(string); ok {
 		c.execute = permission.Kind(kind) == permission.KindExecute
 	}
@@ -38,16 +46,24 @@ func (s *session) nameFile(m map[string]any) {
 	if title, ok := m["title"].(string); ok && c.title == "" {
 		c.title = title
 	}
+	if !c.tool.said {
+		c.tool = markedTool(meta, m["rawInput"])
+	}
+	if !c.tool.said && t == event.ToolCall {
+		c.tool = titledTool(c.title, s.preset.MCPTitle, s.p.MCPServers)
+	}
 	if status, _ := m["status"].(string); status == "completed" || status == "failed" {
-		delete(s.files, id)
-	} else if c.execute || len(c.paths) > 0 {
-		s.files[id] = c
+		delete(s.calling, id)
+	} else if known || c.execute || len(c.paths) > 0 || c.tool.said {
+		// Not for an update that only retitles a call that ended.
+		s.calling[id] = c
 	}
 	s.mu.Unlock()
 	// A command's title is the command, whatever folder the call names.
 	if title, ok := m["title"].(string); ok && !c.execute {
 		m["title"] = fileTitle(title, s.env.Root(), c.paths)
 	}
+	return c
 }
 
 // locationPaths is the paths of an update's locations, as the agent wrote them.

@@ -118,7 +118,7 @@ func (e *Engine) SessionMCP(ctx context.Context, sid string) (SessionMCPContext,
 			out.Problems = append(out.Problems, fmt.Sprintf("%s: %v", id, err))
 		}
 		for _, p := range prompts {
-			out.Prompts = append(out.Prompts, MCPPromptInfo{Server: id, Command: mcpToolName(id, p.Name), Prompt: p})
+			out.Prompts = append(out.Prompts, MCPPromptInfo{Server: id, Command: harness.MCPToolName(id, p.Name), Prompt: p})
 		}
 	}
 	return out, nil
@@ -191,7 +191,7 @@ func (e *Engine) RunMCPPrompt(ctx context.Context, sid, server, name string, arg
 	// it embeds is held to the limits of the user's own attachments.
 	q := queued{text: p.Text, noMentions: true}
 	if q.text == "" {
-		q.text = "/" + mcpToolName(server, name)
+		q.text = "/" + harness.MCPToolName(server, name)
 	}
 	if len(q.text) > maxMentionTotal {
 		return PromptResult{}, fmt.Errorf("the prompt %s of %s is larger than 1 MB", name, server)

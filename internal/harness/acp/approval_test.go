@@ -595,9 +595,16 @@ var allowOrNot = []sdk.PermissionOption{
 // if so, and which option the agent got.
 func answered(t *testing.T, s *session, broker *permission.Broker, tc sdk.ToolCallUpdate) (asked bool, option string) {
 	t.Helper()
+	return answeredRequest(t, s, broker, sdk.RequestPermissionRequest{ToolCall: tc})
+}
+
+// answeredRequest is answered for a whole request, whose options are allowOrNot.
+func answeredRequest(t *testing.T, s *session, broker *permission.Broker, r sdk.RequestPermissionRequest) (asked bool, option string) {
+	t.Helper()
+	r.Options = allowOrNot
 	got := make(chan sdk.RequestPermissionResponse, 1)
 	go func() {
-		res, err := s.RequestPermission(context.Background(), sdk.RequestPermissionRequest{ToolCall: tc, Options: allowOrNot})
+		res, err := s.RequestPermission(context.Background(), r)
 		if err != nil {
 			t.Error(err)
 		}

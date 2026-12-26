@@ -8,6 +8,7 @@
 package acp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -91,9 +92,8 @@ type session struct {
 	forms        int
 	// calls follows the agent's model calls (calls.go).
 	calls callLedger
-	// files is what each running tool call named, by its ID, for its later titles
-	// (titles.go).
-	files map[string]callFiles
+	// calling is what each running tool call said about itself, by its ID (titles.go).
+	calling map[string]callSaid
 	// approved holds what the user or a rule just allowed for a permission
 	// request, so the agent's own fs/terminal request for the same thing
 	// does not ask twice.
@@ -812,10 +812,16 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 	}
 	typ, _ := m["sessionUpdate"].(string)
 	delete(m, "sessionUpdate")
+	meta, _ := m["_meta"].(map[string]any)
 	delete(m, "_meta")
 	t := event.Type(typ)
+	var call callSaid
 	if t == event.ToolCall || t == event.ToolCallUpdate {
-		s.nameFile(m)
+		if mcp, _ := meta["is_mcp_tool_call"].(bool); mcp {
+			// Codex reports an MCP tool's call as a command, which it is not.
+			m["kind"] = string(permission.KindOther)
+		}
+		call = s.noteCall(t, m, meta)
 	}
 	if t == event.AgentMessageChunk && len(s.preset.HideText) > 0 {
 		if c, ok := m["content"].(map[string]any); ok {
@@ -827,8 +833,7 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 	}
 	if replay != nil {
 		if t == event.ToolCall {
-			kind, _ := m["kind"].(string)
-			m["tool"] = toolName(kind)
+			nameTool(m, call.tool)
 		}
 		replay(t, m)
 		return nil
@@ -855,8 +860,7 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 		s.agentReported(id)
 		return nil
 	case t == event.ToolCall:
-		kind, _ := m["kind"].(string)
-		m["tool"] = toolName(kind)
+		nameTool(m, call.tool)
 		// The card the agent's questions are shown on, when its form follows.
 		if in, ok := m["rawInput"].(map[string]any); ok {
 			if _, ok := in["questions"].([]any); ok {
@@ -915,6 +919,15 @@ func toolName(kind string) string {
 	return "acp:" + kind
 }
 
+// nameTool says in a call's event which tool it is, as its permission request does.
+func nameTool(m map[string]any, tool calledTool) {
+	kind, _ := m["kind"].(string)
+	m["tool"] = toolName(kind)
+	if tool.mcp != "" {
+		m["mcpTool"] = tool.mcp
+	}
+}
+
 // ownTool reports a permission request for a tool of the app's own helper server
 // (HRN-023), and the tool's name, "*" when the agent does not say it. It goes by what
 // the agent's adapter writes, not by what the model wrote: Claude Code marks an MCP
@@ -936,7 +949,7 @@ func (s *session) ownTool(r sdk.RequestPermissionRequest) (string, bool) {
 	}
 	if approval, _ := r.Meta["is_mcp_tool_approval"].(bool); approval {
 		s.mu.Lock()
-		title := s.files[string(r.ToolCall.ToolCallId)].title
+		title := s.calling[string(r.ToolCall.ToolCallId)].title
 		s.mu.Unlock()
 		if title == "" && r.ToolCall.Title != nil {
 			title = *r.ToolCall.Title
@@ -963,7 +976,20 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	if r.ToolCall.Kind != nil {
 		kind = permission.Kind(*r.ToolCall.Kind)
 	}
-	title := string(r.ToolCall.ToolCallId)
+	if mcp, _ := r.Meta["is_mcp_tool_approval"].(bool); mcp {
+		// Codex asks about an MCP tool as about a command, which it is not.
+		kind = permission.KindOther
+	}
+	s.mu.Lock()
+	call := s.calling[string(r.ToolCall.ToolCallId)]
+	s.mu.Unlock()
+	tool := markedTool(r.ToolCall.Meta, r.ToolCall.RawInput)
+	if !tool.said {
+		tool = call.tool
+	}
+	// What the call was titled says more than its ID, which is all Codex's question about
+	// an MCP tool gives.
+	title := cmp.Or(call.title, string(r.ToolCall.ToolCallId))
 	if r.ToolCall.Title != nil {
 		title = *r.ToolCall.Title
 	}
@@ -1006,12 +1032,15 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	req := permission.Request{
 		SessionID: s.p.SessionID, ToolCallID: string(r.ToolCall.ToolCallId), Tool: toolName(string(kind)), Kind: kind,
 		Title: title, Input: input, Paths: paths, Command: judged, Options: options, RewrittenReadOnly: readOnly, External: true,
+		// Its name lets a deny rule or a guard hook for an MCP tool hold (SEC-002).
+		MCPTool: tool.mcp, ToolUnsaid: kind == permission.KindOther && !tool.said,
 	}
 	// A call of the app's own helper tools reaches only the engine, which asks for
 	// what it does itself (HRN-023): the agent's question is judged as a think call,
 	// which a deny rule for the tool still refuses.
 	if tool, ok := s.ownTool(r); ok {
 		req.Tool, req.Kind, req.Paths, req.Command, req.External = "mcp__"+harness.HelperServer+"__"+tool, permission.KindThink, nil, "", false
+		req.MCPTool, req.ToolUnsaid = "", false
 	}
 	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, req)
 	pick := func(kinds ...sdk.PermissionOptionKind) (sdk.RequestPermissionResponse, error) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -187,6 +186,9 @@ func (sc policyScene) agentNotes(mode permission.Mode) []string {
 	if sc.preset.Registry != nil {
 		out = append(out, sc.preset.Name+" was added from the ACP agent registry and has not been tried with Freeloop: it may run commands and edit files itself without asking (HRN-015).")
 	}
+	if sc.preset.MCPUnsaid {
+		out = append(out, sc.preset.Name+" does not say which MCP tool it asks about. While a deny rule names one, you are asked about each of its MCP tools, and bypass mode refuses them.")
+	}
 	for _, n := range sc.preset.DecidesItself {
 		if n.Mode == "" || mode == "" || permission.Mode(n.Mode) == mode {
 			out = append(out, n.Text)
@@ -233,6 +235,13 @@ func (e *Engine) CheckPolicy(ctx context.Context, q PolicyQuery) (PolicyCheck, e
 	if k, ok := toolKinds[strings.ToLower(name)]; ok {
 		req.Tool, req.Kind = k.tool, k.kind
 	}
+	if sc.harness != builtin.ID && strings.HasPrefix(name, "mcp__") {
+		// As an external agent asks about one, with its name if the agent says it.
+		req.Tool, req.External = "acp:"+string(permission.KindOther), true
+		if req.ToolUnsaid = sc.preset != nil && sc.preset.MCPUnsaid; !req.ToolUnsaid {
+			req.MCPTool = name
+		}
+	}
 	if req.Kind == permission.KindExecute && req.Command == "" {
 		return PolicyCheck{}, errors.New("name the command to check")
 	}
@@ -266,7 +275,7 @@ func (e *Engine) CheckPolicy(ctx context.Context, q PolicyQuery) (PolicyCheck, e
 	inForce := slices.DeleteFunc(slices.Clone(sc.rules), e.rules.pending)
 	out := PolicyCheck{
 		Verdict: e.broker.Explain(permission.Context{Mode: sc.mode, Root: sc.root}, req, inForce, sc.rulesErr),
-		Tool:    req.Tool, Mode: string(sc.mode), Root: sc.root, Harness: sc.harness,
+		Tool:    req.Names()[0], Mode: string(sc.mode), Root: sc.root, Harness: sc.harness,
 		Hooks: []config.Hook{}, Pending: []permission.Rule{}, Agent: sc.agentNotes(sc.mode),
 	}
 	for _, r := range sc.rules {
@@ -283,7 +292,7 @@ func (e *Engine) CheckPolicy(ctx context.Context, q PolicyQuery) (PolicyCheck, e
 			if h.Event == config.HookPermissionRequest && out.Outcome != permission.Ask {
 				continue
 			}
-			if ok, _ := path.Match(cmpOr(h.Match, "*"), req.Tool); ok {
+			if slices.ContainsFunc(req.Names(), func(tool string) bool { return h.Matches(h.Event, tool) }) {
 				out.Hooks = append(out.Hooks, h.Hook)
 			}
 		}

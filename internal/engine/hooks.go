@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -54,6 +55,7 @@ type HookRanData struct {
 // is set once the call ran, past the permission broker.
 type hookCall struct {
 	Tool     string          `json:"tool"`
+	MCPTool  string          `json:"mcpTool"`
 	Title    string          `json:"title"`
 	Kind     string          `json:"kind"`
 	RawInput json.RawMessage `json:"rawInput"`
@@ -111,12 +113,12 @@ func warnOnce(format string, args ...any) {
 	}
 }
 
-// runHooks runs the hooks for event and tool in order. Block is the reason
-// the first blocking one gave; Failed says which ran but did not answer (timed
-// out, could not start, was killed, was stopped or exited other than 0 and 2),
-// which only a guard's caller acts on. payload is added to the JSON the hooks
-// read.
-func (e *Engine) runHooks(ctx context.Context, r *runtime, ev, tool string, payload map[string]any) (res permission.HookResult) {
+// runHooks runs the hooks for event and a tool in order. tools are the tool's names
+// (permission.Request.Names): a hook that matches any of them runs, and reads the first.
+// Block is the reason the first blocking one gave; Failed says which ran but did not
+// answer (timed out, could not start, was killed, was stopped or exited other than 0 and
+// 2), which only a guard's caller acts on. payload is added to the JSON the hooks read.
+func (e *Engine) runHooks(ctx context.Context, r *runtime, ev string, tools []string, payload map[string]any) (res permission.HookResult) {
 	all, lookup := e.hooksOf(ctx, r)
 	if lookup != nil {
 		// Said as a hook that did not answer, which a guard's caller turns into a question.
@@ -125,7 +127,7 @@ func (e *Engine) runHooks(ctx context.Context, r *runtime, ev, tool string, payl
 	}
 	var hooks []config.Hook
 	for _, h := range all {
-		if h.Matches(ev, tool) {
+		if slices.ContainsFunc(tools, func(tool string) bool { return h.Matches(ev, tool) }) {
 			hooks = append(hooks, h)
 		}
 	}
@@ -133,6 +135,10 @@ func (e *Engine) runHooks(ctx context.Context, r *runtime, ev, tool string, payl
 		return permission.HookResult{}
 	}
 	in := map[string]any{"event": ev, "sessionId": r.sid, "cwd": r.env.Root()}
+	tool := tools[0]
+	if tool != "" {
+		in["tool"] = tool
+	}
 	for k, v := range payload {
 		in[k] = v
 	}
@@ -240,8 +246,8 @@ func (h engineHooks) request(ctx context.Context, ev string, pc permission.Conte
 		warnOnce("engine: a request of %s, which has no running session, ran no hooks", req.SessionID)
 		return permission.HookResult{Failed: "the session is not running, so its hooks could not be run"}
 	}
-	return h.e.runHooks(ctx, r, ev, req.Tool, map[string]any{
-		"tool": req.Tool, "toolCallId": req.ToolCallID, "kind": req.Kind, "title": req.Title,
+	return h.e.runHooks(ctx, r, ev, req.Names(), map[string]any{
+		"toolCallId": req.ToolCallID, "kind": req.Kind, "title": req.Title,
 		"input": req.Input, "paths": req.Paths, "command": req.Command, "mode": pc.Mode,
 	})
 }
@@ -315,8 +321,9 @@ func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) {
 			paths = append(paths, c.Path)
 		}
 	}
-	if why := e.runHooks(ctx, r, config.HookPostToolUse, call.Tool, map[string]any{
-		"tool": call.Tool, "toolCallId": d.ToolCallID, "kind": call.Kind, "title": call.Title, "input": call.RawInput,
+	names := permission.Request{Tool: call.Tool, MCPTool: call.MCPTool}.Names()
+	if why := e.runHooks(ctx, r, config.HookPostToolUse, names, map[string]any{
+		"toolCallId": d.ToolCallID, "kind": call.Kind, "title": call.Title, "input": call.RawInput,
 		"status": d.Status, "output": capText(strings.Join(out, "\n")), "paths": paths,
 	}).Block; why != "" {
 		// The call already ran; a blocking post_tool_use hook can only say

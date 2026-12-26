@@ -340,7 +340,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		}
 		e.mu.Unlock()
 	}()
-	if why := e.runHooks(ctx, r, config.HookSessionStart, "", map[string]any{
+	if why := e.runHooks(ctx, r, config.HookSessionStart, []string{""}, map[string]any{
 		"harness": ses.HarnessID, "providerId": ses.ProviderID, "model": ses.Model, "profileId": ses.ProfileID, "mode": ses.Mode,
 	}).Block; why != "" {
 		return nil, fmt.Errorf("a session_start hook stopped the session: %s", why)

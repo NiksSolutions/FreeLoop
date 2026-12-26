@@ -416,6 +416,11 @@
   min-width: 6rem;
 }
 
+/* On a line of its own, where its hint that no name means every tool fits. */
+.session-rule-form .rule-tool-name {
+  flex-basis: 100%;
+}
+
 .composer-stop {
   display: inline-flex;
   align-items: center;

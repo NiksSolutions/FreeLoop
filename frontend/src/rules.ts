@@ -1,0 +1,54 @@
+// The forms that add a rule (SEC-002): the tools they offer, and the rule a filled-in
+// form stands for.
+import type { MCPServerInfo, Rule } from "./api.ts";
+
+export const RULE_TOOLS = ["shell", "write_file", "edit_file", "read_file", "list_dir", "glob", "grep", "*"];
+
+// Every MCP tool is named mcp__<server>__<tool>. A form's menu holds the start of the
+// names it means: this for any server's tools, and more of it for one server's.
+export const ANY_MCP = "mcp__";
+
+export const serverTools = (id: string): string => `${ANY_MCP}${id}__`;
+
+export const isMCP = (tool: string): boolean => tool.startsWith(ANY_MCP);
+
+// toolName is the name typed for one of tool's, or a pattern of names: a tool of the
+// server chosen, or, for any server's, one written with its server or without. Written in
+// full it is taken as it stands. A character an MCP tool's name has as _ becomes one, or
+// the rule would match nothing.
+export function toolName(tool: string, typed: string): string {
+  const name = typed.trim().replace(/[^\w\-*?[\]^\\]/g, "_");
+  if (isMCP(name)) return name;
+  const ofAnyServer = tool === ANY_MCP && name !== "" && name !== "*" && !name.includes("__");
+  return tool + (ofAnyServer ? "*__" : "") + (name || "*");
+}
+
+// toolHints are the names to suggest after tool, of the servers that have run.
+export function toolHints(servers: Pick<MCPServerInfo, "toolNames">[], tool: string): string[] {
+  return servers
+    .flatMap((s) => s.toolNames ?? [])
+    .filter((name) => name.startsWith(tool))
+    .map((name) => name.slice(tool.length))
+    .sort();
+}
+
+export interface RuleForm {
+  effect: string;
+  tool: string;
+  // A command for shell, a tool's name for an MCP server's, a path for any other.
+  pattern: string;
+  scope: string;
+}
+
+export function newRule(form: RuleForm): Rule {
+  const pattern = form.pattern.trim();
+  const mcp = isMCP(form.tool);
+  return {
+    effect: form.effect,
+    tool: mcp ? toolName(form.tool, pattern) : form.tool,
+    command: form.tool === "shell" ? pattern : "",
+    path: form.tool === "shell" || mcp ? "" : pattern,
+    scope: form.scope,
+    source: "",
+  } as unknown as Rule;
+}

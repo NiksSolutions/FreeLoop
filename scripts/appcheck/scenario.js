@@ -1826,6 +1826,19 @@ await step("the policy page says what a call would meet", async () => {
   check("the page shows what else decides", !!withText("h3", "What else decides") && !!withText("summary", "Protected paths"));
   withText(".provider-list li", "git push *").querySelector("button.danger").click();
   await until("the rule gone", () => !withText(".provider-list li", "git push *"));
+  // SEC-002: a rule names an MCP server's tool, here one of a server the app does not know.
+  set(document.querySelector("select[aria-label=Tool]"), "mcp__");
+  set(await until("the box for a tool's name", () => named("input", "Name of the MCP tool"), 4000), "github__delete_*");
+  await sleep(50);
+  withText("button", "Add rule").click();
+  await until("the rule", () => withText(".provider-list li", "mcp__github__delete_*"));
+  set(form.querySelector("select[aria-label=Action]"), "mcp");
+  set(await until("the box for the tool to check", () => named("input", "MCP tool to check", form), 4000), "github__delete_repository");
+  await sleep(50);
+  form.querySelector("button[type=submit]").click();
+  await soon("a deny rule for an MCP tool shows as what decides", () => /^Denied\..*mcp__github__delete_\*/.test(form.querySelector(".policy-verdict")?.textContent ?? ""), () => form.querySelector(".policy-verdict")?.textContent.slice(0, 160), 8000);
+  withText(".provider-list li", "mcp__github__delete_*").querySelector("button.danger").click();
+  await until("the rule gone", () => !withText(".provider-list li", "mcp__github__delete_*"));
   document.querySelector(".settings-nav .settings-back").click();
   await until("the conversation", () => document.querySelector(".conversation"));
 });
@@ -1849,6 +1862,32 @@ await step("the Settings tab says what the model sees", async () => {
   check("an agent with its own requests says it records none", agent.textContent.includes("Nothing recorded yet") && !agent.querySelector(".model-sees-kind"));
   openSession("Check alpha");
   await until("the conversation", () => document.querySelector(".conversation"));
+});
+
+await step("a session's rule closes an MCP server without naming a tool", async () => {
+  const set = (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  openSession("Check alpha");
+  await until("the session", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check alpha");
+  const panel = named(".session-actions button", "Panel", activePane());
+  if (panel.getAttribute("aria-pressed") !== "true") panel.click();
+  (await until("the Approvals tab", () => withText(".panel-tabs [role=tab]", "Approvals"))).click();
+  (await until("Add a rule", () => withText("[data-rules] .panel-add", "Add a rule"), 8000)).click();
+  const form = await until("the form", () => document.querySelector(".session-rule-form"), 4000);
+  const add = withText("button", "Add", form);
+  check("a command's rule needs a command", add.disabled);
+  set(named("select", "Tool", form), "mcp__");
+  await soon("an allow rule says whom it is for", () => form.textContent.includes("applies to the built-in agent"), () => form.textContent);
+  set(named("select", "Effect", form), "deny");
+  await soon("a deny rule is for every agent, and needs no name", () => !form.textContent.includes("applies to the built-in agent") && !add.disabled, () => `${form.textContent}, Add ${add.disabled ? "off" : "on"}`);
+  add.click();
+  const rule = await until("the rule", () => withText(".panel-rule", "mcp__*"), 8000);
+  check("it stands under the session's own", rule.closest(".panel-rule-group").getAttribute("aria-label") === "This session", rule.closest(".panel-rule-group").getAttribute("aria-label"));
+  rule.querySelector(".panel-rule-remove").click();
+  await until("the rule gone", () => !withText(".panel-rule", "mcp__*"));
+  withText("[data-rules] .panel-add", "Add a rule").click();
 });
 
 await step("every control has a name", async () => {
@@ -2618,6 +2657,12 @@ await step("suggested MCP servers are added through the usual form", async () =>
   check("it waits for approval like any server", /needs approval/.test(row.textContent), row.textContent.slice(0, 80));
   await until("the suggestion marked", () => named("button", "Context7 is added"), 4000);
   check("the suggestion shows as added", named("button", "Context7 is added").disabled);
+  // SEC-002: the rule form offers the user's servers by name.
+  withText(".settings-nav button", "Policy").click();
+  const offered = await until("the server in the rule form", () => withText("select[aria-label=Tool] option", "Context7"), 8000);
+  check("a server is offered for a rule, by its name", offered.value === "mcp__context7__" && offered.parentElement.label === "MCP servers", `${offered.value} in ${offered.parentElement.label}`);
+  withText(".settings-nav button", "MCP servers").click();
+  const again = await until("the server again", () => all(".mcp-server").find((r) => r.textContent.includes("Context7")), 8000);
   // Leave nothing behind: a served build has no dialogs, so this answers that one.
   const real = window.fetch;
   window.fetch = (u, o) =>
@@ -2625,7 +2670,7 @@ await step("suggested MCP servers are added through the usual form", async () =>
       ? Promise.resolve(new Response(JSON.stringify("OK"), { status: 200, headers: { "Content-Type": "application/json" } }))
       : real(u, o);
   try {
-    withText("button", "Delete", row).click();
+    withText("button", "Delete", again).click();
     await until("the server gone", () => !all(".mcp-server").some((r) => r.textContent.includes("Context7")), 8000);
   } finally {
     window.fetch = real;

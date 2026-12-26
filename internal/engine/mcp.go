@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -38,6 +37,9 @@ type MCPServerInfo struct {
 	config.MCPServer
 	SecretNames []string   `json:"secretNames"`
 	Status      mcp.Status `json:"status"`
+	// ToolNames are its tools as rules, hooks and models name them (mcpToolNames), known
+	// once it ran.
+	ToolNames []string `json:"toolNames"`
 	// NeedsApproval is set until the user confirms this configuration;
 	// Fingerprint is what they confirm, and Warning a reason to look twice.
 	NeedsApproval bool   `json:"needsApproval"`
@@ -105,8 +107,13 @@ func (e *Engine) mcpInfo(s config.MCPServer) MCPServerInfo {
 	if s.Args == nil {
 		s.Args = []string{}
 	}
+	st := e.mcp.Status(s.ID)
+	tools := make([]string, len(st.Tools))
+	for i, tool := range st.Tools {
+		tools[i] = tool.Name
+	}
 	info := MCPServerInfo{
-		MCPServer: s, SecretNames: slices.Sorted(maps.Keys(s.Secrets)), Status: e.mcp.Status(s.ID),
+		MCPServer: s, SecretNames: slices.Sorted(maps.Keys(s.Secrets)), Status: st, ToolNames: mcpToolNames(s.ID, tools),
 		NeedsApproval: !e.mcpApproved(s), Fingerprint: s.Fingerprint(), Warning: mcp.Warning(s),
 		SignInURL: e.signInURL(s.ID),
 	}
@@ -418,19 +425,6 @@ func (e *Engine) startServers(ctx context.Context, prof config.Profile, start fu
 	}
 }
 
-var unsafeToolChars = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
-
-// mcpToolName is mcp__<server>__<tool>, made safe for providers that allow
-// only letters, digits, _ and - in at most 64 characters.
-func mcpToolName(server, tool string) string {
-	name := "mcp__" + server + "__" + unsafeToolChars.ReplaceAllString(tool, "_")
-	if len(name) > 64 {
-		sum := sha256.Sum256([]byte(name))
-		name = name[:55] + "_" + hex.EncodeToString(sum[:])[:8]
-	}
-	return name
-}
-
 // mcpToolNames names a server's tools. Two whose safe names are the same
 // (read.file and read_file) must both stay callable, and a rule must land
 // on the tool it names: a tool whose name needed no change keeps it, the
@@ -440,7 +434,7 @@ func mcpToolNames(server string, tools []string) []string {
 	names := make([]string, len(tools))
 	count := map[string]int{}
 	for i, t := range tools {
-		names[i] = mcpToolName(server, t)
+		names[i] = harness.MCPToolName(server, t)
 		count[names[i]]++
 	}
 	for i, t := range tools {
@@ -522,7 +516,7 @@ func (s sessionMCP) ask(ctx context.Context, server string, req mcp.Elicitation)
 		title = title[:200] + "…"
 	}
 	d := s.e.broker.Request(ctx, permission.Context{Root: s.root}, permission.Request{
-		SessionID: s.sid, ToolCallID: harness.ToolCall(ctx), Tool: mcpToolName(server, "input"), Kind: permission.KindOther,
+		SessionID: s.sid, ToolCallID: harness.ToolCall(ctx), Tool: harness.MCPToolName(server, "input"), Kind: permission.KindOther,
 		Title: title, Options: permission.FormOptions,
 		Form: &permission.Form{Server: server, Message: req.Message, Schema: req.Schema, URL: req.URL},
 	})

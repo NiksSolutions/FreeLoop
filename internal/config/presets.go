@@ -82,6 +82,18 @@ type HarnessPreset struct {
 	// them apart and prices them lower (PRV-008). Without it a turn that mostly read
 	// the cache cost about ten times what it did.
 	InputCountsCache bool `yaml:"inputCountsCache,omitempty" json:"inputCountsCache"`
+	// MCPTitle is what the agent puts between an MCP server's name and its tool's in
+	// the title it first gives a call, for one that marks no call with its tool: _ in
+	// OpenCode's github_create_issue. Deny rules and guard hooks for MCP tools go by it
+	// (SEC-002); without it, and without a mark the app knows, the app cannot tell which
+	// tool the agent asks about. Not for an agent whose title may be its model's words,
+	// which could then name another tool: Copilot CLI shows a call's own description
+	// there. Left out of JSON when empty, as Letters is.
+	MCPTitle string `yaml:"mcpTitle,omitempty" json:"mcpTitle,omitempty"`
+	// MCPUnsaid says the agent was seen to ask about an MCP tool without saying whose it
+	// is, so a deny rule for one has the user asked about each of its MCP calls and bypass
+	// mode refuse them. The policy page and the check say so (SEC-018).
+	MCPUnsaid bool `yaml:"mcpUnsaid,omitempty" json:"mcpUnsaid,omitempty"`
 	// Registry is where the preset came from when it was added from an ACP agent
 	// registry (HRN-015): the agent's entry and version, and for a downloaded
 	// program its archive and that archive's SHA-256, all inside what is approved.
@@ -178,6 +190,7 @@ func BuiltinPresets() []HarnessPreset {
 		MissingFileIsEmpty: true,
 		// Its turn's input is Gemini's promptTokenCount, which holds the cached part.
 		InputCountsCache: true,
+		MCPUnsaid:        true,
 		Builtin:          true,
 	}, {
 		ID:          "codex",
@@ -190,9 +203,12 @@ func BuiltinPresets() []HarnessPreset {
 		// Its read-only mode is the one that asks before an edit, and the app
 		// decides what to allow; its default asks only about what it finds
 		// unsafe.
-		Modes:   askingModes("read-only", "read-only"),
-		Env:     map[string]string{"NO_BROWSER": "1", "DEFAULT_AUTH_REQUEST": `{"methodId":"api-key"}`},
-		Notes:   "Needs Node.js, which Freeloop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Codex's own login there; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
+		Modes: askingModes("read-only", "read-only"),
+		Env:   map[string]string{"NO_BROWSER": "1", "DEFAULT_AUTH_REQUEST": `{"methodId":"api-key"}`},
+		Notes: "Needs Node.js, which Freeloop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Codex's own login there; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
+		DecidesItself: []AgentNote{
+			{Text: "Codex runs an MCP tool its server marks as read-only without asking, so a deny rule for that tool alone does not stop it. Under a deny rule for all of a server's tools Freeloop does not give Codex the server."},
+		},
 		Builtin: true,
 	}, {
 		ID:          "goose",
@@ -203,8 +219,12 @@ func BuiltinPresets() []HarnessPreset {
 		Args:        []string{"acp"},
 		// Its default approves every tool call. It has no read-only mode that
 		// keeps reading: plan is chat, with no tools at all.
-		Modes:   askingModes("approve", "chat"),
-		Notes:   gooseNotes(),
+		Modes: askingModes("approve", "chat"),
+		Notes: gooseNotes(),
+		DecidesItself: []AgentNote{
+			// Until issue 176 is done.
+			{Text: "goose asks about a command or a file change as about any other tool, so your rules for commands and paths, and the protected paths, do not hold for it. You are asked about each one, and in bypass mode they all run."},
+		},
 		Builtin: true,
 	}, {
 		ID:          "opencode",
@@ -216,9 +236,11 @@ func BuiltinPresets() []HarnessPreset {
 		SignIn:      []string{"npx", "-y", "opencode-ai@1.19.5", "auth", "login"},
 		Modes:       askingModes("build", "plan"),
 		// Its default allows every tool without asking.
-		Env:     map[string]string{"OPENCODE_PERMISSION": `{"*":"ask"}`},
-		Notes:   "Needs Node.js, which Freeloop can download for it. Add a provider once with Sign in, in the session's Terminal tab, which runs OpenCode's own opencode auth login there, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there.",
-		Builtin: true,
+		Env:   map[string]string{"OPENCODE_PERMISSION": `{"*":"ask"}`},
+		Notes: "Needs Node.js, which Freeloop can download for it. Add a provider once with Sign in, in the session's Terminal tab, which runs OpenCode's own opencode auth login there, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there.",
+		// Each call is first titled by its tool's name, github_create_issue.
+		MCPTitle: "_",
+		Builtin:  true,
 	}, {
 		// GitHub's own agent, which GitHub offers over ACP for other apps to start;
 		// it signs in by itself (HRN-008).
@@ -236,8 +258,10 @@ func BuiltinPresets() []HarnessPreset {
 		Notes: "Needs Node.js, which Freeloop can download for it, and a Copilot plan, your own or one an organization gives you. Sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Copilot CLI's own login there; Freeloop never sees or stores the login. Each message uses the plan's premium requests as it would in a terminal, and an organization's Copilot policy must allow Copilot CLI.",
 		DecidesItself: []AgentNote{
 			{Text: "Copilot CLI runs commands it recognizes as read-only without asking, and what you once allowed for a folder in its terminal (\"don't ask again\") it allows here too."},
+			{Text: "Copilot CLI runs an MCP tool its server marks as read-only without asking, so a deny rule for that tool alone does not stop it. Under a deny rule for all of a server's tools Freeloop does not give Copilot CLI the server."},
 			{Text: "A trusted project's hooks for Copilot CLI run without asking and can approve its tool calls. In a project you have not trusted, Copilot CLI does not start while it has any."},
 		},
+		MCPUnsaid: true,
 		// Its ACP mode trusts the folder it is started in, and runs these hooks even
 		// there; it has no setting the app could pass to stop them.
 		RepoHooks: []string{".github/hooks", ".github/copilot/settings.json", ".github/copilot/settings.local.json", ".claude/settings.json", ".claude/settings.local.json"},

@@ -105,8 +105,8 @@ func TestAToolCallsTitleNamesItsFileRelativeToTheProject(t *testing.T) {
 	if want := []string{"write", "hello.txt", noRoot, "proj"}; !slices.Equal(titles, want) {
 		t.Errorf("titles = %q, want %q", titles, want)
 	}
-	if _, ok := s.files["w"]; ok {
-		t.Errorf("what an ended call named is kept: %+v", s.files)
+	if _, ok := s.calling["w"]; ok {
+		t.Errorf("what an ended call named is kept: %+v", s.calling)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

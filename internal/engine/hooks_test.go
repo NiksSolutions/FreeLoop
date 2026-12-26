@@ -406,7 +406,7 @@ func TestGuardHooksFailClosedWhenTheyCannotBeLookedUp(t *testing.T) {
 	if _, err := e.hooksOf(ctx, r); err == nil {
 		t.Error("hooksOf says nothing of a project that cannot be found")
 	}
-	res := e.runHooks(ctx, r, config.HookPreToolUse, "write_file", map[string]any{"tool": "write_file"})
+	res := e.runHooks(ctx, r, config.HookPreToolUse, []string{"write_file"}, nil)
 	if res.Failed == "" || res.Block != "" {
 		t.Errorf("runHooks for a project that cannot be found: %+v", res)
 	}
@@ -427,12 +427,12 @@ func TestGuardHooksFailClosedWhenTheyCannotBeLookedUp(t *testing.T) {
 		t.Fatalf("the project was not recorded: %+v", projects)
 	}
 	r = &runtime{sid: "s", projectID: pid, profileID: "profile-that-was-deleted"}
-	if res := e.runHooks(ctx, r, config.HookPreToolUse, "write_file", nil); res.Failed == "" {
+	if res := e.runHooks(ctx, r, config.HookPreToolUse, []string{"write_file"}, nil); res.Failed == "" {
 		t.Errorf("runHooks for a profile that cannot be found: %+v", res)
 	}
 	// With the default profile there is nothing missing.
 	r = &runtime{sid: "s", projectID: pid}
-	if res := e.runHooks(ctx, r, config.HookPreToolUse, "write_file", nil); res.Failed != "" || res.Block != "" {
+	if res := e.runHooks(ctx, r, config.HookPreToolUse, []string{"write_file"}, nil); res.Failed != "" || res.Block != "" {
 		t.Errorf("runHooks with nothing missing: %+v", res)
 	}
 

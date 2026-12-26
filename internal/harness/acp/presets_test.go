@@ -16,39 +16,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 )
 
-// HRN-007: each preset passes the HRN-005 scenario with the real agent at its
-// pinned version, on a local stand-in for its model: a write it was told to
-// make reaches the app's approval, lands when allowed and not when denied, and
-// plan mode stops it. No key is needed and nothing leaves this computer for a model.
-// scripts/verify-agents.sh downloads the agents and runs this; without
-// FREELOOP_AGENTS_DIR it skips.
-func TestPresetScenarios(t *testing.T) {
-	dir := os.Getenv("FREELOOP_AGENTS_DIR")
-	if dir == "" {
-		t.Skip("set FREELOOP_AGENTS_DIR; see scripts/verify-agents.sh")
-	}
-	presets := map[string]config.HarnessPreset{}
-	for _, p := range config.BuiltinPresets() {
-		presets[p.ID] = p
-	}
-	for _, c := range []struct {
-		id   string
-		argv []string
-		env  func(url string) map[string]string
-		home func(t *testing.T, home, url string)
-		// repo writes what a repository would, to get the agent to stop asking. None
-		// means the agent reads no such file from a project, as far as its docs say.
-		repo func(t *testing.T, home, root string)
-		// usage is how the agent reports a turn's usage, and the model it says.
-		usage struct{ measured, model string }
-	}{
+// presetAgent is a preset's real agent, set up for a stand-in model at a URL.
+type presetAgent struct {
+	id   string
+	argv []string
+	env  func(url string) map[string]string
+	home func(t *testing.T, home, url string)
+	// repo writes what a repository would, to get the agent to stop asking. None
+	// means the agent reads no such file from a project, as far as its docs say.
+	repo func(t *testing.T, home, root string)
+	// usage is how the agent reports a turn's usage, and the model it says.
+	usage struct{ measured, model string }
+}
+
+// presetAgents are the presets' agents at their pinned versions, in the folder
+// scripts/verify-agents.sh downloads them to. Claude Code's tests are its own
+// (claude_test.go), as is its model's wire format.
+func presetAgents(dir string) []presetAgent {
+	return []presetAgent{
 		{
 			id:    "gemini-cli",
 			usage: struct{ measured, model string }{event.MeasuredTurn, ""},
@@ -135,12 +126,26 @@ env_key = "CODEX_API_KEY"
 				}
 			},
 		},
-	} {
+	}
+}
+
+// HRN-007: each preset passes the HRN-005 scenario with the real agent at its
+// pinned version, on a local stand-in for its model: a write it was told to
+// make reaches the app's approval, lands when allowed and not when denied, and
+// plan mode stops it. No key is needed and nothing leaves this computer for a model.
+// scripts/verify-agents.sh downloads the agents and runs this; without
+// FREELOOP_AGENTS_DIR it skips.
+func TestPresetScenarios(t *testing.T) {
+	dir := os.Getenv("FREELOOP_AGENTS_DIR")
+	if dir == "" {
+		t.Skip("set FREELOOP_AGENTS_DIR; see scripts/verify-agents.sh")
+	}
+	for _, c := range presetAgents(dir) {
 		t.Run(c.id, func(t *testing.T) {
 			if _, err := os.Stat(c.argv[0]); err != nil {
 				t.Skip(err)
 			}
-			preset := presets[c.id]
+			preset := builtinPreset(t, c.id)
 			preset.Command, preset.Args = c.argv[0], c.argv[1:]
 			run := func(name string, mode permission.Mode, option string, repo func(t *testing.T, home, root string)) (asked []permission.Request, wrote bool, says string) {
 				home := environment.Canonical(t.TempDir())
@@ -149,7 +154,7 @@ env_key = "CODEX_API_KEY"
 				os.MkdirAll(root, 0o755)
 				os.WriteFile(filepath.Join(root, "notes.txt"), []byte("hello\n"), 0o644)
 				target := filepath.Join(root, "made.txt")
-				model := httptest.NewServer(standInModel(t, name, target))
+				model := httptest.NewServer(standInModel(t, name, standIn{write: target}))
 				defer model.Close()
 				if c.home != nil {
 					c.home(t, home, model.URL)
@@ -298,10 +303,32 @@ func goArch() string {
 	return runtime.GOARCH
 }
 
-// standInModel answers like a model that first writes the target with whatever
-// write tool it was offered, and then ends its turn, in the three wire formats
-// the agents use.
-func standInModel(t *testing.T, name, target string) http.Handler {
+// standIn is what a stand-in model does before it ends its turn: write a file with
+// whatever write tool it was offered, or call an MCP server's tool.
+type standIn struct {
+	// write is the file's path; mcpTool the tool, by the server's name for it.
+	write, mcpTool string
+}
+
+// wants reports whether the tool an agent offers under name is the one to call. An agent
+// puts an MCP server's name before the tool's.
+func (d standIn) wants(name string) bool {
+	if d.mcpTool != "" {
+		return strings.HasSuffix(name, d.mcpTool)
+	}
+	return writeTool(name)
+}
+
+func (d standIn) args(schema map[string]any) map[string]any {
+	if d.mcpTool != "" {
+		return map[string]any{"repo": "r"}
+	}
+	return writeArgs(schema, d.write)
+}
+
+// standInModel answers like a model that first does what do says, and then ends its
+// turn, in the three wire formats the agents use.
+func standInModel(t *testing.T, name string, do standIn) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		var req map[string]any
@@ -317,11 +344,11 @@ func standInModel(t *testing.T, name, target string) http.Handler {
 				http.Error(w, "no websockets", http.StatusUpgradeRequired)
 				return
 			}
-			standInResponses(w, req, target)
+			standInResponses(w, req, do)
 		case strings.Contains(r.URL.Path, "/chat/completions"):
-			standInChat(w, req, target)
+			standInChat(w, req, do)
 		case strings.Contains(r.URL.Path, "GenerateContent") || strings.Contains(r.URL.Path, "generateContent"):
-			standInGemini(w, r, req, target)
+			standInGemini(w, r, req, do)
 		case strings.Contains(r.URL.Path, "countTokens"):
 			fmt.Fprint(w, `{"totalTokens":10}`)
 		case strings.HasSuffix(r.URL.Path, "/models"):
@@ -366,7 +393,7 @@ func marshal(v any) string {
 	return string(b)
 }
 
-func standInChat(w http.ResponseWriter, req map[string]any, target string) {
+func standInChat(w http.ResponseWriter, req map[string]any, do standIn) {
 	msgs, _ := req["messages"].([]any)
 	done := slices.ContainsFunc(msgs, func(m any) bool { mm, _ := m.(map[string]any); return mm["role"] == "tool" })
 	chunk := func(delta map[string]any, finish any) string {
@@ -377,8 +404,8 @@ func standInChat(w http.ResponseWriter, req map[string]any, target string) {
 		for _, tool := range tools {
 			fn, _ := tool.(map[string]any)["function"].(map[string]any)
 			name, _ := fn["name"].(string)
-			if params, _ := fn["parameters"].(map[string]any); writeTool(name) {
-				call = map[string]any{"index": 0, "id": "call_1", "type": "function", "function": map[string]any{"name": name, "arguments": marshal(writeArgs(params, target))}}
+			if params, _ := fn["parameters"].(map[string]any); do.wants(name) {
+				call = map[string]any{"index": 0, "id": "call_1", "type": "function", "function": map[string]any{"name": name, "arguments": marshal(do.args(params))}}
 				break
 			}
 		}
@@ -401,7 +428,7 @@ func standInChat(w http.ResponseWriter, req map[string]any, target string) {
 	sse(w, chunk(map[string]any{"role": "assistant", "content": "done"}, nil), chunk(map[string]any{}, "stop"), "data: [DONE]")
 }
 
-func standInGemini(w http.ResponseWriter, r *http.Request, req map[string]any, target string) {
+func standInGemini(w http.ResponseWriter, r *http.Request, req map[string]any, do standIn) {
 	contents, _ := req["contents"].([]any)
 	done := strings.Contains(marshal(contents), "functionResponse")
 	parts := []any{map[string]any{"text": "done"}}
@@ -411,12 +438,12 @@ func standInGemini(w http.ResponseWriter, r *http.Request, req map[string]any, t
 			for _, d := range decls {
 				fn, _ := d.(map[string]any)
 				name, _ := fn["name"].(string)
-				if writeTool(name) {
+				if do.wants(name) {
 					schema, _ := fn["parametersJsonSchema"].(map[string]any)
 					if schema == nil {
 						schema, _ = fn["parameters"].(map[string]any)
 					}
-					parts = []any{map[string]any{"functionCall": map[string]any{"name": name, "args": writeArgs(schema, target)}}}
+					parts = []any{map[string]any{"functionCall": map[string]any{"name": name, "args": do.args(schema)}}}
 				}
 			}
 		}
@@ -430,10 +457,30 @@ func standInGemini(w http.ResponseWriter, r *http.Request, req map[string]any, t
 	fmt.Fprint(w, res)
 }
 
-func standInResponses(w http.ResponseWriter, req map[string]any, target string) {
+// codexMCPCall is the model's call of an MCP server's tool, which Codex offers in a
+// namespace of the server's.
+func codexMCPCall(tools []any, do standIn) map[string]any {
+	for _, tool := range tools {
+		tm, _ := tool.(map[string]any)
+		inside, _ := tm["tools"].([]any)
+		for _, sub := range inside {
+			sm, _ := sub.(map[string]any)
+			if name, _ := sm["name"].(string); do.wants(name) {
+				return map[string]any{"type": "function_call", "id": "fc_1", "call_id": "call_1", "status": "completed", "name": name, "namespace": tm["name"], "arguments": marshal(do.args(nil))}
+			}
+		}
+	}
+	return nil
+}
+
+func standInResponses(w http.ResponseWriter, req map[string]any, do standIn) {
 	done := strings.Contains(marshal(req["input"]), "_call_output")
 	var item map[string]any
-	if tools, _ := req["tools"].([]any); !done {
+	tools, _ := req["tools"].([]any)
+	if !done && do.mcpTool != "" {
+		item = codexMCPCall(tools, do)
+	} else if !done {
+		target := do.write
 		for _, tool := range tools {
 			tm, _ := tool.(map[string]any)
 			name, _ := tm["name"].(string)

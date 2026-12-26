@@ -2,6 +2,8 @@ import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { EngineService, MODES, errorText, modeName, type PolicyCheck, type PolicyOverview, type ProjectInfo, type Rule, type Session } from "./api.ts";
 import { CHECK_TOOLS, headline, ruleWhere, toQuery } from "./policy.ts";
+import RuleCall, { AllowsMCPNote, MCPToolInput, useMCPServers } from "./RuleCall.tsx";
+import { ANY_MCP, newRule } from "./rules.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 
@@ -14,8 +16,6 @@ interface Props {
   version: number;
   onError: (err: unknown) => void;
 }
-
-export const RULE_TOOLS = ["shell", "write_file", "edit_file", "read_file", "list_dir", "glob", "grep", "*"];
 
 export function describeRule(r: Rule): string {
   if (r.command) return `${r.tool}: ${r.command}`;
@@ -46,16 +46,7 @@ export default function Rules({ session, projects, version, onError }: Props) {
 
   const add = (e: FormEvent) => {
     e.preventDefault();
-    const pattern = form.pattern.trim();
-    const rule = {
-      effect: form.effect,
-      tool: form.tool,
-      command: form.tool === "shell" ? pattern : "",
-      path: form.tool !== "shell" ? pattern : "",
-      scope: "global",
-      source: "",
-    } as unknown as Rule;
-    EngineService.AddRule(rule)
+    EngineService.AddRule(newRule({ ...form, scope: "global" }))
       .then(() => {
         setForm({ ...form, pattern: "" });
         load();
@@ -78,29 +69,18 @@ export default function Rules({ session, projects, version, onError }: Props) {
       <p className="muted">{t("rules.global.note")}</p>
       <RuleList rules={global} onDelete={remove} />
 
-      <form className="card form" onSubmit={add}>
-        <div className="row">
+      <form className="card form rule-form" onSubmit={add}>
+        <div className="row wrap">
           <select value={form.effect} onChange={(e) => setForm({ ...form, effect: e.target.value })} aria-label={t("panel.rules.effect")}>
             <option value="allow">{t("panel.rules.allow")}</option>
             <option value="deny">{t("panel.rules.deny")}</option>
           </select>
-          <select value={form.tool} onChange={(e) => setForm({ ...form, tool: e.target.value })} aria-label={t("rules.tool")}>
-            {RULE_TOOLS.map((tool) => (
-              <option key={tool} value={tool}>
-                {tool === "*" ? t("panel.rules.anyTool") : tool}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label={form.tool === "shell" ? t("rules.command") : t("panel.rules.path")}
-            placeholder={form.tool === "shell" ? t("rules.command.placeholder") : t("rules.path.placeholder")}
-            value={form.pattern}
-            onChange={(e) => setForm({ ...form, pattern: e.target.value })}
-          />
+          <RuleCall tool={form.tool} pattern={form.pattern} version={version} onChange={(call) => setForm({ ...form, ...call })} />
           <button type="submit" className="primary">
             {t("rules.add")}
           </button>
         </div>
+        <AllowsMCPNote effect={form.effect} tool={form.tool} />
       </form>
 
       {session && (
@@ -156,6 +136,7 @@ function PolicyCheckForm({ session, projects, version }: { session: Session | nu
   const [error, setError] = useState("");
   const at = where.some((w) => w.id === input.where) ? input.where : (where[0]?.id ?? "");
   const tool = CHECK_TOOLS.find((c) => c.id === input.tool) ?? CHECK_TOOLS[0];
+  const servers = useMCPServers(version);
 
   const check = (e?: FormEvent) => {
     e?.preventDefault();
@@ -208,12 +189,16 @@ function PolicyCheckForm({ session, projects, version }: { session: Session | nu
             </option>
           ))}
         </select>
-        <input
-          aria-label={input.tool === "shell" ? t("rules.check.command") : t("rules.check.path")}
-          placeholder={tool.placeholder}
-          value={input.what}
-          onChange={(e) => setInput({ ...input, what: e.target.value })}
-        />
+        {input.tool === "mcp" ? (
+          <MCPToolInput servers={servers} tool={ANY_MCP} label={t("rules.check.mcp")} placeholder={tool.placeholder} value={input.what} onChange={(what) => setInput({ ...input, what })} />
+        ) : (
+          <input
+            aria-label={input.tool === "shell" ? t("rules.check.command") : t("rules.check.path")}
+            placeholder={tool.placeholder}
+            value={input.what}
+            onChange={(e) => setInput({ ...input, what: e.target.value })}
+          />
+        )}
         <button type="submit" className="primary" disabled={!input.what.trim()}>
           {t("rules.check.submit")}
         </button>

@@ -122,6 +122,13 @@ type Request struct {
 	Kind       Kind            `json:"kind"`
 	Title      string          `json:"title"`
 	Input      json.RawMessage `json:"input,omitempty"`
+	// MCPTool is the MCP tool an external agent's call uses, named as the app names one
+	// (mcp__<server>__<tool>), when the agent says which. Tool is the call's kind alone
+	// (acp:other), as for any of its tools; Names has both.
+	MCPTool string `json:"mcpTool,omitempty"`
+	// ToolUnsaid says an external agent's call may be an MCP tool's and does not say
+	// which, so no deny rule for one can be checked against it.
+	ToolUnsaid bool `json:"toolUnsaid,omitempty"`
 	// Paths the call reads or writes, absolute and clean.
 	Paths   []string `json:"paths,omitempty"`
 	Command string   `json:"command,omitempty"`
@@ -569,6 +576,9 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 	// unseen, or in an expansion. While such a rule could apply, the user decides, in
 	// plan mode's read-only sandbox too (issue 068).
 	hidden := unseen || (req.Kind == KindExecute && !plain(req.Command) && slices.ContainsFunc(rules, shellDenyRule))
+	// The same for an external agent's call that does not say which tool it uses, while a
+	// deny rule for an MCP tool could mean it.
+	unnamed := req.ToolUnsaid && slices.ContainsFunc(rules, deniesSomeMCPTool)
 
 	switch pc.Mode {
 	case ModeBypass:
@@ -582,6 +592,9 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 		}
 		if unseen {
 			return deny(ActorPolicy, "the command builds, renames or reads from its input what it runs, so your deny rules cannot be checked against it")
+		}
+		if unnamed {
+			return deny(ActorPolicy, "the request does not say which tool it uses, so your deny rules for MCP tools cannot be checked against it")
 		}
 		return allow(ActorMode, "bypass mode")
 	case ModePlan:
@@ -603,7 +616,7 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 			return deny(ActorMode, "plan mode is read-only until the plan is approved")
 		}
 	}
-	if req.Kind != KindSwitchMode && !req.LeavesSandbox && !unseen {
+	if req.Kind != KindSwitchMode && !req.LeavesSandbox && !unseen && !unnamed {
 		if r := match(Allow); r != nil {
 			return byRule(r)
 		}
