@@ -46,10 +46,14 @@ func (s *session) noteCall(t event.Type, m, meta map[string]any) callSaid {
 	if title, ok := m["title"].(string); ok && c.title == "" {
 		c.title = title
 	}
-	if !c.tool.said {
+	if c.tool == (calledTool{}) {
 		c.tool = markedTool(meta, m["rawInput"])
 	}
-	if !c.tool.said && t == event.ToolCall {
+	if does, _ := c.tool.goose.does(m["rawInput"]); does != "" && t == event.ToolCall {
+		m["kind"] = string(does)
+		c.execute = does == permission.KindExecute
+	}
+	if c.tool == (calledTool{}) && t == event.ToolCall {
 		c.tool = titledTool(c.title, s.preset.MCPTitle, s.p.MCPServers)
 	}
 	if status, _ := m["status"].(string); status == "completed" || status == "failed" {
@@ -59,6 +63,9 @@ func (s *session) noteCall(t event.Type, m, meta map[string]any) callSaid {
 		s.calling[id] = c
 	}
 	s.mu.Unlock()
+	if c.tool.goose.delegates {
+		s.noteDelegate(m["rawInput"])
+	}
 	// A command's title is the command, whatever folder the call names.
 	if title, ok := m["title"].(string); ok && !c.execute {
 		m["title"] = fileTitle(title, s.env.Root(), c.paths)

@@ -220,10 +220,18 @@ func BuiltinPresets() []HarnessPreset {
 		// Its default approves every tool call. It has no read-only mode that
 		// keeps reading: plan is chat, with no tools at all.
 		Modes: askingModes("approve", "chat"),
+		// The mode an agent is started in that goose runs as its provider. Claude Code's
+		// own program then keeps to it, whatever mode the session is given.
+		Env:   map[string]string{"GOOSE_MODE": "approve"},
 		Notes: gooseNotes(),
 		DecidesItself: []AgentNote{
-			// Until issue 176 is done.
-			{Text: "goose asks about a command or a file change as about any other tool, so your rules for commands and paths, and the protected paths, do not hold for it. You are asked about each one, and in bypass mode they all run."},
+			{Text: "goose does not ask about a tool you set to always allow in goose itself, so your deny rules do not apply to it."},
+			{Text: "A script in goose's Code Mode and a subagent started from a recipe can run commands goose does not ask about. While you have a deny rule for commands, you are asked about each of the two, and bypass mode refuses them."},
+			{Text: "goose can run another agent as its provider, such as Claude Code or Copilot CLI. It does not say what kind of call that agent asks about, so you are asked about each one, and bypass mode refuses them."},
+			// Until issue 179 is done.
+			{Text: "With gemini-cli, cursor-agent, pi-acp or codex as goose's provider nobody is asked about a call, so your rules and the session's mode do not apply to it. Choose another provider, or start Gemini CLI or Codex itself in Freeloop."},
+			// Until issue 178 is done.
+			{Text: "goose runs the hooks and starts the programs of the plugins in a project's .agents/plugins folder without asking, also in a project you have not trusted. Do not use it in a project whose files you do not know."},
 		},
 		Builtin: true,
 	}, {

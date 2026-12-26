@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentOf, editPreview, keyAnswers, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
+import { commandSaysAll, currentOf, editPreview, keyAnswers, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
 
 const r = (id: string, at: string) => ({ requestId: id, createdAt: at });
 
@@ -29,6 +29,9 @@ test("an edit's change is found in the spellings in use", () => {
   assert.deepEqual(editPreview({ path: "a", old_string: "x", new_string: "y" }), { oldText: "x", newText: "y" });
   assert.deepEqual(editPreview({ oldText: "x", newText: "y" }), { oldText: "x", newText: "y" });
   assert.deepEqual(editPreview({ path: "a", content: "new" }), { oldText: "", newText: "new" });
+  // goose's edit; a tool that inserts after a line has no text it replaces.
+  assert.deepEqual(editPreview({ path: "a", before: "x", after: "y" }), { oldText: "x", newText: "y" });
+  assert.deepEqual(editPreview({ path: "a", after: "x", content: "y" }), { oldText: "", newText: "y" });
   assert.equal(editPreview({ command: "ls" }), null);
   assert.equal(editPreview(null), null);
   assert.equal(editPreview("text"), null);
@@ -41,6 +44,14 @@ test("only an edit call's input reads as a change to a file", () => {
   assert.equal(proposedEdit("other", { channel: "dev", content: "hello" }), null);
   assert.equal(proposedEdit(undefined, { path: "a", content: "x" }), null);
   assert.equal(proposedEdit("edit", { path: "a" }), null);
+});
+
+test("a command is all there is to a request, unless the request says there may be more", () => {
+  assert.equal(commandSaysAll({ command: "ls" }), true);
+  // goose passes on another agent's call: { command: "create", path: "a.sh", file_text: "…" }.
+  assert.equal(commandSaysAll({ command: "create", detail: "it may do more than is shown here" }), false);
+  assert.equal(commandSaysAll({ detail: "a helper on Codex" }), false);
+  assert.equal(commandSaysAll({}), false);
 });
 
 test("an approval key answers the current request only on screen, and not from another request's card", () => {

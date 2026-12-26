@@ -764,6 +764,8 @@ From a review of the app on 2026-12-26, at the user's request. An AFK run is sta
 
 **Deny rules for an external agent's MCP tools (SEC-002, EXT-005, MCP-004).** *Built 2026-12-26*, from the same review: a rule such as `deny mcp__github__*` held for the built-in agent alone. `internal/permission/mcprules.go`, `internal/harness/acp/mcptool.go` for what each agent says, and `RuleCall.tsx`, with which the rule forms offer MCP servers and their tools; what it does not cover is in SECURITY.md. Allow rules for such tools are open (OQ-069). Found on the way: goose's commands and file changes escape the rules for commands and paths (issue 176), and Copilot CLI refuses the app's local MCP servers (issue 177).
 
+**goose's own tools under the rules (SEC-001, SEC-002, SEC-005).** *Built 2026-12-26* (issue 176): goose calls each of its tools `other`, so its commands and file changes were judged as neither. `internal/harness/acp/goose.go` says what each does; what it does not cover is in SECURITY.md. An agent goose runs as its provider asks about each call, and Claude Code's own program there no longer runs commands unasked. Found on the way: goose runs the plugins of a project nobody trusted (issue 178), and on four of its providers, Gemini CLI among them, it asks nobody (issue 179).
+
 ## Later (unscheduled)
 
 PRV-013, HRN-015, SKL-009, EXT-006, EXT-007, a native Windows sandbox (OQ-044), general work agents beyond coding, team features.

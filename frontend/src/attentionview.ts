@@ -31,6 +31,13 @@ export function keyAnswers(target: unknown, card: unknown, shows: boolean): bool
   return shows && (home === null || home === card);
 }
 
+// commandSaysAll reports a request whose command is all there is to it, so that its input
+// would only say it again. One with a detail may be more than its command: a call goose
+// passes on from another agent, whose input can name a file as well.
+export function commandSaysAll(req: { command?: string; detail?: string }): boolean {
+  return !!req.command && !req.detail;
+}
+
 export type EditPreview = { oldText: string; newText: string };
 
 // editPreview finds the change in a tool call's input, in the spellings the
@@ -42,8 +49,8 @@ export function editPreview(input: unknown): EditPreview | null {
     for (const n of names) if (typeof o[n] === "string") return o[n] as string;
     return null;
   };
-  const after = text("new_string", "new_text", "newText", "newString");
-  const before = text("old_string", "old_text", "oldText", "oldString");
+  const after = text("new_string", "new_text", "newText", "newString", "after");
+  const before = text("old_string", "old_text", "oldText", "oldString", "before");
   if (after !== null && before !== null) return { oldText: before, newText: after };
   const written = text("content", "contents");
   return written !== null ? { oldText: "", newText: written } : null;

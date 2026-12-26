@@ -3,7 +3,7 @@ import { optionLabel, formLabel } from "./shortcuts.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EngineService, type AttentionItem, type PermissionRequest } from "./api.ts";
 import { approvalPlace } from "./approvalSight.ts";
-import { currentOf, keyAnswers, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
+import { commandSaysAll, currentOf, keyAnswers, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
 import { since } from "./board.ts";
 import { approvalClock, approvalKey, coveredByDialog, isTextField, keyTime, optionKind } from "./shortcuts.ts";
 import { isPlan } from "./planView.ts";
@@ -233,7 +233,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
         </div>
       )}
       {/* An edit's diff shows its text, not the rest of its input, replace_all among it. */}
-      {req.input && !req.command && (
+      {req.input && !commandSaysAll(req) && (
         <details>
           <summary className="muted">{t("attention.input")}</summary>
           <pre className="tool-input">{JSON.stringify(req.input, null, 2)}</pre>

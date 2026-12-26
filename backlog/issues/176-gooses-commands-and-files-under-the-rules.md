@@ -1,6 +1,6 @@
 ---
 title: Goose's commands and file changes come under the rules for commands and paths
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -22,3 +22,13 @@ Found on 2026-12-26 at aad89d6, while deny rules for MCP tools were built (SEC-0
 - `markedTool` in `internal/harness/acp/mcptool.go` reads the same mark for MCP tools. An MCP server's tool named `shell` has the server in its name and stays an MCP tool.
 - Goose's own tools can come from other extensions than `developer`. Look at which ones run commands or change files.
 - Read goose's documentation on whether it can use the client's files and terminals (`fs/*`, `terminal/*`). If it can, the environment's own checks hold as well.
+
+## Done
+- `goose.go` in `internal/harness/acp` lists what each of goose's own tools does and which part of its input names the file. The tool is read from the mark on the reported call and from the question's title, which goose writes itself; a subagent's question has the title alone. A path is judged as goose opens it (`environment.Opened`).
+- goose never uses the client's files or terminals, so the environment's own checks do not reach it.
+- Besides `developer`, two of its extensions run commands: Code Mode, whose script asks once whatever it calls, and `delegate`, which starts the programs of a recipe it names. Both count as a command that is not named, as in issue 079, and so does a subagent on another provider.
+- goose can run another agent as its provider and then passes on that one's questions, with a title the agent's model may have written. goose's mark on the call names the provider, so such a call is taken for none of goose's own: it asks whatever the allow rules say, and bypass mode refuses it.
+- Claude Code's own program as goose's provider ran commands in every mode, plan too, and nobody was asked: it took its mode from goose's settings. The preset now sets `GOOSE_MODE=approve`.
+- A command or a path goose leaves out is not treated as before: the command is held back as any agent's is, and the file asks, or is refused in bypass mode, where a protected one would go unseen. goose 1.57.0 itself refuses such a call. The same goes for a file it names and not in full, such as a relative path of a subagent whose folder the app did not see (`Request.PathUnsaid`).
+- goose runs a tool the user set to always allow in goose itself without a question. The policy page and the help say so now.
+- Found on the way: goose runs the plugins of a project nobody trusted (issue 178), and on four of its providers it asks nobody (issue 179).

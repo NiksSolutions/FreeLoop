@@ -130,8 +130,12 @@ type Request struct {
 	// which, so no deny rule for one can be checked against it.
 	ToolUnsaid bool `json:"toolUnsaid,omitempty"`
 	// Paths the call reads or writes, absolute and clean.
-	Paths   []string `json:"paths,omitempty"`
-	Command string   `json:"command,omitempty"`
+	Paths []string `json:"paths,omitempty"`
+	// PathUnsaid says an external agent's call opens a file it does not name in full, or may
+	// open one it does not name at all. Paths are those it may mean, and it may mean another,
+	// so neither a rule nor the policy can say that it stays where it may write.
+	PathUnsaid bool   `json:"pathUnsaid,omitempty"`
+	Command    string `json:"command,omitempty"`
 	// Contained says the caller will run this command in the sandbox, and so
 	// it needs no approval (ENV-009). Only a caller that runs the command
 	// itself can promise that; an ACP agent's own request never can.
@@ -522,7 +526,8 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 	}
 
 	folders := pc.folders()
-	outside := false
+	// A file the call does not name in full may be one outside.
+	outside := req.PathUnsaid
 	for _, p := range req.Paths {
 		if why := b.policy.readRefusal(p); why != "" {
 			return deny(ActorProtectedPath, why)
@@ -596,6 +601,13 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 		if unnamed {
 			return deny(ActorPolicy, "the request does not say which tool it uses, so your deny rules for MCP tools cannot be checked against it")
 		}
+		if req.PathUnsaid {
+			what := "what it does"
+			if req.Kind.Files() {
+				what = "which file it opens"
+			}
+			return deny(ActorPolicy, "the request does not say in full "+what+", so the protected paths and your deny rules cannot be checked against it")
+		}
 		return allow(ActorMode, "bypass mode")
 	case ModePlan:
 		switch {
@@ -616,7 +628,7 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 			return deny(ActorMode, "plan mode is read-only until the plan is approved")
 		}
 	}
-	if req.Kind != KindSwitchMode && !req.LeavesSandbox && !unseen && !unnamed {
+	if req.Kind != KindSwitchMode && !req.LeavesSandbox && !unseen && !unnamed && !req.PathUnsaid {
 		if r := match(Allow); r != nil {
 			return byRule(r)
 		}

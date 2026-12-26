@@ -1625,12 +1625,14 @@ func classRegex(runes []rune) (string, int) {
 // RuleFor is the rule "Allow always" creates for req: the literal command,
 // or the literal path (relative to root when inside it), or the tool alone
 // for a tool that names neither. It reports false for a request one rule
-// cannot narrow, several paths or a command it does not show: a rule for
-// the whole tool would allow far more than the user saw. And for a rule
+// cannot narrow, several paths or a command or file it does not show: a rule
+// for the whole tool would allow far more than the user saw. And for a rule
 // everywhere on a command that carries a credential (CarriesCredential).
 func RuleFor(req Request, root string, scope Scope) (Rule, bool) {
 	r := Rule{Effect: Allow, Tool: req.Tool, Scope: scope}
 	switch {
+	case req.PathUnsaid:
+		return r, false
 	case req.Command != "":
 		// A rule everywhere is written into rules.yaml as the command stands, where a
 		// password or a token in it would stay in the clear. A session's rule is kept in

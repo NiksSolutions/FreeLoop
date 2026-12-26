@@ -77,6 +77,41 @@ func TestACallThatDoesNotSayItsToolIsNotWavedThrough(t *testing.T) {
 	}
 }
 
+// A call may name a file and not the folder it takes it from (goose's resumed subagent). Paths
+// are then those it may mean, of which a forbidden one is refused, and no rule and no mode can
+// know it is not another.
+func TestACallThatDoesNotSayItsFileInFullIsNotWavedThrough(t *testing.T) {
+	b, _, _, root := setup(t)
+	at := func(kind Kind, tool, path string) Request {
+		return Request{SessionID: "s", Tool: tool, Kind: kind, Paths: []string{filepath.Join(root, path)}, External: true, PathUnsaid: true}
+	}
+	for _, c := range []struct {
+		name string
+		req  Request
+		rule Rule
+		// want is the outcome in ask, accept-edits and bypass mode.
+		want [3]string
+	}{
+		{"an edit", at(KindEdit, "edit_file", "a.txt"), Rule{}, [3]string{Ask, Ask, "denied"}},
+		{"an edit under a rule for every edit", at(KindEdit, "edit_file", "a.txt"), Rule{Effect: Allow, Tool: "edit_file"}, [3]string{Ask, Ask, "denied"}},
+		{"an edit under a rule for the file it may mean", at(KindEdit, "edit_file", "a.txt"), Rule{Effect: Allow, Tool: "edit_file", Path: "a.txt"}, [3]string{Ask, Ask, "denied"}},
+		{"a read", at(KindRead, "read_file", "a.txt"), Rule{}, [3]string{Ask, Ask, "denied"}},
+		{"a file it may mean that is denied", at(KindEdit, "edit_file", "keep.txt"), Rule{Effect: Deny, Tool: "edit_file", Path: "keep.txt"}, [3]string{"denied", "denied", "denied"}},
+		{"a file it may mean that is protected", at(KindEdit, "edit_file", ".git/config"), Rule{}, [3]string{"denied", "denied", "denied"}},
+		{"no folder known", Request{SessionID: "s", Tool: "edit_file", Kind: KindEdit, External: true, PathUnsaid: true}, Rule{Effect: Allow, Tool: "edit_file"}, [3]string{Ask, Ask, "denied"}},
+	} {
+		var rules []Rule
+		if c.rule.Tool != "" {
+			rules = append(rules, c.rule)
+		}
+		for i, mode := range []Mode{ModeAsk, ModeAcceptEdits, ModeBypass} {
+			if v := b.Explain(Context{Mode: mode, Root: root}, c.req, rules, nil); v.Outcome != c.want[i] {
+				t.Errorf("%s, %s mode: %s (%s), want %s", c.name, mode, v.Outcome, v.Reason, c.want[i])
+			}
+		}
+	}
+}
+
 // A server is closed only by a rule for all its tools. The rest of its tools stay in
 // reach under a rule for some, a rule on a path or a command, or an allow rule.
 func TestClosesMCPServer(t *testing.T) {

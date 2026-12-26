@@ -71,6 +71,9 @@ type session struct {
 	conn      *sdk.ClientSideConnection
 	id        sdk.SessionId
 	caps      sdk.AgentCapabilities
+	// agent is the name the agent gave itself when it started, which the preset's need not
+	// be: a preset of the user's own may start any of them.
+	agent string
 
 	mu   sync.Mutex
 	mode permission.Mode
@@ -94,6 +97,8 @@ type session struct {
 	calls callLedger
 	// calling is what each running tool call said about itself, by its ID (titles.go).
 	calling map[string]callSaid
+	// subagents are the folders goose's subagents work in (goose.go).
+	subagents gooseFolders
 	// approved holds what the user or a rule just allowed for a permission
 	// request, so the agent's own fs/terminal request for the same thing
 	// does not ask twice.
@@ -243,6 +248,9 @@ func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.Initia
 		return init, s.startFailed("initialize", err)
 	}
 	s.caps = init.AgentCapabilities
+	if init.AgentInfo != nil {
+		s.agent = init.AgentInfo.Name
+	}
 	return init, nil
 }
 
@@ -374,6 +382,7 @@ func (s *session) load(ctx context.Context, id string) bool {
 			// The agent's first result holds the loaded session's earlier turns (calls.go).
 			s.mu.Lock()
 			s.calls.carried = true
+			s.subagents.earlier = true
 			s.mu.Unlock()
 			s.findModeSetting(loaded.Modes, loaded.ConfigOptions)
 			s.reportOptions(loaded.ConfigOptions)
@@ -984,8 +993,12 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	call := s.calling[string(r.ToolCall.ToolCallId)]
 	s.mu.Unlock()
 	tool := markedTool(r.ToolCall.Meta, r.ToolCall.RawInput)
-	if !tool.said {
+	if tool == (calledTool{}) {
 		tool = call.tool
+	}
+	subagent := false
+	if s.agent == "goose" && r.ToolCall.Title != nil {
+		tool, subagent = gooseAsked(*r.ToolCall.Title, tool)
 	}
 	// What the call was titled says more than its ID, which is all Codex's question about
 	// an MCP tool gives.
@@ -999,11 +1012,25 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 			paths = append(paths, s.env.Resolve(l.Path))
 		}
 	}
+	detail, pathUnsaid := "", false
+	if does, file := tool.goose.does(r.ToolCall.RawInput); does != "" {
+		kind, paths = does, nil
+		if does == permission.KindRead || does == permission.KindEdit {
+			if paths, pathUnsaid = s.gooseFiles(file, subagent); pathUnsaid {
+				detail = s.preset.Name + " does not say in full which file this is, so what is shown here may not be it."
+			}
+		}
+	}
+	if tool.goose == passedOn {
+		pathUnsaid = true
+		detail = s.preset.Name + " passes this on from the agent it runs on and does not say what kind of call it is, so it may do more than is shown here."
+	}
 	command := ""
-	if kind == permission.KindExecute {
-		command = agentCommand(r.ToolCall.RawInput)
-	} else {
+	switch {
+	case kind != permission.KindExecute:
 		title = fileTitle(title, s.env.Root(), paths)
+	case !tool.goose.unseen():
+		command = agentCommand(r.ToolCall.RawInput)
 	}
 	var options []permission.Option
 	for _, o := range r.Options {
@@ -1033,7 +1060,8 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 		SessionID: s.p.SessionID, ToolCallID: string(r.ToolCall.ToolCallId), Tool: toolName(string(kind)), Kind: kind,
 		Title: title, Input: input, Paths: paths, Command: judged, Options: options, RewrittenReadOnly: readOnly, External: true,
 		// Its name lets a deny rule or a guard hook for an MCP tool hold (SEC-002).
-		MCPTool: tool.mcp, ToolUnsaid: kind == permission.KindOther && !tool.said,
+		MCPTool: tool.mcp, ToolUnsaid: !tool.said && (kind == permission.KindOther || tool.goose.script || tool.goose == passedOn),
+		PathUnsaid: pathUnsaid, Detail: detail,
 	}
 	// A call of the app's own helper tools reaches only the engine, which asks for
 	// what it does itself (HRN-023): the agent's question is judged as a think call,

@@ -2,7 +2,7 @@
 // covers it.
 import type { Language } from "../i18n.ts";
 import { visibleText } from "../a11y.ts";
-import { proposedEdit } from "../attentionview.ts";
+import { commandSaysAll, proposedEdit } from "../attentionview.ts";
 import { lineDiff, type Item } from "../transcript.ts";
 import type { PhoneRequest } from "./api.ts";
 
@@ -52,7 +52,7 @@ export function requestOf(item: Extract<Item, { kind: "tool" }>): PhoneRequest |
 // edit's change leaves out the rest of its input, such as replace_all, so that is there
 // too.
 export function asks(req: PhoneRequest): { change?: { sign: string; text: string }[]; input?: string } {
-  if (req.command) return {};
+  if (commandSaysAll(req)) return {};
   const edit = proposedEdit(req.kind, req.input) ?? req.change;
   const given = !!req.input && typeof req.input === "object" && Object.keys(req.input).length > 0;
   return {

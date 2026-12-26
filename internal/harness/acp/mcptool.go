@@ -14,7 +14,7 @@ import (
 //
 //   - Claude Code marks each call _meta.claudeCode.toolName, mcp__github__create_issue.
 //   - goose marks each call _meta.goose.toolCall: toolName github__create_issue of the
-//     extension extensionName, github.
+//     extension extensionName, github (goose.go).
 //   - Codex marks an MCP tool's call is_mcp_tool_call, with server and tool in its input,
 //     and its question about one is_mcp_tool_approval.
 //   - OpenCode titles the call github_create_issue (HarnessPreset.MCPTitle).
@@ -31,6 +31,10 @@ type calledTool struct {
 	mcp string
 	// said is false while the agent has said neither.
 	said bool
+	// goose is the tool of goose's own it is, which says what the call does, and title is
+	// what goose's question about it begins with (goose.go).
+	goose gooseTool
+	title string
 }
 
 // markedTool reads the mark an agent's adapter puts on a call: what the agent writes, not
@@ -50,11 +54,9 @@ func markedTool(meta map[string]any, input any) calledTool {
 		call, _ := mark["toolCall"].(map[string]any)
 		name, _ := call["toolName"].(string)
 		extension, _ := call["extensionName"].(string)
-		if tool, ok := strings.CutPrefix(name, extension+"__"); ok && extension != "" && tool != "" {
-			return calledTool{mcp: harness.MCPToolName(extension, tool), said: true}
-		}
-		// Its own extensions' tools have no server in their name: write, shell.
-		return calledTool{said: name != "" && !strings.Contains(name, "__")}
+		inference, _ := mark["inference"].(map[string]any)
+		provider, _ := inference["provider"].(string)
+		return gooseCall(name, extension, provider)
 	}
 	if mcp, _ := meta["is_mcp_tool_call"].(bool); mcp {
 		in, _ := input.(map[string]any)
