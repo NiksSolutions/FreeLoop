@@ -757,12 +757,12 @@ From a review of the app on 2026-12-26, at the user's request. An AFK run is sta
 
 1. **An account limit reached in the middle of an issue** (issue 172). The run is to wait for the reset and go on in the same session, as the queue waits before an issue starts.
 2. **The same with a profile set to continue on** (issue 173). The run is to follow the session that took over, which works on today without the run's mode, rules, cost or Stop.
-3. **The app being closed** (issue 174). The run is to go on at the next start, and a review that was cut off is not to count as answered. *Open:* whether it goes on by itself (OQ-070).
-4. **The computer going to sleep** (issue 175). A run at work is to keep it awake. *Open:* whether it does so without being asked (OQ-071).
+3. **The app being closed** (issue 174). The run is to go on at the next start, and a review that was cut off is not to count as answered. It goes on by itself, at most three times an issue (OQ-070).
+4. **The computer going to sleep** (issue 175). A run at work is to keep it awake, unless a switch in the settings turns that off (OQ-071).
 
 172 comes first; the other three build on it.
 
-**Deny rules for an external agent's MCP tools (SEC-002, EXT-005, MCP-004).** *Built 2026-12-26*, from the same review: a rule such as `deny mcp__github__*` held for the built-in agent alone. `internal/permission/mcprules.go`, `internal/harness/acp/mcptool.go` for what each agent says, and `RuleCall.tsx`, with which the rule forms offer MCP servers and their tools; what it does not cover is in SECURITY.md. Allow rules for such tools are open (OQ-069). Found on the way: goose's commands and file changes escape the rules for commands and paths (issue 176), and Copilot CLI refuses the app's local MCP servers (issue 177).
+**Deny rules for an external agent's MCP tools (SEC-002, EXT-005, MCP-004).** *Built 2026-12-26*, from the same review: a rule such as `deny mcp__github__*` held for the built-in agent alone. `internal/permission/mcprules.go`, `internal/harness/acp/mcptool.go` for what each agent says, and `RuleCall.tsx`, with which the rule forms offer MCP servers and their tools; what it does not cover is in SECURITY.md. Allow rules for such tools come for Claude Code alone, which says where a server comes from (OQ-069, issue 180). Found on the way: goose's commands and file changes escape the rules for commands and paths (issue 176), and Copilot CLI refuses the app's local MCP servers (issue 177).
 
 **What the app sets for an agent holds over the user's shell (SEC-003, SEC-008).** *Built 2026-12-26*: a variable exported in `.zprofile` took the place of the one a preset sets, and with `COPILOT_ALLOW_ALL=true` there Copilot CLI asked nobody. Found while goose was brought under the rules; `envAgain` in `internal/environment/pathfirst.go`.
 

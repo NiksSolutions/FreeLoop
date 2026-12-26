@@ -1,7 +1,7 @@
 ---
 title: A run goes on after the app was closed
 status: open
-type: human
+type: afk
 blockedBy: [172-a-run-waits-out-an-account-limit]
 ---
 
@@ -21,7 +21,7 @@ The rest of a run comes back already: a task that had not started starts, a chec
 - Tests with the app closed and with the app killed: in an issue, in a review, in a merge and while the run waits for a limit. WFL-005 and WFL-007 in REQUIREMENTS.md and the help say what holds.
 
 ## Notes
-- For a person only because of OQ-070, which asks whether the run goes on by itself. With that decided, set `type: afk`.
+- That the run goes on by itself, at most three times an issue, is decided (OQ-070, 2026-12-26).
 - The app's end and the user's Stop are both recorded as a turn `cancelled`, so the transcript does not tell them apart. `turn_ended` needs a mark, written when the engine closes and by `recover` in `runtime.go`; add it to `schemas/events.json`.
 - An external agent loads its session again, or starts anew with a recap where it cannot (SES-003), so one message is enough.
 - A run of several issues at once can have several sessions to go on with.

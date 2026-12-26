@@ -1,7 +1,7 @@
 ---
 title: The computer stays awake while a run works
 status: open
-type: human
+type: afk
 blockedBy: [172-a-run-waits-out-an-account-limit]
 ---
 
@@ -18,6 +18,6 @@ From the review of 2026-12-26, at aad89d6 (WFL-005, GUI-052), read in the code a
 - A test decides for each state of a run and each setting whether the computer is kept awake. The help says it in English, German and Dutch.
 
 ## Notes
-- For a person only because of OQ-071, which asks whether this is on from the start. With that decided, set `type: afk`.
+- That this is on unless the switch turns it off is decided (OQ-071, 2026-12-26).
 - `KeepAwake` and `NoNap` exist for each system (`internal/platform/*/awake.go`), so nothing new is needed there. What decides moves out of `phone.go`, with one hold for both reasons.
 - Not checked: whether an agent, such as Claude Code, keeps a Mac awake by itself while it works.

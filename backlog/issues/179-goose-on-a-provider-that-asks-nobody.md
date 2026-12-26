@@ -1,7 +1,7 @@
 ---
 title: goose does not start on a provider that asks nobody
 status: open
-type: human
+type: afk
 blockedBy: []
 ---
 
@@ -15,7 +15,7 @@ Found on 2026-12-26 at 44ed498, while goose's own tools were brought under the r
 Plan mode, the deny rules and the protected paths promise something here that does not hold, and only the policy page and the help say so.
 
 ## Acceptance
-As OQ-072 recommends:
+As OQ-072 decided:
 - With `gemini-cli`, `cursor-agent`, `pi-acp` or `codex` as goose's provider a message is not sent, in any mode, and the session says why and what to do. That goes for a provider from goose's settings and for one chosen in the menu while the session runs.
 - After another provider is chosen in the menu, the next message is sent.
 - An AFK run, a schedule and a helper session on such a goose stop with the same words.
@@ -24,7 +24,7 @@ As OQ-072 recommends:
 - What warns of this now goes: `decidesItself` in goose's preset, goose's row in the help's page on agents and profiles and the bullet in its page on permissions (three languages), and the bullet in SECURITY.md.
 
 ## Notes
-- For a person only because of OQ-072, which asks whether such a session takes no message. With that decided, set `type: afk`.
+- That such a session takes no message is decided (OQ-072, 2026-12-26).
 - The app knows the provider: goose sends its settings when a session starts and after each change, and `reportOptions` in `internal/harness/acp/acp.go` keeps them (`s.options`, the setting `provider`).
 - A subagent can be given a provider of its own (`delegate` with `provider`). goose refuses Gemini CLI and Pi there and allows `cursor-agent` and `codex`. Such a call already counts as a command that is not named.
 - With Claude Code, Codex through its adapter (`codex-acp`) or Copilot CLI as the provider, goose asks about each call (`TestGooseOnAnotherAgent`).
