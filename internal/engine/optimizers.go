@@ -20,6 +20,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
@@ -671,6 +672,24 @@ func mustSession(ctx context.Context, s *sessionOptimizer) string {
 		return ""
 	}
 	return ses.Optimizer
+}
+
+// RefuseForAgent is why a deny rule refuses the command that session sid's external agent
+// is about to run, as call, or "" when none does. The agent's hook asks before every command,
+// whether or not the agent would ask: in its auto mode it asks nobody (SEC-002, issue 186).
+// The rules are those in force now, and read the command as they do any other.
+func (e *Engine) RefuseForAgent(ctx context.Context, sid, call, command string) (string, error) {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return "", err
+	}
+	d, refused := e.broker.Refuse(cmp.Or(ses.Worktree, ses.ProjectRoot), permission.Request{
+		SessionID: sid, ToolCallID: call, Tool: "shell", Kind: permission.KindExecute, Command: command, External: true,
+	})
+	if !refused {
+		return "", nil
+	}
+	return d.Reason, nil
 }
 
 // RewriteForAgent is what an external agent's hook asks (HRN-019), for a command the

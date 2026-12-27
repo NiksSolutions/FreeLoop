@@ -47,7 +47,9 @@ Een regel noemt een hulpprogramma en optioneel een opdracht of pad, en staat het
 
 Op een goedkeuringskaart bewaart **Altijd toestaan** een regel voor precies die opdracht of dat pad. Als één regel de aanroep niet kan dekken, zoals bij een aanroep op meerdere bestanden, wordt de aanroep één keer toegestaan en niets bewaard. Hetzelfde geldt voor **Altijd: overal** bij een opdracht die iets bevat dat op een wachtwoord of token lijkt en dat in een regel in `rules.yaml` zou blijven staan; de kaart zegt dat vóór de keuze, en Instellingen → Beleid markeert zo'n eerder bewaarde regel. De andere antwoorden zijn **Eén keer toestaan** en **Weigeren**. De sneltoetsen zijn ⌘↩, ⌘⇧↩ en ⌘⇧⌫.
 
-> Een weigerregel kan niet tegenhouden wat een externe agent doet zonder te vragen, omdat dat Freeloop nooit bereikt. Dat geldt voor de automatische modus van Claude Code, voor alles wat de regels van Codex toestaan (de eigen in `~/.codex/rules` en die van een vertrouwd project), en voor opdrachten waarvan een agent weet dat ze alleen lezen, zoals `ls`. Instellingen → Beleid somt het per agent op.
+> Een weigerregel kan niet tegenhouden wat een externe agent doet zonder te vragen, omdat dat Freeloop nooit bereikt. Dat geldt voor alles wat de regels van Codex toestaan (de eigen in `~/.codex/rules` en die van een vertrouwd project), en voor opdrachten waarvan een agent weet dat ze alleen lezen, zoals `ls`. Instellingen → Beleid somt het per agent op. Claude Code is de uitzondering: het krijgt de weigerregels bij het starten, dus ze gelden ook in zijn automatische modus.
+
+In een vertrouwd project geldt een nieuwe weigerregel voor opdrachten bij Claude Code meteen. Een regel voor bestanden of MCP-tools geldt voor wat het zonder vragen doet zodra het opnieuw start: gebruik daarvoor **Agent herstarten zodra hij vrij is** op het tabblad **Instellingen** van de sessie. Hetzelfde geldt voor een verwijderde weigerregel. Een aanroep die Claude Code zo zelf weigert, staat in de sessie als mislukt.
 
 ## Beschermde paden en geheime bestanden
 

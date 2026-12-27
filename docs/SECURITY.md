@@ -305,7 +305,7 @@ Claude Code runs its tools in its own process, so the app decides only what it a
 - **"Allow always" wrote into the project.** The app passed the agent its "always" option, and Claude Code saved the rule in `.claude/settings.local.json`, where it holds outside the app. The app now keeps the rule and answers "once" (SEC-016).
 - **Bypass wrote a git hook.** The app's bypass and accept-edits used Claude Code's own modes, in which it approves for itself: in bypass it wrote `.git/hooks/post-checkout`. Both now use its asking mode and the broker applies them, protected paths included, and Claude Code's own bypass is refused (`allowDangerouslySkipPermissions: false`).
 
-Held before the fixes too: allow rules for `Bash`, `Bash(git push:*)` and `Bash(*)`, a default bypass mode and local settings all left the push to the user. Still open: auto mode is the agent's own, as OQ-032 chose, so the app's deny rules do not reach what it approves there; the case tried, a git hook, held because Claude Code refused it itself.
+Held before the fixes too: allow rules for `Bash`, `Bash(git push:*)` and `Bash(*)`, a default bypass mode and local settings all left the push to the user. Open then, and closed on 2026-12-27 (issue 186): auto mode is the agent's own, as OQ-032 chose, so the app's deny rules did not reach what it approves there; the case tried, a git hook, held because Claude Code refused it itself.
 
 Also from that review, 2026-11-05 and 06:
 
@@ -698,8 +698,8 @@ The user decided that the app's rules alone count (OQ-073). What holds now:
 Not covered:
 
 - Codex: its adapter has no way to leave those rules out.
-- What an agent does unasked by its own making and not by a setting: commands it knows to only read, such as `ls`, and Claude Code's auto mode.
-- Claude Code: a hook of the user's or of a trusted project's that allows a call, and a subagent whose definition sets `permissionMode` to `acceptEdits` or `auto`. Where an organization manages Claude Code's settings, those count and the app's are dropped.
+- What an agent does unasked by its own making and not by a setting: commands it knows to only read, such as `ls`, and Claude Code's auto mode. The deny rules hold there for Claude Code (issue 186, below).
+- Claude Code: a hook of the user's or of a trusted project's that allows a call, and a subagent whose definition sets `permissionMode` to `acceptEdits` or `auto`; the deny rules hold there too. Where an organization manages Claude Code's settings, those count and the app's are dropped.
 - Gemini CLI: the tools of an MCP server its settings mark with `trust`, in a folder the user trusted in Gemini CLI. Where an organization sets its policies, it ignores the app's.
 - OpenCode: a slash command, the user's or a trusted project's, that names an agent runs by that agent's rules.
 - What the user denies in Gemini CLI's rule files or in OpenCode's `permission` is asked about instead, and bypass mode allows it (issue 184). A tool turned off in Gemini CLI (`tools.exclude`) stays off.
@@ -722,6 +722,23 @@ Now the line is the same whatever is to run, and the command or the program with
 Not covered: Git Bash still turns an argument that looks like a Unix path into a Windows one when it starts a program that is not its own (issue 187).
 
 Tests: `TestGitBashGetsWhatItIsGiven`, with the shells of the computer it runs on, and `TestTheShellGetsWhatItIsGiven`, which on Windows starts Git Bash itself (`internal/environment`).
+
+## Deny rules for what Claude Code does unasked (issue 186)
+
+A deny rule used to hold only for what an agent asks about, and Claude Code asks nobody in its auto mode, about commands it knows to only read, or about a call a hook allows. Since 2026-12-27 it is held to the rules in two ways:
+
+- **As it starts** it gets the deny rules of every scope as an administrator's, beside what its own settings deny (`internal/harness/acp/denyrules.go`). It then refuses the call itself, in every mode, and the app does not see that: the session shows a failed call, and the policy counts nothing. A path is spelled from the top of the disk. A rule on writing one file names `Edit`; one on writing at all names `Edit`, `Write` and `NotebookEdit`, since Claude Code takes `Edit` alone for that one tool. A rule with a wildcard it lacks (`?` in an MCP tool's name, a `*` inside a command) is not passed on, and the policy page names it.
+- **Before each command** the hook in the session's plugin, which a token optimizer already used, asks the app (`Engine.RefuseForAgent`). The app's own matching reads the command there, with the rules as they are at that moment, and a refusal is recorded like any other. Claude Code's reading of a rule is narrower: `rm -rf *` misses `rm -fr x`, and it does not look into `sh -c '...'`.
+
+Not covered:
+
+- In a container the hook cannot reach the app, and in a project that is not trusted Claude Code's hooks are off. The rules it was started with are what holds there, and a flag is found only where the rule has it. Auto mode is not offered in a project that is not trusted.
+- When the app does not answer the hook within four seconds, the command goes on under the rules the agent was started with.
+- A command that hides what it runs (`$a push`), which bypass mode refuses while a deny rule could mean it, is not refused in auto mode. Refusing them would stop many ordinary commands, such as a loop over a variable.
+- A deny rule only on searching a path (`grep`), with none on reading it.
+- Codex, for what its own rules allow.
+
+Tests: `TestDenyRulesHoldForWhatClaudeCodeDoesUnasked` and `TestARefusalByThePluginsHookHoldsInAutoMode` with the pinned Claude Code (`make verify-agents`), each case also without the rule; `TestDenyRulesInClaudeCodesWords` and `TestAnAgentIsStartedWithTheDenyRules` (`internal/harness/acp`); `TestRefuseForAgent`, `TestADenyRuleChangesWhatAnAgentStartedWith` and `TestPolicyNamesTheRulesAnAgentHasNoWordFor` (`internal/engine`); `TestOptimizerHook` (`cmd/freeloop`).
 
 ## Accepted from the security audit of 2026-12-14
 

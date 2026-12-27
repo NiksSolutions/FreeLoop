@@ -451,6 +451,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		params.MCPServers = e.agentServers(ses, prof, envCfg)
 		r.agentTools = e.startedTools(params.MCPServers, preset, project, prof)
 		r.agentTools.Folders = e.folderList(sid)
+		r.agentTools.denies = e.passedOn(ses, preset)
 		params.ExternalID = ses.ExternalID
 		params.Recap = func() string { return recapOf(ses, events) }
 		if why := e.signInWarning(preset); why != "" {

@@ -19,9 +19,9 @@ func (r Request) Names() []string {
 	return []string{r.Tool}
 }
 
-// deniesSomeMCPTool reports a deny rule that may name an MCP tool, whichever it is. One on
+// DeniesSomeMCPTool reports a deny rule that may name an MCP tool, whichever it is. One on
 // a command or a path does not: an MCP tool's call names neither.
-func deniesSomeMCPTool(r Rule) bool {
+func DeniesSomeMCPTool(r Rule) bool {
 	if r.Effect != Deny || r.Command != "" || r.Path != "" {
 		return false
 	}

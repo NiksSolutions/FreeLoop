@@ -914,7 +914,7 @@ export const de = translationOf<typeof en>()({
   "session.demo.removeConfirm":
     "Die Demo entfernen? Die Sitzung, der Ordner des Wegwerfprojekts und der Projekteintrag der Demo werden gelöscht. Sonst wird nichts angerührt.",
   "session.auto.banner": "Automatischer Modus: Der Agent gibt seine Werkzeugaufrufe selbst frei.",
-  "session.auto.tip": "Wonach der Agent nicht fragt, erreicht Freeloop nie, und die Verbotsregeln gelten dafür nicht.",
+  "session.auto.tip": "Wonach der Agent nicht fragt, erreicht Freeloop nie. Einstellungen → Richtlinie sagt, was die Verbotsregeln dort aufhalten.",
   "session.bypass.banner": "Umgehungsmodus: Werkzeugaufrufe laufen ohne Rückfrage.",
   "session.bypass.tip": "Geschützte Pfade und Verbotsregeln gelten weiter.",
   "session.stuck.detail": "Kommt nicht voran: {detail}.",
@@ -1262,7 +1262,7 @@ export const de = translationOf<typeof en>()({
   "panel.protect.builtin": "Eingebaut, von keiner Einstellung entfernbar",
   "panel.settings.changed": "Seit seinem Start geändert.",
   "panel.settings.restart": "Agenten im Leerlauf neu starten",
-  "panel.settings.restartTip": "Stoppt den Agenten, sobald seine Runde vorbei ist, damit sein nächster Start die MCP-Server und Fähigkeiten so nimmt, wie sie jetzt sind; die nächste Nachricht startet ihn wieder und lädt diese Sitzung.",
+  "panel.settings.restartTip": "Stoppt den Agenten, sobald seine Runde vorbei ist, damit sein nächster Start die MCP-Server, Fähigkeiten und Verbotsregeln so nimmt, wie sie jetzt sind; die nächste Nachricht startet ihn wieder und lädt diese Sitzung.",
   "panel.settings.restartPending": "Er startet neu, wenn diese Runde endet.",
   "panel.info.status": "Status",
   // The agent the session runs: the built-in one or an external one.
@@ -3053,7 +3053,7 @@ export const de = translationOf<typeof en>()({
 
   "rules.anyCall": "{tool}: jeder Aufruf",
   "rules.intro":
-    "Regeln entscheiden über Werkzeugaufrufe vor einer Rückfrage. Verbotsregeln haben in jedem Geltungsbereich und in jedem Modus Vorrang vor Erlaubnisregeln, den Umgehungsmodus eingeschlossen. Was ein Agent ohne Rückfrage tut, etwa in seinem eigenen Modus „Automatisch“, erreichen die Regeln nicht. Was das ist, steht unten unter „Was sonst entscheidet“. Erlaubnisregeln heben nie den Planmodus oder geschützte Pfade auf. Eine Shell-Regel, die auf {star} endet, passt auf ein Präfix und erlaubt immer nur einen einzelnen einfachen Befehl, nie eine Kette, eine Pipe oder eine Umleitung.",
+    "Regeln entscheiden über Werkzeugaufrufe vor einer Rückfrage. Verbotsregeln haben in jedem Geltungsbereich und in jedem Modus Vorrang vor Erlaubnisregeln, den Umgehungsmodus eingeschlossen. Was ein Agent ohne Rückfrage tut, erreichen sie nur bei Claude Code. Mehr dazu steht unten für jeden Agenten unter „Was sonst entscheidet“. Erlaubnisregeln heben nie den Planmodus oder geschützte Pfade auf. Eine Shell-Regel, die auf {star} endet, passt auf ein Präfix und erlaubt immer nur einen einzelnen einfachen Befehl, nie eine Kette, eine Pipe oder eine Umleitung.",
   "rules.global.title": "Globale Regeln",
   "rules.global.note":
     "Gespeichert in rules.yaml im Datenordner der App; Änderungen von Hand gelten ab dem nächsten Werkzeugaufruf, und eine dort hinzugefügte Erlaubnisregel wartet auf Freigabe in den Einstellungen.",

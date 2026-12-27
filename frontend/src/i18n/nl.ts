@@ -913,7 +913,7 @@ export const nl = translationOf<typeof en>()({
   "session.demo.removeConfirm":
     "De demo verwijderen? De sessie, de map van het wegwerpproject en de projectvermelding van de demo worden verwijderd. Verder wordt niets aangeraakt.",
   "session.auto.banner": "Automatische modus: de agent keurt zijn eigen tool-aanroepen goed.",
-  "session.auto.tip": "Waar de agent niet naar vraagt, bereikt Freeloop nooit, en de weigerregels gelden er niet voor.",
+  "session.auto.tip": "Waar de agent niet naar vraagt, bereikt Freeloop nooit. Instellingen → Beleid zegt wat de weigerregels daar tegenhouden.",
   "session.bypass.banner": "Omzeilmodus: tool-aanroepen draaien zonder te vragen.",
   "session.bypass.tip": "Beschermde paden en weigerregels blijven gelden.",
   "session.stuck.detail": "Komt niet verder: {detail}.",
@@ -1260,7 +1260,7 @@ export const nl = translationOf<typeof en>()({
   "panel.protect.builtin": "Ingebouwd, door geen instelling te verwijderen",
   "panel.settings.changed": "Gewijzigd sinds hij startte.",
   "panel.settings.restart": "Agent herstarten zodra hij vrij is",
-  "panel.settings.restartTip": "Stopt de agent zodra zijn beurt voorbij is, zodat zijn volgende start de MCP-servers en vaardigheden neemt zoals ze nu zijn; het volgende bericht start hem weer en laadt deze sessie.",
+  "panel.settings.restartTip": "Stopt de agent zodra zijn beurt voorbij is, zodat zijn volgende start de MCP-servers, vaardigheden en weigerregels neemt zoals ze nu zijn; het volgende bericht start hem weer en laadt deze sessie.",
   "panel.settings.restartPending": "Hij herstart als deze beurt eindigt.",
   "panel.info.status": "Status",
   // The agent the session runs: the built-in one or an external one.
@@ -3044,7 +3044,7 @@ export const nl = translationOf<typeof en>()({
 
   "rules.anyCall": "{tool}: elke aanroep",
   "rules.intro":
-    "Regels beslissen over tool-aanroepen voordat er iets wordt gevraagd. Weigerregels gaan in elk bereik en in elke modus voor toestaanregels, de omzeilmodus inbegrepen. Ze bereiken niet wat een agent doet zonder te vragen, zoals in zijn eigen modus ‘Automatisch’: wat dat is, staat hieronder onder ‘Wat verder beslist’. Toestaanregels heffen nooit de planmodus of beschermde paden op. Een shell-regel die eindigt op {star} past op een voorvoegsel en keurt nooit meer goed dan één enkele eenvoudige opdracht: nooit een keten, pipe of omleiding.",
+    "Regels beslissen over tool-aanroepen voordat er iets wordt gevraagd. Weigerregels gaan in elk bereik en in elke modus voor toestaanregels, de omzeilmodus inbegrepen. Wat een agent zonder vragen doet, bereiken ze alleen bij Claude Code: hieronder staat onder ‘Wat verder beslist’ meer per agent. Toestaanregels heffen nooit de planmodus of beschermde paden op. Een shell-regel die eindigt op {star} past op een voorvoegsel en keurt nooit meer goed dan één enkele eenvoudige opdracht: nooit een keten, pipe of omleiding.",
   "rules.global.title": "Globale regels",
   "rules.global.note":
     "Opgeslagen in rules.yaml in de gegevensmap van de app; handmatige wijzigingen gelden vanaf de volgende tool-aanroep, en een toestaanregel die daar wordt toegevoegd, wacht op goedkeuring in Instellingen.",

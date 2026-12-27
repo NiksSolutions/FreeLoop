@@ -10,6 +10,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
@@ -91,6 +92,9 @@ type policyScene struct {
 	preset   *config.HarnessPreset
 	rules    []permission.Rule
 	rulesErr error
+	// commandsChecked says Freeloop looks at each command an external agent is about to
+	// run, asked about or not (RefuseForAgent).
+	commandsChecked bool
 }
 
 func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, error) {
@@ -146,6 +150,8 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 	if sc.harness != builtin.ID {
 		if p, err := e.preset(sc.harness); err == nil {
 			sc.preset = &p
+			// In a project that is not trusted the agent's hooks are off, this app's too.
+			sc.commandsChecked = sc.project.Trusted && e.agentTakesOptimizer(sc.harness, env)
 		}
 	}
 	if sc.sid != "" {
@@ -192,6 +198,18 @@ func (sc policyScene) agentNotes(mode permission.Mode) []string {
 	for _, n := range sc.preset.DecidesItself {
 		if n.Mode == "" || mode == "" || permission.Mode(n.Mode) == mode {
 			out = append(out, n.Text)
+		}
+	}
+	// The user's deny rules that the agent has no word for (issue 186).
+	if _, left := acp.PassedOn(*sc.preset, sc.rules, sc.root); len(left) > 0 {
+		var named []string
+		for _, r := range left {
+			if !sc.commandsChecked || r.Command == "" {
+				named = append(named, strings.TrimPrefix(r.String(), string(r.Effect)+" "))
+			}
+		}
+		if len(named) > 0 {
+			out = append(out, sc.preset.Name+" has no way to be told these deny rules, which hold only for what it asks about: "+strings.Join(named, ", ")+".")
 		}
 	}
 	return out

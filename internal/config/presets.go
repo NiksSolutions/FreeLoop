@@ -204,9 +204,11 @@ func BuiltinPresets() []HarnessPreset {
 		Skills: SkillsClaudePlugin,
 		DecidesItself: []AgentNote{{
 			Mode: "auto",
-			Text: "In auto mode Claude Code approves its own tool calls: what it does not ask about never reaches Freeloop, and your deny rules do not apply to it.",
+			Text: "In auto mode Claude Code approves its own tool calls, and what it does not ask about never reaches Freeloop. Your deny rules hold all the same. A command that builds what it runs, such as $a push, is not refused there as it is in bypass mode.",
 		}, {
-			Text: "What Claude Code's own settings allow does not count here. What they forbid it still holds, and what they have it ask about it asks Freeloop. Without asking, it runs commands that only read, such as ls, calls that a hook of yours allows, and what a subagent does whose definition sets permissionMode to acceptEdits or auto. Your deny rules do not apply to those. If an organization manages your Claude Code, its settings decide instead.",
+			Text: "What Claude Code's own settings allow does not count here. What they forbid it still holds, and what they have it ask about it asks Freeloop. Without asking, it runs commands that only read, such as ls, calls that a hook of yours allows, and what a subagent does whose definition sets permissionMode to acceptEdits or auto.",
+		}, {
+			Text: "Claude Code gets your deny rules when it starts, so they hold for what it does without asking too. It refuses such a call itself: the session shows the call as failed, and it is not counted among what the policy held. A new rule for files or MCP tools reaches it when the agent starts again. Freeloop looks at each command itself, so a rule for commands holds at once and is counted; in a container, and in a project you have not trusted, it cannot, and there such a rule also reaches the agent when it starts again and finds a flag only where the rule has it. If an organization manages your Claude Code, its settings decide instead.",
 		}, {
 			Text: "In a trusted project Claude Code starts the MCP servers of the project's .mcp.json and the helpers its .claude/settings.json names without asking, and a hook there can allow its calls. In a project you have not trusted it leaves the project's settings, its CLAUDE.md included, alone.",
 		}},

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -20,8 +22,8 @@ type SessionTools struct {
 	// Started says these are what a running external agent started with: a change
 	// since reaches it at its next start.
 	Started bool `json:"started"`
-	// Changed says, for a running external agent, that its servers or skills are no
-	// longer what it would start with now (SES-026).
+	// Changed says, for a running external agent, that its servers, its skills or the deny
+	// rules passed on to it are no longer what it would start with now (SES-026).
 	Changed bool `json:"changed"`
 	// RestartPending says the agent restarts when its turn ends (RestartAgent).
 	RestartPending bool `json:"restartPending"`
@@ -32,6 +34,9 @@ type SessionTools struct {
 	// given them as it started; one that did not reaches them through the app's file
 	// requests alone (issue 099).
 	FoldersDirect bool `json:"foldersDirect"`
+	// denies are the user's deny rules as an external agent that takes them starts with
+	// them (issue 186).
+	denies []string
 }
 
 // SessionTools lists what session sid gets: for the built-in agent what is on now,
@@ -50,7 +55,7 @@ func (e *Engine) SessionTools(ctx context.Context, sid string) (SessionTools, er
 		return now, err
 	}
 	out := *r.agentTools
-	out.Changed = !slices.Equal(out.MCPServers, now.MCPServers) || !slices.Equal(out.Skills, now.Skills) || !slices.Equal(out.Folders, now.Folders)
+	out.Changed = !slices.Equal(out.MCPServers, now.MCPServers) || !slices.Equal(out.Skills, now.Skills) || !slices.Equal(out.Folders, now.Folders) || !slices.Equal(out.denies, now.denies)
 	r.mu.Lock()
 	out.RestartPending = r.restart != ""
 	r.mu.Unlock()
@@ -77,8 +82,11 @@ func (e *Engine) toolsNow(ctx context.Context, ses session.Session) (SessionTool
 	skills := e.enabledSkills(project, prof)
 	if ses.HarnessID != builtin.ID {
 		skills = nil
-		if preset, err := e.runnablePreset(ses.HarnessID); err == nil && preset.Skills == config.SkillsClaudePlugin {
-			skills = e.pluginSkills(project, prof)
+		if preset, err := e.runnablePreset(ses.HarnessID); err == nil {
+			if preset.Skills == config.SkillsClaudePlugin {
+				skills = e.pluginSkills(project, prof)
+			}
+			out.denies = e.passedOn(ses, preset)
 		}
 	}
 	for _, s := range skills {
@@ -106,6 +114,13 @@ func (e *Engine) startedTools(servers []harness.MCPServerSpec, preset config.Har
 	return out
 }
 
+// passedOn are the session's deny rules as an agent with this preset gets them when it
+// starts (issue 186).
+func (e *Engine) passedOn(ses session.Session, preset config.HarnessPreset) []string {
+	passed, _ := acp.PassedOn(preset, e.broker.DenyRules(ses.ID), cmp.Or(ses.Worktree, ses.ProjectRoot))
+	return passed
+}
+
 // serverNames are the names the MCP page shows for these servers, or their IDs.
 func (e *Engine) serverNames(ids []string) []string {
 	out := make([]string, 0, len(ids))
@@ -120,7 +135,7 @@ func (e *Engine) serverNames(ids []string) []string {
 }
 
 // restartWhy is what the transcript says a restart was for.
-const restartWhy = "to take up its MCP servers, skills and folders as they are now"
+const restartWhy = "to take up its MCP servers, skills, folders and deny rules as they are now"
 
 // RestartAgent restarts session sid's external agent, so that it takes up what changed
 // since it started, its MCP servers and skills (SES-026, issue 098): at once when it is

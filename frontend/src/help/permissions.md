@@ -47,7 +47,9 @@ A rule names a tool and, optionally, a command or path, and allows or denies it.
 
 On an approval card, **Allow always** saves a rule for exactly that command or path. When one rule can't cover the call, such as a call on several files, it allows the call once and saves nothing. The same goes for **Always: everywhere** on a command that carries what looks like a password or a token, which a rule would keep in `rules.yaml`; the card says so before you choose, and Settings → Policy marks such a rule saved earlier. The other answers are **Allow once** and **Deny**. The shortcuts are ⌘↩, ⌘⇧↩ and ⌘⇧⌫.
 
-> A deny rule can't stop what an external agent does without asking, since that never reaches Freeloop. That is Claude Code's auto mode, what Codex's own rules allow (yours in `~/.codex/rules` and a trusted project's), and commands an agent knows to only read, such as `ls`. Settings → Policy lists it for each agent.
+> A deny rule can't stop what an external agent does without asking, since that never reaches Freeloop. That is what Codex's own rules allow (yours in `~/.codex/rules` and a trusted project's), and commands an agent knows to only read, such as `ls`. Settings → Policy lists it for each agent. Claude Code is the exception: it gets your deny rules when it starts, so they hold in its auto mode too.
+
+In a trusted project, a new deny rule for commands holds for Claude Code at once. One for files or MCP tools holds for what it does without asking once it starts again: use **Restart the agent when idle** in the session's **Settings** tab. The same goes for a deny rule you remove. A call Claude Code refuses by itself this way shows as failed in the session.
 
 ## Protected paths and secret files
 

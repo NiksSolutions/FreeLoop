@@ -1,6 +1,6 @@
 ---
 title: Freeloop's deny rules hold for what Claude Code does without asking
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -25,3 +25,6 @@ So Freeloop's deny rules could go the same way as the user's own do now, and "yo
 ## Notes
 - `internal/harness/acp/ownrules.go` builds what is handed over. `convertRule` in `internal/engine/claudeimport.go` turns Claude Code's rules into Freeloop's; this is the way back. A Freeloop rule on `edit_file` or `write_file` holds for both, and a shell rule sees through wrappers and the order of flags (`rm -rf *`), which Claude Code's rules may not: passing one on narrows nothing, since the broker goes on judging what is asked.
 - Codex has hooks of its own that can refuse a call before it runs. Whether the app can give it one at its start (`CODEX_CONFIG`) was not tried. That would reach what `~/.codex/rules` allows, which nothing does today, and could be an issue of its own.
+
+## Done
+2026-12-27. Claude Code gets the deny rules as it starts, as described, and more: its reading of a rule is narrower than Freeloop's (`rm -rf *` misses `rm -fr x`, and `sh -c '...'` hides what it runs), so the hook that a token optimizer already used now has the app judge each command by its own rules. There a rule holds at once and a refusal is counted. In a container and in an untrusted project only the first half holds. SECURITY.md lists what is left; Codex was not looked at.

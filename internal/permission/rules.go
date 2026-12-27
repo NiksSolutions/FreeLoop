@@ -1229,6 +1229,23 @@ func absSpellings(pattern string) []string {
 	return append(out, pattern)
 }
 
+// PathSpellings are the absolute paths, with slashes and with the rule's wildcards, that its
+// path stands for in a session rooted at root: under each spelling of the folders on the way.
+func (r Rule) PathSpellings(root string) []string {
+	pattern := environment.Unaliased(TrimDotSlash(rulePath(goruntime.GOOS, r.Path, r.Literal)))
+	var out []string
+	if filepath.IsAbs(pattern) {
+		for _, p := range absSpellings(pattern) {
+			out = append(out, filepath.ToSlash(p))
+		}
+		return out
+	}
+	for _, rt := range canonical(root) {
+		out = append(out, filepath.ToSlash(filepath.Join(rt, filepath.FromSlash(pattern))))
+	}
+	return out
+}
+
 // writeTools are the two ways to write a file, which the model chooses between and an
 // external agent's writes are judged as the second of.
 var writeTools = map[string]string{"write_file": "edit_file", "edit_file": "write_file"}

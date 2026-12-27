@@ -424,6 +424,45 @@ func (b *Broker) Request(ctx context.Context, pc Context, req Request) Decision 
 	return d
 }
 
+// DenyRules are the deny rules in force for a session, for an agent that is told them as it
+// starts (issue 186). They count whether or not every file with rules could be read.
+func (b *Broker) DenyRules(sessionID string) []Rule {
+	if b.rules == nil {
+		return nil
+	}
+	rules, _ := b.rules.Rules(sessionID)
+	return slices.DeleteFunc(slices.Clone(rules), func(r Rule) bool { return r.Effect != Deny })
+}
+
+// Refuse judges by the deny rules alone a call that an agent is about to make and may not
+// ask about (issue 186), in a session rooted at root. A refusal is recorded as any other.
+// Without one nothing is said: the call is not allowed by that, and is judged when the agent
+// asks.
+func (b *Broker) Refuse(root string, req Request) (Decision, bool) {
+	for _, r := range b.DenyRules(req.SessionID) {
+		if !r.Matches(req, root) {
+			continue
+		}
+		b.mu.Lock()
+		b.next++
+		d := byRule(&r)
+		d.RequestID, d.ToolCallID = fmt.Sprintf("perm_%d_%d", time.Now().UnixMilli(), b.next), req.ToolCallID
+		b.mu.Unlock()
+		b.emit(req.SessionID, event.PermissionDecided, d)
+		return d, true
+	}
+	return Decision{}, false
+}
+
+// byRule is what a rule that matches a call makes of it.
+func byRule(r *Rule) Decision {
+	outcome := Allowed
+	if r.Effect == Deny {
+		outcome = Denied
+	}
+	return Decision{Outcome: outcome, Actor: ActorRule, Reason: fmt.Sprintf("%s (%s rule)", r, r.Scope), Rule: r}
+}
+
 // WriteDenied reports whether a deny rule refuses writing path, for what a machine
 // elsewhere would change here (ENV-008). A rule with no path covers every path. Rules that
 // cannot be loaded refuse everything.
@@ -517,13 +556,6 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 		}
 		return nil
 	}
-	byRule := func(r *Rule) (Decision, bool) {
-		outcome := Allowed
-		if r.Effect == Deny {
-			outcome = Denied
-		}
-		return Decision{Outcome: outcome, Actor: ActorRule, Reason: fmt.Sprintf("%s (%s rule)", r, r.Scope), Rule: r}, true
-	}
 
 	folders := pc.folders()
 	// A file the call does not name in full may be one outside.
@@ -548,7 +580,7 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 		!b.policy.secret(folders, req.Paths)
 
 	if r := match(Deny); r != nil {
-		return byRule(r)
+		return byRule(r), true
 	}
 	// Rules that cannot be read may include deny rules: fail closed and
 	// ask for everything except reads inside the project.
@@ -583,7 +615,7 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 	hidden := unseen || (req.Kind == KindExecute && !plain(req.Command) && slices.ContainsFunc(rules, shellDenyRule))
 	// The same for an external agent's call that does not say which tool it uses, while a
 	// deny rule for an MCP tool could mean it.
-	unnamed := req.ToolUnsaid && slices.ContainsFunc(rules, deniesSomeMCPTool)
+	unnamed := req.ToolUnsaid && slices.ContainsFunc(rules, DeniesSomeMCPTool)
 
 	switch pc.Mode {
 	case ModeBypass:
@@ -630,7 +662,7 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 	}
 	if req.Kind != KindSwitchMode && !req.LeavesSandbox && !unseen && !unnamed && !req.PathUnsaid {
 		if r := match(Allow); r != nil {
-			return byRule(r)
+			return byRule(r), true
 		}
 	}
 	if rewrittenReadOnly {

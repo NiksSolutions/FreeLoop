@@ -778,7 +778,9 @@ The other three build on the first.
 
 **What an agent's own settings allow (SEC-002, SEC-015).** *Built 2026-12-27* (issue 182, OQ-073): Claude Code, Gemini CLI and OpenCode ask about what their own settings allow, the user's or a trusted project's, which before got past every deny rule. What the user denies in Claude Code's settings is passed on and holds. `ownrules.go` in `internal/harness/acp`, `files` in a preset (`internal/config/agentfiles.go`) for Gemini CLI's rule file, two variables for OpenCode.
 
-**What still gets past the rules, or past what they say (SEC-002, SEC-015).** *Open.* What Codex's own rules allow it does without asking, and so does each agent a few things of its own making, which the policy page lists; Freeloop's deny rules could be handed on to Claude Code and Codex for those (issue 186). What the user denies in Gemini CLI's or OpenCode's settings becomes a question, which bypass mode does not ask (issue 184). An OpenCode command that starts a subagent never ends (issue 185). And Gemini CLI does not name the command it asks about where the rules look, so each one asks and no rule settles it (issue 183).
+**Deny rules in Claude Code's auto mode (SEC-002, SEC-018, SES-026).** *Built 2026-12-27* (issue 186): the user's deny rules hold for what Claude Code does without asking. It gets them as it starts (`denyrules.go` in `internal/harness/acp`), and its plugin's hook has the app judge each command (`RefuseForAgent`).
+
+**What still gets past the rules, or past what they say (SEC-002, SEC-015).** *Open.* What Codex's own rules allow it does without asking, and so does each agent a few things of its own making, which the policy page lists. Codex has hooks of its own that can refuse a call; whether the app can give it one at its start was not tried. What the user denies in Gemini CLI's or OpenCode's settings becomes a question, which bypass mode does not ask (issue 184). An OpenCode command that starts a subagent never ends (issue 185). And Gemini CLI does not name the command it asks about where the rules look, so each one asks and no rule settles it (issue 183).
 
 ## Later (unscheduled)
 

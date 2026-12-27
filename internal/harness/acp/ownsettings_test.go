@@ -158,6 +158,9 @@ func TestWhatClaudeCodesOwnSettingsForbidHolds(t *testing.T) {
 	}
 }
 
+// pluginManifest, among ownSettingsTurn's files, gives the session the plugin it is in.
+const pluginManifest = "plugin/.claude-plugin/plugin.json"
+
 // ownSettingsTurn has a real agent with these files in its user's home folder do one turn in
 // a trusted project, and answers what the user is asked. It gives what that was, whether the
 // call was let through, and what the model was told of it: "not offered" when it had no such
@@ -210,6 +213,8 @@ func ownSettingsTurn(t *testing.T, agent presetAgent, files map[string]string, d
 		switch {
 		case do.input != nil:
 			actions = append(actions, map[string]any{"name": do.mcpTool, "input": do.input})
+		case do.mcpTool != "":
+			actions = append(actions, map[string]any{"name": "mcp__github__" + do.mcpTool, "input": map[string]any{"repo": "x"}})
 		case do.command != "":
 			actions = append(actions, map[string]any{"name": "Bash", "input": map[string]any{"command": do.command, "description": "Do it"}})
 		default:
@@ -256,7 +261,11 @@ func ownSettingsTurn(t *testing.T, agent presetAgent, files map[string]string, d
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	s, err := agent.harness(t).NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit, Trusted: func() bool { return true }, MCPServers: servers})
+	plugin := ""
+	if files[pluginManifest] != "" {
+		plugin = filepath.Join(home, "plugin")
+	}
+	s, err := agent.harness(t).NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit, Trusted: func() bool { return true }, MCPServers: servers, SkillPlugin: plugin})
 	if err != nil {
 		t.Fatal(err)
 	}

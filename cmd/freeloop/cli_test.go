@@ -27,10 +27,10 @@ func TestOutputCannotDisguiseItself(t *testing.T) {
 }
 
 // The hook stands between the agent and every command: whatever goes wrong, the
-// command runs as written, and the hook never answers for the permission. It passes on
+// command runs as written, and the hook never allows it. It passes on
 // the folder the agent runs the command in, which the command is judged from (issue 121).
 func TestOptimizerHook(t *testing.T) {
-	input := `{"cwd":"/work/repo/sub","tool_input":{"command":"git status","description":"see"}}`
+	input := `{"cwd":"/work/repo/sub","tool_use_id":"toolu_1","tool_input":{"command":"git status","description":"see"}}`
 	if out := hookOutput([]string{"/nowhere/sock", "ses"}, input); out != "" {
 		t.Errorf("no app: %q", out)
 	}
@@ -92,6 +92,18 @@ func TestOptimizerHook(t *testing.T) {
 	answer.Store(`{"command":""}`)
 	if out := hookOutput([]string{sock, "ses"}, input); out != "" {
 		t.Errorf("no rewrite: %q", out)
+	}
+	// SEC-002, issue 186: a command a deny rule refuses, which the agent may not ask about.
+	answer.Store(`{"refused":"deny shell(git status *) (global rule)"}`)
+	got.HookSpecificOutput = nil
+	if err := json.Unmarshal([]byte(hookOutput([]string{sock, "ses"}, input)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if why, _ := got.HookSpecificOutput["permissionDecisionReason"].(string); got.HookSpecificOutput["permissionDecision"] != "deny" || !strings.Contains(why, "deny shell(git status *)") || got.HookSpecificOutput["updatedInput"] != nil {
+		t.Errorf("a refused command: %+v", got)
+	}
+	if p, _ := asked.Load().(map[string]string); p["call"] != "toolu_1" {
+		t.Errorf("the app was asked %+v", p)
 	}
 }
 

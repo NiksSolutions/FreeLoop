@@ -980,7 +980,7 @@ export const en = {
   "session.demo.remove": "Remove demo",
   "session.demo.removeConfirm": "Remove the demo? Its session, its scratch project folder and its project entry are deleted. Nothing else is touched.",
   "session.auto.banner": "Auto mode: the agent approves its own tool calls.",
-  "session.auto.tip": "What the agent does not ask about never reaches Freeloop, and your deny rules do not apply to it.",
+  "session.auto.tip": "What the agent does not ask about never reaches Freeloop. Settings → Policy says what your deny rules stop there.",
   "session.bypass.banner": "Bypass: tool calls run without asking.",
   "session.bypass.tip": "Protected paths and deny rules still hold.",
   // A session that does not get on (HRN-020); {detail} is the engine's, as given.
@@ -1388,7 +1388,7 @@ export const en = {
   "panel.protect.builtin": "Built in, which no setting removes",
   "panel.settings.changed": "Changed since it started.",
   "panel.settings.restart": "Restart the agent when idle",
-  "panel.settings.restartTip": "Stops the agent once its turn is over, so its next start takes up the MCP servers and skills as they are now; your next message starts it again and loads this session.",
+  "panel.settings.restartTip": "Stops the agent once its turn is over, so its next start takes up the MCP servers, skills and deny rules as they are now; your next message starts it again and loads this session.",
   "panel.settings.restartPending": "It restarts when this turn ends.",
   "panel.info.status": "Status",
   "panel.info.harness": "Harness",
@@ -3412,7 +3412,7 @@ export const en = {
   "rules.anyCall": "{tool}: any call",
   // {star} is the * that ends a shell rule, as code.
   "rules.intro":
-    "Rules decide tool calls before you are asked. Deny rules win over allow rules in every scope and in every mode, bypass included. They do not reach what an agent does without asking, such as in its own auto mode: “What else decides” below says what that is. Allow rules never lift plan mode or protected paths. A shell rule ending in {star} matches a prefix and only ever approves a single plain command, never a chain, pipe or redirection.",
+    "Rules decide tool calls before you are asked. Deny rules win over allow rules in every scope and in every mode, bypass included. What an agent does without asking they reach only for Claude Code: “What else decides” below says more for each agent. Allow rules never lift plan mode or protected paths. A shell rule ending in {star} matches a prefix and only ever approves a single plain command, never a chain, pipe or redirection.",
   "rules.global.title": "Global",
   "rules.global.note":
     "Stored in rules.yaml in the app data folder; hand edits are picked up on the next tool call, and an allow rule added there waits for your approval in Settings.",

@@ -155,7 +155,7 @@ type (
 	idParams   struct{ ID string }
 	promptP    struct{ ID, Text string }
 	optimizerP struct{ ID, Optimizer string }
-	rewriteP   struct{ ID, Command, Cwd string }
+	rewriteP   struct{ ID, Command, Cwd, Call string }
 	eventsP    struct {
 		ID    string
 		After int64
@@ -281,6 +281,10 @@ func (s *Server) call(ctx context.Context, method string, raw json.RawMessage) (
 		var p rewriteP
 		if err := decode(raw, &p); err != nil {
 			return nil, err
+		}
+		// The deny rules first: a refused command needs no rewrite (issue 186).
+		if why, err := e.RefuseForAgent(ctx, p.ID, p.Call, p.Command); err != nil || why != "" {
+			return map[string]string{"refused": why}, err
 		}
 		made, err := e.RewriteForAgent(ctx, p.ID, p.Command, p.Cwd)
 		return map[string]string{"command": made}, err

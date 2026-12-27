@@ -47,7 +47,9 @@ Eine Regel nennt ein Werkzeug und optional einen Befehl oder Pfad und erlaubt od
 
 Auf einer Freigabekarte speichert **Immer erlauben** eine Regel für genau diesen Befehl oder Pfad. Kann eine Regel den Aufruf nicht abdecken, etwa bei einem Aufruf auf mehrere Dateien, wird er einmal erlaubt und nichts gespeichert. Dasselbe gilt für **Immer: überall** bei einem Befehl, der etwas enthält, das wie ein Passwort oder ein Token aussieht und in einer Regel in `rules.yaml` stehen bliebe; die Karte sagt das vor der Wahl, und Einstellungen → Richtlinie markiert eine solche früher gespeicherte Regel. Die anderen Antworten sind **Einmal erlauben** und **Ablehnen**. Die Tastenkürzel sind ⌘↩, ⌘⇧↩ und ⌘⇧⌫.
 
-> Eine Verbotsregel kann nicht aufhalten, was ein externer Agent ohne Rückfrage tut, denn das erreicht Freeloop nie. Das gilt für den Automatikmodus von Claude Code, für alles, was die Regeln von Codex erlauben (die eigenen in `~/.codex/rules` und die eines vertrauenswürdigen Projekts), und für Befehle, von denen ein Agent weiß, dass sie nur lesen, etwa `ls`. Einstellungen → Richtlinie führt es für jeden Agenten auf.
+> Eine Verbotsregel kann nicht aufhalten, was ein externer Agent ohne Rückfrage tut, denn das erreicht Freeloop nie. Das gilt für alles, was die Regeln von Codex erlauben (die eigenen in `~/.codex/rules` und die eines vertrauenswürdigen Projekts), und für Befehle, von denen ein Agent weiß, dass sie nur lesen, etwa `ls`. Einstellungen → Richtlinie führt es für jeden Agenten auf. Claude Code ist die Ausnahme: Es bekommt die Verbotsregeln beim Start, sie gelten also auch in seinem Automatikmodus.
+
+In einem vertrauenswürdigen Projekt gilt eine neue Verbotsregel für Befehle bei Claude Code sofort. Eine für Dateien oder MCP-Werkzeuge gilt für das, was es ohne Rückfrage tut, sobald es neu startet: dafür **Agenten im Leerlauf neu starten** im Tab **Einstellungen** der Sitzung verwenden. Dasselbe gilt für eine entfernte Verbotsregel. Ein Aufruf, den Claude Code so selbst ablehnt, erscheint in der Sitzung als fehlgeschlagen.
 
 ## Geschützte Pfade und geheime Dateien
 

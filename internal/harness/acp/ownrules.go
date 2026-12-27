@@ -27,9 +27,10 @@ type ownRules struct {
 	Ask  []string `json:"ask,omitempty"`
 }
 
-// managed are the settings the agent is given as an administrator's. A command in its own
-// sandbox is asked about as any other.
-func (r ownRules) managed() map[string]any {
+// managed are the settings the agent is given as an administrator's, with the deny rules
+// passed on to it (denyrules.go). A command in its own sandbox is asked about as any other.
+func (r ownRules) managed(passed []string) map[string]any {
+	r.Deny = withRules(slices.Clone(r.Deny), passed, "")
 	m := map[string]any{"allowManagedPermissionRulesOnly": true, "sandbox": map[string]any{"autoAllowBashIfSandboxed": false}}
 	if len(r.Deny)+len(r.Ask) > 0 {
 		m["permissions"] = r
@@ -175,8 +176,5 @@ func fromFolder(rule, folder string) string {
 	if !ok || folder == "" || strings.HasPrefix(path, "/") || !slices.Contains(fileTools, tool) {
 		return rule
 	}
-	if len(folder) > 1 && folder[1] == ':' {
-		folder = "/" + strings.ToLower(folder[:1]) + folder[2:] // C:/Users/me is /c/Users/me in a rule
-	}
-	return tool + "(/" + folder + "/" + path
+	return tool + "(" + fromTop(folder) + "/" + path
 }

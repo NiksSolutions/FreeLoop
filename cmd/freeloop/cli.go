@@ -444,9 +444,11 @@ func endedTurn(stop string) error {
 const optimizerHookLimit = 4 * time.Second
 
 // runOptimizerHook is what an external agent runs before a shell command, through
-// the plugin Freeloop gives it (HRN-019): it hands the command to the app, and
-// prints the rewrite as the agent's hook format has it. It never says whether the
-// command may run, and on any failure says nothing, so the command runs as written.
+// the plugin Freeloop gives it: it hands the command to the app, and prints, as the
+// agent's hook format has it, that a deny rule refuses the command (issue 186) or a token
+// optimizer's rewrite of it (HRN-019). It never says that a command may run, and on any
+// failure says nothing: the command is then as the agent has it, under the deny rules the
+// agent was started with.
 func runOptimizerHook(args []string, in io.Reader, out io.Writer) {
 	if len(args) != 2 {
 		return
@@ -457,6 +459,8 @@ func runOptimizerHook(args []string, in io.Reader, out io.Writer) {
 		// Cwd is the folder the agent runs the command in, which its paths are judged
 		// from: the agent's shell keeps a cd.
 		Cwd string `json:"cwd"`
+		// Call is the tool call's ID, which the refusal is recorded under.
+		Call string `json:"tool_use_id"`
 	}
 	if json.NewDecoder(in).Decode(&hook) != nil {
 		return
@@ -465,34 +469,39 @@ func runOptimizerHook(args []string, in io.Reader, out io.Writer) {
 	if command == "" {
 		return
 	}
-	cwd := hook.Cwd
-	done := make(chan string, 1)
+	cwd, call := hook.Cwd, hook.Call
+	type answer struct {
+		Command string `json:"command"`
+		Refused string `json:"refused"`
+	}
+	done := make(chan answer, 1)
 	go func() {
+		var res answer
+		defer func() { done <- res }()
 		c, err := rpc.Dial(sock)
 		if err != nil {
-			done <- ""
 			return
 		}
 		defer c.Close()
-		var res struct {
-			Command string `json:"command"`
+		if c.Call("sessions.rewriteForAgent", map[string]any{"id": sid, "command": command, "cwd": cwd, "call": call}, &res) != nil {
+			res = answer{}
 		}
-		if c.Call("sessions.rewriteForAgent", map[string]any{"id": sid, "command": command, "cwd": cwd}, &res) != nil {
-			done <- ""
-			return
-		}
-		done <- res.Command
 	}()
-	var made string
+	var got answer
 	select {
-	case made = <-done:
+	case got = <-done:
 	case <-time.After(optimizerHookLimit):
 	}
-	if made == "" {
+	said := map[string]any{"hookEventName": "PreToolUse"}
+	switch {
+	case got.Refused != "":
+		said["permissionDecision"] = "deny"
+		said["permissionDecisionReason"] = "Freeloop's policy refused this: " + got.Refused
+	case got.Command != "":
+		hook.ToolInput["command"] = got.Command
+		said["updatedInput"] = hook.ToolInput
+	default:
 		return
 	}
-	hook.ToolInput["command"] = made
-	json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName": "PreToolUse", "updatedInput": hook.ToolInput,
-	}})
+	json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": said})
 }

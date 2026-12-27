@@ -1652,7 +1652,8 @@ func tellingLine(s string) string {
 // sessionMeta is what session/new and session/load carry beyond the
 // protocol, for an agent on the Claude Agent SDK: the request for its token
 // counts per model call (calls.go), and the session's skills as a local plugin
-// (SKL-008), and that no rule but the app's allows a call (ownrules.go). The plugin brings no
+// (SKL-008), that no rule but the app's allows a call (ownrules.go), and what the app's rules
+// deny (denyrules.go). The plugin brings no
 // MCP servers; the session's own reach the agent through the protocol.
 func (s *session) sessionMeta() map[string]any {
 	if !s.preset.ReportsCalls() {
@@ -1661,7 +1662,11 @@ func (s *session) sessionMeta() map[string]any {
 	claude := map[string]any{"emitRawSDKMessages": sdkMessageFilter()}
 	// Claude Code's own bypass is never offered: the app's bypass is the broker's,
 	// which keeps protected paths, and an agent cannot choose it (SEC-001).
-	options := map[string]any{"allowDangerouslySkipPermissions": false, "managedSettings": s.own.managed()}
+	var passed []string
+	if s.p.Broker != nil {
+		passed, _ = PassedOn(s.preset, s.p.Broker.DenyRules(s.p.SessionID), s.env.Root())
+	}
+	options := map[string]any{"allowDangerouslySkipPermissions": false, "managedSettings": s.own.managed(passed)}
 	if s.preset.Skills == config.SkillsClaudePlugin && s.p.SkillPlugin != "" {
 		options["plugins"] = []map[string]any{{"type": "local", "path": s.p.SkillPlugin, "skipMcpDiscovery": true}}
 	}

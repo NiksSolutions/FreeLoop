@@ -126,8 +126,10 @@ func TestPresetsNameTheirMCPTools(t *testing.T) {
 				close(stop)
 				asked = <-answered
 				t.Logf("MCP tool, %s: asked %d, ran %d times; decisions %s", name, len(asked), calls.Load(), rec.text(event.PermissionDecided))
-				if call == "" {
-					t.Fatalf("%s: the agent never called the tool", name)
+				// Claude Code is started with the rule and does not offer its model the tool
+				// (issue 186), which the stand-in would otherwise have called.
+				if withheld := name == "denied" && c.id == config.ClaudeCodePresetID; withheld != (call == "") {
+					t.Fatalf("%s: the agent called the tool: %v", name, call != "")
 				}
 				return asked, calls.Load() > 0, call
 			}
