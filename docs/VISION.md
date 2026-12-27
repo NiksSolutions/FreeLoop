@@ -10,7 +10,7 @@ The pieces needed to fix this now exist as open protocols. The Agent Client Prot
 
 ## What Freeloop is
 
-A host for coding agents: a desktop app for macOS, Windows and Linux that keeps your policy and your bill over every agent you run. The Mac app is in daily use; the Windows and Linux builds have not yet been run on a Windows or Linux desktop. In it you:
+A host for coding agents: a desktop app for macOS, Windows and Linux that keeps your policy and your bill over every agent you run. The Mac app is in daily use; the Windows and Linux builds are newer and have run on Windows 11 and Ubuntu 24.04. In it you:
 
 - put every agent under one permission policy: what an agent asks to do is decided by your modes and rules, and no file of a repository you have not trusted can loosen them ("How far the claim goes" below says what has been tested and where it ends);
 - see one bill: tokens and estimated cost by agent, model and project;

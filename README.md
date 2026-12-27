@@ -9,7 +9,7 @@ Freeloop is an open-source desktop app for macOS, Windows and Linux that puts yo
 
 The limits: this decides what an agent asks to do. What its own settings allow, yours or those of a repository you trust, an agent can do without asking. An approved shell command runs as you unless the environment is sandboxed, and only a sandbox or a container holds against an agent that does not ask. [docs/VISION.md](docs/VISION.md) says what has been tested with which agent, and [docs/SECURITY.md](docs/SECURITY.md) the rest.
 
-Status: the latest release is 1.1.1 (2026-12-24), after 1.1.0 (2026-12-21), 1.0.0 (2026-12-05) and its nine patches, 1.0.1 (2026-12-06), 1.0.2 and 1.0.3 (both 2026-12-07), 1.0.4 (2026-12-11), 1.0.5 (2026-12-12), 1.0.6 (2026-12-13), 1.0.7 (2026-12-14), 1.0.8 (2026-12-15) and 1.0.9 (2026-12-17); 1.0.0 was the first release after four betas, 0.1.0-beta.1 (2026-11-22) to 0.1.0-beta.4 (2026-12-04). What v1 lists is built and its definition of done is met; [docs/ROADMAP.md](docs/ROADMAP.md) says what each milestone covers and what comes after it. The Mac app is in daily use; the Windows and Linux builds are new: they have run on Windows 11 and Ubuntu 24.04, so expect rough edges there. The release files are not signed for Apple or Microsoft. The specification is in `docs/`.
+Status: the latest release is 1.2.0 (2026-12-27), after 1.1.1 (2026-12-25), 1.1.0 (2026-12-21), 1.0.0 (2026-12-05) and its nine patches, 1.0.1 (2026-12-06), 1.0.2 and 1.0.3 (both 2026-12-07), 1.0.4 (2026-12-11), 1.0.5 (2026-12-12), 1.0.6 (2026-12-13), 1.0.7 (2026-12-14), 1.0.8 (2026-12-15) and 1.0.9 (2026-12-17); 1.0.0 was the first release after four betas, 0.1.0-beta.1 (2026-11-22) to 0.1.0-beta.4 (2026-12-04). What v1 lists is built and its definition of done is met; [docs/ROADMAP.md](docs/ROADMAP.md) says what each milestone covers and what comes after it. The Mac app is in daily use; the Windows and Linux builds are new: they have run on Windows 11 and Ubuntu 24.04, so expect rough edges there. The release files are not signed for Apple or Microsoft. The specification is in `docs/`.
 
 ## At a glance
 
@@ -46,6 +46,7 @@ Tokens and estimated cost for every agent on one page. The numbers in this pictu
 - **From your phone.** Off until you turn it on. The app then answers on 127.0.0.1, and you make it reachable over your own Tailscale network; there is no relay and no account. A phone you paired follows sessions, sends a message, stops a turn, and allows or denies a request once.
 - **Another machine.** An SSH environment runs the built-in agent's commands on a machine you choose, in a working copy kept in sync with the project on your computer. That machine is not trusted: secrets stay here, only regular files come back, and settings your computer or an agent would act on do not.
 - **Workflows.** A workflow gives a session a slash command per stage. The built-in one goes from a brief to a design, a PRD and issues in the project's `backlog/` folder, then works the unattended issues one after another in a worktree, has a second agent review each, and lists it for you to check. The Board shows each project's issues as they move. A model set plans on a large model, hands the issues to a smaller one, and shows what each issue and run cost.
+- **A check of the work.** Give a project a command such as `make test`, and Freeloop runs it when an agent ends a turn in which files changed. A failure goes back to the agent, up to three times, and an unattended issue is done only once the check passes.
 - **Your language.** The interface in English, German or Dutch, and dictation into the message box through a speech model that runs on your computer.
 - **Projects you trust.** A project's `AGENTS.md`, `.freeloop/` settings and git status are used only after you trust it; its own settings can tighten permissions, never loosen them.
 
@@ -53,7 +54,7 @@ Tokens and estimated cost for every agent on one page. The numbers in this pictu
 
 ### Download a release
 
-Releases are on the repository's Releases page; the latest is 1.1.1. The update check offers each release that is not a beta and installs it in place when you ask; or install it from there over the one you have. A beta takes it from the page: releases from 1.0.1 on are signed with a key the betas do not carry, so a beta refuses to install them in place. Download the file for your system, `SHA256SUMS` and `SHA256SUMS.sig` into one folder, keeping their names, and check the download before opening it. In that folder, the checksum:
+Releases are on the repository's Releases page; the latest is 1.2.0. The update check offers each release that is not a beta and installs it in place when you ask; or install it from there over the one you have. A beta takes it from the page: releases from 1.0.1 on are signed with a key the betas do not carry, so a beta refuses to install them in place. Download the file for your system, `SHA256SUMS` and `SHA256SUMS.sig` into one folder, keeping their names, and check the download before opening it. In that folder, the checksum:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS

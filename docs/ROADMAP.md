@@ -489,7 +489,9 @@ Claude, meanwhile: fix what these find, first; then stage 3.
 
 *2026-12-21: 1.1.0, with agents from the ACP registry (HRN-015), a schedule that continues its session (SES-012), the Diff tab's long lines wrapped (GUI-012), the rest of the security audit of 2026-12-14 (three low findings accepted in SECURITY.md), a command on Windows no longer ended by cleanup after another (NFR-REL-005), an AFK run's worktree kept when sessions cannot be read and a run not stopped by a moment's failed read (WFL-007), and archives whose links lead out of their folder refused (`docs/release-notes/1.1.0.md`).*
 
-*2026-12-24: 1.1.1, with Claude Code through adapter 0.119.2 and its newest models (HRN-007, PRV-008), the Board reworked after a review of it (GUI-016, WFL-005, WFL-016, OQ-066), Markdown edited in the Files tab (GUI-057, OQ-067), list prices updated with a click in Settings → Costs (PRV-018, OQ-068), and from the review of 2026-12-23 seven fixes to permissions (SEC-001, SEC-002, SEC-005, SEC-006, HRN-015, HRN-023, GUI-052) issues 147, 148 and 150 to 152 on AFK runs, issue 145 on incomplete file calls and issue 154 on the microphone. The review's other findings are issues 146, 149, 153 and 155 to 161, the ones users can meet named under the notes' known gaps (`docs/release-notes/1.1.1.md`).*
+*2026-12-25: 1.1.1, with Claude Code through adapter 0.119.2 and its newest models (HRN-007, PRV-008), the Board reworked after a review of it (GUI-016, WFL-005, WFL-016, OQ-066), Markdown edited in the Files tab (GUI-057, OQ-067), list prices updated with a click in Settings → Costs (PRV-018, OQ-068), and from the review of 2026-12-23 seven fixes to permissions (SEC-001, SEC-002, SEC-005, SEC-006, HRN-015, HRN-023, GUI-052) issues 147, 148 and 150 to 152 on AFK runs, issue 145 on incomplete file calls and issue 154 on the microphone. The review's other findings are issues 146, 149, 153 and 155 to 161, the ones users can meet named under the notes' known gaps (`docs/release-notes/1.1.1.md`).*
+
+*2026-12-27: 1.2.0, with the project's own check (HRN-024, WFL-005, WFL-007; tried with no real model yet, issue 171), and what a review on 2026-12-26 found: an untrusted project's settings, plugins and hooks no longer run anything through an external agent, which 1.1.1 let them (SEC-006, SEC-015, issues 178 and 181), deny rules that hold for external agents' MCP tools (SEC-002, EXT-005, MCP-004) and for goose (SEC-001, SEC-005, issue 176), goose refused on a provider that asks nobody (SEC-003, OQ-072, issue 179), and what the app sets for an agent holding over the shell's startup files (SEC-008); also a long session of an external agent that can be continued (SES-003). What still gets past the rules is issue 182 and OQ-073 (`docs/release-notes/1.2.0.md`).*
 
 Decisions before 0.1.0, each the user's:
 1. **Signing (OQ-009, reopened).** With an Apple Developer account (99 USD a year), releases are signed and notarized: no "Open Anyway", and the Keychain stops asking after each update. Without it, both stay, as the README says. *2026-11-12: the question is now OQ-057 and still open; the project's own signature on releases, which needs no account, is built (OQ-056, SEC-021). Decided 2026-11-19: no signature from Apple or Microsoft (OQ-057 closed).*
@@ -751,9 +753,9 @@ A review of the whole branch on 2026-12-25 found seven gaps between these, each 
 
 Not tried yet: a real model, and with it what the rounds cost (issue 171, for a person); an external agent other than the reference agent; the check on a Windows or a Linux desktop. Not in: writing tests for a project that has none, noticing a test weakened to pass, a check after every edit, a second model as the judge. An app that quits during a round stops the run at that issue, as quitting in an issue's first turn does; a run that goes on after a restart is a feature of its own. A run the user stops leaves its issues' files as they are.
 
-## A run that lasts the night (planned 2026-12-26, for 1.2.0)
+## A run that lasts the night (planned 2026-12-26, for 1.3.0)
 
-From a review of the app on 2026-12-26, at the user's request. An AFK run is started to work while nobody is there, and four things end it or leave it standing. The first three were reproduced with a test, the fourth was read in the code.
+From a review of the app on 2026-12-26, at the user's request. It was planned for 1.2.0, which the user then let go out first, since that closes a gap of 1.1.1 in projects nobody has trusted (issue 181). An AFK run is started to work while nobody is there, and four things end it or leave it standing. The first three were reproduced with a test, the fourth was read in the code.
 
 1. **An account limit reached in the middle of an issue** (issue 172). The run is to wait for the reset and go on in the same session, as the queue waits before an issue starts.
 2. **The same with a profile set to continue on** (issue 173). The run is to follow the session that took over, which works on today without the run's mode, rules, cost or Stop.
@@ -761,6 +763,8 @@ From a review of the app on 2026-12-26, at the user's request. An AFK run is sta
 4. **The computer going to sleep** (issue 175). A run at work is to keep it awake, unless a switch in the settings turns that off (OQ-071).
 
 172 comes first; the other three build on it.
+
+## An agent's own ways past the rules (2026-12-26, in 1.2.0)
 
 **Deny rules for an external agent's MCP tools (SEC-002, EXT-005, MCP-004).** *Built 2026-12-26*, from the same review: a rule such as `deny mcp__github__*` held for the built-in agent alone. `internal/permission/mcprules.go`, `internal/harness/acp/mcptool.go` for what each agent says, and `RuleCall.tsx`, with which the rule forms offer MCP servers and their tools; what it does not cover is in SECURITY.md. Allow rules for such tools come for Claude Code alone, which says where a server comes from (OQ-069, issue 180). Found on the way: goose's commands and file changes escape the rules for commands and paths (issue 176), and Copilot CLI refuses the app's local MCP servers (issue 177).
 
