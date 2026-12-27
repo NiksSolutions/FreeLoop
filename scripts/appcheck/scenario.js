@@ -3641,6 +3641,22 @@ await step("a session's failed check goes back to its agent, and the next one pa
   pick.dispatchEvent(new Event("change", { bubbles: true }));
   const said = await until("its check", () => document.querySelector(".project-check")?.textContent.includes("make test") && document.querySelector(".project-check"), 8000).catch(() => null);
   check("the new-session form names the project's check, set in Freeloop", !!said?.textContent.includes("set in Freeloop") && !!withText("button", "Edit…", said), document.querySelector(".project-check")?.textContent);
+  // Unticking the worktree takes its scripts line away: each untick once left one behind.
+  const own = withText("main.main form label", "Work in its own git worktree").querySelector("input");
+  const lines = () => all(".worktree-scripts:not(.project-check)").length;
+  if (!own.checked) own.click();
+  await until("the scripts line", () => lines() > 0, 8000);
+  for (let i = 0; i < 2; i++) {
+    own.click();
+    await until("the box unticked", () => !own.checked, 3000);
+    await sleep(200);
+    own.click();
+    await until("the box ticked", () => own.checked, 3000);
+    await sleep(500);
+  }
+  check("the worktree's scripts line shows once, however often the box is ticked", lines() === 1 && all(".project-check").length === 1, `${lines()} scripts lines, ${all(".project-check").length} checks`);
+  own.click();
+  await soon("and goes with the box unticked", () => lines() === 0, () => `${lines()} lines`);
   openSession("Check gate");
   await until("the conversation again", () => activePane().querySelector(".conversation"), 8000);
 });
