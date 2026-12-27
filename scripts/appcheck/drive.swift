@@ -253,6 +253,13 @@ if let path = ProcessInfo.processInfo.environment["APPCHECK_INIT"], !path.isEmpt
   configuration.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
 }
 let web = CheckedWebView(frame: window.contentView!.bounds, configuration: configuration)
+// Covered by another window the page counts as hidden, and WebKit holds back what comes with
+// drawing it, a resize among them, until it is seen again: the phone app then looked as if it
+// had not followed the keyboard (two runs in eight on 2026-12-27). The check goes on behind
+// other windows, so its page counts as seen whatever covers it.
+if web.responds(to: Selector(("_setWindowOcclusionDetectionEnabled:"))) {
+  web.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+}
 window.contentView!.addSubview(web)
 window.makeKeyAndOrderFront(nil)
 let ui = UI()
