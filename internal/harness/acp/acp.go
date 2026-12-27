@@ -85,8 +85,8 @@ type session struct {
 	// loading drops the history an agent replays on session/load: the
 	// transcript has it already.
 	loading bool
-	// notLoaded is the session that could not be loaded: what is left of its replay is
-	// dropped too.
+	// notLoaded is the earlier session that is not gone on with, since it could not be
+	// loaded or asks nobody: what is left of its replay, or comes of it later, is dropped too.
 	notLoaded sdk.SessionId
 	// replay, while a session is imported (SES-020), takes what the agent replays.
 	replay func(event.Type, map[string]any)
@@ -351,16 +351,17 @@ func (s *session) load(ctx context.Context, id string) string {
 		s.loading = true
 		s.mu.Unlock()
 		loaded, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
+		_, silent := unaskedOn(s.preset, loaded.ConfigOptions)
 		s.mu.Lock()
 		s.loading = false
-		if err != nil {
+		if err != nil || silent != "" {
 			s.notLoaded = sdk.SessionId(id)
 		}
 		s.mu.Unlock()
+		if err == nil && silent != "" {
+			return fmt.Sprintf("the earlier one is on %s, where it asks nobody about what it does", silent)
+		}
 		if err == nil {
-			if _, value := unaskedOn(s.preset, loaded.ConfigOptions); value != "" {
-				return fmt.Sprintf("the earlier one is on %s, where it asks nobody about what it does", value)
-			}
 			s.id = sdk.SessionId(id)
 			// The agent's first result holds the loaded session's earlier turns (calls.go).
 			s.mu.Lock()

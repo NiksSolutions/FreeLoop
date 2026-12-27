@@ -52,6 +52,18 @@ func asksNobodyOn(provider string) string {
 	return "Reference asks nobody about what it does while its provider is " + provider + ", so neither your rules nor the session's mode would hold. Choose another."
 }
 
+// nowOn has the agent say that one of its sessions is on a provider now.
+func nowOn(t *testing.T, s harness.Session, id sdk.SessionId, provider string) {
+	t.Helper()
+	var changed sdk.SessionUpdate
+	if err := json.Unmarshal([]byte(`{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"provider","name":"Provider","currentValue":"`+provider+`","options":[{"value":"`+provider+`","name":"One"}]}]}`), &changed); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.(*session).SessionUpdate(context.Background(), sdk.SessionNotification{SessionId: id, Update: changed}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // OQ-072, issue 179: an agent whose own settings have it ask nobody does not start, in no
 // mode, and says why and what to do instead. On another setting it works as ever.
 func TestAnAgentThatAsksNobodyDoesNotStart(t *testing.T) {
@@ -85,6 +97,11 @@ func TestASessionFromAProviderThatAsksNobodyGoesOn(t *testing.T) {
 	}
 	if s.(*session).ExternalID() != "s1" {
 		t.Errorf("the agent's session = %q", s.(*session).ExternalID())
+	}
+	// What the one left behind still says is not the new one's, which takes messages.
+	nowOn(t, s, "old", "silent")
+	if _, err := s.Prompt(context.Background(), harness.Prompt{Text: "where"}); err != nil {
+		t.Errorf("after a late word of the earlier session: %v", err)
 	}
 
 	if _, rec, err := onProvider(t, "mute,silent", permission.ModeAsk, true); err == nil || err.Error() != asksNobodyOn("mute") {
@@ -131,13 +148,7 @@ func TestAnAgentThatStopsAskingTakesNoMessage(t *testing.T) {
 		t.Errorf("turns: %s", got)
 	}
 
-	var changed sdk.SessionUpdate
-	if err := json.Unmarshal([]byte(`{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"provider","name":"Provider","currentValue":"another","options":[{"value":"another","name":"Another"}]}]}`), &changed); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.(*session).SessionUpdate(context.Background(), sdk.SessionNotification{SessionId: "s1", Update: changed}); err != nil {
-		t.Fatal(err)
-	}
+	nowOn(t, s, "s1", "another")
 	if _, err := send("where"); err != nil || !strings.Contains(rec.text(event.AgentMessageChunk), "started in") {
 		t.Errorf("on another provider again: %v, %s", err, rec.text(event.AgentMessageChunk))
 	}
