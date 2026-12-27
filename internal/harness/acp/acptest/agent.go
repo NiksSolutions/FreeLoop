@@ -135,8 +135,10 @@ type agent struct {
 	loaded string
 	forked bool
 	// plugin is the local plugin folder session/new or session/load passed
-	// in _meta.claudeCode.options.plugins (SKL-008).
-	plugin string
+	// in _meta.claudeCode.options.plugins (SKL-008), and managed the settings passed
+	// beside it as an administrator's (SEC-015).
+	plugin  string
+	managed any
 	// callTokens is set when session/new asked for the SDK's own messages.
 	callTokens bool
 	// mode is the mode setting's value, with ModeOptionVar.
@@ -201,11 +203,16 @@ func (a *agent) sendCalls(ctx context.Context, sid sdk.SessionId) {
 	}
 }
 
-// pluginOf returns the path of the first local plugin in a request's _meta.
-func pluginOf(meta map[string]any) string {
+// optionsOf returns a request's _meta.claudeCode.options.
+func optionsOf(meta map[string]any) map[string]any {
 	cc, _ := meta["claudeCode"].(map[string]any)
 	opts, _ := cc["options"].(map[string]any)
-	plugins, _ := opts["plugins"].([]any)
+	return opts
+}
+
+// pluginOf returns the path of the first local plugin in a request's _meta.
+func pluginOf(meta map[string]any) string {
+	plugins, _ := optionsOf(meta)["plugins"].([]any)
 	for _, p := range plugins {
 		if m, _ := p.(map[string]any); m["type"] == "local" && m["skipMcpDiscovery"] == true {
 			path, _ := m["path"].(string)
@@ -241,7 +248,7 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 	if os.Getenv(AuthVar) == "session" {
 		return sdk.NewSessionResponse{}, sdk.NewAuthRequired(nil)
 	}
-	a.plugin = pluginOf(r.Meta)
+	a.plugin, a.managed = pluginOf(r.Meta), optionsOf(r.Meta)["managedSettings"]
 	a.callTokens = asksForCalls(r.Meta)
 	a.mcp = serversOf(r.McpServers)
 	a.servers = r.McpServers
@@ -315,6 +322,15 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	}
 	if a.loaded != "" {
 		say("loaded: " + a.loaded)
+	}
+	if text == "managed settings" {
+		b, _ := json.Marshal(a.managed)
+		say("managed settings: " + string(b))
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+	}
+	if text == "arguments" {
+		say("arguments: " + strings.Join(os.Args[1:], "|"))
+		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
 	if text == "folders" {
 		say("folders: " + strings.Join(a.dirs, ","))
@@ -505,7 +521,7 @@ func serversOf(servers []sdk.McpServer) []string {
 
 func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.LoadSessionResponse, error) {
 	a.loaded = string(r.SessionId)
-	a.plugin = pluginOf(r.Meta)
+	a.plugin, a.managed = pluginOf(r.Meta), optionsOf(r.Meta)["managedSettings"]
 	a.mcp = serversOf(r.McpServers)
 	a.dirs = r.AdditionalDirectories
 	if os.Getenv(ImportVar) == "1" {

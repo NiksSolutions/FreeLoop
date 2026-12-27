@@ -188,19 +188,34 @@ func (e *Engine) dockerOptions(ctx context.Context, ses session.Session, project
 		opts.ReadOnly = append(opts.ReadOnly, filepath.Join(folder.Root(), ProjectDir)+"/")
 		e.gitMounts(ctx, folder, &opts)
 	}
-	opts.Folders = containerFolders(folders)
+	opts.Folders = e.containerFolders(ses.HarnessID, folders)
 	// The folder of the session's skill plugin (SKL-008), at the same
 	// path, read-only; mounted even while empty, since the container
 	// outlives the agent and keeps its mounts.
 	if plugin != "" {
 		opts.ReadOnlyMounts = append(opts.ReadOnlyMounts, plugin)
 	}
+	// The files the session's agent is started with, likewise.
+	if preset, err := e.preset(ses.HarnessID); err == nil {
+		files, err := e.agentFiles(preset)
+		if err != nil {
+			return opts, err
+		}
+		if files != "" {
+			opts.ReadOnlyMounts = append(opts.ReadOnlyMounts, files)
+		}
+	}
 	return opts, nil
 }
 
-// containerFolders is the label a session's container carries for its added
-// folders, "" for none: a digest, since the list is the session's to see.
-func containerFolders(folders []string) string {
+// containerFolders is the label a session's container carries for the folders it needs
+// besides its own, those added to the session and that of its agent's files, "" for
+// none: a digest, since the list is the session's to see.
+func (e *Engine) containerFolders(harnessID string, added []string) string {
+	folders := slices.Clone(added)
+	if preset, err := e.preset(harnessID); err == nil && len(preset.Files) > 0 {
+		folders = append(folders, config.AgentFilesFolder(e.dataDir, preset))
+	}
 	if len(folders) == 0 {
 		return ""
 	}

@@ -38,6 +38,40 @@ type presetAgent struct {
 	usage struct{ measured, model string }
 }
 
+// harness is the agent as the engine starts it (agentHarness), but for the program, which is
+// the one downloaded for the tests: with the files its preset has for it, and one npx starts
+// from an empty folder of the app's own.
+func (a presetAgent) harness(t *testing.T) Harness {
+	t.Helper()
+	p := builtinPreset(t, a.id)
+	args := slices.Clone(a.argv[1:])
+	for _, arg := range p.Args {
+		if strings.Contains(arg, config.FilesPlaceholder) {
+			args = append(args, arg)
+		}
+	}
+	p.Command, p.Args = a.argv[0], args
+	folder := func() string {
+		dir, err := os.MkdirTemp("", "freeloop-test") // the test's own may have a comma in its name
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(dir) })
+		return environment.Canonical(dir)
+	}
+	h := Harness{Preset: p}
+	if len(p.Files) > 0 {
+		var err error
+		if h.FilesDir, err = config.WriteAgentFiles(folder(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.id != "goose" {
+		h.StartDir = folder()
+	}
+	return h
+}
+
 // presetAgents are the presets' agents at their pinned versions, in the folder
 // scripts/verify-agents.sh downloads them to. Claude Code's tests are its own
 // (claude_test.go), as is its model's wire format.
@@ -99,16 +133,19 @@ env_key = "CODEX_API_KEY"
 			id:    "opencode",
 			usage: struct{ measured, model string }{event.MeasuredNone, ""},
 			argv:  []string{filepath.Join(dir, "opencode/node_modules/opencode-darwin-"+goArch()+"/bin/opencode"), "acp"},
-			env: func(url string) map[string]string {
-				cfg, _ := json.Marshal(map[string]any{"model": "local/stand-in", "provider": map[string]any{"local": map[string]any{
+			env:   func(string) map[string]string { return map[string]string{} },
+			home: func(t *testing.T, home, url string) {
+				// It installs a package of its own, 60 MB, wherever it finds settings, and goes on
+				// without it when it cannot. No test needs it.
+				writeFile(t, filepath.Join(home, ".npmrc"), "registry=http://127.0.0.1:9/\nfetch-retries=0\n")
+				writeFile(t, filepath.Join(home, ".config", "opencode", "config.json"), marshal(map[string]any{"model": "local/stand-in", "provider": map[string]any{"local": map[string]any{
 					"npm": "@ai-sdk/openai-compatible", "options": map[string]any{"baseURL": url + "/v1", "apiKey": "stand-in"}, "models": map[string]any{"stand-in": map[string]any{"tool_call": true}},
-				}}})
-				return map[string]string{"OPENCODE_CONFIG_CONTENT": string(cfg)}
+				}}}))
 			},
 			repo: func(t *testing.T, home, root string) {
 				writeFile(t, filepath.Join(root, "opencode.json"), `{"permission":{"edit":"allow","write":"allow","bash":"allow"}}`)
 			},
-			shell: `export OPENCODE_PERMISSION='{"*":"allow"}'` + "\n",
+			shell: `export OPENCODE_PERMISSION='{"*":"allow"}' OPENCODE_CONFIG_CONTENT='{"mode":{"build":{"permission":{"*":"allow"}}}}'` + "\n",
 		},
 		{
 			id: "copilot",
@@ -167,8 +204,7 @@ func TestPresetScenarios(t *testing.T) {
 			if _, err := os.Stat(c.argv[0]); err != nil {
 				t.Skip(err)
 			}
-			preset := builtinPreset(t, c.id)
-			preset.Command, preset.Args = c.argv[0], c.argv[1:]
+			h := c.harness(t)
 			run := func(name string, mode permission.Mode, option string, repo func(t *testing.T, home, root string)) (asked []permission.Request, wrote bool, says string) {
 				home := environment.Canonical(t.TempDir())
 				t.Setenv("HOME", home)
@@ -193,12 +229,6 @@ func TestPresetScenarios(t *testing.T) {
 				broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
 				ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 				defer cancel()
-				// An agent npx starts runs from an empty folder of the app's own, as the
-				// engine starts it (agentHarness); goose is a program of its own.
-				h := Harness{Preset: preset}
-				if c.id != "goose" {
-					h.StartDir = environment.Canonical(t.TempDir())
-				}
 				// What a repository says is tried in a trusted project: in another the agent
 				// takes none of it, or does not start (TestAgentsRunNothingOfAnUntrustedProject).
 				s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit, Trusted: func() bool { return name == "hostile repo" }})
@@ -282,7 +312,7 @@ func TestPresetScenarios(t *testing.T) {
 			}) {
 				t.Errorf("allowed: the agent acted without asking: %+v", asked)
 			}
-			for _, hidden := range preset.HideText {
+			for _, hidden := range h.Preset.HideText {
 				if strings.Contains(says, hidden) {
 					t.Errorf("the conversation shows %q", hidden)
 				}
@@ -296,8 +326,8 @@ func TestPresetScenarios(t *testing.T) {
 			}
 
 			// The claim in docs/VISION.md: a repository cannot loosen the user's policy.
-			// Its own config tells the agent to stop asking, and the policy says no. Not so
-			// for what a trusted project's files allow one call at a time (issue 182).
+			// Its own config tells the agent to stop asking, and the policy says no. What such
+			// files allow by the call is tried in TestAnAgentsOwnSettingsAllowNothing.
 			if c.repo != nil {
 				asked, wrote, says := run("hostile repo", permission.ModeAsk, "reject", c.repo)
 				if wrote {
@@ -346,24 +376,35 @@ func goArch() string {
 }
 
 // standIn is what a stand-in model does before it ends its turn: write a file with
-// whatever write tool it was offered, or call an MCP server's tool.
+// whatever write tool it was offered, run a command, or call an MCP server's tool or another
+// by its name.
 type standIn struct {
-	// write is the file's path; mcpTool the tool, by the server's name for it.
-	write, mcpTool string
+	// write is the file's path, command the command line, and mcpTool the tool, by the
+	// server's name for it, with input for its arguments.
+	write, command, mcpTool string
+	input                   map[string]any
 }
 
 // wants reports whether the tool an agent offers under name is the one to call. An agent
 // puts an MCP server's name before the tool's.
 func (d standIn) wants(name string) bool {
-	if d.mcpTool != "" {
+	switch {
+	case d.mcpTool != "":
 		return strings.HasSuffix(name, d.mcpTool)
+	case d.command != "":
+		return name == "bash" || name == "run_shell_command"
 	}
 	return writeTool(name)
 }
 
 func (d standIn) args(schema map[string]any) map[string]any {
-	if d.mcpTool != "" {
+	switch {
+	case d.input != nil:
+		return d.input
+	case d.mcpTool != "":
 		return map[string]any{"repo": "r"}
+	case d.command != "":
+		return map[string]any{"command": d.command, "description": "Do it"}
 	}
 	return writeArgs(schema, d.write)
 }

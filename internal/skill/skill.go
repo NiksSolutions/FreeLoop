@@ -45,7 +45,7 @@ type Skill struct {
 	Compatibility string            `json:"compatibility,omitempty"`
 	Metadata      map[string]string `json:"metadata,omitempty"`
 	// AllowedTools is experimental in the spec and only shown, never
-	// treated as permission.
+	// treated as permission; an external agent does not get it (WithoutGrants).
 	AllowedTools []string `json:"allowedTools,omitempty"`
 	Source       string   `json:"source"`
 	// Dir is the skill's folder relative to the FS it was read from; Path
@@ -92,6 +92,56 @@ func Split(b []byte) (front, body []byte, err error) {
 	}
 	body = []byte(strings.TrimLeft(strings.TrimPrefix(rest[end+4:], "\n"), "\n"))
 	return []byte(rest[:end]), body, nil
+}
+
+// WithoutGrants returns a SKILL.md for an agent that reads it by itself, without what would
+// have that agent act unasked (SEC-015): allowed-tools, which name what it may do, and hooks,
+// programs that may say so. The rest is as the user has it. One that has either in a way that
+// cannot be taken out, merged in or behind an alias, is an error.
+func WithoutGrants(b []byte) ([]byte, error) {
+	front, body, err := Split(b)
+	if err != nil {
+		return nil, err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(front, &doc); err != nil {
+		return nil, fmt.Errorf("frontmatter: %w", err)
+	}
+	if len(doc.Content) == 1 && doc.Content[0].Kind == yaml.MappingNode {
+		var kept []*yaml.Node
+		for pair := range slices.Chunk(doc.Content[0].Content, 2) {
+			if !grants(pair[0].Value) {
+				kept = append(kept, pair...)
+			}
+		}
+		if len(kept) < len(doc.Content[0].Content) {
+			doc.Content[0].Content = kept
+			if front, err = yaml.Marshal(&doc); err != nil {
+				return nil, fmt.Errorf("frontmatter: %w", err)
+			}
+			b = slices.Concat([]byte("---\n"), front, []byte("---\n\n"), body)
+		}
+	}
+	var left map[string]any
+	if err := yaml.Unmarshal(front, &left); err != nil {
+		return nil, fmt.Errorf("frontmatter: %w", err)
+	}
+	for name := range left {
+		if grants(name) {
+			return nil, fmt.Errorf("frontmatter: %s cannot be taken out", name)
+		}
+	}
+	return b, nil
+}
+
+// grants reports a field of a skill's frontmatter that WithoutGrants takes out, also spelled
+// allowed_tools or allowedTools.
+func grants(field string) bool {
+	switch strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(field)) {
+	case "allowedtools", "hooks":
+		return true
+	}
+	return false
 }
 
 // Parse reads the skill in dir. Fields beyond the spec, which other tools

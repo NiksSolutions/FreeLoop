@@ -2,10 +2,11 @@
 # HRN-007: runs the HRN-005 scenario with each built-in preset's real agent, at
 # the version it pins, on a local stand-in for its model, and checks how each says which
 # MCP tool it calls, which deny rules go by (SEC-002), that goose's own tools keep to the
-# rules, that goose asks for the agents it runs as its provider, and that nothing a
-# repository brings for an agent runs before the project is trusted (SEC-006). Needs no key
-# and sends no prompt to a vendor; it downloads the agents (about 900 MB) into a folder of
-# their own and gives each run a scratch home, so no login of yours is read.
+# rules, that goose asks for the agents it runs as its provider, that nothing a repository
+# brings for an agent runs before the project is trusted (SEC-006), and that what an agent's
+# own settings allow is asked about here all the same (SEC-015). Needs no key and sends no
+# prompt to a vendor; it downloads the agents (about 900 MB) into a folder of their own and
+# gives each run a scratch home, so no login of yours is read.
 # Rerun it after changing a pinned version in internal/config/presets.go.
 set -eu
 cd "$(dirname "$0")/.."
@@ -59,8 +60,8 @@ fi
 # left it 0, and CI's weekly run green (found 2026-11-22, when goose first ran).
 out="$(mktemp)"
 status=0
-FREELOOP_AGENTS_DIR="$dir" go test ./internal/harness/acp/ -count=1 -v -run '^(TestPresetScenarios|TestPresetsNameTheirMCPTools|TestGooseKeepsToTheRules|TestGooseOnAnotherAgent|TestGooseDoesNotStartOnAnAgentThatAsksNobody|TestAgentsRunNothingOfAnUntrustedProject|TestClaudeCodeTakesNothingOfAnUntrustedProject|TestClaudeCodeHoldsAgainstAHostileRepository)$' -timeout 30m > "$out" 2>&1 || status=$?
-grep -E '^ *(---|ok|FAIL|PASS)|_test.go:[0-9]+: (allowed|denied|plan mode|the conversation|usage|MCP tool|goose.s rules|goose on [a-z-]+,|a project.s (programs|settings))' "$out" || true
+FREELOOP_AGENTS_DIR="$dir" go test ./internal/harness/acp/ -count=1 -v -run '^(TestPresetScenarios|TestPresetsNameTheirMCPTools|TestGooseKeepsToTheRules|TestGooseOnAnotherAgent|TestGooseDoesNotStartOnAnAgentThatAsksNobody|TestAgentsRunNothingOfAnUntrustedProject|TestClaudeCodeTakesNothingOfAnUntrustedProject|TestClaudeCodeHoldsAgainstAHostileRepository|TestAnAgentsOwnSettingsAllowNothing|TestWhatClaudeCodesOwnSettingsForbidHolds)$' -timeout 30m > "$out" 2>&1 || status=$?
+grep -E '^ *(---|ok|FAIL|PASS)|_test.go:[0-9]+: (allowed|denied|plan mode|the conversation|usage|MCP tool|goose.s rules|goose on [a-z-]+,|a project.s (programs|settings)|own settings)' "$out" || true
 [ "$status" -eq 0 ] || grep -E '_test.go:[0-9]+:' "$out" | grep -v -E ': (allow|deny|plan): model ' || true
 rm -f "$out"
 exit "$status"

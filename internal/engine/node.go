@@ -320,15 +320,20 @@ func (e *Engine) agentNode(p config.HarnessPreset) (pathFirst, missing string, n
 	return "", missing + "; " + nodeHint(goruntime.GOOS, needs), nil
 }
 
-// agentPath is the folder to put first on the PATH of an agent of preset p in env:
-// the app's Node.js when the agent runs on it. A container or another computer has
-// its own.
 // agentHarness is the ACP client for preset's agent in env. On this machine an agent
 // npx, node or npm starts runs from an empty folder of the app's own, not from the
 // project: npx would take a .npmrc or a package in node_modules there (security
 // audit, 2026-12-14). In a container the project is all there is to see anyway.
 func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environment) (acp.Harness, error) {
 	h := acp.Harness{Preset: p, PathFirst: e.agentPath(p, env)}
+	files, err := e.agentFiles(p)
+	if err != nil {
+		return h, err
+	}
+	h.FilesDir = filepath.ToSlash(files)
+	if d, ok := env.(*environment.Docker); ok {
+		h.FilesDir = d.Inside(files)
+	}
 	if _, local := env.(*environment.Local); local && usesNode(p.Command) {
 		dir, err := environment.AppDir(e.appCache("agents", "start"))
 		if err != nil {
@@ -339,6 +344,19 @@ func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environmen
 	return h, nil
 }
 
+// agentFiles writes the files an agent of preset p is started with and returns their folder,
+// "" for one that has none.
+func (e *Engine) agentFiles(p config.HarnessPreset) (string, error) {
+	folder, err := config.WriteAgentFiles(e.dataDir, p)
+	if err != nil {
+		return "", fmt.Errorf("write the files %s is started with: %w", p.Name, err)
+	}
+	return folder, nil
+}
+
+// agentPath is the folder to put first on the PATH of an agent of preset p in env:
+// the app's Node.js when the agent runs on it. A container or another computer has
+// its own.
 func (e *Engine) agentPath(p config.HarnessPreset, env environment.Environment) string {
 	if _, local := env.(*environment.Local); !local || !usesNode(p.Command) {
 		return ""

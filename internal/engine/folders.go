@@ -45,7 +45,7 @@ func (e *Engine) SessionFolders(ctx context.Context, sid string) (SessionFolders
 	}
 	if env, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil && env.Kind == string(environment.KindDocker) {
 		have, exists := environment.ContainerFolders(ctx, containerName(sid))
-		out.NextStart = exists && have != containerFolders(e.addedFolders(sid))
+		out.NextStart = exists && have != e.containerFolders(ses.HarnessID, e.addedFolders(sid))
 	}
 	return out, nil
 }

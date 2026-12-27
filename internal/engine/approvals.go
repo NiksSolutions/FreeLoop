@@ -536,6 +536,14 @@ func describePreset(p config.HarnessPreset) string {
 	if len(vars) > 0 {
 		out += ", with " + strings.Join(vars, ", ") + " set"
 	}
+	// The agent may go by them or run them, so they are shown whole.
+	var files []string
+	for _, name := range slices.Sorted(maps.Keys(p.Files)) {
+		files = append(files, name+" ("+shellQuote(p.Files[name])+")")
+	}
+	if len(files) > 0 {
+		out += ", with the files " + strings.Join(files, " and ")
+	}
 	// Run in a terminal tab when the user clicks Sign in (HRN-022).
 	if len(p.SignIn) > 0 {
 		out += "; signs in with " + line(p.SignIn)

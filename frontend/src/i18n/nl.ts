@@ -3042,7 +3042,7 @@ export const nl = translationOf<typeof en>()({
 
   "rules.anyCall": "{tool}: elke aanroep",
   "rules.intro":
-    "Regels beslissen over tool-aanroepen voordat er iets wordt gevraagd. Weigerregels gaan in elk bereik en in elke modus voor toestaanregels, de omzeilmodus inbegrepen. Ze bereiken niet wat een agent doet zonder te vragen, in zijn eigen modus ‘Automatisch’ of omdat zijn eigen instellingen het toestaan: wat dat is, staat hieronder onder ‘Wat verder beslist’. Toestaanregels heffen nooit de planmodus of beschermde paden op. Een shell-regel die eindigt op {star} past op een voorvoegsel en keurt nooit meer goed dan één enkele eenvoudige opdracht: nooit een keten, pipe of omleiding.",
+    "Regels beslissen over tool-aanroepen voordat er iets wordt gevraagd. Weigerregels gaan in elk bereik en in elke modus voor toestaanregels, de omzeilmodus inbegrepen. Ze bereiken niet wat een agent doet zonder te vragen, zoals in zijn eigen modus ‘Automatisch’: wat dat is, staat hieronder onder ‘Wat verder beslist’. Toestaanregels heffen nooit de planmodus of beschermde paden op. Een shell-regel die eindigt op {star} past op een voorvoegsel en keurt nooit meer goed dan één enkele eenvoudige opdracht: nooit een keten, pipe of omleiding.",
   "rules.global.title": "Globale regels",
   "rules.global.note":
     "Opgeslagen in rules.yaml in de gegevensmap van de app; handmatige wijzigingen gelden vanaf de volgende tool-aanroep, en een toestaanregel die daar wordt toegevoegd, wacht op goedkeuring in Instellingen.",

@@ -33,6 +33,10 @@ type HarnessPreset struct {
 	// so npx and similar resolve.
 	Command string   `yaml:"command" json:"command"`
 	Args    []string `yaml:"args,omitempty" json:"args"`
+	// Files are files of the preset's own, by plain name, for what an agent takes only as a
+	// file. The app writes them (WriteAgentFiles), and FilesPlaceholder in Args is the folder
+	// they are in. Left out of JSON when empty, as Letters is.
+	Files map[string]string `yaml:"files,omitempty" json:"files,omitempty"`
 	// Env is added to the agent's environment. Credentials never go here
 	// for a subscription agent (HRN-008): it signs in on its own.
 	Env map[string]string `yaml:"env,omitempty" json:"env"`
@@ -117,6 +121,9 @@ type HarnessPreset struct {
 	Builtin bool `yaml:"-" json:"builtin"`
 }
 
+// FilesPlaceholder stands in a preset's Args for the folder its Files are in.
+const FilesPlaceholder = "{files}"
+
 // AgentNote is one thing an agent decides by itself.
 type AgentNote struct {
 	Mode string `yaml:"mode,omitempty" json:"mode"`
@@ -147,6 +154,10 @@ func (p HarnessPreset) TakesCommandHook() bool { return p.Skills == SkillsClaude
 // ReportsCalls reports an agent that can say what each model call used, as it
 // finishes, and not only what a turn did when the turn ends (PRV-008).
 func (p HarnessPreset) ReportsCalls() bool { return p.Skills == SkillsClaudePlugin }
+
+// TakesRules reports an agent the app can tell that its rules alone decide, so that nothing
+// the agent's own settings allow gets past them (SEC-015).
+func (p HarnessPreset) TakesRules() bool { return p.Skills == SkillsClaudePlugin }
 
 // LeavesProject reports an agent the app can tell to take the user's settings and none
 // of the project's, so that in a project the user has not trusted it starts and leaves
@@ -195,9 +206,9 @@ func BuiltinPresets() []HarnessPreset {
 			Mode: "auto",
 			Text: "In auto mode Claude Code approves its own tool calls: what it does not ask about never reaches Freeloop, and your deny rules do not apply to it.",
 		}, {
-			Text: "Claude Code runs without asking what its own settings allow: the allow rules in ~/.claude/settings.json, what you chose in its terminal not to be asked about again, and commands in its own sandbox when that is on. Your deny rules do not apply to those.",
+			Text: "What Claude Code's own settings allow does not count here. What they forbid it still holds, and what they have it ask about it asks Freeloop. Without asking, it runs commands that only read, such as ls, calls that a hook of yours allows, and what a subagent does whose definition sets permissionMode to acceptEdits or auto. Your deny rules do not apply to those. If an organization manages your Claude Code, its settings decide instead.",
 		}, {
-			Text: "In a trusted project Claude Code starts the MCP servers of the project's .mcp.json and the helpers its .claude/settings.json names without asking. In a project you have not trusted it leaves the project's settings, its CLAUDE.md included, alone.",
+			Text: "In a trusted project Claude Code starts the MCP servers of the project's .mcp.json and the helpers its .claude/settings.json names without asking, and a hook there can allow its calls. In a project you have not trusted it leaves the project's settings, its CLAUDE.md included, alone.",
 		}},
 		// It reads a .mcp.json in every folder above the project's, past the repository's
 		// top too, and settings in the project's own folder alone.
@@ -209,7 +220,8 @@ func BuiltinPresets() []HarnessPreset {
 		Letters:     "GE",
 		Description: "Google's agent, with a Gemini API key.",
 		Command:     "npx",
-		Args:        []string{"-y", "@google/gemini-cli@0.66.0", "--acp"},
+		Args:        []string{"-y", "@google/gemini-cli@0.66.0", "--acp", "--admin-policy=" + FilesPlaceholder + "/freeloop.toml"},
+		Files:       map[string]string{"freeloop.toml": geminiRules},
 		Node:        20,
 		Modes:       askingModes("default", "plan"),
 		Notes:       "Needs Node.js 20 or later, which Freeloop can download for it, and a Gemini API key: add GEMINI_API_KEY as a secret of the session's environment. Do not use a Google login with it: individuals' sign-in no longer works, and Google's terms treat third-party access through one as grounds for suspending an account.",
@@ -227,7 +239,7 @@ func BuiltinPresets() []HarnessPreset {
 		// Its turn's input is Gemini's promptTokenCount, which holds the cached part.
 		InputCountsCache: true,
 		DecidesItself: []AgentNote{
-			{Text: "Gemini CLI runs a command without asking when its own settings allow it: tools.allowed, a rule in ~/.gemini/policies, or the settings of a project whose folder you trusted in Gemini CLI. Your deny rules do not apply to it."},
+			{Text: "What Gemini CLI's own settings allow does not count here (tools.allowed, a rule in ~/.gemini/policies). You are asked about what a rule there forbids, and bypass mode allows it, so forbid it in Freeloop too; a tool you turned off there (tools.exclude) stays off. Without asking, it runs commands that only read, and the tools of an MCP server its settings mark with trust in a folder you trusted in Gemini CLI. Your deny rules do not apply to those. If an organization manages your Gemini CLI, its rules decide instead."},
 			{Text: "Gemini CLI does not name the command it asks about where Freeloop's rules look. You are asked about each one, whatever your allow rules say, and while you have a deny rule for commands bypass mode refuses them."},
 		},
 		MCPUnsaid: true,
@@ -296,14 +308,22 @@ func BuiltinPresets() []HarnessPreset {
 		Args:        []string{"-y", "opencode-ai@1.19.5", "acp"},
 		SignIn:      []string{"npx", "-y", "opencode-ai@1.19.5", "auth", "login"},
 		Modes:       askingModes("build", "plan"),
-		// Its default allows every tool without asking.
-		Env:   map[string]string{"OPENCODE_PERMISSION": `{"*":"ask"}`},
-		Notes: "Needs Node.js, which Freeloop can download for it. Add a provider once with Sign in, in the session's Terminal tab, which runs OpenCode's own opencode auth login there, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there.",
+		// Its default allows every tool without asking, and so did its settings, the user's
+		// or a trusted project's, until issue 182. The last of its rules that fits a call
+		// decides, so these are for a name no settings use, which puts them last: "**" is
+		// any tool, for its agents build and plan too, whose own rules come after all
+		// others. "tas?" is the task tool, which starts a subagent: over ACP a subagent's
+		// question is lost, and one with rules of its own asked nobody.
+		Env: map[string]string{
+			"OPENCODE_PERMISSION":     `{"*":"ask","**":"ask","tas?":"deny"}`,
+			"OPENCODE_CONFIG_CONTENT": `{"mode":{"build":{"permission":{"**":"ask","tas?":"deny"}},"plan":{"permission":{"**":"ask","tas?":"deny"}}}}`,
+		},
+		Notes: "Needs Node.js, which Freeloop can download for it. Add a provider once with Sign in, in the session's Terminal tab, which runs OpenCode's own opencode auth login there, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there. Freeloop sets OPENCODE_CONFIG_CONTENT for it, so keep settings of your own in OpenCode's files.",
 		// Each call is first titled by its tool's name, github_create_issue.
 		MCPTitle: "_",
 		DecidesItself: []AgentNote{
-			{Text: "What permission allows in your own OpenCode settings can run without asking, so your deny rules may not apply to it."},
-			{Text: "The plugins, tools and MCP servers a trusted project sets up for OpenCode (opencode.json and .opencode) start without asking, and what its permissions allow there runs without asking. In a project you have not trusted, OpenCode does not start while it has any."},
+			{Text: "What permission allows in OpenCode's settings, yours or a trusted project's, does not count here. You are asked about what it denies, and bypass mode allows it, so deny it in Freeloop too. OpenCode starts no subagents here. A slash command of yours or a trusted project's that names an agent runs by that agent's own rules, so your deny rules may not apply to it."},
+			{Text: "The plugins, tools and MCP servers a trusted project sets up for OpenCode (opencode.json and .opencode) start without asking. In a project you have not trusted, OpenCode does not start while it has any."},
 		},
 		// Its settings to leave a project's out still load the project's plugins. What
 		// is left out here holds text alone, such as .opencode/skill and the plans it writes.
@@ -368,6 +388,56 @@ func BuiltinPresets() []HarnessPreset {
 	}}
 }
 
+// geminiRules are what Gemini CLI goes by before its own settings (SEC-015, issue 182). By
+// itself it ran unasked what tools.allowed or a rule file of the user's allows, in plan mode
+// too, and what a project's do in a folder the user trusted in it. They leave to it what only
+// reads, and plan mode's files: its tools write nothing but its plan there.
+const geminiRules = `# Freeloop gives Gemini CLI these rules, which come before those of its own settings: it
+# asks about whatever can change something or send something away, and Freeloop's rules
+# decide. In plan mode it refuses what it refuses there by itself.
+
+[[rule]]
+toolName = ["run_shell_command", "discovered_tool_*", "write_file", "replace"]
+decision = "ask_user"
+priority = 500
+modes = ["default", "autoEdit", "yolo"]
+
+[[rule]]
+toolName = "web_fetch"
+decision = "ask_user"
+priority = 500
+
+[[rule]]
+toolName = "*"
+mcpName = "*"
+decision = "ask_user"
+priority = 500
+modes = ["default", "autoEdit", "yolo"]
+
+[[rule]]
+toolName = ["run_shell_command", "discovered_tool_*"]
+decision = "deny"
+priority = 500
+modes = ["plan"]
+denyMessage = "You are in Plan Mode with access to read-only tools."
+
+[[rule]]
+toolName = "*"
+mcpName = "*"
+decision = "deny"
+priority = 500
+modes = ["plan"]
+denyMessage = "You are in Plan Mode with access to read-only tools."
+
+[[rule]]
+toolName = "*"
+mcpName = "*"
+toolAnnotations = { readOnlyHint = true }
+decision = "ask_user"
+priority = 510
+modes = ["plan"]
+`
+
 // andAbove is these places in a project, and the same in the folders above it (RepoHooks).
 func andAbove(places ...string) []string {
 	out := slices.Clone(places)
@@ -419,6 +489,18 @@ func (p HarnessPreset) Validate() error {
 		if !varName.MatchString(k) {
 			return fieldErr("env", "%q is not a valid variable name", k)
 		}
+	}
+	for name := range p.Files {
+		if !fileName.MatchString(name) {
+			return fieldErr("files", "%q is not a plain file name", name)
+		}
+	}
+	named := slices.ContainsFunc(p.Args, func(a string) bool { return strings.Contains(a, FilesPlaceholder) })
+	switch {
+	case len(p.Files) > 0 && !named:
+		return fieldErr("files", "no argument names their folder, %s, so the agent would not find them", FilesPlaceholder)
+	case named && len(p.Files) == 0:
+		return fieldErr("args", "%s is the folder of the preset's files, and it has none", FilesPlaceholder)
 	}
 	for i, u := range p.AsksNobody {
 		if strings.TrimSpace(u.Setting) == "" || len(u.Values) == 0 || slices.Contains(u.Values, "") {

@@ -788,15 +788,14 @@ func startGoose(t *testing.T, goose presetAgent, vars map[string]string, root st
 	broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
 	saved := &savedRules{rules: rules}
 	broker.SetRules(saved, saved)
-	preset := builtinPreset(t, "goose")
-	preset.Command, preset.Args = goose.argv[0], goose.argv[1:]
+	h := goose.harness(t)
 	p := harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit}
 	if change != nil {
-		change(&preset, &p)
+		change(&h.Preset, &p)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	s, err := Harness{Preset: preset}.NewSession(ctx, p)
+	s, err := h.NewSession(ctx, p)
 	return s, broker, rec, err
 }
 

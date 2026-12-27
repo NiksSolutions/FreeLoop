@@ -225,13 +225,7 @@ func startAgent(t *testing.T, agent presetAgent, vars map[string]string, home, r
 	broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
-	preset := builtinPreset(t, agent.id)
-	preset.Command, preset.Args = agent.argv[0], agent.argv[1:]
-	h := Harness{Preset: preset}
-	if agent.id != "goose" {
-		h.StartDir = environment.Canonical(t.TempDir())
-	}
-	s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: permission.ModeAsk, Emit: rec.emit, Trusted: func() bool { return trusted }, SkillPlugin: skills,
+	s, err := agent.harness(t).NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: permission.ModeAsk, Emit: rec.emit, Trusted: func() bool { return trusted }, SkillPlugin: skills,
 		Folders: func() []harness.Folder { return added }})
 	if err != nil {
 		return nil, rec, err

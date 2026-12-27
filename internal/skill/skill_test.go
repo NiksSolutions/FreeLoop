@@ -86,3 +86,36 @@ func TestSplitNeedsFrontmatter(t *testing.T) {
 		t.Errorf("CRLF and BOM: %q %q %v", f, b, err)
 	}
 }
+
+// SEC-015, issue 182: an agent that reads skills by itself would run what a skill's
+// allowed-tools name, or its hooks approve, without asking. The copy it is handed has
+// neither, however they are spelled, and is otherwise what the user has. One that cannot be
+// told to be free of them is not handed over.
+func TestWithoutGrants(t *testing.T) {
+	const rest = "\nDo it.\n\n---\nallowed-tools: text of the skill\n"
+	for _, c := range []struct{ name, front, want string }{
+		{"plain", "name: a\ndescription: \"A: b\"  # mine\n", "name: a\ndescription: \"A: b\"  # mine\n"},
+		{"a list", "name: a\nallowed-tools:\n  - Bash(git *)\n  - Read\ndescription: d\n", "name: a\ndescription: d\n"},
+		{"in one line", "allowed-tools: Bash(git *), Read\nname: a\ndescription: d\nmetadata:\n  allowed-tools: \"1.0\"\n", "name: a\ndescription: d\nmetadata:\n    allowed-tools: \"1.0\"\n"},
+		{"hooks", "name: a\ndescription: |\n  two\n  lines\nhooks:\n  PreToolUse:\n    - matcher: Bash\n", "name: a\ndescription: |\n    two\n    lines\n"},
+		{"in another spelling", "name: a\ndescription: d\nAllowed_Tools: Bash\nallowedTools: Bash\n\"allowed-tools\": Bash\n", "name: a\ndescription: d\n"},
+		{"behind an alias", "name: a\ndescription: d\nmetadata: {k: &k allowed-tools}\n*k : Bash\n", ""},
+		{"merged in", "name: a\ndescription: d\nmetadata: &m {allowed-tools: Bash}\n<<: *m\n", ""},
+		{"broken", "name: [a\n", ""},
+	} {
+		got, err := WithoutGrants([]byte("---\n" + c.front + "---\n" + rest))
+		if c.want == "" {
+			if err == nil {
+				t.Errorf("%s: want an error, got\n%s", c.name, got)
+			}
+			continue
+		}
+		if want := "---\n" + c.want + "---\n" + rest; err != nil || string(got) != want {
+			t.Errorf("%s: %v\n%s\nwant\n%s", c.name, err, got, want)
+		}
+	}
+	// With Windows' line ends the header is found as well.
+	if got, err := WithoutGrants([]byte("---\r\nname: a\r\nallowed-tools: Bash\r\n---\r\nDo it.\r\n")); err != nil || strings.Contains(string(got), "Bash") || !strings.Contains(string(got), "Do it.") {
+		t.Errorf("with CRLF: %v\n%s", err, got)
+	}
+}

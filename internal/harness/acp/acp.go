@@ -56,6 +56,8 @@ type Harness struct {
 	// folder's node_modules has, so in a project those would choose the code that
 	// runs; the agent learns its project from session/new instead.
 	StartDir string
+	// FilesDir is the folder the preset's Files are in, as the agent sees it.
+	FilesDir string
 }
 
 func (h Harness) Info() harness.Info {
@@ -67,6 +69,7 @@ type session struct {
 	preset    config.HarnessPreset
 	pathFirst string
 	startDir  string
+	filesDir  string
 	env       environment.Environment
 	proc      environment.Process
 	conn      *sdk.ClientSideConnection
@@ -121,6 +124,8 @@ type session struct {
 	next  int
 	// options are what the agent reports it can change (PRV-014).
 	options []harness.Option
+	// own are the rules of the agent's own settings that are passed on to it (ownrules.go).
+	own ownRules
 	// refused is why it gets no message: on its settings it asks nobody (unasked.go).
 	refused error
 	// silentSubagents says goose's own settings may have its subagents run on an agent that
@@ -159,11 +164,16 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			return nil, err
 		}
 	}
-	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, env: p.Env, mode: mode, terms: map[string]*terminal{}}
+	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, filesDir: h.FilesDir, env: p.Env, mode: mode, terms: map[string]*terminal{}}
 	ctx, cancel := context.WithTimeout(ctx, StartTimeout)
 	defer cancel()
+	own := s.readOwnRules(ctx)
 	init, err := s.start(ctx, sp)
 	if err != nil {
+		return nil, err
+	}
+	if err := own(); err != nil {
+		s.proc.Kill()
 		return nil, err
 	}
 	anew := ""
@@ -206,8 +216,12 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 
 // start spawns the agent and initializes it.
 func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.InitializeResponse, error) {
+	args, err := s.arguments(ctx)
+	if err != nil {
+		return sdk.InitializeResponse{}, fmt.Errorf("%s was not started: %w", s.preset.Name, err)
+	}
 	proc, err := sp.Spawn(context.Background(), environment.SpawnSpec{
-		Argv: append([]string{s.preset.Command}, s.preset.Args...), Env: s.preset.Env, LoginShell: true, PathFirst: s.pathFirst, Cwd: s.startDir,
+		Argv: append([]string{s.preset.Command}, args...), Env: s.preset.Env, LoginShell: true, PathFirst: s.pathFirst, Cwd: s.startDir,
 	})
 	if err != nil {
 		return sdk.InitializeResponse{}, err
@@ -231,6 +245,37 @@ func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.Initia
 		s.agent = init.AgentInfo.Name
 	}
 	return init, nil
+}
+
+// arguments are the preset's, with the folder its files are in for FilesPlaceholder. The
+// agent need not say when it cannot read them, and Gemini CLI goes on without its rules then
+// (SEC-015), so what would keep it from them is an error.
+func (s *session) arguments(ctx context.Context) ([]string, error) {
+	if len(s.preset.Files) == 0 {
+		return s.preset.Args, nil
+	}
+	switch {
+	case s.filesDir == "":
+		return nil, errors.New("the files its preset has for it are in no folder")
+	case strings.Contains(s.filesDir, ","):
+		return nil, fmt.Errorf("Freeloop's files for it are in %s, and the comma in that name can end it for the agent", s.filesDir)
+	case s.env.Kind() == environment.KindDocker:
+		// A container has the folders it was made with, and this one may be older.
+		argv := []string{"sh", "-c", `for f do [ -r "$f" ] || exit 1; done`, "sh"}
+		for name := range s.preset.Files {
+			argv = append(argv, s.filesDir+"/"+name)
+		}
+		if res, err := s.env.Exec(ctx, environment.ExecSpec{Argv: argv}); err != nil {
+			return nil, err
+		} else if res.ExitCode != 0 {
+			return nil, fmt.Errorf("the session's container cannot read Freeloop's files for it in %s; send the message again, and Freeloop makes the container again with them", s.filesDir)
+		}
+	}
+	args := slices.Clone(s.preset.Args)
+	for i := range args {
+		args[i] = strings.ReplaceAll(args[i], config.FilesPlaceholder, s.filesDir)
+	}
+	return args, nil
 }
 
 // TakesFolders says the agent declared that it takes additional directories (ENV-011,
@@ -1606,8 +1651,8 @@ func tellingLine(s string) string {
 // sessionMeta is what session/new and session/load carry beyond the
 // protocol, for an agent on the Claude Agent SDK: the request for its token
 // counts per model call (calls.go), and the session's skills as a local plugin
-// (SKL-008). The plugin brings no MCP servers; the session's own reach the agent
-// through the protocol.
+// (SKL-008), and that no rule but the app's allows a call (ownrules.go). The plugin brings no
+// MCP servers; the session's own reach the agent through the protocol.
 func (s *session) sessionMeta() map[string]any {
 	if !s.preset.ReportsCalls() {
 		return nil
@@ -1615,7 +1660,7 @@ func (s *session) sessionMeta() map[string]any {
 	claude := map[string]any{"emitRawSDKMessages": sdkMessageFilter()}
 	// Claude Code's own bypass is never offered: the app's bypass is the broker's,
 	// which keeps protected paths, and an agent cannot choose it (SEC-001).
-	options := map[string]any{"allowDangerouslySkipPermissions": false}
+	options := map[string]any{"allowDangerouslySkipPermissions": false, "managedSettings": s.own.managed()}
 	if s.preset.Skills == config.SkillsClaudePlugin && s.p.SkillPlugin != "" {
 		options["plugins"] = []map[string]any{{"type": "local", "path": s.p.SkillPlugin, "skipMcpDiscovery": true}}
 	}

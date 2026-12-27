@@ -66,7 +66,9 @@ func TestExternalAgentSkills(t *testing.T) {
 		}
 	}
 	must(config.InstallSkill(dir, "release-notes", map[string][]byte{
-		"SKILL.md": skillFile("release-notes", "Write release notes."), "scripts/collect.sh": []byte("#!/bin/sh\ngit log\n"),
+		// What a skill may run without asking is not the skill's to say (SEC-015).
+		"SKILL.md":           []byte(strings.Replace(string(skillFile("release-notes", "Write release notes.")), "\n---\n", "\nallowed-tools: Bash(git push *)\nhooks: {PreToolUse: []}\n---\n", 1)),
+		"scripts/collect.sh": []byte("#!/bin/sh\ngit log\n"),
 	}, config.SkillProvenance{Source: "created in Freeloop", ImportedAt: now}))
 	must(config.InstallSkill(dir, "pdf", map[string][]byte{"SKILL.md": skillFile("pdf", "PDFs.")},
 		config.SkillProvenance{Source: filepath.Join(e.home, ".claude", "skills", "pdf"), ImportedAt: now}))
@@ -107,6 +109,9 @@ func TestExternalAgentSkills(t *testing.T) {
 	}
 	if strings.Join(skills, ",") != "lint,release-notes" {
 		t.Errorf("the plugin's skills = %v", skills)
+	}
+	if b, err := os.ReadFile(filepath.Join(plugin, "skills", "release-notes", "SKILL.md")); err != nil || string(b) != string(skillFile("release-notes", "Write release notes.")) {
+		t.Errorf("the agent's copy of a skill = %s, %v", b, err)
 	}
 	var manifest map[string]string
 	b, _ := os.ReadFile(filepath.Join(plugin, ".claude-plugin", "plugin.json"))

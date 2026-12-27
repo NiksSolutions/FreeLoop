@@ -12,7 +12,7 @@ import (
 func TestPresetsCarryNoCredentials(t *testing.T) {
 	secretish := regexp.MustCompile(`(?i)(token|secret|password|cookie|oauth|session|bearer|sk-|ghp_|api[_-]?key)`)
 	// What a preset may set: switches, not secrets. Each is checked by name.
-	allowed := map[string]bool{"NO_BROWSER": true, "DEFAULT_AUTH_REQUEST": true, "OPENCODE_PERMISSION": true, "COPILOT_ALLOW_ALL": true, "GOOSE_MODE": true}
+	allowed := map[string]bool{"NO_BROWSER": true, "DEFAULT_AUTH_REQUEST": true, "OPENCODE_PERMISSION": true, "OPENCODE_CONFIG_CONTENT": true, "COPILOT_ALLOW_ALL": true, "GOOSE_MODE": true}
 	for _, p := range BuiltinPresets() {
 		for _, a := range append([]string{p.Command}, p.Args...) {
 			if secretish.MatchString(a) {

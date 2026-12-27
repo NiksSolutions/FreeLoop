@@ -2,8 +2,11 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +18,7 @@ import (
 func TestRegistrySourceLeavesOtherFingerprints(t *testing.T) {
 	p := HarnessPreset{ID: "mine", Name: "Mine", Command: "mine"}
 	b, _ := json.Marshal(p)
-	for _, field := range []string{"registry", "repoRuns", "asksNobody"} {
+	for _, field := range []string{"registry", "repoRuns", "asksNobody", "files"} {
 		if strings.Contains(string(b), field) {
 			t.Errorf("a preset without %s carries it: %s", field, b)
 		}
@@ -56,6 +59,73 @@ func TestASettingOnWhichAnAgentAsksNobodyNamesItsValues(t *testing.T) {
 	}
 }
 
+// SEC-015, issue 182: a preset's files are what its agent is started with, so they are part of
+// what the user approves, and one that could not reach the agent is a mistake to be told of:
+// an agent may go on without a file that is not there, as Gemini CLI does without its rules.
+func TestAPresetsFiles(t *testing.T) {
+	good := HarnessPreset{ID: "mine", Name: "Mine", Command: "mine", Args: []string{"--rules={files}/rules.toml"}, Files: map[string]string{"rules.toml": "a"}}
+	changed := good
+	changed.Files = map[string]string{"rules.toml": "b"}
+	if good.Fingerprint() == changed.Fingerprint() {
+		t.Error("a file's text is not part of what is approved")
+	}
+	for name, c := range map[string]struct {
+		change func(*HarnessPreset)
+		field  string
+	}{
+		"complete":            {func(*HarnessPreset) {}, ""},
+		"none":                {func(p *HarnessPreset) { p.Args, p.Files = []string{"acp"}, nil }, ""},
+		"in a folder":         {func(p *HarnessPreset) { p.Files = map[string]string{"a/rules.toml": ""} }, "files"},
+		"in a Windows folder": {func(p *HarnessPreset) { p.Files = map[string]string{`a\rules.toml`: ""} }, "files"},
+		"above":               {func(p *HarnessPreset) { p.Files = map[string]string{"..": ""} }, "files"},
+		"no argument":         {func(p *HarnessPreset) { p.Args = []string{"acp"} }, "files"},
+		"no file":             {func(p *HarnessPreset) { p.Files = nil }, "args"},
+	} {
+		p := good
+		c.change(&p)
+		err := p.Validate()
+		var fe fieldError
+		if errors.As(err, &fe); fe.field != c.field || (err == nil) != (c.field == "") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// The files are where the agent reads them, and nothing else is there: not what an earlier
+// version of the preset had. They can be read by whoever a container runs as.
+func TestAPresetsFilesAreWrittenForItsAgent(t *testing.T) {
+	dir := t.TempDir()
+	p := HarnessPreset{ID: "mine", Files: map[string]string{"a.toml": "one", "b.toml": "two"}}
+	folder, err := WriteAgentFiles(dir, p)
+	if err != nil || folder != AgentFilesFolder(dir, p) || !strings.HasPrefix(folder, dir) {
+		t.Fatalf("written to %q, %v", folder, err)
+	}
+	before, _ := os.Stat(filepath.Join(folder, "a.toml"))
+	p.Files = map[string]string{"a.toml": "one", "c.toml": "three"}
+	if again, err := WriteAgentFiles(dir, p); err != nil || again != folder {
+		t.Fatalf("written to %q, %v", again, err)
+	}
+	got := map[string]string{}
+	entries, _ := os.ReadDir(folder)
+	for _, e := range entries {
+		b, _ := os.ReadFile(filepath.Join(folder, e.Name()))
+		got[e.Name()] = string(b)
+		if fi, err := e.Info(); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o644 {
+			t.Errorf("%s: %v, %v", e.Name(), fi.Mode(), err)
+		}
+	}
+	if !maps.Equal(got, p.Files) {
+		t.Errorf("the folder holds %v", got)
+	}
+	// One that is right is left alone: another session's agent may be reading it.
+	if after, _ := os.Stat(filepath.Join(folder, "a.toml")); !os.SameFile(before, after) {
+		t.Error("a file that was right was replaced")
+	}
+	if none, err := WriteAgentFiles(dir, HarnessPreset{ID: "other"}); none != "" || err != nil {
+		t.Errorf("a preset without files: %q, %v", none, err)
+	}
+}
+
 // goose runs these with their questions turned off, or they have none (issue 179).
 func TestGoosesProvidersThatAskNobody(t *testing.T) {
 	presets := BuiltinPresets()
@@ -71,7 +141,7 @@ func TestGoosesProvidersThatAskNobody(t *testing.T) {
 }
 
 // SEC-018: what an agent does without asking never reaches the rules, and each one that comes
-// with the app does something so. The policy page says what (issue 182).
+// with the app does something so, whatever is said to it (issue 182). The policy page says what.
 func TestEveryAgentSaysWhatItDecidesItself(t *testing.T) {
 	for _, p := range BuiltinPresets() {
 		if len(p.DecidesItself) == 0 {

@@ -79,7 +79,8 @@ type ExecSpec struct {
 	// In a sandboxed environment (ENV-009): Network replaces its reach for the
 	// user's own commands; ReadOnly also keeps the project from being written;
 	// OutsideSandbox runs the command unconfined, once the user has approved
-	// that.
+	// that, or for the app's own reading of an external agent's settings, which
+	// the agent reads outside it too.
 	Network        Network
 	ReadOnly       bool
 	OutsideSandbox bool

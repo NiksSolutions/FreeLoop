@@ -3051,7 +3051,7 @@ export const de = translationOf<typeof en>()({
 
   "rules.anyCall": "{tool}: jeder Aufruf",
   "rules.intro":
-    "Regeln entscheiden über Werkzeugaufrufe vor einer Rückfrage. Verbotsregeln haben in jedem Geltungsbereich und in jedem Modus Vorrang vor Erlaubnisregeln, den Umgehungsmodus eingeschlossen. Was ein Agent ohne Rückfrage tut, erreichen die Regeln nicht, ob in seinem eigenen Modus „Automatisch“ oder weil seine eigenen Einstellungen es erlauben. Was das ist, steht unten unter „Was sonst entscheidet“. Erlaubnisregeln heben nie den Planmodus oder geschützte Pfade auf. Eine Shell-Regel, die auf {star} endet, passt auf ein Präfix und erlaubt immer nur einen einzelnen einfachen Befehl, nie eine Kette, eine Pipe oder eine Umleitung.",
+    "Regeln entscheiden über Werkzeugaufrufe vor einer Rückfrage. Verbotsregeln haben in jedem Geltungsbereich und in jedem Modus Vorrang vor Erlaubnisregeln, den Umgehungsmodus eingeschlossen. Was ein Agent ohne Rückfrage tut, etwa in seinem eigenen Modus „Automatisch“, erreichen die Regeln nicht. Was das ist, steht unten unter „Was sonst entscheidet“. Erlaubnisregeln heben nie den Planmodus oder geschützte Pfade auf. Eine Shell-Regel, die auf {star} endet, passt auf ein Präfix und erlaubt immer nur einen einzelnen einfachen Befehl, nie eine Kette, eine Pipe oder eine Umleitung.",
   "rules.global.title": "Globale Regeln",
   "rules.global.note":
     "Gespeichert in rules.yaml im Datenordner der App; Änderungen von Hand gelten ab dem nächsten Werkzeugaufruf, und eine dort hinzugefügte Erlaubnisregel wartet auf Freigabe in den Einstellungen.",

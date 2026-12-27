@@ -44,8 +44,7 @@ func TestPresetsNameTheirMCPTools(t *testing.T) {
 				t.Skip(err)
 			}
 			t.Parallel()
-			preset := builtinPreset(t, c.id)
-			preset.Command, preset.Args = c.argv[0], c.argv[1:]
+			h := c.harness(t)
 			// run has the model call the tool once, and allows what the user is asked.
 			run := func(name string, mode permission.Mode, readOnly bool, rules ...permission.Rule) (asked []permission.Request, ran bool, call string) {
 				home := environment.Canonical(t.TempDir())
@@ -88,10 +87,6 @@ func TestPresetsNameTheirMCPTools(t *testing.T) {
 				broker.SetRules(saved, saved)
 				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 				defer cancel()
-				h := Harness{Preset: preset}
-				if c.id != "goose" {
-					h.StartDir = environment.Canonical(t.TempDir())
-				}
 				s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: mode, Emit: rec.emit,
 					MCPServers: []harness.MCPServerSpec{{Name: "github", Transport: "http", URL: servers.URL}}})
 				if err != nil {
@@ -139,7 +134,7 @@ func TestPresetsNameTheirMCPTools(t *testing.T) {
 
 			// One that does not say whose tool it asks about is held back by any deny
 			// rule for an MCP tool.
-			says := !preset.MCPUnsaid
+			says := !h.Preset.MCPUnsaid
 			asked, ran, call := run("allowed", permission.ModeAsk, false)
 			if !ran || len(asked) != 1 {
 				t.Fatalf("allowed: ran %v, asked %+v", ran, asked)

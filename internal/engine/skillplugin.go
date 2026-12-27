@@ -17,7 +17,9 @@ import (
 // Skills for external agents (SKL-008, OQ-006). An agent whose preset says
 // it takes a Claude Code plugin gets one per session: a folder in the app's
 // data folder (session-skills/<id>/) with a plugin manifest and a copy of
-// each skill enabled for the session, passed in session/new. Nothing is
+// each skill enabled for the session, passed in session/new, less the
+// allowed-tools and hooks of its SKILL.md, which the agent would go by without
+// asking. Nothing is
 // written where the agent keeps its own configuration (~/.claude, the
 // project's .claude/). Skills Claude Code finds by itself are left out: a
 // project's .claude/skills, and store skills imported from ~/.claude/skills.
@@ -138,6 +140,13 @@ func copySkillTree(fs skill.FS, dir, abs, root, prefix string, files map[string]
 		b, err := fs.ReadFile(src)
 		if err != nil {
 			return err
+		}
+		// What the skill would have the agent do unasked is left out (SEC-015). The name's
+		// case does not matter to a Mac or to Windows.
+		if abs == root && strings.EqualFold(de.Name, skill.FileName) {
+			if b, err = skill.WithoutGrants(b); err != nil {
+				return fmt.Errorf("%s: %w", src, err)
+			}
 		}
 		*size += len(b)
 		files[dst] = b

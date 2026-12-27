@@ -41,7 +41,7 @@ func (h Harness) Browse(ctx context.Context, env environment.Environment, truste
 		}
 	}
 	p := harness.Params{Trusted: func() bool { return trusted }}
-	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, env: env, browsing: true, terms: map[string]*terminal{}}
+	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, filesDir: h.FilesDir, env: env, browsing: true, terms: map[string]*terminal{}}
 	ctx, cancel := context.WithTimeout(ctx, StartTimeout)
 	defer cancel()
 	if _, err := s.start(ctx, sp); err != nil {

@@ -65,9 +65,10 @@ type DockerOptions struct {
 	Health string
 	Guard  Guard
 	// Folders names the folders added to the session (ENV-011), which Mounts
-	// carries. The container keeps it as a label, and Start makes again one that was
-	// made with other folders and is not running, since a container keeps its mounts
-	// for life. "" for none, as for a container made before folders were added.
+	// carries, and the one of its agent's files (HarnessPreset.Files), which
+	// ReadOnlyMounts does. The container keeps it as a label, and Start makes again one
+	// that was made with other folders and is not running, since a container keeps its
+	// mounts for life. "" for none, as for a container made before folders were added.
 	Folders string
 }
 
@@ -211,6 +212,9 @@ func (d *Docker) FS() FileSystem              { return d.host.FS() }
 func (d *Docker) Container() string           { return d.opts.Container }
 func (d *Docker) cli(args ...string) []string { return append([]string{d.docker}, args...) }
 
+// Inside is where a mounted path of this computer is in the container.
+func (d *Docker) Inside(p string) string { return containerPath(runtime.GOOS, p) }
+
 // run runs the docker CLI on the host.
 func (d *Docker) run(ctx context.Context, timeout time.Duration, env map[string]string, args ...string) (ExecResult, error) {
 	res, err := d.host.Exec(ctx, ExecSpec{Argv: d.cli(args...), Env: env, Timeout: timeout, MaxOutput: 64 << 10})
@@ -245,13 +249,13 @@ func (d *Docker) State(ctx context.Context) string {
 func (d *Docker) Start(ctx context.Context) (string, error) {
 	var did []string
 	state := d.State(ctx)
-	// The session's folders changed since the container was made (ENV-011).
+	// The folders it needs changed since the container was made (ENV-011).
 	if remake(state, d.folders(ctx), d.opts.Folders) {
 		if err := d.Remove(ctx); err != nil {
 			return "", err
 		}
 		state = ""
-		did = append(did, "made the container again for the session's folders")
+		did = append(did, "made the container again for the folders it needs now")
 	}
 	switch state {
 	case "running":

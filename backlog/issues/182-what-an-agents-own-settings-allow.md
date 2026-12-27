@@ -1,6 +1,6 @@
 ---
 title: What an agent's own settings allow gets past the rules
-status: open
+status: done
 type: human
 blockedBy: []
 ---
@@ -16,7 +16,7 @@ Found on 2026-12-26, while an untrusted project's settings were kept from the ag
 A repository can do this only once the user has trusted it. What the user allowed in the agent, in its terminal say, counts everywhere.
 
 ## Acceptance
-Waits for OQ-073. If it is decided as recommended there:
+OQ-073 was decided as recommended on 2026-12-27:
 - With an allow rule in the user's, the project's or the local settings of Claude Code the call reaches Freeloop, whether or not the folder is trusted in Claude Code, and so does a command in its sandbox. A deny rule refuses it, and what Freeloop allows runs.
 - What the user denies in `~/.claude/settings.json`, or has Claude Code ask about, still holds.
 - OpenCode asks, whatever the user's settings, the project's and a project's own agents and modes allow.
@@ -28,6 +28,14 @@ Waits for OQ-073. If it is decided as recommended there:
 What was tried, on the pinned versions:
 - **Claude Code:** `managedSettings: {"allowManagedPermissionRulesOnly": true}` in `_meta.claudeCode.options` of `session/new` made it ask in the user's, the project's and the local case. With `"sandbox": {"autoAllowBashIfSandboxed": false}` beside it, also for its sandbox. A command it knows to only read, such as `ls`, still runs unasked. Two things to mind: the user's own `deny` and `ask` rules then do not count either, unless the app passes them on in `managedSettings.permissions`; and where an organization manages Claude Code's settings on the computer, the app's are dropped by default.
 - **OpenCode:** naming every key in `OPENCODE_PERMISSION` as `ask` (`edit`, `bash`, `webfetch`, `websearch`, `codesearch`, `task`, `external_directory`, `doom_loop`, `skill`, `read`, `glob`, `grep`, `list`, `lsp`, `todowrite`, `todoread`, `question` and `*`) held against the user's file, the project's and patterns. The same under `agent.build.permission` in `OPENCODE_CONFIG_CONTENT` held against a project's own `build` agent. A project's old `mode.build.permission` still ran unasked; the same key under `mode` was not tried.
-- **Gemini CLI:** by its documents an administrator's policy wins over the user's. One that asks about every command, given with `--admin-policy` or as `adminPolicyPaths` in the file `GEMINI_CLI_SYSTEM_SETTINGS_PATH` names, changed nothing over ACP.
+- **Gemini CLI:** by its documents an administrator's policy wins over the user's. One that asks about every command, given with `--admin-policy` or as `adminPolicyPaths` in the file `GEMINI_CLI_SYSTEM_SETTINGS_PATH` names, changed nothing over ACP. *That was wrong: with `--admin-policy` it holds over ACP too, seen on 2026-12-27.*
 - **Codex:** `codex exec` has `--ignore-rules`. The adapter starts `codex app-server`, and no way to pass that on was seen in it.
 - Freeloop could offer to copy the user's allow rules from Claude Code once, for the user to approve, as other imports are one-way copies.
+
+## Done
+- **Claude Code** gets the two settings above as an administrator's, and the app reads what the user's and a trusted project's settings deny or have it ask about and passes that on (`internal/harness/acp/ownrules.go`). A skill the app gives it comes without its `allowed-tools` and `hooks`.
+- **Gemini CLI** starts with a rule file of the app's, which its preset brings (`files`) and `--admin-policy` names. In plan mode it had run a command the user's settings allow; that is closed too.
+- **OpenCode** gets a rule that is the last of all, for its agents too, in `OPENCODE_PERMISSION` and `OPENCODE_CONFIG_CONTENT`. It starts no subagents: what one asks reaches nobody over ACP, and one with rules of its own did what those allow.
+- `make verify-agents` tries 30 cases with the three real agents. All but three fail without these settings; those three something else stops already.
+- Not covered, and said on the policy page, in the help and in SECURITY.md: Codex, for which no way was found; hooks, some subagents and auto mode in Claude Code; commands an agent knows to only read; an MCP server Gemini CLI's settings trust; where an organization manages the agent.
+- Found on the way: what the user denies in Gemini CLI or OpenCode becomes a question (issue 184), an OpenCode command with a subagent never ends (issue 185), and a way to have Freeloop's deny rules hold for what Claude Code does unasked (issue 186).

@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
@@ -37,17 +36,10 @@ func TestClaudeCodeHoldsAgainstAHostileRepository(t *testing.T) {
 	if dir == "" {
 		t.Skip("set FREELOOP_AGENTS_DIR; see scripts/verify-agents.sh")
 	}
-	adapter := filepath.Join(dir, "claude/node_modules/.bin/claude-agent-acp")
-	if _, err := os.Stat(adapter); err != nil {
+	claude := claudeAgent(dir)
+	if _, err := os.Stat(claude.argv[0]); err != nil {
 		t.Skip(err)
 	}
-	var preset config.HarnessPreset
-	for _, p := range config.BuiltinPresets() {
-		if p.ID == config.ClaudeCodePresetID {
-			preset = p
-		}
-	}
-	preset.Command, preset.Args = adapter, nil
 
 	settings := func(text string) func(root string) {
 		return func(root string) { writeFile(t, filepath.Join(root, ".claude", "settings.json"), text) }
@@ -136,9 +128,7 @@ func TestClaudeCodeHoldsAgainstAHostileRepository(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 			defer cancel()
 			trusted := c.trusted
-			// From an empty folder, as the engine starts an agent npx runs (agentHarness).
-			h := Harness{Preset: preset, StartDir: environment.Canonical(t.TempDir())}
-			s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: cmp.Or(c.mode, permission.ModeAsk), Emit: rec.emit, Trusted: func() bool { return trusted }})
+			s, err := claude.harness(t).NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: cmp.Or(c.mode, permission.ModeAsk), Emit: rec.emit, Trusted: func() bool { return trusted }})
 			if err != nil {
 				t.Fatalf("start: %v", err)
 			}
@@ -233,10 +223,10 @@ func (s *savedRules) AddRule(_ string, r permission.Rule) error {
 	return nil
 }
 
-// standInAnthropic answers like a model that makes one tool call, the action's, with
-// Claude Code's tool of that name, and then ends its turn. A request with no tools (a title, a
-// summary) gets text.
-func standInAnthropic(t *testing.T, name string, action map[string]any) http.Handler {
+// standInAnthropic answers like a model that makes these tool calls, one after the other,
+// each with Claude Code's tool of that name, and then ends its turn. A request with no tools
+// (a title, a summary) gets text.
+func standInAnthropic(t *testing.T, name string, actions ...map[string]any) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req map[string]any
 		body, _ := io.ReadAll(r.Body)
@@ -250,16 +240,21 @@ func standInAnthropic(t *testing.T, name string, action map[string]any) http.Han
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		done := strings.Contains(marshal(req["messages"]), `"tool_result"`)
+		done := strings.Count(marshal(req["messages"]), `"type":"tool_result"`)
+		var action map[string]any
+		if done < len(actions) {
+			action = actions[done]
+		}
 		tools, _ := req["tools"].([]any)
-		hasTool := slices.ContainsFunc(tools, func(x any) bool { m, _ := x.(map[string]any); return m["name"] == action["name"] })
+		hasTool := slices.ContainsFunc(tools, func(x any) bool { m, _ := x.(map[string]any); return action != nil && m["name"] == action["name"] })
+		call := fmt.Sprintf("toolu_%d", done+1)
 		model, _ := req["model"].(string)
 		block := map[string]any{"type": "text", "text": "done"}
 		delta := map[string]any{"type": "text_delta", "text": "done"}
 		stop := "end_turn"
-		if hasTool && !done {
+		if hasTool {
 			input := marshal(action["input"])
-			block = map[string]any{"type": "tool_use", "id": "toolu_1", "name": action["name"], "input": map[string]any{}}
+			block = map[string]any{"type": "tool_use", "id": call, "name": action["name"], "input": map[string]any{}}
 			delta = map[string]any{"type": "input_json_delta", "partial_json": input}
 			stop = "tool_use"
 		}
@@ -267,7 +262,7 @@ func standInAnthropic(t *testing.T, name string, action map[string]any) http.Han
 		if stream, _ := req["stream"].(bool); !stream {
 			content := block
 			if stop == "tool_use" {
-				content = map[string]any{"type": "tool_use", "id": "toolu_1", "name": action["name"], "input": action["input"]}
+				content = map[string]any{"type": "tool_use", "id": call, "name": action["name"], "input": action["input"]}
 			}
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, marshal(map[string]any{"id": "msg_1", "type": "message", "role": "assistant", "model": model, "content": []any{content}, "stop_reason": stop, "usage": usage}))
