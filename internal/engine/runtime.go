@@ -635,6 +635,9 @@ type queued struct {
 	// check says there is no message: the project's check is to run for the turn that
 	// ended before (startCheck).
 	check bool
+	// round is how many failed checks went back to the agent with this one, when it waited
+	// for a limit's reset (goOn), and 0 otherwise.
+	round int
 	// gate says why the prompt is not to be sent after all, asked as its turn starts,
 	// when a stop of the turn already reaches it: an AFK run's, once the run ended.
 	gate func() error
@@ -738,6 +741,8 @@ func (e *Engine) start(r *runtime, q queued) (res PromptResult, replace bool, er
 // function is installed under r.mu together with taking the prompt, so a
 // Cancel can never fall between the two.
 func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
+	// What follows the session reads its status, which comes before the turn lets go.
+	defer e.KickRuns()
 	for {
 		// The checkpoint runs under the turn's context, so Stop does not wait for it.
 		r.mu.Lock()

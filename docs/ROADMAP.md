@@ -757,12 +757,12 @@ Not tried yet: a real model, and with it what the rounds cost (issue 171, for a 
 
 From a review of the app on 2026-12-26, at the user's request. It was planned for 1.2.0, which the user then let go out first, since that closes a gap of 1.1.1 in projects nobody has trusted (issue 181). An AFK run is started to work while nobody is there, and four things end it or leave it standing. The first three were reproduced with a test, the fourth was read in the code.
 
-1. **An account limit reached in the middle of an issue** (issue 172). The run is to wait for the reset and go on in the same session, as the queue waits before an issue starts.
+1. **An account limit reached in the middle of an issue** (issue 172). *Built 2026-12-27*: the run waits for the reset and goes on in the same session, for a review, a merge and a round of the check too (`internal/engine/limitwait.go`). Only Claude Code says that it refused a turn for a limit. Not tried with a real account at its limit.
 2. **The same with a profile set to continue on** (issue 173). The run is to follow the session that took over, which works on today without the run's mode, rules, cost or Stop.
 3. **The app being closed** (issue 174). The run is to go on at the next start, and a review that was cut off is not to count as answered. It goes on by itself, at most three times an issue (OQ-070).
 4. **The computer going to sleep** (issue 175). A run at work is to keep it awake, unless a switch in the settings turns that off (OQ-071).
 
-172 comes first; the other three build on it.
+The other three build on the first.
 
 ## An agent's own ways past the rules (2026-12-26, in 1.2.0)
 

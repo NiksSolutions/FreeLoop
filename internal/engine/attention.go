@@ -60,8 +60,12 @@ func (e *Engine) Attention(ctx context.Context) ([]AttentionItem, error) {
 		titles[ses.ID] = ses.Title
 	}
 	out := []AttentionItem{}
+	alone := e.goesOnAlone()
 	for _, ses := range list {
 		reqs := pending[ses.ID]
+		if len(reqs) == 0 && alone[ses.ID] {
+			continue
+		}
 		stuck := e.stuckOn(ses.ID)
 		if len(reqs) == 0 && stuck == nil && ses.Status != session.StatusError && ses.Status != session.StatusWaitingInput {
 			continue

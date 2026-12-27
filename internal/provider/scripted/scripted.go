@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/provider"
 )
@@ -109,6 +110,31 @@ func checkStep(msgs []provider.Message) (Step, bool) {
 	return Step{Text: "Done."}, true
 }
 
+// LimitMarker, in an issue's text, makes the agent's account reach a limit while the AFK
+// session for it is half way, with its files written and nothing committed. It resets
+// limitLasts later, and the session, told that it did, goes on where it was (WFL-005).
+const (
+	LimitMarker = "Its agent reaches a limit half way."
+	limitLasts  = 5 * time.Second
+)
+
+// goneOn is a conversation as the agent takes it that was told to go on after a limit:
+// without that message and the note about the turn before it, so that it goes on with the
+// step it was refused. told says that it was.
+func goneOn(msgs []provider.Message) (out []provider.Message, told bool) {
+	for _, m := range msgs {
+		if m.Role == provider.RoleUser && len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, "Note from Freeloop") && strings.Contains(m.Parts[0].Text, "has reset since") {
+			told = true
+			if n := len(out); n > 0 && out[n-1].Role == provider.RoleAssistant && len(out[n-1].ToolCalls()) == 0 {
+				out = out[:n-1]
+			}
+			continue
+		}
+		out = append(out, m)
+	}
+	return out, told
+}
+
 // saidBefore reports whether one of the messages starts with text.
 func saidBefore(msgs []provider.Message, text string) bool {
 	for _, m := range msgs {
@@ -125,6 +151,9 @@ type Step struct {
 	Calls []Call
 	// Stop overrides the stop reason; default tool_use with calls, else end_turn.
 	Stop provider.StopReason
+	// Limit refuses the call instead, since the account is at a limit that resets in so
+	// long.
+	Limit time.Duration
 }
 
 // Provider plays Steps. Which step answers a request follows from the
@@ -192,31 +221,35 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	p.requests = append(p.requests, req)
 	p.mu.Unlock()
 
-	i := position(req.Messages)
+	msgs, told := goneOn(req.Messages)
+	i := position(msgs)
 	step := Step{Text: "(The script has no more steps.)"}
 	if i < len(p.steps) {
 		step = p.steps[i]
 	}
-	if asksNoSteps(req.Messages) {
+	if asksNoSteps(msgs) {
 		step = Step{Text: "Noted."}
 	}
-	if s, ok := planStep(req.Messages); ok {
+	if s, ok := planStep(msgs); ok {
 		step = s
 	}
-	if s, ok := askStep(req.Messages); ok {
+	if s, ok := askStep(msgs); ok {
 		step = s
 	}
-	if s, ok := workflowStep(req.Messages); ok {
+	if s, ok := workflowStep(msgs, told); ok {
 		step = s
 	}
-	if s, ok := helperStep(req.Messages); ok {
+	if s, ok := helperStep(msgs); ok {
 		step = s
 	}
-	if s, ok := helpersStep(req.Messages); ok {
+	if s, ok := helpersStep(msgs); ok {
 		step = s
 	}
-	if s, ok := checkStep(req.Messages); ok {
+	if s, ok := checkStep(msgs); ok {
 		step = s
+	}
+	if step.Limit > 0 {
+		return nil, &provider.LimitError{Source: "Demo", Label: "5-hour limit", Resets: time.Now().Add(step.Limit)}
 	}
 	input := inputTokens(req.Messages)
 	turn := len(p.Requests())
@@ -439,8 +472,9 @@ func mergeStep(prompt string, pos int) Step {
 // workflowStep plays the built-in workflow's stages (WFL-002 to WFL-006), recognised by
 // their prompts' first line, so the app check can run the workflow end to end: slicing
 // writes two issues, the second blocked by the first, and commits them; an AFK session
-// marks its issue done, writes a file and commits; a review finds nothing wrong.
-func workflowStep(msgs []provider.Message) (Step, bool) {
+// marks its issue done, writes a file and commits; a review finds nothing wrong. told says
+// that the session was told to go on after a limit.
+func workflowStep(msgs []provider.Message, told bool) (Step, bool) {
 	prompt, pos := lastPrompt(msgs)
 	issue := func(id, title, blocked string) map[string]any {
 		extra := ""
@@ -510,6 +544,9 @@ func workflowStep(msgs []provider.Message) (Step, bool) {
 		steps = append([]Step{{Text: "A helper looks around first.", Calls: []Call{{Name: "start_helper", Input: map[string]any{
 			"description": "Look around", "prompt": HelperPrompt + " " + HelperAskFirst + " Then look around " + id + ".",
 		}}}}}, steps...)
+	}
+	if strings.Contains(prompt, LimitMarker) && pos == 1 && !told {
+		return Step{Limit: limitLasts}, true
 	}
 	if pos < len(steps) {
 		return steps[pos], true

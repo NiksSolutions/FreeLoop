@@ -305,21 +305,26 @@ func (e *Engine) checking(sid string) bool {
 
 // beginRound takes the checkpoint before q's turn. A message of the user's starts the
 // rounds anew. One the app sends goes on with them, so that agents cannot keep themselves
-// at work. A turn that is told of a failed check is compared with the files as the turns
-// before it were, so that the check runs again also when it changes nothing. One that
-// reports helpers, or that the user begins with a helper's work not checked yet, which the
-// agent may ask for within it, is compared with the files as a check last saw them: the
-// helpers' changes are in its own checkpoint already.
+// at work; one that waited for a limit's reset says itself which round it is of, since the
+// runtime that counted may be gone, with what its turns were compared with. A turn that is
+// told of a failed check is compared with the files as the turns before it were, so that
+// the check runs again also when it changes nothing. One that reports helpers, or that the
+// user begins with a helper's work not checked yet, which the agent may ask for within it,
+// is compared with the files as a check last saw them: the helpers' changes are in its own
+// checkpoint already. So is one that goes on after a limit, for what the turn before it did.
 func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 	base, began := r.turnBase, r.turnBegan
-	if !q.fromApp() {
+	switch {
+	case !q.fromApp():
 		r.round = 0
 		r.mu.Lock()
 		r.asked = q.check
 		r.mu.Unlock()
+	case q.round > 0:
+		r.round = q.round
 	}
 	again := q.via == CheckVia || q.note != ""
-	if q.check || !again && (q.via == HelpersVia || e.helpedSinceCheck(ctx, r.sid)) {
+	if q.check || !again && (q.via == HelpersVia || q.via == LimitVia || e.helpedSinceCheck(ctx, r.sid)) {
 		base, began = e.lastChecked(ctx, r.sid)
 		again = true
 	}
@@ -374,8 +379,9 @@ func (e *Engine) helpedSinceCheck(ctx context.Context, sid string) bool {
 	return err == nil && helped
 }
 
-// fromApp reports a message the app wrote, to report helpers or a failed check.
-func (q queued) fromApp() bool { return q.via == CheckVia || q.via == HelpersVia }
+// fromApp reports a message the app wrote, to report helpers or a failed check, or to go
+// on after a limit.
+func (q queued) fromApp() bool { return q.via == CheckVia || q.via == HelpersVia || q.via == LimitVia }
 
 // startCheck runs the project's check in a session whose turn is over, as the end of a
 // turn that changed files does, its rounds included: for an AFK run whose issue's session
@@ -467,9 +473,9 @@ func (e *Engine) checkTurn(ctx context.Context, r *runtime, q queued, ended bool
 // holds them back. The prompt is taken together with its context, as run takes one from
 // the queue, so a Stop reaches it.
 func (e *Engine) sendBack(ctx context.Context, r *runtime, q queued, d *event.TurnCheckData) (queued, context.Context, bool) {
-	left, held := r.round < d.Rounds, ""
+	left, held, until := r.round < d.Rounds, "", int64(0)
 	if left {
-		held = e.roundHeld(ctx, r.sid)
+		held, until = e.roundHeld(ctx, r.sid)
 	}
 	closing := e.isClosing()
 	r.mu.Lock()
@@ -484,7 +490,7 @@ func (e *Engine) sendBack(ctx context.Context, r *runtime, q queued, d *event.Tu
 	case !left:
 		return queued{}, nil, false
 	case held != "":
-		d.Held = held
+		d.Held, d.HeldUntil = held, until
 		return queued{}, nil, false
 	case waits:
 		next = r.queue[0]
@@ -505,25 +511,26 @@ func (e *Engine) sendBack(ctx context.Context, r *runtime, q queued, d *event.Tu
 }
 
 // roundHeld says why a round is not to start, though rounds are left: what keeps the
-// queue from starting a session on the same profile and agent. "" when nothing does.
-func (e *Engine) roundHeld(ctx context.Context, sid string) string {
+// queue from starting a session on the same profile and agent. "" when nothing does; until
+// is when a limit that does resets, in Unix seconds.
+func (e *Engine) roundHeld(ctx context.Context, sid string) (why string, until int64) {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
-		return err.Error()
+		return err.Error(), 0
 	}
 	now := time.Now()
 	states, err := e.budgetStates(ctx, now)
 	if err != nil && budgetCovers(e.Config().Budgets, ses.ProfileID) {
-		return "what was spent could not be read"
+		return "what was spent could not be read", 0
 	}
 	if note := budgetHeld(states, ses.ProfileID); note != "" {
-		return note
+		return note, 0
 	}
 	agent := e.limitSource(ses.HarnessID)
 	if h, ok := e.agentsAtLimit(ctx, now)[agent]; ok && agent != "" {
-		return h.note(agent)
+		return h.note(agent), h.Until.Unix()
 	}
-	return ""
+	return "", 0
 }
 
 // failedCheck tells an agent of a failed check: the command, the end of its output and

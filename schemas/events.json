@@ -388,7 +388,7 @@
       "required": ["content"],
       "properties": {
         "content": { "$ref": "#/$defs/contentBlock" },
-        "via": { "type": "string", "description": "Where the message came from, when not this computer's window: phone:<device> (GUI-052), helpers for the app's report of a session's helpers (HRN-023), or check for a failed check the app sends back (HRN-024)." }
+        "via": { "type": "string", "description": "Where the message came from, when not this computer's window: phone:<device> (GUI-052), helpers for the app's report of a session's helpers (HRN-023), check for a failed check the app sends back (HRN-024), or limit for the app's message to go on after an account's limit (WFL-005)." }
       }
     },
     "sessionStatus": {
@@ -427,6 +427,7 @@
         "rounds": { "type": "integer", "minimum": 0, "description": "How many may." },
         "sent": { "enum": ["round", "message"], "description": "How a failure went to the agent: round, as a message of the app's own, after which the check runs again; message, with one that was waiting." },
         "held": { "type": "string", "description": "What kept a failure back before the last round: a budget or an account's limit." },
+        "heldUntil": { "type": "integer", "minimum": 0, "description": "When that limit resets, in Unix seconds; missing for a budget." },
         "tree": { "type": "string", "description": "The state of the session's files it passed or failed on, as a tree of the session's checkpoint store." }
       }
     },

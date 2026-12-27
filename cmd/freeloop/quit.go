@@ -30,7 +30,7 @@ func (q *quitGuard) shouldQuit() bool {
 		return true
 	}
 	c := q.eng.CheckQuit(context.Background())
-	if c.Empty() {
+	if c.Empty() && c.Runs == 0 {
 		return true
 	}
 	if q.asking.CompareAndSwap(false, true) {
@@ -72,7 +72,7 @@ func (q *quitGuard) watch(win *application.WebviewWindow) {
 	})
 }
 
-// quitMessage says what would be interrupted.
+// quitMessage says what would be interrupted, and what would not go on.
 func quitMessage(c engine.QuitCheck) string {
 	count := func(n int, one string) string {
 		if n == 1 {
@@ -87,5 +87,15 @@ func quitMessage(c engine.QuitCheck) string {
 	if c.Waiting > 0 {
 		parts = append(parts, count(c.Waiting, "approval")+" unanswered")
 	}
-	return strings.Join(parts, " and ") + ". Quitting stops them; you can continue each session when you open the app again."
+	var say []string
+	if len(parts) > 0 {
+		say = append(say, strings.Join(parts, " and ")+". Quitting stops them; you can continue each session when you open the app again.")
+	}
+	switch {
+	case c.Runs == 1:
+		say = append(say, "1 AFK run is waiting to go on. It cannot while Freeloop is closed; it goes on by itself when you open the app again.")
+	case c.Runs > 1:
+		say = append(say, fmt.Sprintf("%d AFK runs are waiting to go on. They cannot while Freeloop is closed; they go on by themselves when you open the app again.", c.Runs))
+	}
+	return strings.Join(say, " ")
 }

@@ -14,7 +14,7 @@ export interface StepLike {
   issue: string;
   title: string;
   state: string;
-  // Why its session has not started yet, such as an agent's limit.
+  // Why its session has not started yet, or has not gone on, such as an agent's limit.
   waiting?: string;
   sessionId?: string;
   // When the run began on the issue.
@@ -151,8 +151,17 @@ const STEP: Record<string, PlainKey> = {
   reopened: "afk.step.reopened",
 };
 
+// stepWaits reports a step whose session waits: to start, or to go on once a limit of its
+// agent's account resets.
+export function stepWaits(s: StepLike): boolean {
+  return !!s.waiting && (s.state === "working" || s.state === "reviewing" || s.state === "merging");
+}
+
+// began reports that the session of a step's state has started; a review's always has.
+const began = (s: StepLike) => s.state === "reviewing" || !!(s.state === "merging" ? s.mergeId : s.sessionId);
+
 export function stepLabel(s: StepLike): string {
-  if ((s.state === "working" || s.state === "merging") && s.waiting) return t("afk.step.waiting", { reason: s.waiting });
+  if (stepWaits(s)) return t(began(s) ? "afk.step.waitingToGoOn" : "afk.step.waiting", { reason: s.waiting! });
   return STEP[s.state] ? t(STEP[s.state]) : s.state;
 }
 
@@ -164,10 +173,10 @@ export function mergedHow(s: StepLike): string {
   return "";
 }
 
-// waitingStep is the run's issue whose session has not started, if any.
+// waitingStep is the run's issue whose session waits, if any.
 export function waitingStep(r: RunLike): StepLike | undefined {
   if (r.state !== "running" && r.state !== "paused") return undefined;
-  return (r.steps ?? []).find((s) => (s.state === "working" || s.state === "merging") && !!s.waiting);
+  return (r.steps ?? []).find(stepWaits);
 }
 
 // issueStep is what the run has done with an issue, for its card on the Board.

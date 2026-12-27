@@ -127,7 +127,8 @@ func (e *Engine) SetQueue(paused bool, limit int) (config.Queue, error) {
 // runs if its session is there and waits again if not, so it never starts twice. One
 // whose session never got its prompt, since the app stopped before it was sent, waits
 // again with that session, which then gets it. A task of an AFK run that has ended does
-// not start and holds no place.
+// not start and holds no place. One that waits to go on after a limit (goOnLater) runs
+// already once its session does, as after a message of the user's.
 func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 	e.queueRun.Lock()
 	defer e.queueRun.Unlock()
@@ -138,8 +139,18 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 		// Read under queueMu: a run is saved before its tasks are made, so a task here
 		// that names none of them is of none.
 		runs, runsErr := e.runs()
+		// How the sessions stopped whose tasks wait to go on, by task.
+		stops := map[string]*limitStop{}
 		for i := range q.Tasks {
 			t := &q.Tasks[i]
+			if t.State == config.TaskWaiting && t.GoOn {
+				stop, err := e.stoppedAtLimit(ctx, t.SessionID)
+				if stop != nil || err != nil {
+					stops[t.ID] = stop
+					continue
+				}
+				t.State, t.Note, changed = config.TaskRunning, "", true
+			}
 			if t.State != config.TaskRunning {
 				continue
 			}
@@ -148,6 +159,9 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 				switch {
 				case err == nil:
 					t.Starting, changed = false, true
+				case errors.Is(err, store.ErrNotFound) && t.GoOn:
+					t.State, t.Starting, t.Note, changed = config.TaskFailed, false, "its session is gone", true
+					continue
 				case errors.Is(err, store.ErrNotFound):
 					t.State, t.Starting, t.SessionID, t.StartedAt, changed = config.TaskWaiting, false, "", time.Time{}, true
 					continue
@@ -171,7 +185,7 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			if t.State != config.TaskWaiting || t.RunID == "" || runsErr != nil || runs.Active(t.RunID) {
 				return false
 			}
-			if t.SessionID != "" {
+			if t.SessionID != "" && !t.GoOn {
 				unsent = append(unsent, t)
 			}
 			changed = true
@@ -209,6 +223,31 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			if t.Note == runPausedNote {
 				t.Note, changed = "", true
 			}
+			agent, limit := e.taskAgent(ctx, *t), ""
+			if h, ok := held[agent]; ok {
+				limit = h.note(agent)
+			}
+			if t.GoOn {
+				stop := stops[t.ID]
+				if stop == nil {
+					continue // its session cannot be read now: the next pass reads again
+				}
+				// One its agent refused a turn waits for that limit alone: at a warning it
+				// would have worked on.
+				if stop.check == nil {
+					limit = ""
+					if now.Before(stop.next) {
+						limit = stop.why
+					}
+				}
+				// Said also while there is no room for it, and no longer than it holds.
+				if t.Note != limit {
+					t.Note, changed = limit, true
+				}
+				if limit != "" {
+					continue
+				}
+			}
 			if running >= q.RunLimit() {
 				continue
 			}
@@ -217,15 +256,7 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			if unread != nil && budgetCovers(configured, profile) {
 				note = spendUnread
 			}
-			if note != "" {
-				if t.Note != note {
-					t.Note, changed = note, true
-				}
-				continue
-			}
-			agent := e.taskAgent(ctx, *t)
-			if h, ok := held[agent]; ok {
-				note := h.note(agent)
+			if note = cmp.Or(note, limit); note != "" {
 				if t.Note != note {
 					t.Note, changed = note, true
 				}
@@ -296,7 +327,7 @@ func (e *Engine) notifyQueue(q config.Queue) {
 
 // taskState is what a started task's session says about it: running until a turn has
 // ended with the session idle and none of its helpers unfinished (HRN-023), done then
-// or once archived, failed in error.
+// or once archived, failed in error unless a turn goes on.
 func (e *Engine) taskState(ctx context.Context, sid string) string {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
@@ -306,6 +337,10 @@ func (e *Engine) taskState(ctx context.Context, sid string) string {
 	case session.StatusArchived:
 		return config.TaskDone
 	case session.StatusError:
+		// The turn before failed: one that has begun since, or waits, is not judged by it.
+		if e.turnRunning(sid) {
+			return config.TaskRunning
+		}
 		return config.TaskFailed
 	case session.StatusIdle:
 		ended := false
@@ -375,6 +410,18 @@ func (e *Engine) taskProfile(ctx context.Context, t config.Task) config.Profile 
 // at once, since its reset is hours away (SES-025).
 const weeklyHoldPercent = 95
 
+// waitsFor says, for the run its session is of, why a task of the queue waits; "" for one
+// that does not.
+func waitsFor(q config.Queue, t config.Task) string {
+	switch {
+	case t.State != config.TaskWaiting:
+		return ""
+	case q.Paused:
+		return "starting sessions is paused in Settings → Workflows"
+	}
+	return cmp.Or(t.Note, "waiting for room: the sessions at once are in use")
+}
+
 // limitHold is why an agent's tasks wait: the limit holding them and its reset.
 type limitHold struct {
 	Label string
@@ -384,7 +431,7 @@ type limitHold struct {
 
 // note says it in words for the queue and the AFK run.
 func (h limitHold) note(agent string) string {
-	return fmt.Sprintf("%s's %s is at %.0f %% until %s", agent, strings.ToLower(cmp.Or(h.Label, "limit")), h.Used, h.Until.Local().Format("Mon 15:04"))
+	return fmt.Sprintf("%s's %s is at %.0f %% until %s", agent, strings.ToLower(cmp.Or(h.Label, "limit")), h.Used, resetText(h.Until))
 }
 
 // weeklyLimit reports a limit window that runs for a week.
@@ -497,12 +544,16 @@ func (e *Engine) resumeStart(ctx context.Context, ses session.Session, ownWorktr
 // startTask starts a task's session, with the ID saved for it, and sends its prompt. A
 // task whose AFK run ends meanwhile sends none: it is asked here before each step that
 // takes long, and once more as the turn starts, when StopAFK can already stop the turn.
+// The session of a task that waited to go on after a limit goes on instead.
 func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
 	if err := e.runGate(t); err != nil {
 		return "", err
 	}
 	if !e.grantApproved(t.Approved, t.ProjectRoot, t.Mode, t.Allow) {
 		return "", errGrantChanged
+	}
+	if t.GoOn {
+		return t.SessionID, e.goOn(ctx, t)
 	}
 	req := CreateSessionRequest{Title: t.Title, ProjectRoot: t.ProjectRoot, ProfileID: t.ProfileID, Worktree: t.Worktree, Mode: t.Mode, EnvironmentID: t.EnvironmentID, Workflow: t.Workflow,
 		doing: t.RunID != "", id: t.SessionID, worktreeFrom: t.WorktreeFrom}

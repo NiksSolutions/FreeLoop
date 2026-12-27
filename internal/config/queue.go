@@ -75,6 +75,10 @@ type Task struct {
 	// stopped or the save after it failed. The next check of the queue looks for the
 	// session, so the task never starts twice (SES-025).
 	Starting bool `json:"starting,omitempty"`
+	// GoOn says its session had begun and stopped at a limit of its agent's account: the
+	// task waits for the reset, and then that session gets a message to go on instead of
+	// the prompt (WFL-005).
+	GoOn bool `json:"goOn,omitempty"`
 	// Approved is the app's mark over what the task allows without asking (its Allow
 	// and an accept_edits Mode), made when the app added it.
 	Approved string `json:"approved,omitempty"`

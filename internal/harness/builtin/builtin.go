@@ -328,6 +328,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 func (s *session) endTurn(stop harness.StopReason, err error) (harness.StopReason, error) {
 	if err != nil {
 		stop = harness.StopError
+		s.reportRefusal(err)
 		s.p.Emit(event.Error, event.ErrorData{Message: err.Error()})
 	}
 	s.p.Emit(event.TurnEnded, event.TurnEndedData{StopReason: string(stop)})
@@ -339,6 +340,20 @@ func (s *session) endTurn(stop harness.StopReason, err error) (harness.StopReaso
 	}
 	s.p.Emit(event.SessionStatus, event.SessionStatusData{Status: status})
 	return stop, err
+}
+
+// reportRefusal records the limit a call was refused for, as an external agent's refusal
+// is recorded, so that what waits for the reset can (WFL-005).
+func (s *session) reportRefusal(err error) {
+	var l *provider.LimitError
+	if !errors.As(err, &l) {
+		return
+	}
+	w := event.LimitWindow{ID: "five_hour", Label: l.Label, UsedPercent: 100, Status: "rejected"}
+	if !l.Resets.IsZero() {
+		w.ResetsAt = l.Resets.Unix()
+	}
+	s.p.Emit(event.LimitUpdate, event.LimitData{Source: l.Source, Windows: []event.LimitWindow{w}, Refused: w.ID})
 }
 
 func (s *session) loop(ctx context.Context) (harness.StopReason, error) {

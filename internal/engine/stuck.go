@@ -127,7 +127,7 @@ func (e *Engine) observe(ev event.Event) {
 		if win, ok := reachedWindow(d); ok {
 			resets := "the agent did not say when it resets"
 			if win.ResetsAt > 0 {
-				resets = "it resets " + time.Unix(win.ResetsAt, 0).Local().Format("Mon 15:04")
+				resets = "it resets " + resetText(time.Unix(win.ResetsAt, 0))
 			}
 			say(stuckLimit, fmt.Sprintf("%s reached; %s", win.Label, resets))
 		}
@@ -189,6 +189,18 @@ func cmpOr(vals ...string) string {
 	return ""
 }
 
+// limitProfile is the profile that session ses continues on by itself at a limit, as its
+// own profile's onLimit says.
+func (e *Engine) limitProfile(ctx context.Context, ses session.Session) (config.Profile, bool) {
+	project := e.sessionProject(ctx, ses)
+	own, err := e.profileFor(project, cmpOr(ses.ProfileID, config.DefaultProfileID))
+	if err != nil || own.OnLimit == "" {
+		return config.Profile{}, false
+	}
+	p, err := e.profileFor(project, own.OnLimit)
+	return p, err == nil
+}
+
 // sayStuck records why a session is stuck and the profile it could continue on. For a
 // limit reached in turn, with a profile to continue on by itself, that happens when the
 // turn ends: now, if it ended while the profile was looked up, as it does when an agent
@@ -201,8 +213,8 @@ func (e *Engine) sayStuck(sid, reason, detail string, turn int) {
 	}
 	d := event.StuckData{Reason: reason, Detail: detail}
 	project := e.sessionProject(ctx, ses)
-	if own, err := e.profileFor(project, cmpOr(ses.ProfileID, config.DefaultProfileID)); err == nil && reason == stuckLimit && own.OnLimit != "" {
-		if p, err := e.profileFor(project, own.OnLimit); err == nil {
+	if reason == stuckLimit {
+		if p, ok := e.limitProfile(ctx, ses); ok {
 			d.ProfileID, d.ProfileName, d.Auto = p.ID, p.Name, true
 		}
 	}
@@ -321,7 +333,7 @@ func (e *Engine) HandOff(ctx context.Context, sid, profileID, reason string, aut
 	return res, nil
 }
 
-// lastRequest is the text of the last message the user sent: not one the app wrote, to
+// lastRequest is the text of the last message the user sent: not one the app wrote, as to
 // report helpers or a failed check.
 func lastRequest(events []event.Event) string {
 	var cur, last strings.Builder

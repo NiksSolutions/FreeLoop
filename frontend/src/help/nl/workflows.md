@@ -70,6 +70,7 @@ In **In beoordeling** staat een issue op **Agent beoordeelt** zolang de tweede a
 - De run doet één issue tegelijk, elk in een nieuwe sessie, in een eigen Git-worktree en branch. De eigen checkout blijft zoals hij is. Hij kan er ook meerdere tegelijk doen; zie hieronder.
 - Een issue is klaar als het bestand `status: done` zegt. Dan commit de run wat er over is en beoordeelt een tweede agent het, voordat het volgende issue begint.
 - In een project met een **controle** (zie **Sessies en panelen**) is het issue pas klaar als ook die slaagt. Het dialoogvenster noemt de controle van het project, of biedt de eigen opdrachten van het project aan om uit te kiezen, zoals `make test`. Een mislukking gaat eerst terug naar de sessie van het issue; mislukt de controle na de laatste ronde nog steeds, dan is het issue weer open.
+- Bereikt Claude Code midden in een issue, een review of een merge een limiet van het account, dan wacht de run tot die opnieuw begint, ook bij een weeklimiet, en gaat hij daarna verder in dezelfde sessie. Het Bord zegt welke limiet het is en wanneer die opnieuw begint. Om verder te gaan moet Freeloop open zijn en de computer wakker. Andere agents zeggen niet wanneer ze een limiet bereiken; daar stopt de run.
 - De run stopt als er geen AFK-issue gereed is, bij het maximum, als een budget is bereikt, als een sessie eindigt zonder haar issue als klaar te markeren, of als de controle van een issue blijft mislukken. **Pauzeren** en **Stoppen** staan op het Bord.
 
 > De backlog moet eerst gecommit zijn: de run start vanaf de laatste commit.

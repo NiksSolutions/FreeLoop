@@ -3589,6 +3589,21 @@ await step("an issue of a run is done once the project's check passes", async ()
   await until("the card again", card, 8000);
   withText("button", "QA done", card()).click();
   await until("the issue in Done", () => column() === "Done", 15000);
+
+  // WFL-005: the next issue's agent reaches a limit of its account half way
+  // (scripted.LimitMarker). The run says that it waits for the reset, and the session does
+  // not need the user. The last step looks whether it went on by itself, a minute later.
+  const rest = () => all(".backlog-card", row() ?? document).find((c) => c.getAttribute("aria-label")?.startsWith("002:"));
+  const waits = await until("the next issue waiting for the limit's reset", () => rest()?.querySelector(".backlog-step-waiting"), 60000).catch((e) => { throw new Error(`${e.message}: ${row()?.textContent.slice(0, 400)}`); });
+  check("an issue whose agent reached a limit says that it waits, and until when", /^AFK run: waiting to go on: Demo's 5-hour limit is at 100 % until \w+ \d+:\d+$/.test(waits.textContent) && rest().closest(".board-col").getAttribute("aria-label") === "Working", waits.textContent);
+  const line = row().querySelector(".backlog-run-line").textContent;
+  check("so does the run's line", line.startsWith("AFK run going on: 1 of 2 issues done · 002-rest waiting to go on: Demo's 5-hour limit"), line);
+  check("and its session is not among those that failed", !all(".session-row").find((r) => r.textContent.includes("AFK 002"))?.querySelector(".status-error"), all(".session-row").find((r) => r.textContent.includes("AFK 002"))?.outerHTML.slice(0, 300));
+  const link = document.querySelector(".attention-link");
+  link?.click();
+  if (link) await until("Needs attention", () => document.querySelector(".page.attention"), 8000);
+  await sleep(500);
+  check("nor in Needs attention", !all(".attention-item h3").some((h) => h.textContent.includes("AFK 002")), all(".attention-item h3").map((h) => h.textContent).join(" | "));
 });
 
 // HRN-024: the same check after a turn of an ordinary session. The agent writes a wrong
@@ -3994,6 +4009,28 @@ await step("a picture opens over the whole window, and zooms where the pointer i
   await mouse(beside.x, beside.y, 1);
   await until("the view closed by the click", () => !document.querySelector(".picture-view"), 3000).catch(() => {});
   check("a click beside it closes it", !document.querySelector(".picture-view"), `${JSON.stringify(beside)} on ${there?.tagName}.${there?.className}`);
+});
+
+// WFL-005: the run left waiting for its agent's limit went on by itself once the limit had
+// reset, in the session it had, which was told so in one message; and it ended as any other.
+await step("a run goes on by itself once a limit has reset", async () => {
+  named(".footer-links button", "Board").click();
+  const row = () => document.querySelector('.board-lane[aria-label="Backlog of gate"]');
+  const card = () => all(".backlog-card", row() ?? document).find((c) => c.getAttribute("aria-label")?.startsWith("002:"));
+  await until("the issue ready for QA", () => card()?.querySelector(".issue-mark-qa"), 120000).catch((e) => { throw new Error(`${e.message}: ${row()?.textContent.slice(0, 400)}`); });
+  const line = await until("the run to finish", () => {
+    const l = row()?.querySelector(".backlog-run-line")?.textContent;
+    return l && !l.includes("going on") && l;
+  }, 30000);
+  check("the run went on by itself, and did both issues", line.startsWith("AFK run finished: 2 of 2 issues done"), line);
+  withText("button", "Open its session", card()).click();
+  await until("the issue's session", () => /AFK 002/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane().querySelector(".check-card.check-passed"), 10000);
+  const told = all(".msg-user", activePane()).filter((m) => m.textContent.includes("Sent by Freeloop: the limit has reset, so the session goes on"));
+  check("its session says that it waited, and was told once that the limit has reset", told.length === 1 && told[0].textContent.includes("Go on with the same task from where you stopped") && activePane().textContent.includes("The AFK run waits for that and then goes on in this session by itself."), activePane().querySelector(".conversation").textContent.slice(0, 600));
+  named(".footer-links button", "Board").click();
+  await until("the card again", card, 8000);
+  withText("button", "QA done", card()).click();
+  await until("the issue in Done", () => card()?.closest(".board-col")?.getAttribute("aria-label") === "Done", 15000);
 });
 
 return results;

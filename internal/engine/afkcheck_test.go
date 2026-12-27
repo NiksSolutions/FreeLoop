@@ -182,6 +182,11 @@ func TestWhatARunMakesOfACheck(t *testing.T) {
 			event.TurnCheckData{Status: event.CheckUnchanged})},
 		{name: "helpers changed nothing since a failure", evs: append(append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, ExitCode: &code}, event.MessageChunk{Via: HelpersVia}), turn("end_turn")...),
 			event.TurnCheckData{Status: event.CheckUnchanged}), fails: "check fails (exit code 4)"},
+		{name: "went on after a limit", evs: append(append(turn("error"), event.MessageChunk{Via: LimitVia}), append(turn("end_turn"), event.TurnCheckData{Status: event.CheckPassed})...)},
+		{name: "a round cut off by a limit changed nothing since", evs: append(append(append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, Sent: event.SentRound},
+			event.MessageChunk{Via: CheckVia}), turn("error")...), event.MessageChunk{Via: LimitVia}), append(turn("end_turn"), event.TurnCheckData{Status: event.CheckUnchanged})...), again: true},
+		{name: "a round cut off by a limit and then stopped", evs: append(append(append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, Sent: event.SentRound},
+			event.MessageChunk{Via: CheckVia}), turn("error")...), event.MessageChunk{Via: LimitVia}), turn("cancelled")...), fails: "failed, and the turn after it was stopped"},
 		{name: "a message since", evs: append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckPassed}, event.MessageChunk{}), turn("cancelled")...), again: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

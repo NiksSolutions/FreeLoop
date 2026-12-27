@@ -1021,6 +1021,7 @@ export const en = {
   "session.item.fromPhone": "From the phone ({name})",
   "session.item.fromHelpers": "Sent by Freeloop: what this session's helpers did",
   "session.item.fromCheck": "Sent by Freeloop: the failed check, for the agent",
+  "session.item.fromLimit": "Sent by Freeloop: the limit has reset, so the session goes on",
   "session.item.agent": "Agent",
   "session.item.attachedFiles": "Attached files",
   "session.item.attachedTip": "Attached to this message",
@@ -2623,6 +2624,7 @@ export const en = {
   "afk.step.reopened": "sent back",
   // {reason} is the engine's, as given, such as an agent's limit.
   "afk.step.waiting": "waiting to start: {reason}",
+  "afk.step.waitingToGoOn": "waiting to go on: {reason}",
   // A run in one line: {done} of its {count} issues are done.
   "afk.line.running": { one: "AFK run going on: {done} of {count} issue done", other: "AFK run going on: {done} of {count} issues done" },
   "afk.line.issuesOn": "Issues on {model}",

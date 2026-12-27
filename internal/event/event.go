@@ -161,7 +161,7 @@ func AttachmentURI(name string) string { return "attachment:" + name }
 type MessageChunk struct {
 	Content ContentBlock `json:"content"`
 	// Via says where a user's message was sent from when not this computer's
-	// window: "phone:<device>" (GUI-052).
+	// window: "phone:<device>" (GUI-052), or for what the app sent it.
 	Via string `json:"via,omitempty"`
 }
 
@@ -333,6 +333,9 @@ type TurnCheckData struct {
 	// back, a budget or an account's limit, when that was not the last round.
 	Sent string `json:"sent,omitempty"`
 	Held string `json:"held,omitempty"`
+	// HeldUntil is when the limit resets that held it back, in Unix seconds; 0 for a
+	// budget.
+	HeldUntil int64 `json:"heldUntil,omitempty"`
 	// Tree is the state of the session's files the check passed or failed on, in its
 	// checkpoint store: what a turn that reports helpers is compared with.
 	Tree string `json:"tree,omitempty"`

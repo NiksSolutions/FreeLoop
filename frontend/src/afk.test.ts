@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atOnceOf, checkRounds, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
+import { atOnceOf, checkRounds, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, stepWaits, waitingStep } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a run offers to allow what would ask, never what is denied", () => {
@@ -34,6 +34,13 @@ test("a run says why its issue has not started", () => {
   assert.equal(waitingStep(run)?.issue, "001-store");
   assert.equal(issueStep(run, "001-store")?.state, "working");
   assert.equal(issueStep(run, "002-search"), undefined);
+  // A session that began and stopped at a limit waits to go on, as a review or a merge does.
+  for (const step of [{ state: "working", sessionId: "ses_1" }, { state: "reviewing", sessionId: "ses_1", reviewId: "ses_2" }, { state: "merging", mergeId: "ses_3" }]) {
+    const going = { ...run, steps: [{ ...run.steps[0], ...step }] };
+    assert.equal(runLine(going), `AFK run going on: 0 of 1 issue done · 001-store waiting to go on: ${waiting}`);
+    assert.equal(waitingStep(going)?.issue, "001-store");
+  }
+  assert.equal(stepWaits({ issue: "x", title: "x", state: "failed", waiting }), false);
   // Once it has started, or the run has ended, nothing waits.
   assert.equal(waitingStep({ ...run, steps: [{ ...run.steps[0], waiting: "" }] }), undefined);
   assert.equal(waitingStep({ ...run, state: "stopped" }), undefined);

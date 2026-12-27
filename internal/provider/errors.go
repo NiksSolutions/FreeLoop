@@ -55,6 +55,23 @@ func overflows(status int, msg string) bool {
 	return slices.ContainsFunc(overflowWords, func(w string) bool { return strings.Contains(m, w) })
 }
 
+// LimitError is a request refused since a limit of the account is used up. Only the demo
+// provider returns it, so that what an agent's limit holds up can be tried without one
+// (WFL-005): the APIs count requests by the minute, and are asked again (Retryable).
+type LimitError struct {
+	// Source is whose limit it is, and Label its name, as event.LimitData has them.
+	Source, Label string
+	// Resets is when it resets, zero when nobody said.
+	Resets time.Time
+}
+
+func (e *LimitError) Error() string {
+	if e.Resets.IsZero() {
+		return fmt.Sprintf("%s's %s is used up", e.Source, e.Label)
+	}
+	return fmt.Sprintf("%s's %s is used up; it resets %s", e.Source, e.Label, e.Resets.Local().Format("Mon 15:04"))
+}
+
 // NewHTTPError reads the status and Retry-After of resp.
 func NewHTTPError(resp *http.Response, message string) *HTTPError {
 	e := &HTTPError{Status: resp.StatusCode, Message: message}

@@ -14,7 +14,7 @@ import { CheckIcon, CopyIcon, ForkIcon, RewindIcon } from "./icons.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { locale, t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
-import { checkFollows, checkRound, checkTitle, fromApp } from "./turnCheck.ts";
+import { checkFollows, checkRound, checkTitle, fromApp, sentByApp } from "./turnCheck.ts";
 
 const STOP_LABEL: Partial<Record<string, PlainKey>> = {
   end_turn: "session.stop.endTurn",
@@ -109,13 +109,13 @@ function ItemBody({
             {/* A failed check is on its card already, so what the agent got of it is folded. */}
             {item.via === "check" && (
               <details>
-                <summary className="muted msg-via">{t("session.item.fromCheck")}</summary>
+                <summary className="muted msg-via">{sentByApp(item.via)}</summary>
                 {item.text}
               </details>
             )}
             {item.via !== "check" && item.text}
             {phoneName(item.via) && <div className="muted msg-via">{t("session.item.fromPhone", { name: phoneName(item.via) })}</div>}
-            {item.via === "helpers" && <div className="muted msg-via">{t("session.item.fromHelpers")}</div>}
+            {item.via !== "check" && fromApp(item.via) && <div className="muted msg-via">{sentByApp(item.via)}</div>}
             {item.files.length > 0 && (
               <div className="attached" role="group" aria-label={t("session.item.attachedFiles")}>
                 {item.files.map((f) => (

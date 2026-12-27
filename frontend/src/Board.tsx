@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { backlogGroups, capDone, cardMeta, groupTitle, LANES, laneTitle, placeIssues, readCollapsed, rowsFor, rowState, waitingIssues, writeCollapsed, type IssueCard } from "./board.ts";
 import { scrollMotion } from "./a11y.ts";
-import { costAmount, runCostLine, runLine, stepLabel, waitingStep } from "./afk.ts";
+import { costAmount, runCostLine, runLine, stepLabel, stepWaits, waitingStep } from "./afk.ts";
 import { counts } from "./backlog.ts";
 import type { BacklogInfo, IssueDetail, NewIssue } from "./api.ts";
 import { ChevronIcon } from "./icons.tsx";
@@ -340,7 +340,7 @@ function archiveTitle(b: BacklogInfo): string {
 function Issue({ card, onDetail, onOpen, request, reply, onQADone, onSendBack }: { card: IssueCard; onDetail: () => void; onOpen: (sessionId: string) => void; request?: ReactNode; reply?: string; onQADone?: () => void; onSendBack?: (note: string) => Promise<unknown> }) {
   const [id, type, ...more] = cardMeta(card);
   const step = card.step;
-  const waiting = !!step?.waiting && (step.state === "working" || step.state === "merging");
+  const waiting = !!step && stepWaits(step);
   return (
     <div className={`board-card issue-card backlog-card issue-${card.column} backlog-${card.state}${card.waiting > 0 ? " issue-needs" : ""}${card.review ? ` issue-review-${card.review}` : ""}`} role="group" aria-label={`${id}: ${card.title}`} title={card.hover} onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, select, textarea, form, summary") && onDetail()}>
       <button className="issue-title" onClick={onDetail} aria-haspopup="dialog">
@@ -356,7 +356,7 @@ function Issue({ card, onDetail, onOpen, request, reply, onQADone, onSendBack }:
         ))}
       </span>
       {card.waiting > 0 && <span className="issue-mark issue-mark-needs">{t("board.waiting")}</span>}
-      {card.review === "reviewing" && <span className="issue-mark muted">{t("board.review.agent")}</span>}
+      {card.review === "reviewing" && !waiting && <span className="issue-mark muted">{t("board.review.agent")}</span>}
       {card.review === "to_merge" && <span className="issue-mark muted">{t("board.review.toMerge")}</span>}
       {card.review === "merging" && !waiting && <span className="issue-mark muted">{t("board.review.merging")}</span>}
       {card.review === "qa" && <span className="issue-mark issue-mark-qa">{t("board.review.qa")}</span>}

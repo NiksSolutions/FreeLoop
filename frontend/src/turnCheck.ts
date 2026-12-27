@@ -10,9 +10,22 @@ export function checkOver(data: unknown): boolean {
   return d.status !== "running" && d.sent !== "round";
 }
 
-// fromApp reports a message the app wrote: its report of helpers, or a failed check.
+// What the app writes to an agent itself, by its mark: its report of helpers, a failed
+// check, and to go on after a limit of the agent's account (WFL-005).
+const SENT: Record<string, PlainKey> = {
+  helpers: "session.item.fromHelpers",
+  check: "session.item.fromCheck",
+  limit: "session.item.fromLimit",
+};
+
+// fromApp reports a message the app wrote.
 export function fromApp(via: string | undefined): boolean {
-  return via === "helpers" || via === "check";
+  return Object.hasOwn(SENT, via ?? "");
+}
+
+// sentByApp says what such a message is, "" for the user's own.
+export function sentByApp(via: string | undefined): string {
+  return fromApp(via) ? t(SENT[via!]) : "";
 }
 
 export interface CheckFacts {

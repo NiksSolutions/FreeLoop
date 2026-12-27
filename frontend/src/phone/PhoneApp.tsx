@@ -4,7 +4,7 @@ import { visibleCommand, visibleText } from "../a11y.ts";
 import { Markdown } from "../Markdown.tsx";
 import { createBatcher } from "../eventBatch.ts";
 import { apply, viewOf, emptyTranscript, hookFailedText, phoneName, transcriptFrom, type Item, type Transcript, type TranscriptEvent } from "../transcript.ts";
-import { checkFollows, checkRound, checkTitle } from "../turnCheck.ts";
+import { checkFollows, checkRound, checkTitle, fromApp, sentByApp } from "../turnCheck.ts";
 import { MAX_IMAGES, room } from "../images.ts";
 import { prepareImage } from "../imageprep.ts";
 import { api, followSession, followSummary, PasskeyNeeded, passkeyCeremony, SlowDown, Unpaired, type Picture, type PhoneRequest, type Summary } from "./api.ts";
@@ -662,12 +662,12 @@ function PhoneItem({ item, sid }: { item: Item; sid: string }) {
           {(item.images ?? []).length > 0 && <SentPictures sid={sid} images={item.images!} />}
           {item.via === "check" && (
             <details>
-              <summary className="phone-muted">{t("session.item.fromCheck")}</summary>
+              <summary className="phone-muted">{sentByApp(item.via)}</summary>
               {item.text}
             </details>
           )}
           {item.via !== "check" && item.text}
-          {item.via === "helpers" && <div className="phone-muted">{t("session.item.fromHelpers")}</div>}
+          {item.via !== "check" && fromApp(item.via) && <div className="phone-muted">{sentByApp(item.via)}</div>}
           {phoneName(item.via) && <div className="phone-muted">{t("session.item.fromPhone", { name: phoneName(item.via) })}</div>}
         </div>
       );

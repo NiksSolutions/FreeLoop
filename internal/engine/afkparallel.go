@@ -65,7 +65,7 @@ func (e *Engine) stepParallel(ctx context.Context, r config.AFKRun, w config.Wor
 		case s.State == config.StepWorking:
 			e.followIssue(ctx, cur, *s, w, now)
 		case s.State == config.StepReviewing:
-			e.followReview(ctx, cur, *s, w)
+			e.followReview(ctx, cur, *s, w, now)
 		case s.State == config.StepMerging:
 			e.followMerge(ctx, cur, *s, anchor, w, now)
 		}
@@ -345,7 +345,7 @@ func (e *Engine) mergeReviewed(ctx context.Context, r config.AFKRun, anchor sess
 // not be brought into the run's branch; its branch, worktree and session stay.
 func (e *Engine) failMerge(r config.AFKRun, s config.AFKStep, why string) {
 	e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
-		st.State, st.Starting, st.Waiting, st.Note = config.StepFailed, false, "", strings.TrimSpace(st.Note+" Done and reviewed, but not merged: "+why+".")
+		st.State, st.Starting, st.Note = config.StepFailed, false, strings.TrimSpace(st.Note+" Done and reviewed, but not merged: "+why+".")
 		failRun(r, fmt.Sprintf("%s is done and reviewed, but its branch %s is not in the run's branch %s: %s. The branch is kept.", s.Issue, cmp.Or(st.Branch, "(unknown)"), r.Branch, why))
 	})
 }
@@ -356,7 +356,7 @@ func (e *Engine) failMerge(r config.AFKRun, s config.AFKStep, why string) {
 func (e *Engine) failMergedCheck(ctx context.Context, env environment.Environment, r config.AFKRun, s config.AFKStep, sid, why string) {
 	again := openAgain(ctx, env, s)
 	e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
-		st.State, st.Merge, st.MergeID, st.Waiting = config.StepFailed, config.MergeSession, cmp.Or(st.MergeID, sid), ""
+		st.State, st.Merge, st.MergeID = config.StepFailed, config.MergeSession, cmp.Or(st.MergeID, sid)
 		st.Note = strings.TrimSpace(st.Note + " Merged into the run's branch, but " + why + ". " + again)
 		failRun(r, fmt.Sprintf("%s is merged into the run's branch %s, but %s; see its merge session for more. %s", s.Issue, r.Branch, why, again))
 	})
@@ -413,8 +413,9 @@ func (e *Engine) queueMerge(ctx context.Context, r config.AFKRun, s config.AFKSt
 // followMerge follows an issue's merge session through the queue's task. When the
 // session has ended, git says whether the issue is merged: its branch is in the
 // run's branch, no merge is in progress and nothing tracked is uncommitted in the
-// run's worktree. A session that ends without that is a failed merge, unless it was
-// cut off, when one more merge session finishes what it left.
+// run's worktree. A session that ends without that is a failed merge, unless it stopped
+// at a limit of its agent's account, after whose reset it goes on, or was cut off, when
+// one more merge session finishes what it left.
 func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKStep, anchor session.Session, w config.Workflow, now time.Time) {
 	q, err := e.Queue()
 	if err != nil {
@@ -445,20 +446,22 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 		return
 	}
 	t := q.Tasks[i]
-	waiting := ""
-	if t.State == config.TaskWaiting {
-		waiting = cmp.Or(t.Note, "waiting for room: the sessions at once are in use")
-		if q.Paused {
-			waiting = "starting sessions is paused in Settings → Workflows"
+	e.mergeWaits(r.ID, s, q, t)
+	// goesOnLater reports a session that stopped at a limit and goes on after the reset;
+	// limit is one with no reset to wait for.
+	limit := ""
+	goesOnLater := func() bool {
+		later, stop, err := e.goOnLater(ctx, t)
+		switch {
+		case err != nil:
+			return true // not known now: the next tick reads again
+		case later.State == config.TaskWaiting:
+			e.mergeWaits(r.ID, s, q, later)
+			return true
+		case stop != nil:
+			limit = stop.why
 		}
-	}
-	if waiting != s.Waiting || (t.SessionID != "" && s.MergeID == "" && t.State != config.TaskWaiting) {
-		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
-			st.Waiting = waiting
-			if t.State != config.TaskWaiting {
-				st.MergeID = cmp.Or(st.MergeID, t.SessionID)
-			}
-		})
+		return false
 	}
 	switch t.State {
 	case config.TaskWaiting:
@@ -470,7 +473,11 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 		}
 		if note := budgetHeld(budgets, r.ProfileID); note != "" {
 			e.RemoveTask(t.ID)
-			e.failMerge(r, s, "a budget is reached, "+note)
+			why := "a budget is reached, " + note
+			if t.GoOn {
+				why = "its merge session " + notContinued + note
+			}
+			e.failMerge(r, s, why)
 		}
 	case config.TaskFailed, config.TaskDone:
 		if e.askedCheckGoesOn(t.SessionID) {
@@ -498,10 +505,19 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 			}
 			unchecked = strings.TrimSpace(unchecked + " " + note)
 			if fails != "" {
+				if goesOnLater() {
+					return
+				}
+				if limit != "" {
+					fails += ": " + limit
+				}
 				e.stopFinished(t.SessionID)
 				e.failMergedCheck(ctx, env, r, s, t.SessionID, fails)
 				return
 			}
+		}
+		if why != "" && goesOnLater() {
+			return
 		}
 		e.stopFinished(t.SessionID)
 		if why == "" {
@@ -531,10 +547,21 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 			return
 		}
 		if t.State == config.TaskFailed {
-			e.failMerge(r, s, "its merge session failed ("+cmp.Or(t.Note, "see the session")+") and "+why)
+			e.failMerge(r, s, "its merge session failed ("+cmp.Or(t.Note, limit, "see the session")+") and "+why)
 			return
 		}
 		e.failMerge(r, s, "its merge session ended and "+why)
+	}
+}
+
+// mergeWaits records what an issue's merge task waits for, and its session once it has one.
+func (e *Engine) mergeWaits(id string, s config.AFKStep, q config.Queue, t config.Task) {
+	waiting, sid := waitsFor(q, t), s.MergeID
+	if t.State != config.TaskWaiting || t.GoOn {
+		sid = cmp.Or(sid, t.SessionID)
+	}
+	if waiting != s.Waiting || sid != s.MergeID {
+		e.setStep(id, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting, st.MergeID = waiting, sid })
 	}
 }
 

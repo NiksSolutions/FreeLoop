@@ -1,6 +1,6 @@
 ---
 title: A run waits out an account limit reached in the middle of an issue
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -31,3 +31,10 @@ So a run started in the evening ends at the first limit. It should wait for the 
 - The message is the app's, as a failed check's is (`queued.via`), so that a handover does not take it for the user's last request (`lastRequest` in `stuck.go`).
 - `CheckQuit` counts sessions at work, so quitting while a run only waits asks nothing. It should.
 - The demo provider needs a line that reaches a limit which resets after a few seconds.
+
+## Done
+Built 2026-12-27 (`internal/engine/limitwait.go`). The session's task goes back on the queue with the session it has, so the queue's rules hold for it as before its start. That a session stopped at a limit is read from its transcript, not kept anywhere else.
+- A session that waits this way is no longer in error and not in Needs attention, since nobody has to do anything; once the run is stopped it is there again, with the offer to continue on another profile.
+- Quitting asks when a run only waits, and says that it goes on when the app is opened again.
+- Not tried with a real account at its limit: Claude Code's refusal was read in its adapter at the pinned version and played back in the tests.
+- A profile set to continue on another one at its limit still leaves the run behind (issue 173), and nothing keeps the computer awake for the wait (issue 175).

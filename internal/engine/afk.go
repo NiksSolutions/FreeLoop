@@ -66,6 +66,12 @@ func (e *Engine) changeRun(id string, fn func(r *config.AFKRun) error) (config.A
 	if err := fn(&all.Runs[i]); err != nil {
 		return all.Runs[i], err
 	}
+	// A step that is over waits for nothing.
+	for j := range all.Runs[i].Steps {
+		if s := &all.Runs[i].Steps[j]; !s.InProgress() {
+			s.Waiting = ""
+		}
+	}
 	if err := e.saveRuns(all); err != nil {
 		return all.Runs[i], err
 	}
@@ -749,6 +755,9 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 			case s.Starting:
 				starting = append(starting, issueTitle(*s))
 			}
+			if what := s.WaitsToGoOn(); what != "" {
+				note = "the run was stopped while its " + what + " waited to go on: " + s.Waiting
+			}
 			s.State, s.Note, s.EndedAt = config.StepFailed, note, time.Now().UTC()
 		}
 		endRun(r, config.RunStopped, "You stopped it.")
@@ -778,6 +787,8 @@ func (e *Engine) StopAFK(ctx context.Context, id string) (config.AFKRun, error) 
 		}
 	}
 	if err == nil {
+		// Those that wait to go on after a limit have sessions already.
+		e.unqueueRun(id)
 		for _, sid := range working {
 			if sid != "" {
 				e.stopTurn(sid, "The AFK run was stopped.")
@@ -906,7 +917,7 @@ func (e *Engine) stepRun(ctx context.Context, id string, now time.Time) {
 	case cur != nil && cur.State == config.StepWorking:
 		e.followIssue(ctx, r, *cur, w, now)
 	case cur != nil && cur.State == config.StepReviewing:
-		e.followReview(ctx, r, *cur, w)
+		e.followReview(ctx, r, *cur, w, now)
 	case r.State == config.RunRunning:
 		e.nextIssue(ctx, r, w, now)
 	}
@@ -992,20 +1003,20 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 		return
 	}
 	t := q.Tasks[i]
-	if t.State == config.TaskWaiting {
-		// Why it has not started, on the run where the Board shows it.
-		waiting := cmp.Or(t.Note, "waiting for room: the sessions at once are in use")
-		if q.Paused {
-			waiting = "starting sessions is paused in Settings → Workflows"
-		}
-		if waiting != s.Waiting {
-			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = waiting })
-		}
-	} else if s.Waiting != "" {
-		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = "" })
+	t, limit, err := e.goOnLater(ctx, t)
+	if err != nil {
+		return // not known now: the next tick reads again
+	}
+	// Why it has not started or does not go on, on the run where the Board shows it.
+	if waiting := waitsFor(q, t); waiting != s.Waiting {
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = waiting })
 	}
 	switch t.State {
 	case config.TaskWaiting:
+		if t.GoOn && s.SessionID == "" {
+			// It stopped at a limit before this saw it at work.
+			e.adoptSession(ctx, r.ID, s.Issue, t.SessionID)
+		}
 		// A budget reached holds the task; the run stops rather than wait for a new
 		// period, which may be next month.
 		// When what was spent cannot be read, the queue holds the task and says so,
@@ -1016,8 +1027,12 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 		}
 		if note := budgetHeld(budgets, r.ProfileID); note != "" {
 			e.RemoveTask(t.ID)
+			what := "not started: "
+			if t.GoOn {
+				what = notContinued
+			}
 			e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
-				st.State, st.Note, st.EndedAt = config.StepFailed, "not started: "+note, time.Now().UTC()
+				st.State, st.Note, st.EndedAt = config.StepFailed, what+note, time.Now().UTC()
 				failRun(r, "A budget is reached: "+note+".")
 			})
 		}
@@ -1026,6 +1041,9 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 			e.adoptSession(ctx, r.ID, s.Issue, t.SessionID)
 		}
 	case config.TaskFailed:
+		if limit != nil {
+			t.Note = cmp.Or(t.Note, limit.why)
+		}
 		opened := e.openUnchecked(ctx, s, cmp.Or(s.SessionID, t.SessionID))
 		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
 			st.SessionID = cmp.Or(st.SessionID, t.SessionID)
@@ -1345,8 +1363,9 @@ func gitOKWaiting(ctx context.Context, env environment.Environment, args ...stri
 }
 
 // followReview follows the review of the current issue; once it has answered, or
-// failed, the issue waits for the user's QA.
-func (e *Engine) followReview(ctx context.Context, r config.AFKRun, s config.AFKStep, w config.Workflow) {
+// failed, the issue waits for the user's QA. One that stopped at a limit of its agent's
+// account is a task of the queue's from then on, which goes on after the reset (WFL-005).
+func (e *Engine) followReview(ctx context.Context, r config.AFKRun, s config.AFKStep, w config.Workflow, now time.Time) {
 	if s.Starting {
 		// Saved before the review was made, and the run was cut off since (or the
 		// save of its session failed): the session the issue has for it, or one.
@@ -1364,10 +1383,26 @@ func (e *Engine) followReview(ctx context.Context, r config.AFKRun, s config.AFK
 		})
 		return
 	}
+	// over ends the review with a note, and the run as well with a reason.
+	over := func(note, reason string) {
+		e.stopFinished(s.ReviewID)
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
+			st.State, st.EndedAt, st.Waiting = r.Reviewed(), time.Now().UTC(), ""
+			st.Note = strings.TrimSpace(st.Note + " " + note)
+			if reason != "" {
+				failRun(r, reason)
+			}
+		})
+		e.KickRuns()
+	}
 	ses, err := e.store.GetSession(ctx, s.ReviewID)
-	note := ""
 	switch {
-	case err == nil && e.neverPrompted(ctx, s.ReviewID):
+	case errors.Is(err, store.ErrNotFound):
+		over("Its review session is gone.", "")
+		return
+	case err != nil:
+		return // not known now: the next tick reads again
+	case e.neverPrompted(ctx, s.ReviewID):
 		// The app was stopped after the review was made and before it was asked: it is
 		// made again, saved first as one that is, and the one never asked goes.
 		if err := e.trySetStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.ReviewID, st.Starting = "", true }); err != nil {
@@ -1378,25 +1413,45 @@ func (e *Engine) followReview(ctx context.Context, r config.AFKRun, s config.AFK
 			afkWarn(err)
 		}
 		s.ReviewID, s.Starting = "", true
-		e.followReview(ctx, r, s, w)
-		return
-	case err != nil:
-		note = "Its review session is gone."
-	case ses.Status == session.StatusError:
-		note = "Its review failed; see the review session."
-	case ses.Status == session.StatusIdle || ses.Status == session.StatusArchived:
-		if e.taskState(ctx, s.ReviewID) != config.TaskDone {
-			return
-		}
-	default:
+		e.followReview(ctx, r, s, w, now)
 		return
 	}
-	e.stopFinished(s.ReviewID)
-	e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) {
-		st.State, st.EndedAt = r.Reviewed(), time.Now().UTC()
-		st.Note = strings.TrimSpace(st.Note + " " + note)
-	})
-	e.KickRuns()
+	q, err := e.Queue()
+	if err != nil {
+		return
+	}
+	t := config.Task{Title: ses.Title, ProjectRoot: r.ProjectRoot, ProfileID: r.ReviewProfileID, RunID: r.ID, SessionID: s.ReviewID, State: e.taskState(ctx, s.ReviewID)}
+	if i := slices.IndexFunc(q.Tasks, func(t config.Task) bool { return t.RunID == r.ID && t.SessionID == s.ReviewID }); i >= 0 {
+		t = q.Tasks[i]
+	}
+	t, limit, err := e.goOnLater(ctx, t)
+	if err != nil {
+		return
+	}
+	if waiting := waitsFor(q, t); waiting != s.Waiting {
+		e.setStep(r.ID, s.Issue, func(r *config.AFKRun, st *config.AFKStep) { st.Waiting = waiting })
+	}
+	switch {
+	case t.State == config.TaskWaiting:
+		// As for an issue: a budget reached stops the run rather than wait for a new
+		// period, and one that cannot be read waits.
+		budgets, err := e.budgetStates(ctx, now)
+		if err != nil {
+			return
+		}
+		if note := budgetHeld(budgets, r.ReviewProfileID); note != "" {
+			e.RemoveTask(t.ID)
+			over("Not reviewed: "+notContinued+note+".", "A budget is reached: "+note+".")
+		}
+	case t.State == config.TaskRunning:
+	case limit != nil:
+		// What comes next would not be reviewed either.
+		over("Not reviewed: "+limit.why+".", fmt.Sprintf("The review of %s failed: %s.", s.Issue, limit.why))
+	case t.State == config.TaskFailed:
+		over("Its review failed; see the review session.", "")
+	default:
+		over("", "")
+	}
 }
 
 // issueTitle starts the title of a step's task and session.

@@ -152,13 +152,18 @@ func (e *Engine) lastCheck(ctx context.Context, sid string) (fails string, again
 		case event.UserMessageChunk:
 			var d event.MessageChunk
 			json.Unmarshal(ev.Data, &d)
-			if d.Via == HelpersVia && last != nil {
+			switch {
+			case d.Via == HelpersVia && last != nil:
 				// Nothing changed since the last check, whose result still holds.
 				last, after, stop = nil, false, ""
 				return false
+			case d.Via == LimitVia && last != nil:
+				// Nor since that one, but the limit may have cut its round off.
+				last = nil
+				return true
 			}
 			// Asked for more since the last check, which says nothing of that.
-			return d.Via != CheckVia
+			return d.Via != CheckVia && d.Via != LimitVia
 		}
 		return false
 	})

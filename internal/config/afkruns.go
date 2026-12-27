@@ -151,8 +151,8 @@ type AFKStep struct {
 	// first, and a crash cannot make a second one (WFL-005).
 	Starting bool   `json:"starting,omitempty"`
 	Note     string `json:"note,omitempty"`
-	// Waiting says why its session has not started yet: the queue's reason, such
-	// as an agent's limit, while its task waits.
+	// Waiting says why its session, or its review's or merge's, has not started yet or
+	// does not go on: the queue's reason, such as an agent's limit, while the task waits.
 	Waiting string `json:"waiting,omitempty"`
 	Commit  string `json:"commit,omitempty"`
 	// Branch and Worktree are the issue's own, in a run of several issues at once,
@@ -219,6 +219,21 @@ func (s AFKStep) Label() string {
 // InProgress reports a step the run is not finished with.
 func (s AFKStep) InProgress() bool {
 	return s.State == StepWorking || s.State == StepReviewing || s.State == StepToMerge || s.State == StepMerging
+}
+
+// WaitsToGoOn names the session of a step that had begun and waits to go on, as at a limit
+// of its agent's account: "session", "review" or "merge"; "" when none does.
+func (s AFKStep) WaitsToGoOn() string {
+	switch {
+	case s.Waiting == "":
+	case s.State == StepWorking && s.SessionID != "":
+		return "session"
+	case s.State == StepReviewing:
+		return "review"
+	case s.State == StepMerging && s.MergeID != "":
+		return "merge"
+	}
+	return ""
 }
 
 // InProgress counts the steps the run is not finished with.

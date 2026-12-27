@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { EngineService, type AttentionItem, type BacklogInfo } from "./api.ts";
-import { mergedHow, runCostLine, runLine, stepLabel } from "./afk.ts";
+import { mergedHow, runCostLine, runLine, stepLabel, stepWaits } from "./afk.ts";
 import { SendBack } from "./IssueForms.tsx";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
@@ -55,7 +55,7 @@ export default function AFKRunView({ backlog, attention, onOpen, onClose, onChan
         {backlog.runCost && runCostLine(backlog.runCost) && <p className="muted afk-run-cost">{runCostLine(backlog.runCost)}</p>}
         <ol className="afk-run-steps">
           {steps.map((s, i) => {
-            const waiting = (s.state === "working" || s.state === "merging") && !!s.waiting;
+            const waiting = stepWaits(s);
             const n = asks(s.sessionId);
             const merging = asks(s.mergeId);
             return (
