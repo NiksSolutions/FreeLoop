@@ -6,7 +6,9 @@
 // sends just that request, with the numbers as given, and says the answer.
 // "WATCH <command>" starts a terminal, says the first output it reads while
 // the command runs, and waits for the command to end; "BG <command>" starts
-// a terminal and ends the turn, leaving the command running.
+// a terminal and ends the turn, leaving the command running. A line "FAIL <error>"
+// anywhere in the prompt says the message of that JSON-RPC error and fails with it, as
+// Claude Code does at a limit of its account.
 package acptest
 
 import (
@@ -296,6 +298,18 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.UpdateAgentMessageText(s)})
 	}
 
+	for _, b := range r.Prompt {
+		if b.Text == nil {
+			continue
+		}
+		for line := range strings.Lines(b.Text.Text) {
+			var fail sdk.RequestError
+			if answer, ok := strings.CutPrefix(line, "FAIL "); ok && json.Unmarshal([]byte(answer), &fail) == nil {
+				say(fail.Message)
+				return sdk.PromptResponse{}, &fail
+			}
+		}
+	}
 	if os.Getenv(CommandsVar) == "1" {
 		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{AvailableCommandsUpdate: &sdk.SessionAvailableCommandsUpdate{
 			AvailableCommands: []sdk.AvailableCommand{{Name: "status", Description: "The agent's status"}, {Name: "review", Description: "The agent's own review"}}}}})

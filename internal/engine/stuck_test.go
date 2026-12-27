@@ -251,6 +251,36 @@ func TestStuckOnRewindsTurnLimitAndErrors(t *testing.T) {
 	}
 }
 
+// HRN-020: what is said of a limit is said of the one that refused the turn, and of one
+// that gave no reset, that it did not: not a time in 1970.
+func TestStuckNamesTheLimitThatRefused(t *testing.T) {
+	t.Parallel()
+	resets := time.Now().Add(50 * time.Hour)
+	hours := event.LimitWindow{ID: "five_hour", Label: "5-hour limit", UsedPercent: 100, ResetsAt: time.Now().Add(time.Hour).Unix(), Status: "rejected"}
+	for _, c := range []struct {
+		name string
+		d    event.LimitData
+		want string
+	}{
+		{"the week, with the five hours full too", event.LimitData{Refused: "seven_day", Windows: []event.LimitWindow{hours,
+			{ID: "seven_day", Label: "Weekly limit", UsedPercent: 100, ResetsAt: resets.Unix(), Status: "rejected"}}},
+			"Weekly limit reached; it resets " + resets.Local().Format("Mon 15:04")},
+		{"credits, which do not reset", event.LimitData{Refused: "balance", Windows: []event.LimitWindow{{ID: "balance", Label: "Balance limit", UsedPercent: 100, Status: "rejected"}}},
+			"Balance limit reached; the agent did not say when it resets"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e, ses := stuckSession(t, "")
+			e.emit(ses.ID, event.TurnStarted, struct{}{})
+			c.d.Source = "Claude Code"
+			e.emit(ses.ID, event.LimitUpdate, c.d)
+			if d := stuckOf(t, e, ses.ID); d.Reason != stuckLimit || d.Detail != c.want {
+				t.Errorf("%s: %q, want %q", d.Reason, d.Detail, c.want)
+			}
+		})
+	}
+}
+
 // HRN-020: a profile's onLimit continues there by itself when the limit is reached,
 // once the turn ends, and says so in both sessions.
 func TestOnLimitContinuesByItself(t *testing.T) {

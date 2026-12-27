@@ -425,6 +425,9 @@ type LimitData struct {
 	// Source names the agent.
 	Source  string        `json:"source"`
 	Windows []LimitWindow `json:"windows"`
+	// Refused is the window, by its ID, for which the agent refused the turn's request.
+	// A window can be rejected and the turn go on, as when extra usage pays for it.
+	Refused string `json:"refused,omitempty"`
 }
 
 // LimitWindow is one limit, such as a five-hour or a weekly one.
@@ -432,7 +435,7 @@ type LimitWindow struct {
 	ID          string  `json:"id"`
 	Label       string  `json:"label"`
 	UsedPercent float64 `json:"usedPercent"`
-	// ResetsAt is in Unix seconds.
+	// ResetsAt is in Unix seconds, 0 when a refusal did not say.
 	ResetsAt int64 `json:"resetsAt"`
 	// Status is allowed, warning or rejected.
 	Status string `json:"status"`

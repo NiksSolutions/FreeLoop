@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -123,11 +124,12 @@ func (e *Engine) observe(ev event.Event) {
 	case event.LimitUpdate:
 		var d event.LimitData
 		json.Unmarshal(ev.Data, &d)
-		for _, win := range d.Windows {
-			if win.Status == "rejected" {
-				say(stuckLimit, fmt.Sprintf("%s reached; it resets %s", win.Label, time.Unix(win.ResetsAt, 0).Local().Format("Mon 15:04")))
-				break
+		if win, ok := reachedWindow(d); ok {
+			resets := "the agent did not say when it resets"
+			if win.ResetsAt > 0 {
+				resets = "it resets " + time.Unix(win.ResetsAt, 0).Local().Format("Mon 15:04")
 			}
+			say(stuckLimit, fmt.Sprintf("%s reached; %s", win.Label, resets))
 		}
 	case event.TurnEnded:
 		stop := str("stopReason")
@@ -154,6 +156,19 @@ func (e *Engine) observe(ev event.Event) {
 	if auto != "" {
 		e.goSafely("continuing on another profile", func() { e.continueOnLimit(ev.SID, auto) })
 	}
+}
+
+// reachedWindow is the limit a report says is reached: the one that refused the turn, or
+// else the first one rejected.
+func reachedWindow(d event.LimitData) (event.LimitWindow, bool) {
+	i := slices.IndexFunc(d.Windows, func(w event.LimitWindow) bool { return d.Refused != "" && w.ID == d.Refused })
+	if i < 0 {
+		i = slices.IndexFunc(d.Windows, func(w event.LimitWindow) bool { return w.Status == "rejected" })
+	}
+	if i < 0 {
+		return event.LimitWindow{}, false
+	}
+	return d.Windows[i], true
 }
 
 // continueOnLimit hands a session that reached a limit off to the profile its own

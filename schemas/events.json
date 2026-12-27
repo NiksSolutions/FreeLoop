@@ -297,11 +297,12 @@
               "id": { "type": "string" },
               "label": { "type": "string" },
               "usedPercent": { "type": "number", "minimum": 0, "maximum": 100 },
-              "resetsAt": { "type": "integer" },
+              "resetsAt": { "type": "integer", "description": "Unix seconds; 0 when a refusal did not say." },
               "status": { "enum": ["allowed", "warning", "rejected"] }
             }
           }
-        }
+        },
+        "refused": { "type": "string", "description": "The id of the window for which the agent refused the turn's request, last before the turn ends in an error. A window can be rejected without it: extra usage may pay." }
       }
     },
     "optimizerChanged": {

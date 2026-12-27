@@ -818,6 +818,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	stop := harness.StopReason(a.res.StopReason)
 	if a.err != nil {
 		stop = harness.StopError
+		s.reportRefusal(a.err)
 		a.err = s.explain(a.err)
 		s.p.Emit(event.Error, event.ErrorData{Message: a.err.Error(), SignIn: errors.Is(a.err, harness.ErrSignIn) && len(s.preset.SignIn) > 0})
 	} else if ctx.Err() != nil {
@@ -1697,13 +1698,20 @@ func (s *session) browsingMeta() map[string]any {
 
 // explain turns the protocol's "authentication required" (-32000) into
 // what to do: the agent signs in by itself, with its own command; Freeloop never
-// handles the login (HRN-008).
+// handles the login (HRN-008). A limit of the account (quotaExceeded) reads as the agent
+// put it, without the data, which reportRefusal has read.
 func (s *session) explain(err error) error {
 	var re *sdk.RequestError
-	if !errors.As(err, &re) || re.Code != -32000 {
+	if !errors.As(err, &re) {
 		return err
 	}
-	return signInError(fmt.Sprintf("%s needs you to sign in to its own account. %s Then send your message again.", s.preset.Name, s.signInHow()))
+	switch {
+	case re.Code == -32000:
+		return signInError(fmt.Sprintf("%s needs you to sign in to its own account. %s Then send your message again.", s.preset.Name, s.signInHow()))
+	case re.Code == quotaExceeded && strings.TrimSpace(re.Message) != "":
+		return errors.New(re.Message)
+	}
+	return err
 }
 
 // signInHow says how the agent signs in: with its own command, which Sign in runs

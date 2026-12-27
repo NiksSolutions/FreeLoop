@@ -2,10 +2,14 @@ package acp
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/event"
+
+	sdk "github.com/coder/acp-go-sdk"
 )
 
 // An account's limits, for an agent built on the Claude Agent SDK (GUI-028). The
@@ -17,7 +21,9 @@ import (
 // through adapter 0.99.1, and in adapter 0.119.2's code, which reads the same). Utilization is a share of one in the windows, and matches
 // what /usage prints as a percentage.
 type sdkRateLimit struct {
-	Status         string                    `json:"status"`
+	Status string `json:"status"`
+	// Type is the window that refused the request, when one did.
+	Type           string                    `json:"rateLimitType"`
 	UnifiedWindows map[string]sdkLimitWindow `json:"unifiedWindows"`
 }
 
@@ -29,8 +35,9 @@ type sdkLimitWindow struct {
 
 // limitLabels names the windows in words. A window with no name here still shows.
 var limitLabels = map[string]string{
-	"five_hour": "5-hour limit",
-	"seven_day": "Weekly limit",
+	"five_hour":   "5-hour limit",
+	"seven_day":   "Weekly limit",
+	"monthly_cap": "Monthly spend limit",
 }
 
 func limitLabel(id string) string {
@@ -96,4 +103,69 @@ func (s *session) reportLimits(r *sdkRateLimit) {
 	if !same {
 		s.p.Emit(event.LimitUpdate, event.LimitData{Source: s.preset.Name, Windows: windows})
 	}
+}
+
+// quotaExceeded is ACP's code for a prompt refused since a limit of the account is used
+// up (the protocol's "Quota exceeded", unstable as of 2026-12-26).
+const quotaExceeded = -32003
+
+// quotaError is the data that comes with it. An agent may leave out any of it. RateLimit
+// is what one on the Claude Agent SDK adds: the report that refused the prompt.
+type quotaError struct {
+	PoolID    string        `json:"poolId"`
+	MeterID   string        `json:"meterId"`
+	ResetsAt  string        `json:"resetsAt"`
+	RateLimit *sdkRateLimit `json:"rateLimit"`
+}
+
+// window is the limit that refused the prompt, or "" when the answer names none: Claude
+// Code's adapter gives too many requests at once the same code, which passes in seconds
+// and is no limit of the account.
+func (q quotaError) window() string {
+	r := q.RateLimit
+	switch {
+	case r != nil && r.Type != "" && (q.MeterID == "" || q.PoolID == r.Type):
+		// A model's own weekly limit is the meter seven_day, as the account's is, in a
+		// pool that has the window's name.
+		return r.Type
+	case q.MeterID != "":
+		return q.MeterID
+	case q.ResetsAt != "":
+		return "usage"
+	}
+	return ""
+}
+
+// reportRefusal records the limit for which the agent refused a prompt and when it resets,
+// so that what waits for it can (WFL-005). It does so each time, also right after the
+// agent's own report of the same: that one says how full a limit is, and a full one
+// refuses nothing while extra usage pays.
+func (s *session) reportRefusal(err error) {
+	var re *sdk.RequestError
+	if !errors.As(err, &re) || re.Code != quotaExceeded {
+		return
+	}
+	var q quotaError
+	if b, err := json.Marshal(re.Data); err != nil || json.Unmarshal(b, &q) != nil {
+		return
+	}
+	id := q.window()
+	if id == "" {
+		return
+	}
+	windows := []event.LimitWindow{}
+	if q.RateLimit != nil {
+		windows = limitWindows(q.RateLimit)
+	}
+	i := slices.IndexFunc(windows, func(w event.LimitWindow) bool { return w.ID == id })
+	if i < 0 {
+		i = len(windows)
+		windows = append(windows, event.LimitWindow{ID: id, Label: limitLabel(id), UsedPercent: 100})
+	}
+	windows[i].Status = "rejected"
+	// The answer's own time counts: when a retry can pass.
+	if at, err := time.Parse(time.RFC3339, q.ResetsAt); err == nil {
+		windows[i].ResetsAt = at.Unix()
+	}
+	s.p.Emit(event.LimitUpdate, event.LimitData{Source: s.preset.Name, Windows: windows, Refused: id})
 }

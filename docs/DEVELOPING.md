@@ -317,6 +317,8 @@ install: brew install rtk   # optional, one line: typed into a terminal for the 
 
 Account limits (GUI-028) follow the same raw messages as per-call tokens: `rate_limit_event` is in `sdkMessageFilter`, and `internal/harness/acp/limits.go` turns its `unifiedWindows`, whose utilization is a share of one, into a generic `limit_update`, so the frontend knows no vendor. Check that field again when the preset's adapter version changes. An agent on another protocol reports limits by emitting the same event.
 
+A prompt refused because a limit is used up is recorded as one more `limit_update`, the last thing before the turn's error, with the window that refused it in `refused` (`reportRefusal` in the same file). It is read from ACP's own quota error (code -32003, whose `data` may name the meter and its reset; a draft of the protocol as of December 2026), so any agent that answers with it is understood; at the pinned versions only Claude Code's adapter does. `rejected` alone is not a refusal: extra usage may pay, and the turn goes on. `resetsAt` is 0 when the agent did not say.
+
 The model is told once when an optimizer comes on (`optimizerNote`, through `harness.Prompt.Note`, which the transcript does not show). A built-in optimizer can name `Gain`, the arguments that print its savings as JSON (`parseGain`); a file cannot, so a file's optimizer shows only the count of commands it shortened.
 
 Only a built-in can offer a one-click install, through `Download` in `config.BuiltinOptimizers`: a version and, per architecture, a `.tar.gz` URL and its SHA-256. A file cannot, so no file makes the app fetch anything.
