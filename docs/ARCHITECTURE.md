@@ -1,6 +1,6 @@
 # Architecture
 
-Architecture for **Freeloop**. What it describes is built unless a sentence says otherwise; the paragraphs marked *As built* say how a part was built and when. The Go blocks in section 4 are the code's own declarations, trimmed, with `ctx` standing for `context.Context`. Many paragraphs were written when the app ran on a Mac only: where one says Keychain, zsh or "this Mac", the other systems have their own (the Windows Credential Manager and Git Bash, the Linux Secret Service and login shell), as the paragraph "As built for three systems" in section 4.6 says. Requirement IDs refer to [REQUIREMENTS.md](REQUIREMENTS.md); unsettled points refer to [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md).
+Architecture for **Freeloop**. What it describes is built unless a sentence says otherwise; the paragraphs marked *As built* say how a part was built and when. The Go blocks in section 4 are the code's own declarations, trimmed, with `ctx` standing for `context.Context`. Many paragraphs were written when the app ran on a Mac only: where one says Keychain, zsh or "this Mac", the other systems have their own (the Windows Credential Manager and Git Bash, the Linux Secret Service and login shell), as the paragraph "As built for three systems" in section 4.6 says. Requirement IDs refer to [REQUIREMENTS.md](REQUIREMENTS.md); `OQ-` numbers are decisions, kept in git history.
 
 ## 1. Stack
 

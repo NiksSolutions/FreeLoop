@@ -4,7 +4,7 @@ Freeloop names other companies' and projects' products to say what it works with
 
 ## The name Freeloop
 
-Freeloop is this project's name; the project claims no trademark in it. FREELOOP is registered by others for batteries and consumer electronics in the US, the EU and Japan, and FreeLoop by Huawei in Korea and Japan; none of these covers software. `docs/RISKS.md` (L-03) records the search.
+Freeloop is this project's name; the project claims no trademark in it. FREELOOP is registered by others for batteries and consumer electronics in the US, the EU and Japan, and FreeLoop by Huawei in Korea and Japan; none of these covers software.
 
 ## Names used in the app and its documents
 

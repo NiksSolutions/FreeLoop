@@ -12,3 +12,6 @@
 
 # Windows resources, generated next to main for one build (build/windows/Taskfile.yml)
 /cmd/freeloop/*.syso
+
+# Worktrees that Claude Code makes
+/.claude/worktrees/
