@@ -19,7 +19,6 @@ import (
 // one that is not text, is copied into the session's folder and goes as its path (the
 // user found the 256 KB limit too small, 2026-12-01).
 func TestAttachFilesTakesEachKind(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 	e := openTest(t, t.TempDir())
 	defer e.Close()

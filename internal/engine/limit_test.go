@@ -160,8 +160,8 @@ func TestASuggestionThatWaitedLeavesTheSessionIdle(t *testing.T) {
 // Issue 112: a session on an Ollama that accepts each request and sends nothing
 // ends its turn with the stall error once the retries run out (PRV-010), and the
 // provider's slots are free again. The retries' own waits make this take seconds.
+// Not parallel: every provider goes by the times it shortens.
 func TestASilentOllamaEndsTheTurn(t *testing.T) {
-	t.Parallel()
 	defer func(s, l time.Duration) { provider.StallTimeout, provider.LoadTimeout = s, l }(provider.StallTimeout, provider.LoadTimeout)
 	provider.StallTimeout, provider.LoadTimeout = 50*time.Millisecond, 100*time.Millisecond
 	var chats atomic.Int32
@@ -216,8 +216,10 @@ func TestASilentOllamaEndsTheTurn(t *testing.T) {
 	if !strings.Contains(failed, provider.ErrStalled.Error()) || stop != "error" {
 		t.Errorf("the turn ended with %q: %q", stop, failed)
 	}
-	if n := chats.Load(); n != 4 {
-		t.Errorf("%d chats were sent, not one and three retries", n)
+	// On a busy computer a request can run out of time before the server has seen it, so
+	// the turn's own count says how often it tried.
+	if n := chats.Load(); n > 4 || !strings.Contains(failed, "after 4 attempts") {
+		t.Errorf("%d chats arrived and the turn ended with %q, not after one and three retries", n, failed)
 	}
 	cp, err := e.provider(info.ID)
 	if err != nil {
