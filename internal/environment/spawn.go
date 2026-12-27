@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,9 +22,9 @@ type SpawnSpec struct {
 	Cwd  string
 	// Env holds whatever the login shell's startup files set, PATH aside.
 	Env map[string]string
-	// LoginShell runs Argv through the environment's shell as
-	// `exec "$0" "$@"`, so commands such as npx resolve on the user's login
-	// PATH while the arguments stay exactly as given.
+	// LoginShell runs Argv through the environment's shell, which becomes
+	// the program, so commands such as npx resolve on the user's login
+	// PATH while the arguments stay exactly as given (shellStart).
 	LoginShell bool
 	// PathFirst is a folder put first on PATH, after the login shell set it:
 	// the Node.js the app downloaded for an agent (HRN-022). On this computer
@@ -93,14 +94,19 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	if len(spec.Argv) == 0 || spec.Argv[0] == "" {
 		return nil, errors.New("environment: no command to start")
 	}
-	argv, env := l.viaShellIfBatch(spec.Argv), spec.Env
+	argv, env, script := spec.Argv, spec.Env, ""
 	if spec.LoginShell {
-		var script string
 		script, env = envAgain(spec.Env)
 		if spec.PathFirst != "" {
 			script += PathFirst(spec.PathFirst)
 		}
-		argv = append(append(append([]string{}, l.shell...), script+`exec "$0" "$@"`), spec.Argv...)
+	}
+	var shellVars map[string]string
+	if spec.LoginShell || needsShell(argv[0]) {
+		var err error
+		if argv, shellVars, err = shellStart(runtime.GOOS, l.shell, script, argv); err != nil {
+			return nil, err
+		}
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = l.root
@@ -112,6 +118,9 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	for k, v := range shellVars {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	if spec.PathFirst != "" && !spec.LoginShell {

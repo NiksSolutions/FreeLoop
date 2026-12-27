@@ -151,13 +151,16 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var argv []string
-	if len(spec.Argv) > 0 && spec.LoginShell {
-		argv = append(append(append([]string{l.shell[0]}, l.shell[1:]...), `exec "$0" "$@"`), spec.Argv...)
-	} else if len(spec.Argv) > 0 {
-		argv = l.viaShellIfBatch(spec.Argv)
-	} else {
-		argv = append(append([]string{}, l.shell...), spec.Command)
+	argv, script := spec.Argv, ""
+	if len(argv) == 0 {
+		script = spec.Command
+	}
+	var shellVars map[string]string
+	if len(argv) == 0 || spec.LoginShell || needsShell(argv[0]) {
+		var err error
+		if argv, shellVars, err = shellStart(runtime.GOOS, l.shell, script, argv); err != nil {
+			return ExecResult{}, err
+		}
 	}
 	// A request's variables are for the command, not the program that sets up its
 	// sandbox, whose own loader would take LD_PRELOAD from them before any confinement
@@ -189,6 +192,9 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	for k, v := range requestEnv {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	for k, v := range shellVars {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	out := &capped{limit: limit}
@@ -272,16 +278,13 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	return res, nil
 }
 
-// viaShellIfBatch runs argv through the shell when its program is a Windows batch
-// file, as npm's npx.cmd and most shims installed by npm are. Windows starts a batch
-// file through cmd.exe, which reads the arguments again by rules of its own, so an
-// argument with & or | in it would run something else; Git Bash finds the shim's
+// needsShell reports a program that is started through the shell even when nobody asked for
+// that: a Windows batch file, as npm's npx.cmd and most shims installed by npm are. Windows
+// starts a batch file through cmd.exe, which reads the arguments again by rules of its own,
+// so an argument with & or | in it would run something else; Git Bash finds the shim's
 // shell-script twin instead and passes the arguments as they are.
-func (l *Local) viaShellIfBatch(argv []string) []string {
-	if runtime.GOOS != "windows" || !isBatch(argv[0]) {
-		return argv
-	}
-	return append(append(append([]string{}, l.shell...), `exec "$0" "$@"`), argv...)
+func needsShell(program string) bool {
+	return runtime.GOOS == "windows" && isBatch(program)
 }
 
 // isBatch reports a program that is, or is found on PATH as, a .cmd or .bat file.

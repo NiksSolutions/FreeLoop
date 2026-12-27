@@ -707,6 +707,22 @@ Not covered:
 
 Tests: `TestAnAgentsOwnSettingsAllowNothing` and `TestWhatClaudeCodesOwnSettingsForbidHolds`, with the pinned Claude Code, Gemini CLI and OpenCode (`make verify-agents`), each case of which fails without the setting it is for, but for three that something else already stopped; `TestClaudeCodesOwnDenialsArePassedOn`, `TestAnAgentIsToldWhoseRulesCount` and `TestAnAgentIsStartedWithItsFilesOrNotAtAll` (`internal/harness/acp`); `TestAPresetsFiles` and `TestAPresetsFilesAreWrittenForItsAgent` (`internal/config`); `TestADockerSessionMountsItsAgentsFiles` and `TestApprovingAPresetShowsItsFiles` (`internal/engine`); `TestWithoutGrants` (`internal/skill`).
 
+## What Git Bash made of a command, 2026-12-27
+
+On Windows a command could be another one than the rules had judged. Windows starts a program with one line of text, which the program takes apart itself, and Git Bash does that by rules of its own when what started it is no program of its own: it expands braces, wildcards, `~` and `@file`, takes quotes away, reads two backslashes in quotes as one and cuts a text in quotes off after 8,186 characters. The app wrote that line for programs that read it as most do. So on Windows, in every version up to 1.2.0:
+
+- A command lost one of two backslashes. After `echo a\\\` at a line's end the next line belongs to the same command, and so the rules judged it; Git Bash got `echo a\\` and ran the next line as a command of its own. In bypass mode that went past a deny rule for it; elsewhere the user was asked about a command that was not the one that ran. No allow rule let it through.
+- A command of more than 8,186 characters, a long file written with `cat <<EOF` for one, was cut off there without a word, and the part before it ran.
+- An agent's or an MCP server's argument arrived changed: `--rules={files}` as `--rules=files`, and with an apostrophe or a quote in it, such as a path under `C:\Users\O'Brien`, together with all that followed as one.
+
+CI showed the last one: a test written for the section above failed there. The rest was read in the source of Git Bash's runtime (`build_argv` and `globify` in `dcrt0.cc`, `glob.cc`) and tried on a Mac with that code, not on Windows.
+
+Now the line is the same whatever is to run, and the command or the program with its arguments goes in variables, which nothing reads on the way and which end before it starts (`internal/environment/shellstart.go`). None that a request or an environment names can stand in for them. A command longer than 32,000 characters, about what Windows allows, is refused and says so.
+
+Not covered: Git Bash still turns an argument that looks like a Unix path into a Windows one when it starts a program that is not its own (issue 187).
+
+Tests: `TestGitBashGetsWhatItIsGiven`, with the shells of the computer it runs on, and `TestTheShellGetsWhatItIsGiven`, which on Windows starts Git Bash itself (`internal/environment`).
+
 ## Accepted from the security audit of 2026-12-14
 
 The audit's other findings were fixed in 1.0.9 and 1.1.0. These three are accepted, low, as fixing them costs more than they risk:

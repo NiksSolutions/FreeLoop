@@ -90,5 +90,10 @@ func (e *Engine) SignInAgent(ctx context.Context, sid string) (TerminalInfo, err
 	if first := e.agentPath(p, env); first != "" {
 		command = environment.PathFirst(first) + command
 	}
-	return e.startTerminal(ctx, sid, env, environment.TerminalSpec{Argv: environment.LoginCommand(env, command), Cols: 100, Rows: 30})
+	spec, err := environment.LoginCommand(env, command)
+	if err != nil {
+		return TerminalInfo{}, err
+	}
+	spec.Cols, spec.Rows = 100, 30
+	return e.startTerminal(ctx, sid, env, spec)
 }

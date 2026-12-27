@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -133,13 +134,19 @@ func (e *Engine) openTerminal(ctx context.Context, sid, command string) (Termina
 	}
 	// The terminal outlives the call that opened it; Close or the
 	// session's end stops it.
-	spec := environment.TerminalSpec{Argv: environment.LoginCommand(r.env, command), Cols: 100, Rows: 30}
+	spec, err := environment.LoginCommand(r.env, command)
+	if err != nil {
+		return TerminalInfo{}, err
+	}
+	spec.Cols, spec.Rows = 100, 30
 	// The run command stays in the sandbox, or it would run what a command
 	// in it wrote. What the user types in a terminal is their own.
 	if l, ok := r.env.(*environment.Local); ok {
-		if spec.Argv, spec.Env, err = l.ConfineCommand(spec.Argv, environment.NetworkAll); err != nil {
+		var vars map[string]string
+		if spec.Argv, vars, err = l.ConfineCommand(spec.Argv, environment.NetworkAll); err != nil {
 			return TerminalInfo{}, err
 		}
+		maps.Copy(spec.Env, vars)
 	}
 	return e.startTerminal(ctx, sid, r.env, spec)
 }

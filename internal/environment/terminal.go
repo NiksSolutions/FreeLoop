@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"maps"
+	"runtime"
 	"slices"
 )
 
@@ -81,12 +82,12 @@ func (d *Docker) OpenTerminal(ctx context.Context, spec TerminalSpec) (Terminal,
 	return t, nil
 }
 
-// LoginCommand is the argv that runs command in a terminal of env: through
-// the user's login shell on this computer, so their PATH applies, or sh in a
-// container.
-func LoginCommand(env Environment, command string) []string {
+// LoginCommand is how command runs in a terminal of env: through the user's login shell on
+// this computer, so their PATH applies, or sh in a container.
+func LoginCommand(env Environment, command string) (TerminalSpec, error) {
 	if l, ok := env.(*Local); ok && len(l.shell) > 0 {
-		return []string{l.shell[0], "-l", "-c", command}
+		argv, vars, err := shellStart(runtime.GOOS, []string{l.shell[0], "-l", "-c"}, command, nil)
+		return TerminalSpec{Argv: argv, Env: vars}, err
 	}
-	return []string{"sh", "-lc", command}
+	return TerminalSpec{Argv: []string{"sh", "-lc", command}, Env: map[string]string{}}, nil
 }
