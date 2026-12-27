@@ -6,7 +6,7 @@ description: Claude on the built-in agent, with a local model to fall back on.
 
 harness: builtin              # or an agent's preset: claude-code, codex, gemini-cli…
 provider: anthropic
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high                  # low · medium · high · xhigh · max
 mode: ask                     # ask · accept_edits · plan
 fallback:                     # where calls go that keep failing with 429s or 5xxs
@@ -24,6 +24,7 @@ skills: [review-pr]           # the only skills its sessions see
 mcpServers: [github]          # from mcp.yaml, even when off for everyone
 optimizer: rtk                # shorten shell output before the model reads it
 workflow: plan-slice-afk      # brief → PRD → issues → AFK run
+helpers: true                 # its agent may start other sessions
 
 rules:                        # profile scope; deny wins at every scope
   - effect: deny
