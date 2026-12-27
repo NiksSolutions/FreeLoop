@@ -28,15 +28,6 @@ Claude Code's workflow is the inspiration. Freeloop is not built on it: Freeloop
 - **Later, perhaps:** people running non-coding work agents. Nothing in the core assumes code, and nothing in the roadmap before v1 serves them.
 - **Not for:** non-technical users who need a finished product rather than a tool; teams that need shared infrastructure, accounts or central audit; anyone who wants a hosted service.
 
-## Positioning
-
-| Category | Examples | What they do well | Where Freeloop differs |
-|---|---|---|---|
-| Vendor agents with a GUI | Claude Code desktop app, Codex app | Polished, multi-session, cloud and SSH environments | One vendor's models; closed source; features gated on the vendor's account |
-| Open-source agents | OpenCode, Goose, Cline, Aider, Gemini CLI | Bring your own key, local models, most speak ACP | Each is a harness, not a host. In Freeloop they are harnesses you switch between, not competitors |
-| Parallel-session orchestrators | Conductor, Crystal, Vibe Kanban, Claude Squad | One worktree per task, diff review, run scripts | They force a worktree per task, review per workspace only, offer no cross-session approval inbox, and couple to one or two vendors |
-| ACP hosts | Zed agent panel, JetBrains IDEs | Reference ACP clients, registry install flow | Editors first, one session in focus, no environment model |
-
 ### What is and is not unique (checked 2026-11-04)
 
 Parallel sessions, worktrees, several agents in one window and your own models are common now: an October 2026 comparison lists eight desktop apps that run agents in parallel, and the ACP site lists many desktop clients. None of that is a reason to choose Freeloop.
@@ -66,32 +57,6 @@ Six open-source desktop clients for ACP agents were found on 2026-11-11. On 2026
 - **Crafter Code** ([code.crafter.run](https://code.crafter.run/), which says MIT): "a desktop app for running multiple AI agents side by side", for macOS, with Claude Code and Gemini CLI supported, Codex CLI "Coming Soon" and any ACP-compatible agent. The site does not mention permissions or token use. Its repository was not read.
 - **Acepe**: found, not read. The repository address the search gave, `github.com/flazouh/acepe`, answered "not found" on 2026-11-12.
 
-Not checked for any of them: whether a repository's or an agent's own config can loosen what the client asks about, whether one set of rules holds across agents, and whether use is counted across agents. So do not claim that they cannot.
-
-Sources: [parallel desktop apps](https://pasqualepillitteri.it/en/news/24114/desktop-app-parallel-ai-coding-agents), [ACP clients](https://agentclientprotocol.com/overview/clients), [Claude Code settings](https://code.claude.com/docs/en/settings), [Codex sandboxing](https://developers.openai.com/codex/concepts/sandboxing.md), [Cursor run modes](https://cursor.com/docs/agent/run-modes), [Codex in Zed](https://codex.danielvaughan.com/2026/05/05/codex-cli-in-zed-parallel-agents-acp-integration-ide-workflows/), [AG2](https://docs.ag2.ai/docs/user-guide/cli_agents/).
-
-## What to borrow, what to avoid
-
-Borrow:
-
-- Codex CLI's split between a **sandbox mode** (what is technically possible) and an **approval policy** (when to ask). Freeloop maps sandbox onto the environment and policy onto rules, so policy can vary per environment.
-- Gemini CLI's **declarative policy engine** that matches on tool kind, MCP server wildcards and paths.
-- OpenCode's **named agents with baked-in permission profiles**, switchable without leaving the session. Freeloop's profiles are the same idea with model, tools, skills and MCP servers added.
-- Goose's **recipes**: shareable, versioned agent configurations. Profiles are files for the same reason.
-- Conductor's **Checks tab** and archive-after-merge lifecycle for a session's branch.
-- Zed's **ACP registry install flow**: pick an agent, the host fetches the adapter.
-- Claude Code's **permission modes, plan mode, skills format and progressive disclosure**, and its approval dialog with "allow always" creating a rule.
-
-Avoid:
-
-- Single-vendor model lock and account-gated features.
-- Forcing a worktree per task. Users of every orchestrator complain about setup cost; Freeloop makes it an option.
-- Fixing the permission mode when the session starts. Modes and rules change mid-session.
-- A terminal UI's mental model inside a GUI.
-- Extension only through MCP (Goose) with no lightweight skills layer.
-- Assuming feature parity across agents. Capabilities are negotiated and the UI degrades per agent.
-- Depending on any orchestrator product as a base. Several were abandoned or absorbed within a year of launch. Build on protocols instead.
-
 ## Where Freeloop is genuinely different
 
 In one sentence: your policy and your bill over every agent you run. Every coding agent, vendor or local, runs under your permission policy and your accounting, and neither the agent nor the repository can loosen either, as far as "How far the claim goes" above says (`docs/ROADMAP.md`, direction of 2026-11-03). The five below are what that rests on.
@@ -112,21 +77,3 @@ In one sentence: your policy and your bill over every agent you run. Every codin
 - **Readable state.** YAML config, JSONL transcripts, SQLite index, documented event schema.
 - **Respect vendor boundaries.** Subscriptions are used only through unmodified vendor binaries doing their own sign-in.
 - **Small core, additive milestones.** Interfaces land early with one implementation; new implementations never require a refactor of the GUI.
-
-## Non-goals
-
-- Not a Claude Code clone or wrapper. Claude Code is one harness.
-- Not an editor or IDE. Files open in the editor you already use. Markdown alone can be changed where it is read, in a plain text box (GUI-057).
-- Not a hosted service. No accounts, no sync, no server of ours. The one server is in the app itself: off until turned on, it listens on 127.0.0.1 and answers phones you paired, reached over your own Tailscale network (GUI-052).
-- No team features (shared sessions, central policy, audit export) before v1 is out.
-- No model hosting or inference of our own.
-- No intermediation of vendor subscriptions or consumer OAuth tokens, ever.
-- Not a general chat client.
-- No marketplace or registry hosting in v1. Install from a folder or a git URL; an MCP registry whose address you set can be browsed from the app.
-
-## What success looks like
-
-- **M1:** the author uses it for at least one real task a day for a week and prefers it for that task.
-- **MVP:** the author stops using the vendor desktop app for parallel sessions; two weeks without transcript loss or session cross-talk.
-- **v1:** five people other than the author use it for a week and their blocking issues are fixed. Builds are not signed for Apple or Microsoft (OQ-057).
-- **Long run:** a new agent appearing in the ACP registry works in Freeloop the same day, with a configuration entry and no code.

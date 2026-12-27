@@ -1,0 +1,45 @@
+# profiles/default.yaml: the profile new sessions start from.
+# Every field but name is optional; an empty one falls back to the new-session
+# form, the environment and the agent's defaults.
+name: Default
+description: Claude on the built-in agent, with a local model to fall back on.
+
+harness: builtin              # or an agent's preset: claude-code, codex, gemini-cli…
+provider: anthropic
+model: claude-opus-5-5
+effort: high                  # low · medium · high · xhigh · max
+mode: ask                     # ask · accept_edits · plan
+fallback:                     # where calls go that keep failing with 429s or 5xxs
+  provider: ollama
+  model: qwen3-coder
+onLimit: local                # an account limit reached: carry on as this profile
+
+systemPrompt: |
+  Prefer small diffs. Run the tests before you say you are done.
+instructions: project         # AGENTS.md, then CLAUDE.md; or none
+maxTurns: 200                 # model calls per prompt
+# tools: [read_file, grep, glob, edit_file, shell]   # omit for every tool
+
+skills: [review-pr]           # the only skills its sessions see
+mcpServers: [github]          # from mcp.yaml, even when off for everyone
+optimizer: rtk                # shorten shell output before the model reads it
+workflow: plan-slice-afk      # brief → PRD → issues → AFK run
+
+rules:                        # profile scope; deny wins at every scope
+  - effect: deny
+    tool: shell
+    command: git push --force *
+  - effect: allow             # waits for your approval in Settings
+    tool: shell
+    command: go test *
+
+commands:                     # /review in the message box
+  - name: review
+    description: Review the branch
+    prompt: Review the diff against main for bugs and missing tests.
+
+hooks:                        # exit 2 blocks the call; a hook never approves
+  - event: pre_tool_use
+    match: shell
+    command: ~/bin/guard.sh
+    timeout: 10

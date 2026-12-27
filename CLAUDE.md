@@ -10,20 +10,8 @@ Status: M0 to M3 are built and v1's definition of done is met (2026-12-05); the 
 
 ## Read first
 
-- `docs/ROADMAP.md`: milestones M0 to M3, each listing the requirement IDs it delivers and a definition of done. Find the current milestone before starting work; its "Not in" line says what to leave alone.
 - `docs/DEVELOPING.md`: how the code fits together and how to add a provider, harness preset, environment or event type.
 - `docs/ARCHITECTURE.md`: stack and alternatives, component diagram, Go interface sketches for Provider, Harness, Environment, Skill, Session and the permission broker, event schema, data layout, repository layout.
-- `docs/REQUIREMENTS.md`: requirements with IDs such as `PRV-001`, priorities MVP / v1 / later, and acceptance criteria written to be testable.
-- `docs/OPEN_QUESTIONS.md`: open decisions with a recommendation and the milestone they block; closed decisions with dates.
-- `docs/SECURITY.md` (threat model), `docs/RISKS.md`, `docs/VISION.md`.
-
-## Settled decisions (do not reopen without the user)
-
-- Go core; Wails v3 (pinned to v3.0.0 in `go.mod` and `WAILS_VERSION` in the Makefile); React + TypeScript frontend built with Vite, npm as the package manager; macOS 14 on Apple Silicon (OQ-021), Windows 10 1809+ and Linux with WebKitGTK 4.1, both on x64 and arm64, working essentially the same (OQ-045, NFR-XPLAT-003). Commands run through zsh on a Mac, the login shell on Linux and Git Bash on Windows (OQ-019, OQ-043); Windows has no native sandbox yet (OQ-044).
-- The engine runs in-process behind a transport-agnostic API until v1; the daemon split is EXT-004.
-- SQLite through a pure-Go driver for index and metadata, one append-only JSONL file per session for transcripts, YAML for config, secrets only in the system keyring (macOS Keychain, Windows Credential Manager, Linux Secret Service) behind the `Secrets` interface.
-- ACP (Agent Client Protocol over stdio) is the harness protocol. MCP goes through the official Go SDK targeting the 2026-07-28 revision. Skills use the Agent Skills `SKILL.md` format. Project instructions come from `AGENTS.md` first, `CLAUDE.md` as fallback, both only read by the app (the user can edit them in the Files tab, GUI-057).
-- Apache-2.0. No telemetry; the only outbound traffic is to user-configured endpoints plus an opt-in update check and the project's own signed release when the user clicks to update, a pinned token optimizer download the user clicks, voice input's pinned speech model (and, on Windows and Linux, whisper.cpp) when the user downloads it, a pinned Node.js from nodejs.org when the user installs it for the agents that need it (HRN-022), LiteLLM's public price list from GitHub when the user clicks to update the prices (PRV-018), the pinned Git for Windows installer from GitHub when the user clicks to install it on a Windows without Git (OQ-043), the npm registry when an agent whose preset runs `npx -y <package>@<version>` starts, the MCP registry when the user browses it, the ACP agent registry when the user browses it and an agent's pinned program from its publisher when the user adds it (HRN-015), and encrypted Web Push to the push service (Apple, Google or Mozilla) of a phone that turned notifications on.
 
 ## Hard rules
 
