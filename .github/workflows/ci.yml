@@ -116,7 +116,7 @@ jobs:
 
       # Commands run through the login shell, zsh by default, as on a Mac.
       - name: zsh
-        run: sudo apt-get install -y --no-install-recommends zsh
+        run: sh scripts/retry.sh sudo apt-get install -y --no-install-recommends zsh
 
       # Tests commit as the user would; a runner has no name of its own for git.
       - name: A git identity
@@ -195,7 +195,7 @@ jobs:
 
       - name: Go's vulnerabilities in the code that is called
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          sh scripts/retry.sh go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           scan="$(go env GOPATH)/bin/govulncheck"
           GOOS=windows CGO_ENABLED=0 "$scan" ./...
           for os in linux darwin; do
@@ -271,7 +271,7 @@ jobs:
           npm test
 
       - name: Install wails3
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@$(sed -n 's/^WAILS_VERSION := //p' Makefile)
+        run: sh scripts/retry.sh go install github.com/wailsapp/wails/v3/cmd/wails3@$(sed -n 's/^WAILS_VERSION := //p' Makefile)
 
       # The shipped build, with its resource (icon, version, manifest) and no console.
       - name: Build the app for Windows, amd64 and arm64
@@ -440,7 +440,7 @@ jobs:
         run: make verify-deps
 
       - name: NSIS and zip
-        run: sudo apt-get install -y --no-install-recommends nsis zip
+        run: sh scripts/retry.sh sudo apt-get install -y --no-install-recommends nsis zip
 
       - name: Install wails3
         run: make tools
@@ -672,7 +672,7 @@ jobs:
 
       # Built before the key is in any step's environment.
       - name: Build the signing tool
-        run: go build -o "$RUNNER_TEMP/freeloop-sign" ./cmd/freeloop-sign
+        run: sh scripts/retry.sh go build -o "$RUNNER_TEMP/freeloop-sign" ./cmd/freeloop-sign
 
       # Signs, then checks the signature against the keys the app carries and every file
       # against the list, as a copy of the app does before it updates.

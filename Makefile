@@ -26,7 +26,7 @@ help: ## List targets
 # On Linux without cgo: with it, the CLI wants GTK 4's headers, and here it only makes
 # the bindings and runs the build tasks (the Linux app builds in its own image).
 tools: ## Install the pinned wails3 CLI into GOPATH/bin
-	$(if $(filter Linux,$(shell uname -s)),CGO_ENABLED=0 )go install github.com/wailsapp/wails/v3/cmd/wails3@$(WAILS_VERSION)
+	$(if $(filter Linux,$(shell uname -s)),CGO_ENABLED=0 )sh scripts/retry.sh go install github.com/wailsapp/wails/v3/cmd/wails3@$(WAILS_VERSION)
 
 dev: ## Run the app in development mode with live reload (offers the scripted demo provider)
 	FREELOOP_DEV=1 $(WAILS) dev -config ./build/config.yml
@@ -221,9 +221,10 @@ release-key: ## Make the project's release signing key, once (never over one), a
 verify-repro: ## Build twice from clean clones and compare every file (NFR-SEC-004; REF=<tag> for a release)
 	scripts/verify-repro.sh $(REF)
 
-verify-deps: ## Check modules against go.sum and that go.mod is tidy (needs the network)
+# In this order: tidy downloads what a fresh runner lacks, and verify then checks it.
+verify-deps: ## Check that go.mod is tidy and the modules against go.sum (needs the network)
+	sh scripts/retry.sh go mod tidy -diff
 	go mod verify
-	go mod tidy -diff
 
 # Every event a test writes is checked against the schema (EXT-002).
 test: export FREELOOP_CHECK_EVENTS := $(CURDIR)/schemas/events.json
@@ -263,7 +264,7 @@ LINUX_IMAGE := freeloop-linux-$(LINUX_ARCH)
 LINUX_RUN := docker run --rm --platform linux/$(LINUX_ARCH) -v "$(CURDIR)":/src:ro -v freeloop-linux-cache:/home/build/go -v freeloop-linux-buildcache:/home/build/.cache -e FREELOOP_CHECK_EVENTS=/src/schemas/events.json $(LINUX_IMAGE)
 
 linux-image: ## Build the Linux build and test image (needs Docker)
-	docker build --platform linux/$(LINUX_ARCH) --build-arg WAILS_VERSION=$(WAILS_VERSION) -t $(LINUX_IMAGE) build/linux
+	sh scripts/retry.sh docker build --platform linux/$(LINUX_ARCH) --build-arg WAILS_VERSION=$(WAILS_VERSION) -t $(LINUX_IMAGE) build/linux
 
 linux-test: linux-image ## Run the Go tests on Linux in the build image (race detector on)
 	$(LINUX_RUN) go test -race ./internal/...

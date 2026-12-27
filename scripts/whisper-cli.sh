@@ -60,7 +60,7 @@ WORK="$ROOT/bin/whisper-build"
 TARBALL="$WORK/whisper.cpp-$VERSION.tar.gz"
 mkdir -p "$WORK"
 if [ ! -f "$TARBALL" ]; then
-	curl -fsSL -o "$TARBALL.part" "$URL"
+	curl -fsSL --retry 3 --retry-all-errors -o "$TARBALL.part" "$URL"
 	mv "$TARBALL.part" "$TARBALL"
 fi
 # GitHub makes the tarball on request; if its bytes ever change, this says so rather
