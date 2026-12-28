@@ -255,6 +255,14 @@ func (t *tree) untar(archive string) error {
 		if err != nil {
 			return err
 		}
+		if h.Typeflag == tar.TypeXGlobalHeader {
+			// A note about the archive, such as the commit git archive made it of: no
+			// file of it, but counted, so that notes without end are refused too.
+			if err := t.counted(0); err != nil {
+				return err
+			}
+			continue
+		}
 		rel, err := t.place(h.Name)
 		if err != nil {
 			return err

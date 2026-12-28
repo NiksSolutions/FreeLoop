@@ -14,11 +14,11 @@ import (
 	"testing"
 )
 
-// entry is one member of a test archive: a folder (name ends in /), a file, or a
-// link when link is set.
+// entry is one member of a test archive: a folder (name ends in /), a file, a link when
+// link is set, or, when global is, a tar's note about itself, as git archive writes one.
 type entry struct {
-	name, body, link string
-	exec             bool
+	name, body, link, global string
+	exec                     bool
 }
 
 func tarGz(t *testing.T, entries []entry) string {
@@ -29,6 +29,8 @@ func tarGz(t *testing.T, entries []entry) string {
 	for _, e := range entries {
 		h := &tar.Header{Name: e.name, Mode: 0o644}
 		switch {
+		case e.global != "":
+			h = &tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header", PAXRecords: map[string]string{"comment": e.global}}
 		case e.link != "":
 			h.Typeflag, h.Linkname = tar.TypeSymlink, e.link
 		case strings.HasSuffix(e.name, "/"):
@@ -208,6 +210,49 @@ func TestUnpackAnAgentsArchive(t *testing.T) {
 	}
 }
 
+// HRN-015 (issue 161): an agent's archive made by git archive, which begins with a note of the
+// commit it is of, unpacks as any other, and the note makes no file.
+func TestUnpackWhatGitArchived(t *testing.T) {
+	archives := map[string]string{"by hand": tarGz(t, []entry{{global: "5d890ad"}, {name: "agent-1.0/"}, {name: "agent-1.0/agent", body: "#!/bin/sh\n", exec: true}})}
+	if git, err := exec.LookPath("git"); err == nil {
+		repo, out := t.TempDir(), filepath.Join(t.TempDir(), "agent.tar.gz")
+		os.WriteFile(filepath.Join(repo, "agent"), []byte("#!/bin/sh\n"), 0o700)
+		for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"}, {"archive", "--prefix=agent-1.0/", "-o", out, "HEAD"}} {
+			if b, err := exec.Command(git, append([]string{"-C", repo, "-c", "core.autocrlf=false"}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v %s", args, err, b)
+			}
+		}
+		archives["by git"] = out
+	}
+	for by, archive := range archives {
+		for _, top := range []string{"", "agent-1.0"} {
+			dir := filepath.Join(t.TempDir(), "out")
+			if err := UnpackTree(dir, archive, top); err != nil {
+				t.Errorf("%s, under %q: %v", by, top, err)
+				continue
+			}
+			in := dir
+			if top == "" {
+				in = filepath.Join(dir, "agent-1.0")
+				if list, _ := os.ReadDir(dir); len(list) != 1 {
+					t.Errorf("%s: it made %v", by, list)
+				}
+			}
+			if b, _ := os.ReadFile(filepath.Join(in, "agent")); string(b) != "#!/bin/sh\n" {
+				t.Errorf("%s, under %q: agent = %q", by, top, b)
+			}
+		}
+	}
+	// It is counted as any other entry, so an archive of nothing else ends too.
+	many := make([]entry, maxTreeFiles+1)
+	for i := range many {
+		many[i].global = "x"
+	}
+	if err := UnpackTree(filepath.Join(t.TempDir(), "out"), tarGz(t, many), ""); err == nil {
+		t.Error("an archive of notes alone, more than it may hold files, was unpacked")
+	}
+}
+
 // HRN-015, HRN-022: whatever an archive holds, folders, files and links in any order,
 // unpacking writes nothing outside its folder, as a tar or as a zip.
 func FuzzUnpackStaysInItsFolder(f *testing.F) {
@@ -240,7 +285,7 @@ func FuzzUnpackStaysInItsFolder(f *testing.F) {
 			}
 			entries = append(entries, e)
 		}
-		for _, archive := range []string{tarGz(t, entries), zipOf(t, entries)} {
+		for _, archive := range []string{tarGz(t, entries), tarGz(t, append([]entry{{global: "x"}}, entries...)), zipOf(t, entries)} {
 			root := t.TempDir()
 			dir := filepath.Join(root, "x", "y", "out")
 			os.MkdirAll(filepath.Join(root, "x", "y"), 0o700)

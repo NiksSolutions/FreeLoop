@@ -13,6 +13,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/provider"
+	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
@@ -297,5 +298,81 @@ func TestBuiltinEffortReachesTheModel(t *testing.T) {
 	report, _ = e.SessionOptions(ctx, ses.ID)
 	if report.Options[1].Current != "low" {
 		t.Errorf("reported = %+v", report.Options[1])
+	}
+}
+
+// PRV-006, PRV-014 (issue 161): the first turn runs on the model and with the effort chosen
+// while the session was starting. A start reads both early and takes seconds after it, and the
+// change found no agent to tell: the header named the new model, and the turn went to the old.
+func TestAModelChosenWhileASessionStartsIsUsed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, change := range map[string]struct {
+		id, value     string
+		on, model     string
+		effort        string
+		notOn         string
+		sessionEffort string
+	}{
+		"another provider's model": {id: optionModelID, value: "s2" + modelSeparator + "other", on: "s2", notOn: "s", model: "other", effort: "high"},
+		"another model":            {id: optionModelID, value: "s" + modelSeparator + "other", on: "s", notOn: "s2", model: "other", effort: "high"},
+		"an effort":                {id: optionEffortID, value: "low", on: "s", notOn: "s2", model: "m", effort: "low", sessionEffort: "low"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := openTest(t, t.TempDir())
+			defer e.Close()
+			provs := map[string]*scripted.Provider{}
+			for _, id := range []string{"s", "s2"} {
+				withScript(e, id, scripted.Step{Text: "ok"})
+				provs[id] = scripted.New(id, scripted.Step{Text: "ok"}).WithEffort()
+				e.mu.Lock()
+				e.providers.built[id].p = provs[id]
+				e.mu.Unlock()
+			}
+			// The start waits in its hook until the choice was made.
+			gate := filepath.ToSlash(t.TempDir())
+			cfg := e.Config()
+			cfg.Hooks = []config.Hook{{Event: config.HookSessionStart, Command: "touch '" + gate + "/started'; until [ -e '" + gate + "/go' ]; do sleep 0.02; done"}}
+			if _, err := e.SaveSettings(cfg); err != nil {
+				t.Fatal(err)
+			}
+			ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "s", Model: "m"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ch, cancel := e.Subscribe()
+			defer cancel()
+			sent := make(chan error, 1)
+			go func() {
+				_, err := e.Prompt(ctx, ses.ID, "go")
+				sent <- err
+			}()
+			until(t, "the start to be in its hook", func() bool { return exists(gate + "/started") })
+			if err := e.SetSessionOption(ctx, ses.ID, change.id, change.value); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(gate+"/go", nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-sent; err != nil {
+				t.Fatal(err)
+			}
+			waitIdle(t, e, ch, ses.ID)
+			// asked is the model and the effort of each request a provider had.
+			asked := func(id string) string {
+				var out []string
+				for _, r := range provs[id].Requests() {
+					out = append(out, r.Model+" "+r.Effort)
+				}
+				return strings.Join(out, ", ")
+			}
+			if got, other := asked(change.on), asked(change.notOn); got != change.model+" "+change.effort || other != "" {
+				t.Errorf("%s was asked for %q and %s for %q, want one request to %s, for %s %s", change.on, got, change.notOn, other, change.on, change.model, change.effort)
+			}
+			if now, _ := e.store.GetSession(ctx, ses.ID); now.ProviderID != change.on || now.Model != change.model || now.Effort != change.sessionEffort {
+				t.Errorf("the session says %s, %s, effort %q", now.ProviderID, now.Model, now.Effort)
+			}
+		})
 	}
 }

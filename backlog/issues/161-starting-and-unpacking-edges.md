@@ -1,6 +1,6 @@
 ---
 title: "A model or effort changed while a session starts, and archives made by git"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -14,3 +14,8 @@ From the review of 2026-12-23, at 5d890ad.
 - A start takes the model and the effort its session has when it is ready.
 - An archive made by `git archive` unpacks; the header writes nothing, and every other refusal stands (`FuzzUnpackStaysInItsFolder`).
 - Tests for each.
+
+## Done
+Built 2026-12-28.
+- `takeRow` (it was `takeMode`) has a start take the mode, the model and the effort of the session's row; `tellRunning` looks for the agent once more after a change is written. Reproduced first: the header named the new model, and the first turn went to the old one, with another provider's model to the wrong provider.
+- A pax global header writes nothing and counts as a file, so an archive full of them is refused as before.

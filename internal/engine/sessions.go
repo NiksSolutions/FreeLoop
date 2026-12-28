@@ -283,23 +283,32 @@ func (e *Engine) SetModel(ctx context.Context, sid, providerID, model string) er
 	if providerID == ses.ProviderID && model == ses.Model {
 		return nil
 	}
-	p, err := e.provider(providerID)
-	if err != nil {
+	if _, err := e.provider(providerID); err != nil {
 		return err
 	}
 	if err := e.requireTools(ctx, providerID, model); err != nil {
 		return err
 	}
-	r := e.live(sid)
-	if r != nil {
-		if ms, ok := r.hs.(harness.ModelSetter); ok {
-			window := 0
-			if caps, err := e.ModelCapabilities(ctx, providerID, model, false); err == nil {
-				window = caps.ContextWindow
-			}
-			ms.SetModel(e.limit(p, sid), model, window)
-		}
+	e.tellRunning(sid, func(hs harness.Session) { e.useModel(ctx, hs, sid, providerID, model) }, func() {
+		e.emit(sid, event.ModelChanged, event.ModelChangedData{ProviderID: providerID, Model: model})
+	})
+	return nil
+}
+
+// useModel has the harness of session sid, if it takes one from the app, call a model.
+func (e *Engine) useModel(ctx context.Context, hs harness.Session, sid, providerID, model string) error {
+	ms, ok := hs.(harness.ModelSetter)
+	if !ok {
+		return nil
 	}
-	e.emit(sid, event.ModelChanged, event.ModelChangedData{ProviderID: providerID, Model: model})
+	p, err := e.provider(providerID)
+	if err != nil {
+		return err
+	}
+	window := 0
+	if caps, err := e.ModelCapabilities(ctx, providerID, model, false); err == nil {
+		window = caps.ContextWindow
+	}
+	ms.SetModel(e.limit(p, sid), model, window)
 	return nil
 }

@@ -195,14 +195,17 @@ func (e *Engine) setEffort(ctx context.Context, ses session.Session, effort stri
 	if prof, err := e.profileFor(e.sessionProject(ctx, ses), ses.ProfileID); err == nil && sessionEffort(ses, prof) == effort {
 		return nil
 	}
-	r := e.live(ses.ID)
-	if r != nil {
-		if s, ok := r.hs.(harness.EffortSetter); ok {
-			s.SetEffort(effort)
-		}
-	}
-	e.emit(ses.ID, event.EffortChanged, event.EffortChangedData{Effort: effort})
+	e.tellRunning(ses.ID, func(hs harness.Session) { useEffort(hs, effort) }, func() {
+		e.emit(ses.ID, event.EffortChanged, event.EffortChangedData{Effort: effort})
+	})
 	return nil
+}
+
+// useEffort has a harness that takes an effort from the app work with one.
+func useEffort(hs harness.Session, effort string) {
+	if s, ok := hs.(harness.EffortSetter); ok {
+		s.SetEffort(effort)
+	}
 }
 
 // builtinOptions are the built-in harness's model and, where the model takes one,

@@ -493,8 +493,10 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 		r.agentTools.FoldersDirect = ft.TakesFolders()
 	}
 
-	// A start takes seconds, and the mode can change meanwhile, where no runtime takes it.
-	if err := e.takeMode(ctx, sid, hs); err != nil {
+	// A start takes seconds, and the mode, the model or the effort can change meanwhile,
+	// where no runtime takes it.
+	had := ses
+	if err := e.takeRow(ctx, hs, &had, prof); err != nil {
 		hs.Close()
 		return nil, err
 	}
@@ -512,8 +514,8 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 		return existing, nil
 	}
 	// A change between the look above and here found no runtime either; one after this
-	// finds it (setMode). A mode that cannot be read is not guessed: the start is undone.
-	if err := e.takeMode(ctx, sid, hs); err != nil {
+	// finds it (tellRunning). A mode that cannot be read is not guessed: the start is undone.
+	if err := e.takeRow(ctx, hs, &had, prof); err != nil {
 		e.mu.Lock()
 		delete(e.runtimes, sid)
 		e.mu.Unlock()
@@ -541,17 +543,45 @@ func (e *Engine) install(r *runtime, hs harness.Session) (*runtime, error) {
 	return nil, nil
 }
 
-// takeMode puts hs in the mode its session's row has now: the one a start read is old
-// when the user tightened it, or bypass ended, while the session started (SEC-001).
-func (e *Engine) takeMode(ctx context.Context, sid string, hs harness.Session) error {
-	ses, err := e.store.GetSession(context.WithoutCancel(ctx), sid)
+// takeRow has hs go on as its session's row says now. What a start read of it is old when the
+// user tightened the mode, or bypass ended (SEC-001), or they chose another model or effort
+// (PRV-006, PRV-014) while the session started. had is the row hs goes by, brought up to date.
+func (e *Engine) takeRow(ctx context.Context, hs harness.Session, had *session.Session, prof config.Profile) error {
+	now, err := e.store.GetSession(context.WithoutCancel(ctx), had.ID)
 	if err != nil {
 		return err
 	}
-	if m := permission.Mode(ses.Mode); m.Valid() && m != hs.Mode() {
+	if m := permission.Mode(now.Mode); m.Valid() && m != hs.Mode() {
 		hs.SetMode(m)
 	}
+	if now.ProviderID != had.ProviderID || now.Model != had.Model {
+		if err := e.useModel(ctx, hs, now.ID, now.ProviderID, now.Model); err != nil {
+			return err
+		}
+	}
+	if effort := sessionEffort(now, prof); effort != sessionEffort(*had, prof) {
+		useEffort(hs, effort)
+	}
+	*had = now
 	return nil
+}
+
+// tellRunning has a change of session sid reach its agent: tell has the harness go by it, and
+// record writes it to the session's row. One that is starting has no runtime yet and may have
+// read its row already, so after the row is written the runtime is looked for once more.
+// runtimeFor installs it and then reads the row, so one of the two sees the other's.
+func (e *Engine) tellRunning(sid string, tell func(hs harness.Session), record func()) {
+	r := e.live(sid)
+	if r != nil {
+		tell(r.hs)
+	}
+	record()
+	if r != nil {
+		return
+	}
+	if r = e.live(sid); r != nil {
+		tell(r.hs)
+	}
 }
 
 // refreshGitLater refreshes the git state in the background, counted in
@@ -993,10 +1023,8 @@ func (e *Engine) SetMode(ctx context.Context, sid, mode string) error {
 	return nil
 }
 
-// setMode puts session sid in mode m: through its runtime, else in its row, which says
-// now. A session that is starting has no runtime yet and may have read its row already,
-// so after the row is written the runtime is looked for once more. runtimeFor installs
-// it and then reads the row, so one of the two sees the other's (SEC-001).
+// setMode puts session sid in mode m: through its runtime, which records it, else in its
+// row, which says now. One that is starting is looked for again, as by tellRunning (SEC-001).
 func (e *Engine) setMode(sid string, m, now permission.Mode) {
 	live := func() bool {
 		r := e.live(sid)
