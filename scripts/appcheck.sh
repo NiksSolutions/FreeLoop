@@ -243,7 +243,7 @@ for name in helpers alpha beta menu full plan workflow; do
 done
 
 # Files for the viewer: Markdown carrying markup that must not run, and a PDF.
-printf '# A heading\n\nSome **bold** text.\n\n<img src=x onerror="window.pwned=1">\n\n[not a link](javascript:window.pwned=1)\n' > "$DATA/projects/alpha/guide.md"
+printf '# A heading\n\nSome **bold** text.\n\n<img src=x onerror="window.pwned=1">\n\n[not a link](javascript:window.pwned=1)\n\n1. One:\n\n   - in it\n     ```sh\n     make\n     ```\n2. Two\n' > "$DATA/projects/alpha/guide.md"
 # One with two kinds of line ending, which the viewer does not edit (GUI-057).
 printf 'one\r\ntwo\n' > "$DATA/projects/alpha/mixed.md"
 # Another program at work on guide.md: once the scenario has saved it, a line is added,

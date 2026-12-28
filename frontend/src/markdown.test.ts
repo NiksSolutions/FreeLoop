@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseInline, parseMarkdown, parseMarkdownAfter, safeHref, type Parsed } from "./markdown.ts";
+import { parseInline, parseMarkdown, parseMarkdownAfter, safeHref, type Block, type Inline, type Parsed } from "./markdown.ts";
 
 test("blocks", () => {
   const b = parseMarkdown("# Title\n\nSome *text* here.\nSecond line.\n\n- one\n- two `x`\n\n1. a\n2. b\n\n```go\nfunc main() {}\n```\n\n> quoted\n\n---\n");
@@ -104,6 +104,13 @@ const hostile: Record<string, (n: number) => string> = {
   "pipes": (n) => rep("|", n),
   "a wide table": (n) => rep("|a", n / 3) + "\n" + rep("|---", n / 3) + "\n" + rep("|x", n / 3),
   "one long paragraph": (n) => rep("word *a* _b_ `c` [d](https://e) \n", n),
+  "lists on every line": (n) => rep("- 1. - 1. - x\n", n),
+  "a list ever deeper": (n) => Array.from({ length: Math.floor(Math.sqrt(n)) }, (_, k) => " ".repeat(2 * k) + "- x\n").join(""),
+  "an item then blank lines": (n) => "- a" + rep("\n", n) + "  b",
+  "an item then lines of spaces": (n) => "- a\n" + rep("   \n", n) + "b",
+  "items with blank lines between": (n) => rep("- a\n\n\n\n", n),
+  "a fence opened in every item": (n) => rep("- ```\n", n),
+  "tabs before an item": (n) => "- a\n" + rep("\t", n) + "- b",
 };
 
 function timed(s: string): number {
@@ -160,6 +167,126 @@ test("what the linear parser defines for odd input", () => {
   }
   assert.equal(depth, 16);
   assert.deepEqual(q.type === "quote" ? q.children[0] : null, { type: "para", children: [{ type: "text", text: ">>> hi" }] });
+});
+
+// Issue 155: what a list holds, as nested arrays: an item is the array of its
+// blocks, a paragraph its words, a list its kind and then its items.
+const words = (nodes: Inline[]): string => nodes.map((n) => ("children" in n ? words(n.children) : n.text)).join("");
+function outline(blocks: Block[]): unknown[] {
+  return blocks.map((b) => {
+    if (b.type === "para") return words(b.children).split(/\s+/).join(" ").trim();
+    if (b.type === "code") return "```" + b.lang + "\n" + b.text;
+    if (b.type === "list") return [b.ordered ? `ol ${b.start}` : "ul", ...b.items.map(outline)];
+    if (b.type === "quote") return ["quote", ...outline(b.children)];
+    return b.type;
+  });
+}
+
+test("lists nest by their indentation", () => {
+  assert.deepEqual(outline(parseMarkdown("1. One:\n   - a\n     1. deep\n     2. deeper\n   - b\n2. Two")), [
+    ["ol 1", ["One:", ["ul", ["a", ["ol 1", ["deep"], ["deeper"]]], ["b"]]], ["Two"]],
+  ]);
+  // However far a model indents: by two, by four, by tabs, or after a wide number.
+  const nested = [["ul", ["a", ["ul", ["b", ["ul", ["c"]]], ["d"]]], ["e"]]];
+  assert.deepEqual(outline(parseMarkdown("- a\n  - b\n    - c\n  - d\n- e")), nested);
+  assert.deepEqual(outline(parseMarkdown("- a\n    - b\n        - c\n    - d\n- e")), nested);
+  assert.deepEqual(outline(parseMarkdown("- a\n\t- b\n\t\t- c\n\t- d\n- e")), nested);
+  assert.deepEqual(outline(parseMarkdown("  - a\n    - b\n      - c\n    - d\n  - e")), nested);
+  assert.deepEqual(outline(parseMarkdown("1. a\n  - b\n    - c\n2. d")), [["ol 1", ["a", ["ul", ["b", ["ul", ["c"]]]]], ["d"]]]);
+  assert.deepEqual(outline(parseMarkdown("1.  a\n   - b\n     - c\n2.  d")), [["ol 1", ["a", ["ul", ["b", ["ul", ["c"]]]]], ["d"]]]);
+  assert.deepEqual(outline(parseMarkdown("9. a\n   - b\n10. c\n    - d")), [["ol 9", ["a", ["ul", ["b"]]], ["c", ["ul", ["d"]]]]]);
+  // A blank line between an item and what is in it, as models often write.
+  assert.deepEqual(outline(parseMarkdown("1. a\n\n   - b\n   - c\n\n2. d")), [["ol 1", ["a", ["ul", ["b"], ["c"]]]], ["ol 2", ["d"]]]);
+});
+
+test("a fenced block in an item keeps its lines, and what follows stays in the item", () => {
+  const code = "```sh\nmake\n\n  - x\n1. y";
+  for (const text of [
+    "1. Run:\n   ```sh\n   make\n\n     - x\n   1. y\n   ```\n   Then look.\n2. Next",
+    "1. Run:\n  ```sh\n  make\n\n    - x\n  1. y\n  ```\n  Then look.\n2. Next",
+  ]) {
+    assert.deepEqual(outline(parseMarkdown(text)), [["ol 1", ["Run:", code, "Then look."], ["Next"]]], text);
+  }
+  assert.deepEqual(outline(parseMarkdown("1. Run:\n\n   ```sh\n   make\n\n     - x\n   1. y\n   ```\n\n   Then look.\n\n2. Next")), [
+    ["ol 1", ["Run:", code, "Then look."]],
+    ["ol 2", ["Next"]],
+  ]);
+  assert.deepEqual(outline(parseMarkdown("- ```js\n  a\n  ```\n- b")), [["ul", ["```js\na"], ["b"]]]);
+  // Three deep, and a tab that belongs to the code.
+  assert.deepEqual(outline(parseMarkdown("- a\n  1. b\n     ```make\n     all:\n     \tgo build\n     ```\n     c\n  2. d")), [
+    ["ul", ["a", ["ol 1", ["b", "```make\nall:\n\tgo build", "c"], ["d"]]]],
+  ]);
+  // Lines a model did not indent are still the block's, up to its closing fence.
+  assert.deepEqual(outline(parseMarkdown("- a\n  ```\n- no item\nx\n  ```\n- b")), [["ul", ["a", "```\n- no item\nx"], ["b"]]]);
+  // One that is still open, as while it streams.
+  assert.deepEqual(outline(parseMarkdown("- a\n  ```\n  x\n\n  y")), [["ul", ["a", "```\nx\n\ny"]]]);
+  // One opened behind the marker of a list in the list, whose lines are not indented.
+  assert.deepEqual(outline(parseMarkdown("- a\n  1. ```sh\nx\n\n- y\n     ```\n  2. b\n- c")), [
+    ["ul", ["a", ["ol 1", ["```sh\nx\n\n- y"], ["b"]]], ["c"]],
+  ]);
+  // An indented block outside a list loses what its fence is indented by, and no more.
+  assert.deepEqual(outline(parseMarkdown("Text\n\n   ```py\n   if a:\n       b\n  c\n   ```")), ["Text", "```py\nif a:\n    b\nc"]);
+});
+
+test("an item holds the other blocks too, and a rule ends the list", () => {
+  assert.deepEqual(outline(parseMarkdown("- a\n  > b\n\n  | x | y |\n  |---|---|\n  | 1 | 2 |\n\n  ## c\n- d")), [["ul", ["a", ["quote", "b"], "table", "heading"], ["d"]]]);
+  assert.deepEqual(outline(parseMarkdown("* a\n* * *\n* b")), [["ul", ["a"]], "hr", ["ul", ["b"]]]);
+  assert.deepEqual(outline(parseMarkdown("> - a\n>   - b\n>\n>   c")), [["quote", ["ul", ["a", ["ul", ["b"]], "c"]]]]);
+  // An item without text yet, as while it streams.
+  assert.deepEqual(outline(parseMarkdown("- a\n- \n  - ")), [["ul", ["a"], [["ul", []]]]]);
+});
+
+test("a paragraph after a nested list stays in its item", () => {
+  for (const gap of ["\n", "\n\n"]) {
+    assert.deepEqual(outline(parseMarkdown(`1. a\n   - b${gap}   After.\n2. c`)), [["ol 1", ["a", ["ul", ["b"]], "After."], ["c"]]], JSON.stringify(gap));
+  }
+  assert.deepEqual(outline(parseMarkdown("- one\n  more\n- two")), [["ul", ["one more"], ["two"]]]);
+});
+
+test("what is not indented is not in the list, and numbers read as written", () => {
+  assert.deepEqual(outline(parseMarkdown("- a\ntext")), [["ul", ["a"]], "text"]);
+  assert.deepEqual(outline(parseMarkdown("- a\n\ntext\n\n  - b")), [["ul", ["a"]], "text", ["ul", ["b"]]]);
+  assert.deepEqual(outline(parseMarkdown("1. a\n- b\n2. c")), [["ol 1", ["a"]], ["ul", ["b"]], ["ol 2", ["c"]]]);
+  assert.deepEqual(outline(parseMarkdown("1. a\n\n1. b\n\n7. c")), [["ol 1", ["a"]], ["ol 1", ["b"]], ["ol 7", ["c"]]]);
+  // Deeper than the limit the markers are text, as with quotes.
+  let deep: unknown = outline(parseMarkdown("- ".repeat(20) + "hi"))[0];
+  let depth = 0;
+  while (Array.isArray(deep)) {
+    deep = (deep[1] as unknown[])[0];
+    depth++;
+  }
+  assert.deepEqual([depth, deep], [17, "- - - hi"]);
+});
+
+// What a reader sees of a reply, a line for each paragraph, block or empty item, with where
+// it stands: "1.ul0.ol2 words" is in the third item of a list in the first item of a list.
+function placed(blocks: Block[], at = ""): string[] {
+  return blocks.flatMap((b, i) => {
+    const here = at + i + ".";
+    if (b.type === "list") return b.items.flatMap((item, k) => (item.length ? placed(item, `${here}${b.ordered ? "ol" : "ul"}${k}.`) : [`${here}${k}`]));
+    return [`${here}${b.type} ${JSON.stringify(outline([b]))}`];
+  });
+}
+
+test("nothing in a streamed list moves once the next line is there", () => {
+  const reply =
+    "Plan:\n\n1. **One**:\n   - a\n     - deep\n   - b\n2. Two:\n   ```sh\n   make\n\n     x\n   ```\n   Then.\n\n3. Three\n\n   - c\n\n     ```\n     y\n     ```\n\n   After.\n\n- d\n  more\n\n\n  e\n- f\n\nEnd\n\n   - g\n";
+  const whole = placed(parseMarkdown(reply));
+  for (const size of [1, 2, 3, 7, 13]) {
+    let prev: Parsed | undefined;
+    for (let at = 0; at < reply.length; ) {
+      at = Math.min(reply.length, at + size);
+      const next = parseMarkdownAfter(reply.slice(0, at), prev);
+      const where = `after ${JSON.stringify(reply.slice(0, at))} in chunks of ${size}`;
+      assert.deepEqual(next.blocks, parseMarkdown(reply.slice(0, at)), where);
+      if (prev) for (let k = 0; k < prev.stableBlocks; k++) assert.equal(next.blocks[k], prev.blocks[k], where);
+      // All but the last thing shown is where the whole reply has it.
+      const shown = placed(next.blocks);
+      assert.deepEqual(shown.slice(0, -1), whole.slice(0, shown.length - 1), where);
+      prev = next;
+    }
+    assert.ok(prev!.stableBlocks >= 5, `stable blocks ${prev!.stableBlocks}`);
+  }
 });
 
 test("a streamed reply parses only its unfinished end again", () => {

@@ -21,7 +21,8 @@ export type Inline =
 export type Block =
   | { type: "code"; lang: string; text: string }
   | { type: "heading"; level: number; children: Inline[] }
-  | { type: "list"; ordered: boolean; start: number; items: Inline[][] }
+  // An item holds blocks, as a quote does: its text, and a list, code or more text in it.
+  | { type: "list"; ordered: boolean; start: number; items: Block[][] }
   | { type: "quote"; children: Block[] }
   | { type: "hr" }
   | { type: "table"; header: Inline[][]; rows: Inline[][][] }
@@ -36,8 +37,8 @@ export type Block =
 // The closing #s are cut by headingText: a lazy group before optional
 // spaces and #s backtracks in cubic time on a long line of spaces.
 const heading = /^(#{1,6})\s+(.*)$/s;
-const bullet = /^\s*[-*+]\s+(.*)$/s;
-const numbered = /^\s*(\d{1,9})[.)]\s+(.*)$/s;
+// A list item's marker and the space after it, read from where it is asked to.
+const itemMark = /\s*(?:[-*+]|(\d{1,9})[.)])\s+/y;
 const rule = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const langName = /^[\w+#.-]*$/;
 const sepCell = /^:?-{3,}:?$/;
@@ -61,6 +62,32 @@ function tableSep(line: string): boolean {
   return cells(line).every((c) => sepCell.test(c));
 }
 
+// marker reads the marker of a list item at a place in a line: its number, null for a
+// bullet, and where the item's text starts.
+function marker(line: string, at = 0): { number: number | null; text: number } | null {
+  itemMark.lastIndex = at;
+  const m = itemMark.exec(line);
+  return m && { number: m[1] === undefined ? null : Number(m[1]), text: at + m[0].length };
+}
+
+// column is where a line's character at end stands, a tab reaching to the next multiple of
+// four; without end, where its text starts: how far it is indented.
+function column(line: string, end = line.length - line.trimStart().length): number {
+  let col = 0;
+  for (let i = 0; i < end; i++) col += line[i] === "\t" ? 4 - (col % 4) : 1;
+  return col;
+}
+
+// dedent takes up to cols columns off a line's indentation. What a tab reaches beyond them
+// stays, as spaces.
+function dedent(line: string, cols: number): string {
+  const lead = line.length - line.trimStart().length;
+  let col = 0;
+  let i = 0;
+  while (i < lead && col < cols) col += line[i++] === "\t" ? 4 - (col % 4) : 1;
+  return " ".repeat(Math.max(0, col - cols)) + line.slice(i);
+}
+
 // headingText drops a heading's closing #s, which need a space before them.
 function headingText(s: string): string {
   let t = s.trimEnd();
@@ -70,9 +97,45 @@ function headingText(s: string): string {
   return t;
 }
 
-// Quotes nest deeper than this only as text: each level is a recursive
-// parse, and thousands of > would overflow the stack.
-const MAX_QUOTE_DEPTH = 16;
+// Quotes and lists nest deeper than this only as text: each level is a
+// recursive parse, and thousands of > would overflow the stack.
+const MAX_DEPTH = 16;
+
+// inside parses the lines a quote or a list's item holds.
+function inside(lines: string[], depth: number): Block[] {
+  return depth < MAX_DEPTH ? parseLines(lines, depth + 1).blocks : [{ type: "para", children: parseInline(lines.join("\n")) }];
+}
+
+// itemLines reads the item whose marker is on lines[at] and whose text starts at text: the
+// rest of that line and the lines after it that are indented by two columns more than the
+// marker, over blank lines too. Models indent by two under "1." as well, where three would
+// be the rule. A fence opened in the item takes every line up to its end, indented or not.
+// What the first of the lines is indented by comes off all of them, at most up to the text.
+function itemLines(lines: string[], at: number, text: number): { body: string[]; next: number } {
+  const inner = column(lines[at]) + 2;
+  const body = [lines[at].slice(text)];
+  let cut = column(lines[at], text);
+  let open = opened(lines[at], text);
+  let i = at + 1;
+  while (i < lines.length) {
+    let j = i;
+    while (j < lines.length && lines[j].trim() === "") j++;
+    if (!open && (j === lines.length || column(lines[j]) < inner)) break;
+    if (body.length === 1 && j < lines.length) cut = Math.min(cut, column(lines[j]));
+    while (i < j) body.push(dedent(lines[i++], cut));
+    if (i === lines.length) break;
+    if (!open) open = opened(lines[i], 0);
+    else if (lines[i].trim() === open.marker) open = null;
+    body.push(dedent(lines[i++], cut));
+  }
+  return { body, next: i };
+}
+
+// opened is the fence a line opens from a place on, behind the markers of items as well.
+function opened(line: string, at: number): ReturnType<typeof fence> {
+  for (let k = 0, m; k < MAX_DEPTH && (m = marker(line, at)); k++) at = m.text;
+  return fence(line.slice(at));
+}
 
 function cells(line: string): string[] {
   let s = line.trim();
@@ -89,18 +152,22 @@ export function parseMarkdown(src: string, depth = 0): Block[] {
 
 // parseLines parses lines into blocks. stableLine is the last blank line
 // the top-level loop stepped over that is not the last line, and
-// stableBlocks the number of blocks before it: every block loop stops at a
-// blank line outside a fence and looks at most one line ahead, so those
-// blocks are what any text after that line would leave them.
+// stableBlocks the number of blocks before it: every block loop but a
+// list's stops at a blank line outside a fence and looks at most one line
+// ahead, so those blocks are what any text after that line would leave
+// them. A list goes on after blank lines if the next text is indented, so
+// such a line counts after one only once there is text that is not.
 function parseLines(lines: string[], depth: number): { blocks: Block[]; stableLine: number; stableBlocks: number } {
   const blocks: Block[] = [];
   let stableLine = -1;
   let stableBlocks = 0;
+  let lastText = lines.length - 1;
+  while (lastText >= 0 && lines[lastText].trim() === "") lastText--;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
     if (line.trim() === "") {
-      if (i < lines.length - 1) {
+      if (i < (blocks.at(-1)?.type === "list" ? lastText : lines.length - 1)) {
         stableLine = i;
         stableBlocks = blocks.length;
       }
@@ -110,8 +177,9 @@ function parseLines(lines: string[], depth: number): { blocks: Block[]; stableLi
     const f = fence(line);
     if (f) {
       const body: string[] = [];
+      const cut = column(line);
       i++;
-      while (i < lines.length && lines[i].trim() !== f.marker) body.push(lines[i++]);
+      while (i < lines.length && lines[i].trim() !== f.marker) body.push(dedent(lines[i++], cut));
       i++; // closing fence, if any
       blocks.push({ type: "code", lang: f.lang, text: body.join("\n") });
       continue;
@@ -135,10 +203,7 @@ function parseLines(lines: string[], depth: number): { blocks: Block[]; stableLi
     if (line.trimStart().startsWith(">")) {
       const body: string[] = [];
       while (i < lines.length && lines[i].trimStart().startsWith(">")) body.push(lines[i++].trimStart().replace(/^>\s?/, ""));
-      blocks.push({
-        type: "quote",
-        children: depth < MAX_QUOTE_DEPTH ? parseLines(body, depth + 1).blocks : [{ type: "para", children: parseInline(body.join("\n")) }],
-      });
+      blocks.push({ type: "quote", children: inside(body, depth) });
       continue;
     }
     if (line.includes("|") && i + 1 < lines.length && tableSep(lines[i + 1])) {
@@ -149,25 +214,17 @@ function parseLines(lines: string[], depth: number): { blocks: Block[]; stableLi
       blocks.push({ type: "table", header, rows });
       continue;
     }
-    const b = bullet.exec(line);
-    const n = numbered.exec(line);
-    if (b || n) {
-      const ordered = !b;
-      const start = n ? Number(n[1]) : 1;
-      const items: string[][] = [];
-      while (i < lines.length) {
-        const l = lines[i];
-        const item = ordered ? numbered.exec(l) : bullet.exec(l);
-        if (item) {
-          items.push([ordered ? item[2] : item[1]]);
-        } else if (l.trim() !== "" && /^\s{2,}/.test(l) && items.length > 0) {
-          items[items.length - 1].push(l.trim()); // continuation line
-        } else {
-          break;
-        }
-        i++;
+    const first = marker(line);
+    if (first) {
+      const items: Block[][] = [];
+      const ordered = first.number !== null;
+      for (let m: ReturnType<typeof marker> = first; m && (m.number !== null) === ordered; ) {
+        const { body, next } = itemLines(lines, i, m.text);
+        items.push(inside(body, depth));
+        i = next;
+        m = i < lines.length && !rule.test(lines[i]) ? marker(lines[i]) : null;
       }
-      blocks.push({ type: "list", ordered, start, items: items.map((parts) => parseInline(parts.join(" "))) });
+      blocks.push({ type: "list", ordered, start: first.number ?? 1, items });
       continue;
     }
     const para: string[] = [];
@@ -176,8 +233,7 @@ function parseLines(lines: string[], depth: number): { blocks: Block[]; stableLi
       lines[i].trim() !== "" &&
       !fence(lines[i]) &&
       !heading.test(lines[i]) &&
-      !bullet.test(lines[i]) &&
-      !numbered.test(lines[i]) &&
+      !marker(lines[i]) &&
       !image.test(lines[i]) &&
       !lines[i].trimStart().startsWith(">")
     ) {

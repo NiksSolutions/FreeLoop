@@ -1,6 +1,6 @@
 ---
 title: "Nested lists and code in list items are garbled in agent replies"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---

@@ -687,6 +687,8 @@ await step("the file viewer shows Markdown formatted", async () => {
   (await until("guide.md", () => withText(".file-tree button", "guide.md"))).click();
   const view = await until("the formatted file", () => document.querySelector(".file-markdown"));
   check("Markdown shows formatted", view.querySelector("h1, h2, h3") && view.querySelector("strong"), view.innerHTML.slice(0, 80));
+  const items = view.querySelectorAll(".md > ol > li");
+  check("a list in a list and code in it show as such", items.length === 2 && items[0].querySelector("ul > li .md-code pre")?.textContent === "make", view.querySelector("ol")?.outerHTML.slice(0, 300));
   await sleep(200);
   check("markup in a file does not run", !view.querySelector("img") && !view.querySelector("[onerror]") && !window.pwned && !view.querySelector('a[href^="javascript"]'), view.innerHTML.slice(0, 200));
   withText(".file-view-switch button", "Edit").click();

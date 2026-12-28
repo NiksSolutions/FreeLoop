@@ -305,6 +305,13 @@ pre {
 .md ol {
   padding-left: 22px;
 }
+/* What an item of a list holds below its text. */
+.md li > :is(p, blockquote, .md-table, .md-code) {
+  margin: 6px 0;
+}
+.md li > :is(ul, ol) {
+  margin: 2px 0 0;
+}
 .md code {
   font-family: var(--mono);
   font-size: 0.875em;

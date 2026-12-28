@@ -85,7 +85,10 @@ function renderBlock(b: Block, key: number): ReactNode {
       return <H key={key}>{renderInline(b.children)}</H>;
     }
     case "list": {
-      const items = b.items.map((item, i) => <li key={i}>{renderInline(item)}</li>);
+      // An item's text stands beside its marker; what else it holds, below.
+      const items = b.items.map((item, i) => (
+        <li key={i}>{item.map((c, k) => (k === 0 && c.type === "para" ? renderInline(c.children) : renderBlock(c, k)))}</li>
+      ));
       return b.ordered ? (
         <ol key={key} start={b.start}>
           {items}
