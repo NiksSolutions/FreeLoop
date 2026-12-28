@@ -1,10 +1,10 @@
-# Freeloop
+# FreeLoop
 
 **All your coding agents, in one app.**
 
-![Meet Freeloop: four agents side by side in one window, Claude Code, Codex, Gemini CLI and one on a local model](docs/images/slide-meet.webp)
+![Meet FreeLoop: four agents side by side in one window, Claude Code, Codex, Gemini CLI and one on a local model](docs/images/slide-meet.webp)
 
-Run Claude Code, Codex, Gemini CLI and others side by side, or a model on your own laptop. You set the rules once, and see what all of it costs. Freeloop is free and open source, for macOS, Windows and Linux.
+Run Claude Code, Codex, Gemini CLI and others side by side, or a model on your own laptop. You set the rules once, and see what all of it costs. FreeLoop is free and open source, for macOS, Windows and Linux.
 
 **[Download the latest release](https://github.com/NiksSolutions/FreeLoop/releases/latest)**, then see [Install](#install) for how to open it.
 
@@ -13,7 +13,7 @@ Run Claude Code, Codex, Gemini CLI and others side by side, or a model on your o
 <table>
 <tr>
 <td width="55%"><img src="docs/images/slide-agents.webp" alt="Bring the agents you already use: Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode, goose, Cortex Code"></td>
-<td><b>Your agents.</b> Each runs as its vendor's own program and signs in by itself; Freeloop never sees the login. Freeloop's own agent needs no vendor: give it an API key, or a local model through Ollama or LM Studio.</td>
+<td><b>Your agents.</b> Each runs as its vendor's own program and signs in by itself; FreeLoop never sees the login. FreeLoop's own agent needs no vendor: give it an API key, or a local model through Ollama or LM Studio.</td>
 </tr>
 <tr>
 <td><img src="docs/images/slide-parallel.webp" alt="Do four things at once: four agents, each on its own branch of the same project"></td>
@@ -51,8 +51,8 @@ The pictures come from [the presentation](presentation/freeloop.html); download 
 
 Take the file for your system from the [latest release](https://github.com/NiksSolutions/FreeLoop/releases/latest). The files are not signed for Apple or Microsoft, so your system warns you the first time.
 
-- **macOS 14 or later, Apple Silicon:** open `Freeloop.dmg` and drag Freeloop to Applications. Try to open it, then choose **Open Anyway** in System Settings → Privacy & Security.
-- **Windows 10 (1809) or later:** run the `-setup.exe`, `amd64` for most PCs. If SmartScreen stops it, choose **More info**, then **Run anyway**. Freeloop needs Git for Windows and offers to install it.
+- **macOS 14 or later, Apple Silicon:** open `Freeloop.dmg` and drag FreeLoop to Applications. Try to open it, then choose **Open Anyway** in System Settings → Privacy & Security.
+- **Windows 10 (1809) or later:** run the `-setup.exe`, `amd64` for most PCs. If SmartScreen stops it, choose **More info**, then **Run anyway**. FreeLoop needs Git for Windows and offers to install it.
 - **Linux:** make the `.AppImage` executable and run it, or install the `.deb` on Debian and Ubuntu. If the sandbox won't start, [these steps](frontend/src/help/troubleshooting.md#the-sandbox-wont-start-on-linux) help.
 
 The Mac app is in daily use. The Windows and Linux builds are newer, so expect rough edges there.
@@ -76,7 +76,7 @@ git checkout v<version>
 go run ./cmd/freeloop-sign verify -version <version> -dir <download folder> -ignore-missing
 ```
 
-When Freeloop updates itself, it checks the same signature.
+When FreeLoop updates itself, it checks the same signature.
 
 </details>
 
@@ -89,15 +89,15 @@ make tools     # once
 make install   # builds the app and puts it in Applications
 ```
 
-`make install` moves any other copy of Freeloop it finds to the Trash. For Windows and Linux, see [docs/DEVELOPING.md](docs/DEVELOPING.md#build-and-test).
+`make install` moves any other copy of FreeLoop it finds to the Trash. For Windows and Linux, see [docs/DEVELOPING.md](docs/DEVELOPING.md#build-and-test).
 
 ## First steps
 
-1. **Try the demo.** It needs no key and no network, and shows what Freeloop allows, asks about and refuses.
-2. **Pick an agent** you already use, or add a provider for Freeloop's own.
+1. **Try the demo.** It needs no key and no network, and shows what FreeLoop allows, asks about and refuses.
+2. **Pick an agent** you already use, or add a provider for FreeLoop's own.
 3. **Choose a project and describe a task.**
 
-Coming from Claude Code? Freeloop can copy over your MCP servers, rules, skills and sessions. It changes nothing in Claude Code's files.
+Coming from Claude Code? FreeLoop can copy over your MCP servers, rules, skills and sessions. It changes nothing in Claude Code's files.
 
 ## What the rules cannot do
 
@@ -107,11 +107,11 @@ Rules decide what an agent asks to do, and some things are never asked:
 - Claude Code doesn't ask in its auto mode. Your deny rules still hold there.
 - A command you allow runs with your access to the computer, unless the session runs in the sandbox or in Docker.
 
-To confine an agent you don't trust, run it in Docker. The sandbox holds the commands Freeloop runs, not an external agent's own tools. [The permissions page](frontend/src/help/permissions.md) has the details.
+To confine an agent you don't trust, run it in Docker. The sandbox holds the commands FreeLoop runs, not an external agent's own tools. [The permissions page](frontend/src/help/permissions.md) has the details.
 
 ## Privacy
 
-No telemetry and no account. Your sessions and settings are readable files in one folder on your computer, and API keys are in the system's keychain. [The privacy page](frontend/src/help/privacy.md) lists every connection Freeloop can make, and when.
+No telemetry and no account. Your sessions and settings are readable files in one folder on your computer, and API keys are in the system's keychain. [The privacy page](frontend/src/help/privacy.md) lists every connection FreeLoop can make, and when.
 
 ## Develop
 
