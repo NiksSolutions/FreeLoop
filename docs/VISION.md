@@ -25,8 +25,8 @@ Claude Code's workflow is the inspiration. Freeloop is not built on it: Freeloop
 
 - **Now: the author.** A heavy Claude Code user running several sessions in parallel across multiple repos, who wants model freedom, custom harnesses and a GUI designed for parallel work rather than for one conversation.
 - **At v1: developers who already use a CLI coding agent** and want one GUI over several agents and models, including local ones, without giving up control over permissions and secrets.
-- **Later, perhaps:** people running non-coding work agents. Nothing in the core assumes code, and nothing in the roadmap before v1 serves them.
-- **Not for:** non-technical users who need a finished product rather than a tool; teams that need shared infrastructure, accounts or central audit; anyone who wants a hosted service.
+- **Also: non-technical users** who want an agent to work on their files. They should not need to know Git, a terminal or what a command does. Nothing in the core assumes code, but the app does not meet this yet.
+- **Later, perhaps:** companies that want one policy and one bill over all their people's agents.
 
 ### What is and is not unique (checked 2026-11-04)
 
