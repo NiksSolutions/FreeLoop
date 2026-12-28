@@ -466,7 +466,7 @@ func TestAgentLimits(t *testing.T) {
 	}
 	// A report with nothing in it does not end a session.
 	s.reportLimits(nil)
-	s.reportLimits(&sdkRateLimit{Status: "allowed"})
+	s.reportLimits(&sdkRateLimit{})
 }
 
 // PRV-008: a process that continues a saved session gets a first result that holds the

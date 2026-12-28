@@ -211,6 +211,35 @@ func TestSentBackGoesBeforeTheNextIssue(t *testing.T) {
 	}
 }
 
+// WFL-016: a run that cannot open again what was sent back ends and says why; it does not
+// go on without what the user wrote.
+func TestSentBackIssueCannotBeOpened(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, _, run := stillRun(t, 1, "")
+	move := func(what string, ok func(r config.AFKRun) bool) config.AFKRun {
+		t.Helper()
+		untilWithin(t, runWait, what, func() bool { e.moveQueue(); return ok(runNow(t, e, run.ID)) })
+		return runNow(t, e, run.ID)
+	}
+	move("the first issue's review", func(r config.AFKRun) bool { return len(r.Steps) == 1 && r.Steps[0].State == config.StepReviewing })
+	if _, err := e.PauseAFK(ctx, run.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	cur := move("the first issue's QA", func(r config.AFKRun) bool { return r.Steps[0].State == config.StepQA })
+	if to, err := e.SendBack(ctx, run.ID, "001-store", "Not yet."); err != nil || to != SentToRun {
+		t.Fatalf("sent to %q, %v", to, err)
+	}
+	gitIn(t, cur.Worktree, "switch", "-qc", "elsewhere")
+	if _, err := e.PauseAFK(ctx, run.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	cur = move("the run to end or go on", func(r config.AFKRun) bool { return !r.Active() || len(r.Steps) > 1 })
+	if cur.Active() || len(cur.Steps) != 1 || !strings.Contains(cur.Reason, "could not be opened again") || !strings.Contains(cur.Reason, "elsewhere") {
+		t.Errorf("run %s, %s: %s", cur.State, stepStates(cur), cur.Reason)
+	}
+}
+
 // WFL-016: once the run's worktree is gone the issue is opened in the project's backlog,
 // after its branch was merged; before that it is refused, naming the branch.
 func TestSentBackToTheBacklog(t *testing.T) {
@@ -222,9 +251,8 @@ func TestSentBackToTheBacklog(t *testing.T) {
 		t.Fatal(err)
 	}
 	run = waitRun(t, e, run.ID)
-	info, err := e.Backlog(ctx, root, "")
-	if err != nil || info.Unmerged == nil || info.Unmerged.Branch != run.Branch || info.Unmerged.SessionID != run.Anchor || info.Unmerged.ToCheck != 2 {
-		t.Fatalf("unmerged = %+v, %v", info.Unmerged, err)
+	if u := boardRow(t, e, root).Unmerged; u == nil || u.Branch != run.Branch || u.SessionID != run.Anchor || u.ToCheck != 2 {
+		t.Fatalf("unmerged = %+v", u)
 	}
 	for _, s := range run.Steps {
 		if err := e.ArchiveSession(ctx, s.SessionID, true); err != nil {
@@ -238,8 +266,8 @@ func TestSentBackToTheBacklog(t *testing.T) {
 		t.Errorf("sent back beside an unmerged branch: %v", err)
 	}
 	gitIn(t, root, "merge", "-q", "--no-edit", run.Branch)
-	if info, _ := e.Backlog(ctx, root, ""); info.Unmerged != nil {
-		t.Errorf("merged, and still said not to be: %+v", info.Unmerged)
+	if u := boardRow(t, e, root).Unmerged; u != nil {
+		t.Errorf("merged, and still said not to be: %+v", u)
 	}
 	to, err := e.SendBack(ctx, run.ID, "001-store", "Twice.")
 	if err != nil || to != SentToBacklog {
@@ -271,14 +299,7 @@ func TestWhatWaitsToBeMerged(t *testing.T) {
 		t.Fatal(err)
 	}
 	run = waitRun(t, e, run.ID)
-	unmerged := func() *UnmergedRun {
-		t.Helper()
-		info, err := e.Backlog(ctx, root, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return info.Unmerged
-	}
+	unmerged := func() *UnmergedRun { return boardRow(t, e, root).Unmerged }
 	if u := unmerged(); u == nil || u.ToCheck != 2 {
 		t.Fatalf("unmerged = %+v", u)
 	}

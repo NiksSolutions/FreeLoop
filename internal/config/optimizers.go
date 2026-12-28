@@ -1,22 +1,17 @@
 package config
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"unicode"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // OptimizersDir holds one YAML file per token optimizer (HRN-019).
@@ -220,37 +215,21 @@ func (o Optimizer) Fingerprint() string {
 // top, sorted by ID. Files with problems are skipped and reported.
 func LoadOptimizers(dir string) ([]Optimizer, []Issue) {
 	out := BuiltinOptimizers()
-	var issues []Issue
 	odir := filepath.Join(dir, OptimizersDir)
-	entries, err := os.ReadDir(odir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		issues = append(issues, Issue{File: odir, Message: err.Error()})
-	}
-	for _, de := range entries {
-		id, ok := strings.CutSuffix(de.Name(), ".yaml")
-		if !ok || de.IsDir() {
-			continue
-		}
-		path := filepath.Join(odir, de.Name())
-		b, err := os.ReadFile(path)
-		if err != nil {
-			issues = append(issues, Issue{File: path, Message: err.Error()})
-			continue
-		}
+	issues, err := eachYAML(odir, func(id string, b []byte) *Issue {
 		var o Optimizer
-		dec := yaml.NewDecoder(bytes.NewReader(b))
-		dec.KnownFields(true)
-		if err := dec.Decode(&o); err != nil && !errors.Is(err, io.EOF) {
-			issues = append(issues, Issue{File: path, Message: err.Error()})
-			continue
+		if err := strictDecode(b, &o); err != nil {
+			return &Issue{Message: err.Error()}
 		}
-		o.ID, o.Source = id, filepath.Join(OptimizersDir, de.Name())
+		o.ID, o.Source = id, filepath.Join(OptimizersDir, id+".yaml")
 		if err := o.Validate(); err != nil {
-			issues = append(issues, Issue{File: path, Message: err.Error()})
-			continue
+			return &Issue{Message: err.Error()}
 		}
-		out = slices.DeleteFunc(out, func(x Optimizer) bool { return x.ID == id })
-		out = append(out, o)
+		out = append(slices.DeleteFunc(out, func(x Optimizer) bool { return x.ID == id }), o)
+		return nil
+	})
+	if err != nil {
+		issues = []Issue{{File: odir, Message: err.Error()}}
 	}
 	slices.SortFunc(out, func(a, b Optimizer) int { return strings.Compare(a.ID, b.ID) })
 	return out, issues

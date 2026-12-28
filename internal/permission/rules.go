@@ -493,9 +493,9 @@ func psLine(words []string) (inner string, hidden bool) {
 var substitution = regexp.MustCompile("[$<>]\\(([^()]*)\\)|`([^`]*)`")
 
 // unquoted is how the shell reads a word's plain spelling: 'rm', "rm" and r\m are rm.
-func unquoted(word string) string {
-	return strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(word)
-}
+func unquoted(word string) string { return unquoter.Replace(word) }
+
+var unquoter = strings.NewReplacer("'", "", `"`, "", `\`, "")
 
 func unquotedWords(words []string) []string {
 	out := make([]string, len(words))
@@ -511,8 +511,8 @@ func unquotedWords(words []string) []string {
 // leading backslash, a zsh =name or a path on the program, every word read as the
 // shell reads it, with its quotes and escapes removed; sh -c and eval strings are
 // unwrapped recursively.
-func simpleCommands(cmd string, depth int) []string {
-	out, _ := commandsOf(cmd, depth)
+func simpleCommands(cmd string) []string {
+	out, _ := commandsOf(cmd)
 	return out
 }
 
@@ -522,8 +522,8 @@ func simpleCommands(cmd string, depth int) []string {
 // line whose program is built or read from a shell's input. A deny rule cannot be
 // compared with those, so nothing that only a rule allows may go ahead while one could
 // apply (SEC-003).
-func commandsOf(cmd string, depth int) (out, unseen []string) {
-	return commandsAfter(cmd, depth, false)
+func commandsOf(cmd string) (out, unseen []string) {
+	return commandsAfter(cmd, 0, false)
 }
 
 // commandsAfter is commandsOf for a line that runs where a GIT_CONFIG_ variable may be
@@ -811,7 +811,7 @@ func hidesFromDenyRules(rules []Rule, cmd string) bool {
 	if strings.TrimSpace(cmd) == "" {
 		return true
 	}
-	_, unseen := commandsOf(cmd, 0)
+	_, unseen := commandsOf(cmd)
 	return slices.ContainsFunc(unseen, func(u string) bool {
 		program, glob, globbed := strings.Cut(u, " ")
 		return u == "" || slices.ContainsFunc(patterns, func(f []string) bool {
@@ -878,7 +878,7 @@ func withoutGitOptions(fields []string) string {
 // compared with it as well as with the line, which can only make the rules see more, as
 // splitting at a quoted operator already does (found by fuzzing on 2026-11-20).
 func unquotedLine(cmd string) string {
-	return strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(joinLines(cmd))
+	return unquoted(joinLines(cmd))
 }
 
 // maxDepth is how deep commandsOf follows lines that run lines of their own.
@@ -1137,9 +1137,9 @@ func (r Rule) matchCommand(cmd string) bool {
 			return exactForm(cmd) == exactForm(r.Command)
 		}
 		pattern := denyPattern(r.Command)
-		commands := simpleCommands(cmd, 0)
+		commands := simpleCommands(cmd)
 		if u := unquotedLine(cmd); u != cmd {
-			commands = append(commands, simpleCommands(u, 0)...)
+			commands = append(commands, simpleCommands(u)...)
 		}
 		return slices.ContainsFunc(commands, func(s string) bool {
 			return commandMatches(pattern, s) || flagSetMatches(pattern, s) || floatingFlagsMatch(pattern, s)

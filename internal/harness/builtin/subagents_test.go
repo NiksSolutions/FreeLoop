@@ -99,7 +99,6 @@ func (noSubagents) Profiles(context.Context) []harness.HelperProfile { return ni
 func (noSubagents) Wait(context.Context, []string, bool, time.Duration) ([]harness.Helper, error) {
 	return nil, nil
 }
-func (noSubagents) List(context.Context) ([]harness.Helper, error) { return nil, nil }
 func (noSubagents) Send(context.Context, string, string) (harness.Helper, error) {
 	return harness.Helper{}, nil
 }

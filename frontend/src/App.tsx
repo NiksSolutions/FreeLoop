@@ -30,8 +30,8 @@ import {
 import { bySession, createBatcher, foldSessions, idsOf, mergeList } from "./eventBatch.ts";
 import { digitShortcut, placeOfDigit, sidebarView } from "./sidebar.ts";
 import { newest } from "./newest.ts";
-import { heldSessions, ingestHeld, letGo, LET_GO_MS } from "./heldTranscripts.ts";
-import { emptyTranscript, splitMissed, transcriptFrom, withEarlier, type Transcript, type TranscriptEvent } from "./transcript.ts";
+import { heldSessions, ingestHeld, letGo, LET_GO_MS, Transcripts } from "./heldTranscripts.ts";
+import { splitMissed, transcriptFrom, withEarlier, type Transcript, type TranscriptEvent } from "./transcript.ts";
 import { foundFor, hitLabel, newestSearch, searchText, snippetParts } from "./search.ts";
 import { formatCost, type PriceEntry } from "./cost.ts";
 import { windowSession } from "./windows.ts";
@@ -233,9 +233,6 @@ export default function App() {
   if (counting) counting.renders++;
   const [sessions, setSessions] = useState<Session[]>([]);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
-  // The list as last set, for code that must read it outside a state updater.
-  const sessionsRef = useRef<Session[]>(sessions);
-  sessionsRef.current = sessions;
   // Which sessions exist: the same set until one comes or goes, not with each batch.
   const idsRef = useRef<ReadonlySet<string>>(new Set());
   idsRef.current = idsOf(sessions, idsRef.current);
@@ -284,8 +281,6 @@ export default function App() {
     }
     screenChanged();
   }, [screen.kind, screenId]);
-  const [transcripts, setTranscripts] = useState<Record<string, Transcript>>({});
-  if (counting) counting.held = Object.values(transcripts).filter((t) => t.events.length > 0).length;
   const [issues, setIssues] = useState<Issue[]>([]);
   // What waits for approval is not a problem, and may be long: Settings lists it.
   const problems = issues.filter((i) => !i.approval);
@@ -336,7 +331,7 @@ export default function App() {
   }, [screen.kind, runFor]);
   // The AFK run's dialog (WFL-005), for a project's backlog.
   // fromSession is the session it is started from, where its work was planned (WFL-015).
-  const [afkFor, setAfkFor] = useState<{ root: string; workflowId?: string; startedBy: string; fromSession?: string } | null>(null);
+  const [afkFor, setAfkFor] = useState<{ root: string; workflowId?: string; fromSession?: string } | null>(null);
   // A row's run controls on the Board; the Board itself says how the run stands.
   const backlogActions = (b: BacklogInfo) => {
     const r = b.run;
@@ -357,7 +352,7 @@ export default function App() {
           </button>
         )}
         {!going && (
-          <button className="primary" onClick={() => setAfkFor({ root: b.projectRoot, workflowId: b.workflowId, startedBy: "the Board" })}>
+          <button className="primary" onClick={() => setAfkFor({ root: b.projectRoot, workflowId: b.workflowId })}>
             {t("app.afk.run")}
           </button>
         )}
@@ -441,11 +436,13 @@ export default function App() {
   const [palette, setPalette] = useState<PaletteItem[] | null>(null);
   const { registry, collect } = useRegistry();
   const searchInput = useRef<HTMLInputElement>(null);
-  // The message a fork was made before, for its composer (SES-009).
-
-  // The reducer state lives in a ref so event callbacks always see the latest
-  // transcripts; React state mirrors it for rendering.
-  const transcriptsRef = useRef<Record<string, Transcript>>({});
+  // The transcripts the window holds; each session's view follows its own.
+  const [transcripts] = useState(() => new Transcripts());
+  const holdNow = (next: Readonly<Record<string, Transcript>>) => {
+    transcripts.set(next);
+    const counting = probe();
+    if (counting) counting.held = Object.values(next).filter((t) => t.events.length > 0).length;
+  };
   // Per session: a catch-up fetch is in flight, and whether another gap was
   // seen meanwhile and needs one more fetch.
   const fetching = useRef<Map<string, boolean>>(new Map());
@@ -508,11 +505,8 @@ export default function App() {
       return next;
     });
     // Only a session a pane or the screen shows keeps events (heldTranscripts.ts).
-    const { transcripts: trs, gaps } = ingestHeld(transcriptsRef.current, heldRef.current, groups);
-    if (trs !== transcriptsRef.current) {
-      transcriptsRef.current = trs;
-      setTranscripts(trs);
-    }
+    const { transcripts: trs, gaps } = ingestHeld(transcripts.all, heldRef.current, groups);
+    holdNow(trs);
     gaps.forEach(catchUp);
   };
   const ingest = (sid: string, events: readonly TranscriptEvent[]) => ingestMany(new Map([[sid, events]]));
@@ -525,7 +519,7 @@ export default function App() {
     }
     fetching.current.set(sid, false);
     // A session not held yet opens at its end; one held goes on from its last event.
-    const held = transcriptsRef.current[sid];
+    const held = transcripts.all[sid];
     const read = held ? EngineService.Events(sid, held.lastSeq) : EngineService.EventsBefore(sid, 0, EVENTS_TAIL);
     read
       .then((events) => {
@@ -533,7 +527,7 @@ export default function App() {
         fetching.current.delete(sid);
         const list = events ?? [];
         // It starts where its end begins, and ingest takes the events from there.
-        if (!held && !transcriptsRef.current[sid] && list.length > 0) transcriptsRef.current = { ...transcriptsRef.current, [sid]: transcriptFrom(list[0].seq) };
+        if (!held && !transcripts.all[sid] && list.length > 0) holdNow({ ...transcripts.all, [sid]: transcriptFrom(list[0].seq) });
         ingest(sid, list);
         // What came before is read a moment later, once the end is drawn: its pages are
         // parsed where the window draws, and would hold up the first drawing. (Not on the
@@ -553,11 +547,7 @@ export default function App() {
   // event, a transcript about to be let go is dropped, since it may lack its end, and the
   // list, the attention view and the day's usage are read again.
   const resync = () => {
-    const kept = Object.fromEntries(Object.entries(transcriptsRef.current).filter(([sid]) => heldRef.current.has(sid)));
-    if (Object.keys(kept).length !== Object.keys(transcriptsRef.current).length) {
-      transcriptsRef.current = kept;
-      setTranscripts(kept);
-    }
+    holdNow(Object.fromEntries(Object.entries(transcripts.all).filter(([sid]) => heldRef.current.has(sid))));
     heldRef.current.forEach(catchUp);
     refreshSessions();
     scheduleAttention();
@@ -573,20 +563,18 @@ export default function App() {
     if (readingEarlier.current.has(sid)) return;
     readingEarlier.current.add(sid);
     try {
-      const from = transcriptsRef.current[sid]?.firstSeq ?? 1;
+      const from = transcripts.all[sid]?.firstSeq ?? 1;
       const pages: TranscriptEvent[][] = [];
       for (let before = from; before > 1; ) {
         const page = (await EngineService.EventsBefore(sid, before, EVENTS_PAGE)) ?? [];
-        if (transcriptsRef.current[sid]?.firstSeq !== from) return;
+        if (transcripts.all[sid]?.firstSeq !== from) return;
         if (page.length === 0) break;
         pages.unshift(page);
         before = page[0].seq;
       }
-      const tr = transcriptsRef.current[sid];
+      const tr = transcripts.all[sid];
       if (!tr || tr.firstSeq !== from) return;
-      const next = { ...transcriptsRef.current, [sid]: withEarlier(tr, pages.flat()) };
-      transcriptsRef.current = next;
-      setTranscripts(next);
+      holdNow({ ...transcripts.all, [sid]: withEarlier(tr, pages.flat()) });
     } catch (err) {
       report(err);
     } finally {
@@ -771,11 +759,11 @@ export default function App() {
     if (attention) scheduleAttention();
     // The updater is pure and works on the list as it stands when it runs, so a session
     // added by another update just before is kept; the ref only tells what to refresh.
-    const { unknown } = foldSessions(sessionsRef.current, batch);
-    setSessions((list) => foldSessions(list, batch).sessions);
+    setSessions((list) => foldSessions(list, batch));
+    const unknown = batch.some((ev) => !idsRef.current.has(ev.sid));
     // An agent that starts takes up its environment as it is now (GUI-058).
-    if (unknown.length || turnStarted) refreshSessions();
-    if (unknown.length) refreshProjects();
+    if (unknown || turnStarted) refreshSessions();
+    if (unknown) refreshProjects();
   });
   useEffect(() => {
     boot();
@@ -816,15 +804,12 @@ export default function App() {
   const unheldSince = useRef(new Map<string, number>());
   const unheldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTranscripts = useEffectEvent(() => {
-    for (const sid of heldRef.current) if (!transcriptsRef.current[sid]) catchUp(sid);
+    for (const sid of heldRef.current) if (!transcripts.all[sid]) catchUp(sid);
     if (unheldTimer.current) clearTimeout(unheldTimer.current);
     unheldTimer.current = null;
-    const out = letGo(transcriptsRef.current, heldRef.current, unheldSince.current, Date.now(), probe()?.letGoMs ?? LET_GO_MS);
+    const out = letGo(transcripts.all, heldRef.current, unheldSince.current, Date.now(), probe()?.letGoMs ?? LET_GO_MS);
     unheldSince.current = out.since;
-    if (out.transcripts !== transcriptsRef.current) {
-      transcriptsRef.current = out.transcripts;
-      setTranscripts(out.transcripts);
-    }
+    holdNow(out.transcripts);
     if (out.wait !== null) unheldTimer.current = setTimeout(holdTranscripts, out.wait);
   });
   useEffect(() => {
@@ -1243,7 +1228,7 @@ export default function App() {
           group: "Action",
           keywords: "afk workflow backlog issues run unattended",
           detail: t("app.palette.afkDetail"),
-          run: () => setAfkFor({ root: p.root, startedBy: "the palette" }),
+          run: () => setAfkFor({ root: p.root }),
         })),
       { id: "app:demo", title: t("app.palette.demo"), group: "Action", keywords: "tour example scripted no key policy", run: () => startDemo() },
       page("attention", t("app.needsAttention"), () => (refreshAttention(), setScreen({ kind: "attention" })), { shortcut: keyLabel(bindingOf("attention")), detail: attentionCount ? t("app.palette.waiting", { count: attentionCount }) : undefined }),
@@ -1492,13 +1477,13 @@ export default function App() {
         openSession(sid, undefined, { from: s.id });
       }}
       prices={prices}
-      onRunAFK={(root, workflowId, fromSession) => setAfkFor({ root, workflowId, startedBy: "/afk", fromSession })}
+      onRunAFK={(root, workflowId, fromSession) => setAfkFor({ root, workflowId, fromSession })}
       onOpenModelSets={() => setScreen({ kind: "workflows" })}
       onOpenSettings={(page) => setScreen({ kind: page })}
       onShowRun={(root) => setRunFor(root)}
       knownTags={tagsInUse}
       onOpenCompare={(tag) => setScreen({ kind: "compare", tag })}
-      transcript={transcripts[s.id] ?? emptyTranscript}
+      transcripts={transcripts}
       provider={providers.find((p) => p.id === s.providerId)}
       providers={providers}
       environment={environments.find((x) => x.id === (s.environmentId || "local"))}
@@ -1961,6 +1946,7 @@ export default function App() {
               )}
               {screen.kind === "profiles" && (
                 <Profiles
+                  fallbacks={config?.fallbacks ?? null}
                   profiles={profiles}
                   harnesses={harnesses}
                   providers={providers}
@@ -2066,7 +2052,6 @@ export default function App() {
           root={afkFor.root}
           workflowId={afkFor.workflowId}
           profiles={profiles}
-          startedBy={afkFor.startedBy}
           fromSession={afkFor.fromSession}
           onClose={() => setAfkFor(null)}
           onStarted={() => {

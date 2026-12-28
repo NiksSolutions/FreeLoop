@@ -46,9 +46,7 @@ type OptimizerSavings struct {
 // CheckOptimizerSavings asks a running session's optimizer what it has saved, or
 // returns nil when it cannot say: no such report, nothing running, nothing yet.
 func (e *Engine) CheckOptimizerSavings(ctx context.Context, sid string) (*OptimizerSavings, error) {
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r == nil || r.optimizer == nil {
 		return nil, nil
 	}

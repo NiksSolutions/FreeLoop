@@ -3,11 +3,6 @@
 // (C:\Users\x\proj\src\a.ts, or with forward slashes), so every helper takes both
 // separators.
 
-// isAbsolute says whether a path starts at a root: /x, C:\x, C:/x or \\server\share.
-export function isAbsolute(p: string): boolean {
-  return p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("\\\\");
-}
-
 // basename is the last part of a path.
 export function basename(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p;

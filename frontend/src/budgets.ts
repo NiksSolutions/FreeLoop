@@ -12,10 +12,10 @@ export interface BudgetLike {
   level: string;
 }
 
-export function budgetName(b: Pick<BudgetLike, "period" | "amount" | "profileId">, profileName = b.profileId): string {
+export function budgetName(b: Pick<BudgetLike, "period" | "amount" | "profileId">): string {
   const amount = formatCost(b.amount);
-  if (b.period === "month") return b.profileId ? t("app.budget.monthlyFor", { amount, profile: profileName }) : t("app.budget.monthly", { amount });
-  return b.profileId ? t("app.budget.dailyFor", { amount, profile: profileName }) : t("app.budget.daily", { amount });
+  if (b.period === "month") return b.profileId ? t("app.budget.monthlyFor", { amount, profile: b.profileId }) : t("app.budget.monthly", { amount });
+  return b.profileId ? t("app.budget.dailyFor", { amount, profile: b.profileId }) : t("app.budget.daily", { amount });
 }
 
 // budgetLine says what was spent and what the figure leaves out.

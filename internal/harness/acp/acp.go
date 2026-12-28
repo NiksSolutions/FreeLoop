@@ -60,10 +60,6 @@ type Harness struct {
 	FilesDir string
 }
 
-func (h Harness) Info() harness.Info {
-	return harness.Info{ID: h.Preset.ID, Name: h.Preset.Name, Kind: "acp"}
-}
-
 type session struct {
 	p         harness.Params
 	preset    config.HarnessPreset
@@ -111,7 +107,7 @@ type session struct {
 	// does not ask twice.
 	approved approval
 	// lastLimits is the limits last reported, so only a change is recorded.
-	lastLimits string
+	lastLimits []event.LimitWindow
 	// owedRecap is what the next prompt starts with: the conversation so far, for
 	// an agent that could not load it.
 	owedRecap string
@@ -776,7 +772,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		done <- answer{res, err}
 	}()
 	var a answer
-	answered, stopped := true, false
+	answered := true
 	select {
 	case a = <-done:
 		// A prompt written to an agent that has just exited fails on the closed pipe
@@ -801,7 +797,6 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 			s.proc.Kill()
 			a.res.StopReason = sdk.StopReasonCancelled
 			answered = false
-			stopped = true
 		}
 	case <-s.conn.Done():
 		a.err = s.exited()
@@ -824,7 +819,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	} else if ctx.Err() != nil {
 		stop = harness.StopCancelled
 	}
-	if stopped {
+	if !answered {
 		s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%s did not stop when asked to, so Freeloop stopped it.", s.preset.Name)})
 		a.err = fmt.Errorf("%w: it did not answer a cancel and was stopped", harness.ErrAgentExited)
 	}
@@ -1474,8 +1469,7 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 	}
 	// What decides what runs is part of what is approved: PATH=./evil, or a folder
 	// with its own Makefile, changes what the same words do.
-	for i := len(r.Env) - 1; i >= 0; i-- {
-		v := r.Env[i]
+	for _, v := range slices.Backward(r.Env) {
 		if !envName.MatchString(v.Name) {
 			return sdk.CreateTerminalResponse{}, fmt.Errorf("%q is not a variable name", v.Name)
 		}
@@ -1512,12 +1506,10 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 	if r.Cwd != nil {
 		spec.Cwd = *r.Cwd
 	}
-	// The agent reads the output as it comes; the result's own copy is kept within
-	// the same limit.
+	// The agent reads the output as it comes, never the result's own copy.
 	out := &termOutput{limit: environment.DefaultMaxOutput}
 	if r.OutputByteLimit != nil && *r.OutputByteLimit > 0 {
 		out.limit = min(*r.OutputByteLimit, maxTerminalOutput)
-		spec.MaxOutput = out.limit
 	}
 	spec.Live = out
 	spec.ReadOnly = readOnly
@@ -1641,9 +1633,9 @@ func tellingLine(s string) string {
 		t := strings.TrimSpace(l)
 		return t == "" || strings.HasPrefix(l, "\t") || strings.HasPrefix(t, "goroutine ") || strings.HasPrefix(t, "created by ") || strings.HasPrefix(t, "at ")
 	}
-	for i := len(lines) - 1; i >= 0; i-- {
-		if !frame(lines[i]) {
-			return strings.TrimSpace(lines[i])
+	for _, line := range slices.Backward(lines) {
+		if !frame(line) {
+			return strings.TrimSpace(line)
 		}
 	}
 	return strings.TrimSpace(lines[len(lines)-1])

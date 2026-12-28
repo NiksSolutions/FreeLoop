@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -87,7 +88,9 @@ func checkStep(msgs []provider.Message) (Step, bool) {
 		steps = []Step{{Text: "I'll write the answer down.", Calls: []Call{answer("41")}}, {Text: "Done: the answer is in answer.txt."}}
 	case strings.HasPrefix(prompt, "Note from Freeloop") && strings.Contains(prompt, "this project has a check") && strings.Contains(prompt, "answer.txt"):
 		steps = []Step{{Text: "The check is right: the answer is 42.", Calls: []Call{answer("42")}}}
-		if saidBefore(msgs, "# Workflow stage: afk") {
+		if slices.ContainsFunc(msgs, func(m provider.Message) bool {
+			return m.Role == provider.RoleUser && len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, "# Workflow stage: afk")
+		}) {
 			steps = append(steps,
 				Step{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git add -A"}}}},
 				Step{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git commit -q -m 'Correct the answer'"}}}})
@@ -135,16 +138,6 @@ func goneOn(msgs []provider.Message) (out []provider.Message, told bool) {
 	return out, told
 }
 
-// saidBefore reports whether one of the messages starts with text.
-func saidBefore(msgs []provider.Message, text string) bool {
-	for _, m := range msgs {
-		if m.Role == provider.RoleUser && len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, text) {
-			return true
-		}
-	}
-	return false
-}
-
 // Step is one scripted model response.
 type Step struct {
 	Text  string
@@ -174,8 +167,7 @@ func New(id string, steps ...Step) *Provider {
 	return &Provider{id: id, steps: steps}
 }
 
-func (p *Provider) ID() string          { return p.id }
-func (p *Provider) Type() provider.Type { return provider.TypeScripted }
+func (p *Provider) ID() string { return p.id }
 
 func (p *Provider) ListModels(context.Context) ([]provider.ModelInfo, error) {
 	return []provider.ModelInfo{{ID: "scripted", DisplayName: "Scripted demo"}}, nil
@@ -219,6 +211,7 @@ func position(msgs []provider.Message) int {
 func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
 	p.mu.Lock()
 	p.requests = append(p.requests, req)
+	turn := len(p.requests)
 	p.mu.Unlock()
 
 	msgs, told := goneOn(req.Messages)
@@ -227,49 +220,23 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	if i < len(p.steps) {
 		step = p.steps[i]
 	}
-	if asksNoSteps(msgs) {
-		step = Step{Text: "Noted."}
-	}
-	if s, ok := planStep(msgs); ok {
-		step = s
-	}
-	if s, ok := askStep(msgs); ok {
-		step = s
-	}
-	if s, ok := workflowStep(msgs, told); ok {
-		step = s
-	}
-	if s, ok := helperStep(msgs); ok {
-		step = s
-	}
-	if s, ok := helpersStep(msgs); ok {
-		step = s
-	}
-	if s, ok := checkStep(msgs); ok {
-		step = s
+	workflow := func(m []provider.Message) (Step, bool) { return workflowStep(m, told) }
+	for _, play := range []func([]provider.Message) (Step, bool){noSteps, planStep, askStep, workflow, helperStep, helpersStep, checkStep} {
+		if s, ok := play(msgs); ok {
+			step = s
+		}
 	}
 	if step.Limit > 0 {
 		return nil, &provider.LimitError{Source: "Demo", Label: "5-hour limit", Resets: time.Now().Add(step.Limit)}
 	}
 	input := inputTokens(req.Messages)
-	turn := len(p.Requests())
 
-	ch := make(chan provider.Event, 64)
-	go func() {
-		defer close(ch)
-		send := func(ev provider.Event) bool {
-			select {
-			case ch <- ev:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
+	return provider.Events(ctx, func(send func(provider.Event) bool) (provider.Event, error) {
 		msg := provider.Message{Role: provider.RoleAssistant}
 		if step.Text != "" {
 			for _, w := range strings.SplitAfter(step.Text, " ") {
 				if !send(provider.Event{Type: provider.EventTextDelta, Text: w}) {
-					return
+					return provider.Event{}, ctx.Err()
 				}
 			}
 			msg.Parts = append(msg.Parts, provider.Part{Type: provider.PartText, Text: step.Text})
@@ -281,11 +248,7 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 				input, err = []byte(c.Raw), nil
 			}
 			if err != nil {
-				send(provider.Event{Type: provider.EventError, Err: err})
-				return
-			}
-			if !send(provider.Event{Type: provider.EventToolCallStart, ToolCallID: id, ToolName: c.Name}) {
-				return
+				return provider.Event{}, err
 			}
 			msg.Parts = append(msg.Parts, provider.Part{Type: provider.PartToolUse, ToolCallID: id, ToolName: c.Name, Input: input})
 		}
@@ -296,32 +259,19 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 				stop = provider.StopToolUse
 			}
 		}
-		if ctx.Err() != nil {
-			send(provider.Event{Type: provider.EventError, Err: ctx.Err()})
-			return
-		}
-		send(provider.Event{Type: provider.EventDone, Message: &msg, StopReason: stop,
-			Usage: provider.Usage{InputTokens: input, OutputTokens: int64(len(step.Text)/4 + 10)}})
-	}()
-	return ch, nil
+		return provider.Event{Type: provider.EventDone, Message: &msg, StopReason: stop,
+			Usage: provider.Usage{InputTokens: input, OutputTokens: int64(len(step.Text)/4 + 10)}}, ctx.Err()
+	}), nil
 }
 
 // askStep answers an AskPrompt: two questions while the prompt is the latest message,
 // and the tool's result said back once it is answered.
 func askStep(msgs []provider.Message) (Step, bool) {
-	if len(msgs) == 0 {
+	prompt, pos := lastPrompt(msgs)
+	if !strings.HasPrefix(prompt, AskPrompt) {
 		return Step{}, false
 	}
-	prompt := -1
-	for i, m := range msgs {
-		if m.Role == provider.RoleUser && len(m.Parts) > 0 && m.Parts[0].Type == provider.PartText {
-			prompt = i
-		}
-	}
-	if prompt < 0 || !strings.HasPrefix(msgs[prompt].Parts[0].Text, AskPrompt) {
-		return Step{}, false
-	}
-	if prompt == len(msgs)-1 {
+	if pos == 0 {
 		questions := []map[string]any{
 			{"question": "How should I estimate the tickets?", "header": "Order", "options": []map[string]any{
 				{"label": "All at once", "description": "You paste all tickets first, then I estimate them together."},
@@ -346,23 +296,20 @@ func askStep(msgs []provider.Message) (Step, bool) {
 // planStep answers a PlanPrompt: a plan while the prompt is the latest message, and a
 // line of text once the plan has its answer.
 func planStep(msgs []provider.Message) (Step, bool) {
-	prompt := -1
+	prompt, pos := lastPrompt(msgs)
+	if !strings.HasPrefix(prompt, PlanPrompt) {
+		return Step{}, false
+	}
+	if pos > 0 {
+		return Step{Text: "Understood."}, true
+	}
 	plans := 0
-	for i, m := range msgs {
-		if m.Role == provider.RoleUser && len(m.Parts) > 0 && m.Parts[0].Type == provider.PartText {
-			prompt = i
-		}
-		for _, part := range m.Parts {
-			if part.Type == provider.PartToolUse && part.ToolName == "present_plan" {
+	for _, m := range msgs {
+		for _, c := range m.ToolCalls() {
+			if c.ToolName == "present_plan" {
 				plans++
 			}
 		}
-	}
-	if prompt < 0 || !strings.HasPrefix(msgs[prompt].Parts[0].Text, PlanPrompt) {
-		return Step{}, false
-	}
-	if prompt != len(msgs)-1 {
-		return Step{Text: "Understood."}, true
 	}
 	steps := []string{"Read the code", "Write the tests", "Change the code", "Ask before each change"}
 	var b strings.Builder
@@ -554,13 +501,10 @@ func workflowStep(msgs []provider.Message, told bool) (Step, bool) {
 	return Step{Text: "Done."}, true
 }
 
-// asksNoSteps reports whether the latest message starts with NoSteps.
-func asksNoSteps(msgs []provider.Message) bool {
-	if len(msgs) == 0 {
-		return false
-	}
-	last := msgs[len(msgs)-1]
-	return last.Role == provider.RoleUser && len(last.Parts) > 0 && strings.HasPrefix(last.Parts[0].Text, NoSteps)
+// noSteps answers a NoSteps prompt.
+func noSteps(msgs []provider.Message) (Step, bool) {
+	prompt, _ := lastPrompt(msgs)
+	return Step{Text: "Noted."}, strings.HasPrefix(prompt, NoSteps)
 }
 
 // inputTokens is a small fixed count, or the size of what was sent once that is larger,

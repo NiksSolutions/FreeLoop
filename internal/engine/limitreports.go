@@ -98,11 +98,11 @@ type limitRun struct {
 // Limits returns the runs of each limit agents have reported, newest first. It asks no
 // agent or vendor anything: it is what the sessions' model calls already brought back.
 func (e *Engine) Limits(ctx context.Context) ([]LimitPeriod, error) {
-	all, err := e.limitPeriods(ctx)
+	now := time.Now()
+	all, err := e.limitPeriods(ctx, now.Add(-limitHistory))
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
 	trail, err := e.store.LimitTrail(ctx, now)
 	if err != nil {
 		return nil, err
@@ -129,9 +129,10 @@ func shownLimit(window string) bool {
 	return !strings.Contains(window, "overage")
 }
 
-// limitPeriods are the runs of every limit agents reported, shown or not.
-func (e *Engine) limitPeriods(ctx context.Context) ([]LimitPeriod, error) {
-	rows, err := e.store.LimitPeriods(ctx, time.Now().Add(-limitHistory))
+// limitPeriods are the runs of every limit agents reported, shown or not, that end from
+// since on.
+func (e *Engine) limitPeriods(ctx context.Context, since time.Time) ([]LimitPeriod, error) {
+	rows, err := e.store.LimitPeriods(ctx, since)
 	if err != nil {
 		return nil, err
 	}

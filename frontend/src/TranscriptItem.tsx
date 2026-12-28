@@ -31,54 +31,40 @@ function stopLabel(reason: string): string {
   return key ? t(key) : reason;
 }
 
-// ItemView re-renders only when its item changed (see Item.rev), or something else it
-// draws from did: whether it is the one found, its cost, the locale its times and counts
-// are written in (GUI-048), the session and roots its files are read from, and what it
-// calls (the same functions unless the window gives it others).
-export const ItemView = memo(
-  function ItemView({
-    sid,
-    item,
-    focused,
-    cost,
-    roots,
-    onError,
-    onRewind,
-    onFork,
-    onSignIn,
-  }: {
-    sid: string;
-    item: Item;
-    focused: boolean;
-    cost?: string;
-    locale: string;
-    roots: string[];
-    onError: (err: unknown) => void;
-    onRewind: (seq: number, text: string) => void;
-    onFork: (seq: number) => void;
-    onSignIn: () => void;
-  }) {
-    const cls = [item.rewound && "rewound", focused && "found"].filter(Boolean).join(" ");
-    return (
-      <div data-item={item.key} className={cls || undefined}>
-        {item.rewound && <span className="sr-only">{t("session.item.rewound")}</span>}
-        <ItemBody sid={sid} item={item} cost={cost} roots={roots} onError={onError} onRewind={onRewind} onFork={onFork} onSignIn={onSignIn} />
-      </div>
-    );
-  },
-  (a, b) =>
-    a.item.key === b.item.key &&
-    a.item.rev === b.item.rev &&
-    a.focused === b.focused &&
-    a.cost === b.cost &&
-    a.locale === b.locale &&
-    a.sid === b.sid &&
-    a.roots === b.roots &&
-    a.onError === b.onError &&
-    a.onRewind === b.onRewind &&
-    a.onFork === b.onFork &&
-    a.onSignIn === b.onSignIn,
-);
+// ItemView re-renders only when its item changed, which is then another object, or
+// something else it draws from did: whether it is the one found, its cost, the locale its
+// times and counts are written in (GUI-048), the session and roots its files are read from,
+// and what it calls (the same functions unless the window gives it others).
+export const ItemView = memo(function ItemView({
+  sid,
+  item,
+  focused,
+  cost,
+  roots,
+  onError,
+  onRewind,
+  onFork,
+  onSignIn,
+}: {
+  sid: string;
+  item: Item;
+  focused: boolean;
+  cost?: string;
+  locale: string;
+  roots: string[];
+  onError: (err: unknown) => void;
+  onRewind: (seq: number, text: string) => void;
+  onFork: (seq: number) => void;
+  onSignIn: () => void;
+}) {
+  const cls = [item.rewound && "rewound", focused && "found"].filter(Boolean).join(" ");
+  return (
+    <div data-item={item.key} className={cls || undefined}>
+      {item.rewound && <span className="sr-only">{t("session.item.rewound")}</span>}
+      <ItemBody sid={sid} item={item} cost={cost} roots={roots} onError={onError} onRewind={onRewind} onFork={onFork} onSignIn={onSignIn} />
+    </div>
+  );
+});
 
 function ItemBody({
   sid,

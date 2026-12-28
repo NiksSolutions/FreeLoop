@@ -843,10 +843,6 @@ func (s *EngineService) IssueDetail(ctx context.Context, root, workflowID, issue
 	return s.eng.IssueDetail(ctx, root, workflowID, issueID)
 }
 
-func (s *EngineService) Backlog(ctx context.Context, root, workflowID string) (engine.BacklogInfo, error) {
-	return s.eng.Backlog(ctx, root, workflowID)
-}
-
 func (s *EngineService) ArchiveBacklog(ctx context.Context, root, workflowID string) (engine.ArchiveResult, error) {
 	return s.eng.ArchiveBacklog(ctx, root, workflowID)
 }
@@ -922,8 +918,9 @@ func (s *EngineService) StartAFK(ctx context.Context, req engine.AFKStart) (conf
 	return s.eng.StartAFK(ctx, req)
 }
 
-func (s *EngineService) AFKRuns(ctx context.Context) ([]config.AFKRun, error) {
-	return s.eng.AFKRuns(ctx)
+// ProjectRun is the run a session's stage strip shows (WFL-008).
+func (s *EngineService) ProjectRun(ctx context.Context, root string) (*config.AFKRun, error) {
+	return s.eng.ProjectRun(ctx, root)
 }
 
 func (s *EngineService) PauseAFK(ctx context.Context, id string, paused bool) (config.AFKRun, error) {
@@ -1186,13 +1183,18 @@ func (s *EngineService) ArchiveSession(ctx context.Context, sessionID string, ar
 	return s.eng.ArchiveSession(ctx, sessionID, archived)
 }
 
-func (s *EngineService) DeleteSession(ctx context.Context, sessionID string) error {
-	err := s.eng.DeleteSession(ctx, sessionID)
-	// The session's own window, and its subagents', go with it.
+// closeGone closes the windows of sessions that are gone: a deleted one's own, and its
+// subagents'.
+func (s *EngineService) closeGone() {
 	s.desk.closeGone(func(sid string) bool {
 		_, err := s.eng.GetSession(context.Background(), sid)
 		return err == nil
 	})
+}
+
+func (s *EngineService) DeleteSession(ctx context.Context, sessionID string) error {
+	err := s.eng.DeleteSession(ctx, sessionID)
+	s.closeGone()
 	return err
 }
 
@@ -1205,10 +1207,7 @@ func (s *EngineService) StartDemo(ctx context.Context) (session.Session, error) 
 // RemoveDemo deletes the demo session, its scratch project and the project record.
 func (s *EngineService) RemoveDemo(ctx context.Context, sessionID string) error {
 	err := s.eng.RemoveDemo(ctx, sessionID)
-	s.desk.closeGone(func(sid string) bool {
-		_, err := s.eng.GetSession(context.Background(), sid)
-		return err == nil
-	})
+	s.closeGone()
 	return err
 }
 
@@ -1289,6 +1288,20 @@ func (s *EngineService) BlockedConnections() []netguard.Blocked {
 	return s.eng.BlockedConnections()
 }
 
+// saveAs asks where to save a file and has write make it there; it returns the path, or
+// "" when the user cancels.
+func (s *EngineService) saveAs(message, name string, write func(path string) error) (string, error) {
+	path, err := s.app.Dialog.SaveFile().
+		SetMessage(message).
+		SetFilename(name).
+		CanCreateDirectories(true).
+		PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	return path, write(path)
+}
+
 // ExportSession asks where to save a session's export (SES-008) and writes
 // it there; it returns the path, or "" when the user cancels.
 func (s *EngineService) ExportSession(ctx context.Context, sessionID, format string) (string, error) {
@@ -1296,29 +1309,13 @@ func (s *EngineService) ExportSession(ctx context.Context, sessionID, format str
 	if err != nil {
 		return "", err
 	}
-	path, err := s.app.Dialog.SaveFile().
-		SetMessage("Export the session").
-		SetFilename(engine.ExportFileName(ses.Title, format)).
-		CanCreateDirectories(true).
-		PromptForSingleSelection()
-	if err != nil || path == "" {
-		return "", err
-	}
-	return path, s.eng.ExportSession(ctx, sessionID, format, path)
+	return s.saveAs("Export the session", engine.ExportFileName(ses.Title, format), func(path string) error { return s.eng.ExportSession(ctx, sessionID, format, path) })
 }
 
 // ExportUsage asks where to save the last days days of usage as CSV
 // (PRV-008) and writes it; it returns the path, or "" when the user cancels.
 func (s *EngineService) ExportUsage(ctx context.Context, days int) (string, error) {
-	path, err := s.app.Dialog.SaveFile().
-		SetMessage("Export token usage").
-		SetFilename("freeloop-usage.csv").
-		CanCreateDirectories(true).
-		PromptForSingleSelection()
-	if err != nil || path == "" {
-		return "", err
-	}
-	return path, s.eng.ExportUsage(ctx, days, path)
+	return s.saveAs("Export token usage", "freeloop-usage.csv", func(path string) error { return s.eng.ExportUsage(ctx, days, path) })
 }
 
 // WorkCost returns what each commit of the last weeks weeks cost, the spend around
@@ -1330,15 +1327,7 @@ func (s *EngineService) WorkCost(ctx context.Context, weeks int) (engine.WorkRep
 // ExportWorkCost asks where to save the commits and their cost as CSV, and writes
 // them; "" if the user cancels.
 func (s *EngineService) ExportWorkCost(ctx context.Context, weeks int) (string, error) {
-	path, err := s.app.Dialog.SaveFile().
-		SetMessage("Export what each commit cost").
-		SetFilename("freeloop-commits.csv").
-		CanCreateDirectories(true).
-		PromptForSingleSelection()
-	if err != nil || path == "" {
-		return "", err
-	}
-	return path, s.eng.ExportWorkCost(ctx, weeks, path)
+	return s.saveAs("Export what each commit cost", "freeloop-commits.csv", func(path string) error { return s.eng.ExportWorkCost(ctx, weeks, path) })
 }
 
 // PhoneStatus is the phone server as Settings shows it (GUI-052).
@@ -1392,29 +1381,13 @@ func (s *EngineService) Tailscale(ctx context.Context) engine.TailscaleInfo {
 // SaveUsagePicture asks where to save the cost summary's picture (GUI-029), which comes
 // as base64 PNG, and writes it. It returns "" if the user cancels.
 func (s *EngineService) SaveUsagePicture(ctx context.Context, data string) (string, error) {
-	path, err := s.app.Dialog.SaveFile().
-		SetMessage("Save the usage summary").
-		SetFilename("freeloop-usage.png").
-		CanCreateDirectories(true).
-		PromptForSingleSelection()
-	if err != nil || path == "" {
-		return "", err
-	}
-	return path, s.eng.SaveUsagePicture(ctx, path, data)
+	return s.saveAs("Save the usage summary", "freeloop-usage.png", func(path string) error { return s.eng.SaveUsagePicture(ctx, path, data) })
 }
 
 // ExportConfig asks where to save a config backup (SET-005) and writes it;
 // it returns the path, or "" when the user cancels.
 func (s *EngineService) ExportConfig(ctx context.Context) (string, error) {
-	path, err := s.app.Dialog.SaveFile().
-		SetMessage("Back up Freeloop's configuration").
-		SetFilename("freeloop-config.json").
-		CanCreateDirectories(true).
-		PromptForSingleSelection()
-	if err != nil || path == "" {
-		return "", err
-	}
-	return path, s.eng.ExportConfig(ctx, path)
+	return s.saveAs("Back up Freeloop's configuration", "freeloop-config.json", func(path string) error { return s.eng.ExportConfig(ctx, path) })
 }
 
 // PreviewConfigRestore asks for a config backup and says what restoring it would

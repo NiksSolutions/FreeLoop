@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
 	"strings"
 
 	sdk "github.com/anthropics/anthropic-sdk-go"
@@ -27,8 +25,6 @@ type Options struct {
 	BaseURL string
 	APIKey  string
 	Headers map[string]string
-	// HTTPClient is for tests.
-	HTTPClient *http.Client
 }
 
 // Provider talks to one Anthropic endpoint.
@@ -51,16 +47,11 @@ func New(opts Options) *Provider {
 	for k, v := range opts.Headers {
 		ro = append(ro, option.WithHeader(k, v))
 	}
-	client := opts.HTTPClient
-	if client == nil {
-		client = provider.KeyClient()
-	}
-	ro = append(ro, option.WithHTTPClient(client))
+	ro = append(ro, option.WithHTTPClient(provider.KeyClient()))
 	return &Provider{id: opts.ID, client: sdk.NewClient(ro...)}
 }
 
-func (p *Provider) ID() string          { return p.id }
-func (p *Provider) Type() provider.Type { return provider.TypeAnthropic }
+func (p *Provider) ID() string { return p.id }
 
 func (p *Provider) ListModels(ctx context.Context) ([]provider.ModelInfo, error) {
 	var out []provider.ModelInfo
@@ -229,79 +220,50 @@ func toParams(msgs []provider.Message) []sdk.MessageParam {
 
 func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
 	stream := p.client.Messages.NewStreaming(ctx, p.params(req))
-	ch := make(chan provider.Event, 64)
-	go func() {
-		defer close(ch)
-		defer provider.RecoverStream(ch)
+	return provider.Events(ctx, func(send func(provider.Event) bool) (provider.Event, error) {
 		defer stream.Close()
-		send := func(ev provider.Event) bool {
-			select {
-			case ch <- ev:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
 		var msg sdk.Message
+		var usage provider.Usage
 		for stream.Next() {
 			ev := stream.Current()
 			if err := msg.Accumulate(ev); err != nil {
-				send(provider.Event{Type: provider.EventError, Err: err})
-				return
+				return provider.Event{}, err
 			}
 			var out provider.Event
 			switch e := ev.AsAny().(type) {
 			case sdk.MessageStartEvent, sdk.MessageDeltaEvent:
 				// The input counts come with message_start and the output count with
 				// message_delta; a stream cut off after either has spent them.
-				out = provider.Event{Type: provider.EventUsage, Usage: provider.Usage{
+				usage = provider.Usage{
 					InputTokens:      msg.Usage.InputTokens,
 					OutputTokens:     msg.Usage.OutputTokens,
 					CacheReadTokens:  msg.Usage.CacheReadInputTokens,
 					CacheWriteTokens: msg.Usage.CacheCreationInputTokens,
-				}}
-			case sdk.ContentBlockStartEvent:
-				if tu, ok := e.ContentBlock.AsAny().(sdk.ToolUseBlock); ok {
-					out = provider.Event{Type: provider.EventToolCallStart, ToolCallID: tu.ID, ToolName: tu.Name}
 				}
+				out = provider.Event{Type: provider.EventUsage, Usage: usage}
 			case sdk.ContentBlockDeltaEvent:
 				switch d := e.Delta.AsAny().(type) {
 				case sdk.TextDelta:
 					out = provider.Event{Type: provider.EventTextDelta, Text: d.Text}
 				case sdk.ThinkingDelta:
 					out = provider.Event{Type: provider.EventThinkingDelta, Text: d.Thinking}
-				case sdk.InputJSONDelta:
-					out = provider.Event{Type: provider.EventToolArgsDelta, Text: d.PartialJSON}
 				}
 			}
 			if out.Type != "" && !send(out) {
-				return
+				return provider.Event{}, ctx.Err()
 			}
 		}
 		if err := stream.Err(); err != nil {
-			send(provider.Event{Type: provider.EventError, Err: describe(err)})
-			return
+			return provider.Event{}, describe(err)
 		}
 		// Only message_delta sets this, so a stream cut cleanly before it has no reply
 		// to trust, and possibly a tool call with empty arguments.
 		if msg.StopReason == "" {
-			send(provider.Event{Type: provider.EventError, Err: provider.ErrStreamEnded})
-			return
+			return provider.Event{}, provider.ErrStreamEnded
 		}
 		final := fromMessage(msg)
-		send(provider.Event{
-			Type:       provider.EventDone,
-			Message:    &final,
-			StopReason: provider.StopReason(msg.StopReason),
-			Usage: provider.Usage{
-				InputTokens:      msg.Usage.InputTokens,
-				OutputTokens:     msg.Usage.OutputTokens,
-				CacheReadTokens:  msg.Usage.CacheReadInputTokens,
-				CacheWriteTokens: msg.Usage.CacheCreationInputTokens,
-			},
-		})
-	}()
-	return ch, nil
+		return provider.Event{Type: provider.EventDone, Message: &final, StopReason: provider.StopReason(msg.StopReason), Usage: usage}, nil
+	}), nil
 }
 
 // fromMessage converts an accumulated response to a neutral message.
@@ -330,47 +292,14 @@ func fromMessage(msg sdk.Message) provider.Message {
 // describe turns an API error into a readable one naming the cause (PRV-002).
 func describe(err error) error {
 	var apiErr *sdk.Error
-	if errors.As(err, &apiErr) && apiErr.StatusCode < 400 {
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	msg := apiErr.Error()
+	if apiErr.StatusCode < 400 {
 		// An error event inside a stream that began fine: the status is the
 		// stream's 200, the kind is in the event.
-		return streamError("Anthropic", apiErr.Error())
+		return provider.StreamError("Anthropic", msg, msg)
 	}
-	if errors.As(err, &apiErr) {
-		msg := apiErr.Error()
-		switch {
-		case apiErr.StatusCode == http.StatusUnauthorized:
-			msg = "Anthropic rejected the API key (401)"
-		case apiErr.StatusCode == http.StatusForbidden:
-			msg = fmt.Sprintf("Anthropic refused access (403): %s", apiErr.Error())
-		case apiErr.StatusCode == http.StatusNotFound:
-			msg = "not found (404); check the base URL and model ID"
-		case apiErr.StatusCode == http.StatusTooManyRequests:
-			msg = "rate limited by Anthropic (429)"
-		case apiErr.StatusCode >= 500:
-			msg = fmt.Sprintf("Anthropic server error (%d)", apiErr.StatusCode)
-		}
-		if apiErr.Response != nil {
-			return provider.NewHTTPError(apiErr.Response, msg)
-		}
-		return &provider.HTTPError{Status: apiErr.StatusCode, Message: msg}
-	}
-	return err
-}
-
-// streamError classifies an error event inside a stream, so the harness
-// retries an overload or a rate limit like the same HTTP status.
-func streamError(vendor, msg string) error {
-	status := 0
-	switch {
-	case strings.Contains(msg, "overloaded"):
-		status = 529
-	case strings.Contains(msg, "rate_limit"):
-		status = http.StatusTooManyRequests
-	case strings.Contains(msg, "api_error"), strings.Contains(msg, "server_error"), strings.Contains(msg, "timeout"):
-		status = http.StatusInternalServerError
-	}
-	if status == 0 {
-		return fmt.Errorf("%s: %s", vendor, msg)
-	}
-	return &provider.HTTPError{Status: status, Message: fmt.Sprintf("%s: %s", vendor, msg)}
+	return provider.Refused("Anthropic", apiErr.StatusCode, msg, apiErr.Response)
 }

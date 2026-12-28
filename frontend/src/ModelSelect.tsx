@@ -8,7 +8,7 @@ import { t } from "./i18n.ts";
 
 const OTHER = "\u0000other:";
 
-export default function ModelSelect({ choices, custom, value, emptyLabel, disabled, onChange }: { choices: readonly ChoiceLike[]; custom: boolean; value: string; emptyLabel: string; disabled?: boolean; onChange: (v: string) => void }) {
+export default function ModelSelect({ choices, custom, value, emptyLabel, onChange }: { choices: readonly ChoiceLike[]; custom: boolean; value: string; emptyLabel: string; onChange: (v: string) => void }) {
   // The provider a model is being named on, while it is.
   const [naming, setNaming] = useState("");
   const [name, setName] = useState("");
@@ -20,7 +20,7 @@ export default function ModelSelect({ choices, custom, value, emptyLabel, disabl
     <>
       <select
         value={selected}
-        disabled={disabled || choices.length === 0}
+        disabled={choices.length === 0}
         onChange={(e) => {
           const v = e.target.value;
           if (v.startsWith(OTHER)) {

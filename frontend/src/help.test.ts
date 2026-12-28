@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { HELP_SLUGS, helpTopics, plain, searchHelp } from "./help.ts";
+import { helpTopics, plain, searchHelp } from "./help.ts";
 import { setLanguage, type Language } from "./i18n.ts";
 
+const SLUGS = helpTopics().map((x) => x.slug);
 const pages: Record<string, string> = {
   "getting-started": "# Getting started\n\nTry the **demo** first: it needs no key.\n\n- Add a provider\n- Start a session",
   permissions: "# Permissions and the policy\n\nA deny rule always wins. See [the docs](https://example.com).\n\n```\nallow shell\n```",
@@ -67,13 +68,13 @@ function shape(page: string) {
 
 test("every help page is in English, German and Dutch", () => {
   for (const lang of LANGS) {
-    const missing = HELP_SLUGS.filter((slug) => !existsSync(file(lang, slug)));
+    const missing = SLUGS.filter((slug) => !existsSync(file(lang, slug)));
     assert.deepEqual(missing, [], `${lang} pages missing`);
   }
 });
 
 test("a translated page keeps the English page's shape, code and shortcuts", () => {
-  for (const slug of HELP_SLUGS) {
+  for (const slug of SLUGS) {
     const en = shape(read("en", slug));
     for (const lang of ["de", "nl"] as const) {
       if (!existsSync(file(lang, slug))) continue;
@@ -84,7 +85,7 @@ test("a translated page keeps the English page's shape, code and shortcuts", () 
 
 test("the help is searched in the language it is read in", () => {
   setLanguage("de");
-  const de = Object.fromEntries(HELP_SLUGS.filter((slug) => existsSync(file("de", slug))).map((slug) => [slug, read("de", slug)]));
+  const de = Object.fromEntries(SLUGS.filter((slug) => existsSync(file("de", slug))).map((slug) => [slug, read("de", slug)]));
   const hits = searchHelp(helpTopics(), de, "Berechtigungen");
   assert.equal(hits[0]?.slug, "permissions");
   assert.equal(hits[0]?.title, "Berechtigungen und die Richtlinie");
@@ -96,7 +97,7 @@ test("the help is searched in the language it is read in", () => {
 // changes. A translation shows the English page's pictures (the shape test above).
 test("every picture a page shows is there in each language, and every one is shown", () => {
   const shown = new Set<string>();
-  for (const slug of HELP_SLUGS) {
+  for (const slug of SLUGS) {
     for (const m of read("en", slug).matchAll(/^!\[[^\]\n]*\]\(([a-z0-9-]+)\)\s*$/gm)) shown.add(m[1]);
   }
   assert.ok(shown.size > 0, "no page shows a picture");

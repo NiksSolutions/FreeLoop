@@ -83,7 +83,7 @@ func TestFoldActivity(t *testing.T) {
 	for i := range events {
 		events[i].Seq = int64(i + 1)
 	}
-	got := foldActivity(events, 0)
+	got := foldActivity(events, 0, 0)
 	if c := find(got, activityTool, "shell"); c.Count != 2 || c.Failures != 0 || c.Millis != 5000 {
 		t.Errorf("shell = %+v", c)
 	}
@@ -129,7 +129,7 @@ func TestFoldActivity(t *testing.T) {
 		}
 	}
 	// A fork's copied events were counted in the session they came from.
-	if forked := foldActivity(events, 20); find(forked, activityTool, "shell").Count != 0 || find(forked, activityEvent, eventRewind).Count != 1 {
+	if forked := foldActivity(events, 20, 0); find(forked, activityTool, "shell").Count != 0 || find(forked, activityEvent, eventRewind).Count != 1 {
 		t.Errorf("forked = %+v", forked)
 	}
 }

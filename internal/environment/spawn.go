@@ -42,7 +42,6 @@ type Process interface {
 	Wait() error
 	// Kill ends the process and everything it started.
 	Kill()
-	Pid() int
 }
 
 // Spawner is implemented by environments that can start processes with
@@ -82,7 +81,6 @@ type proc struct {
 func (p *proc) Stdin() io.WriteCloser { return p.stdin }
 func (p *proc) Stdout() io.ReadCloser { return p.stdout }
 func (p *proc) Stderr() string        { return p.stderr.String() }
-func (p *proc) Pid() int              { return p.cmd.Process.Pid }
 func (p *proc) Kill()                 { killProcessGroup(p.cmd) }
 func (p *proc) Wait() error {
 	<-p.done
@@ -113,16 +111,7 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	if spec.Cwd != "" {
 		cmd.Dir = l.Resolve(spec.Cwd)
 	}
-	cmd.Env = l.baseEnv()
-	for k, v := range l.env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	for k, v := range env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	for k, v := range shellVars {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
+	cmd.Env = l.environ(l.env, env, shellVars)
 	if spec.PathFirst != "" && !spec.LoginShell {
 		cmd.Env = pathFirstEnv(cmd.Env, spec.PathFirst)
 	}

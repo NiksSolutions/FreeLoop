@@ -84,7 +84,7 @@ func TestStreamToolUse(t *testing.T) {
 			t.Fatal(ev.Err)
 		}
 	}
-	want := "usage,thinking_delta,text_delta,tool_call_start,tool_args_delta,tool_args_delta,usage,done"
+	want := "usage,thinking_delta,text_delta,usage,done"
 	if got := joinTypes(types); got != want {
 		t.Errorf("events = %s\nwant      %s", got, want)
 	}
@@ -162,11 +162,12 @@ func TestEnvironmentIsNotUsed(t *testing.T) {
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "from-the-shell")
 	t.Setenv("ANTHROPIC_CUSTOM_HEADERS", "X-Planted: yes")
 	var got *http.Request
-	client := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+	defer func(was http.RoundTripper) { http.DefaultTransport = was }(http.DefaultTransport)
+	http.DefaultTransport = roundTrip(func(r *http.Request) (*http.Response, error) {
 		got = r
 		return nil, io.ErrUnexpectedEOF
-	})}
-	New(Options{APIKey: "the-key", HTTPClient: client}).ListModels(context.Background())
+	})
+	New(Options{APIKey: "the-key"}).ListModels(context.Background())
 	switch {
 	case got == nil:
 		t.Fatal("no request")

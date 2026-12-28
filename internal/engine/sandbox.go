@@ -232,7 +232,7 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 	maps.Copy(allVars, vars)
 	added := &addedSandbox{e: e, sid: sid}
 	env, err := environment.NewLocal(environment.LocalOptions{
-		ID: cfg.ID, Root: root, Env: allVars, NoSSHAgent: !cfg.ShareSSHAgent(),
+		Root: root, Env: allVars, NoSSHAgent: !cfg.ShareSSHAgent(),
 		// The folders the user added hold at the next write (ENV-011).
 		Guard: e.broker.Policy().GuardFolders(root, func() []string { return e.addedFolders(sid) }),
 		// No startup files: they may hold keys, so they are closed, and what they
@@ -404,7 +404,7 @@ func (e *Engine) gitProtected(ctx context.Context, host *environment.Local, c *e
 	}
 	for _, scope := range scopes {
 		list, _ := git(ctx, host, "config", scope, "--includes", "--show-origin", "--list")
-		for _, line := range strings.Split(list, "\n") {
+		for line := range strings.SplitSeq(list, "\n") {
 			origin, entry, ok := strings.Cut(line, "\t")
 			file, isFile := strings.CutPrefix(origin, "file:")
 			if !ok || !isFile {
@@ -513,7 +513,7 @@ func (e *Engine) readLogin(ctx context.Context, host *environment.Local) (map[st
 		return nil, "", errors.New("its output did not hold the variables")
 	}
 	env := map[string]string{}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		name, value, ok := strings.Cut(line, "=")
 		if ok && envName.MatchString(name) && keepLoginVar(name, value) {
 			env[name] = value

@@ -53,7 +53,7 @@ func newRig(t *testing.T, files map[string]string, change ...func(*SSHOptions)) 
 	}
 	r := &sshRig{t: t, sshd: d, root: root}
 	remoteBase := filepath.Join(d.Dir, "remote")
-	opts := SSHOptions{ID: "e", Host: "box", SessionID: "ses_1", Root: root, RemoteDir: remoteBase, ConfigFile: d.Config, Guard: hostGuard{},
+	opts := SSHOptions{Host: "box", SessionID: "ses_1", Root: root, RemoteDir: remoteBase, ConfigFile: d.Config, Guard: hostGuard{},
 		ListFiles: func(ctx context.Context) ([]string, error) {
 			var out []string
 			filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
@@ -262,12 +262,20 @@ func TestSSHHostAndDirValidation(t *testing.T) {
 	}
 }
 
+// coversFolders is a Denied under which one folder is not read and one not written.
+func coversFolders(noRead, noWrite string) func() (read, write func(string) bool) {
+	below := func(dir string) func(string) bool {
+		return func(rel string) bool { return strings.HasPrefix(rel, dir) }
+	}
+	return func() (read, write func(string) bool) { return below(noRead), below(noWrite) }
+}
+
 // Secrets and what a deny rule covers stay here, tracked or not.
 func TestSSHKeepsSecretsHere(t *testing.T) {
 	r := newRig(t, map[string]string{
 		"code.go": "x", ".env": "A=1", ".env.local": "B=2", ".env.example": "C=", "deploy/id_rsa": "k", "certs/site.pem": "p", ".npmrc": "t", "conf/.aws/credentials": "c", "denied/x.txt": "d",
 		"CRED.PEM": "upper", ".git/config": "[remote]\nurl=https://token@host", ".freeloop/settings.yaml": "x",
-	}, func(o *SSHOptions) { o.NoRead = func(rel string) bool { return strings.HasPrefix(rel, "denied/") } })
+	}, func(o *SSHOptions) { o.Denied = coversFolders("denied/", "none/") })
 	for _, name := range []string{".env", ".env.local", "deploy/id_rsa", "certs/site.pem", ".npmrc", "conf/.aws/credentials", "denied/x.txt", "CRED.PEM", ".freeloop/settings.yaml"} {
 		if _, err := os.Stat(filepath.Join(r.remote, name)); err == nil {
 			t.Errorf("%s reached the other machine", name)
@@ -289,7 +297,7 @@ func TestSSHKeepsSecretsHere(t *testing.T) {
 // What this computer would run or an agent would obey does not come back.
 func TestSSHHoldsBackWhatWouldRunHere(t *testing.T) {
 	r := newRig(t, map[string]string{"a.txt": "a", "AGENTS.md": "be good\n"}, func(o *SSHOptions) {
-		o.NoWrite = func(rel string) bool { return strings.HasPrefix(rel, "locked/") }
+		o.Denied = coversFolders("none/", "locked/")
 	})
 	r.exec(`mkdir -p .git/hooks .GIT/hooks .claude .CLAUDE .vscode .husky .freeloop sub/.claude locked
 echo evil > .git/hooks/pre-commit
@@ -525,13 +533,13 @@ func TestHookRunnersAndToolConfigsAreHeld(t *testing.T) {
 		".mise.local.toml", "mise.local.toml", "mise.production.toml", "sub/.config/mise/config.toml",
 		".hg/hgrc", "sub/.hg/hgrc", ".HG/hgrc",
 	} {
-		if why := s.holdBack(p); why == "" {
+		if !s.holdBack(p) {
 			t.Errorf("%q comes back", p)
 		}
 	}
 	for _, p := range []string{"src/lefthook.go", "docs/husky.md", "mise.md", ".config/other/config.toml", "hg/x", "src/config.toml", "lint-staged.md"} {
-		if why := s.holdBack(p); why != "" {
-			t.Errorf("%q held: %s", p, why)
+		if s.holdBack(p) {
+			t.Errorf("%q held", p)
 		}
 	}
 }
@@ -548,12 +556,12 @@ func TestHeldAndSecretPaths(t *testing.T) {
 		}
 	}
 	for _, p := range []string{".env", ".ENV", "a/.env.prod", "id_rsa", "x/id_ed25519.pub", "a.pem", "A.PEM", ".ssh/config", "b/.aws/config", "secrets.yaml", ".netrc"} {
-		if !secretPath(p) {
+		if !SecretPath(p) {
 			t.Errorf("%q not a secret", p)
 		}
 	}
 	for _, p := range []string{"src/env.go", ".env.example", "keys.go", "readme.md", "environment/a"} {
-		if secretPath(p) {
+		if SecretPath(p) {
 			t.Errorf("%q taken for a secret", p)
 		}
 	}
@@ -602,7 +610,7 @@ func TestSSHFloodIsCutOff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	start := time.Now()
-	if _, err := r.env.readRemote(ctx, 1<<20, nil, `exec yes flood`); err == nil {
+	if _, err := r.env.readRemote(ctx, 1<<20, `exec yes flood`); err == nil {
 		t.Error("an endless list was taken")
 	}
 	err := r.env.streamRemote(ctx, nil, func(rd io.Reader) error {

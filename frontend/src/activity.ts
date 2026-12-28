@@ -3,7 +3,7 @@
 // Pure, so activity.test.ts covers it.
 
 import { tokensOf, type Row } from "./analytics.ts";
-import { locale, t } from "./i18n.ts";
+import { dayLabel, t } from "./i18n.ts";
 
 export interface ActivityRow {
   day: string;
@@ -188,14 +188,8 @@ const DAYS_OF_WEEK = 7;
 // weekdayName is the short name of a weekday in the language in force, 0 for Monday: Mon,
 // Mo., ma. 2024-01-01 was a Monday.
 export function weekdayName(index: number): string {
-  return new Intl.DateTimeFormat(locale(), { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 1 + index)));
+  return dayLabel(`2024-01-0${1 + index}`, { weekday: "short" });
 }
-
-// WEEKDAYS reads as the list of short names, written when read, so a change of language
-// shows at once; use weekdayName where an index is at hand.
-export const WEEKDAYS: readonly string[] = new Proxy(Array.from({ length: DAYS_OF_WEEK }, () => ""), {
-  get: (days, key) => (typeof key === "string" && /^[0-6]$/.test(key) ? weekdayName(Number(key)) : Reflect.get(days, key)),
-});
 
 // weekdayIndex is 0 for Monday.
 export function weekdayIndex(day: string): number {
@@ -353,5 +347,26 @@ export function forecast(usage: Row[], today: string): Forecast | null {
     projected: spent + (sum(paceFrom, costOf) / PACE_DAYS) * left,
     projectedTokens: tokens + (paceTokens / PACE_DAYS) * left,
     month,
+  };
+}
+
+// untilCounted asks for a report and shows each answer until nothing of a long history is
+// left to count (pending). It returns what stops it.
+export function untilCounted<R extends { pending: number }>(ask: () => Promise<R | null>, show: (r: R) => void, failed: (err: unknown) => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let live = true;
+  const load = () => {
+    ask()
+      .then((r) => {
+        if (!live || !r) return;
+        show(r);
+        if (r.pending > 0) timer = setTimeout(load, 200);
+      })
+      .catch(failed);
+  };
+  load();
+  return () => {
+    live = false;
+    clearTimeout(timer);
   };
 }

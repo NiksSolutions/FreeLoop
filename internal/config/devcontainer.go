@@ -31,7 +31,7 @@ var (
 func jsonc(b []byte) []byte {
 	s := blockComment.ReplaceAllString(string(b), "")
 	var out []string
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		out = append(out, stripLineComment(line))
 	}
 	return []byte(trailing.ReplaceAllString(strings.Join(out, "\n"), "$1"))

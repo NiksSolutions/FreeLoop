@@ -55,7 +55,6 @@ export const en = {
   "settings.nav.waiting": { one: ", {count} waiting", other: ", {count} waiting" },
 
   "settings.save.waiting": { one: "{names} waits for Save.", other: "{names} wait for Save." },
-  "settings.save.nothing": "Nothing",
   "settings.save.auto": "Changes save themselves.",
 
   "settings.appearance.title": "Theme and text size",
@@ -1345,7 +1344,6 @@ export const en = {
   "panel.rule.deny": "deny",
   // Where a rule in the list applies.
   "panel.rules.listed.session": "this session",
-  "panel.rules.listed.global": "all sessions",
   "panel.rules.pending": "waits for approval in Settings",
   "panel.rules.remove": "Remove the rule {rule}",
   // The form that adds a rule.
@@ -1922,7 +1920,6 @@ export const en = {
   "usagePage.col.shareOfCost": "Share of cost",
   "usagePage.showOnly": "Show only this, on every tab",
   "usagePage.topSessions": "Sessions that used the most",
-  "usagePage.unknownProvider": "Unknown provider",
   "usagePage.deletedSessions": "Deleted sessions",
 
   // The chart of usage over time (UsageChart.tsx).
@@ -2383,7 +2380,6 @@ export const en = {
   "sendBack.hint": "This goes into the issue's file, which is open again, and the run has an agent do it once more.",
   "sendBack.send": "Send back",
   "board.noBacklogs": "No project has a backlog yet.",
-  "board.backlog": "Backlog",
   "board.backlogOf": "Backlog of {project}",
   "board.backlogCounts": "{open} open, {ready} AFK ready",
   "board.notCommitted": "not committed",
@@ -2391,7 +2387,6 @@ export const en = {
   "board.afkStep": "AFK run: {step}",
   "board.openSession": "Open its session",
   "board.openMerge": "Open the merge",
-  "board.noIssues": "No issues yet",
   "board.archiveTitle":
     "Removes done issues, and PRDs whose issues are all done, from the project in a commit of their own. Git history keeps them.",
   "board.archive": "Archive finished ({count})",
@@ -2406,15 +2401,11 @@ export const en = {
   "board.since.days": "{days} days ago",
 
   // A workflow's backlog on the Board (backlog.ts).
-  "backlog.state.ready": "Ready",
-  "backlog.state.blocked": "Blocked",
-  "backlog.state.done": "Done",
   "backlog.type.afk": "AFK",
   "backlog.type.human": "Human",
   "backlog.cycle": "waits on itself through others",
   // {issues} are the issues' ids, joined by commas.
   "backlog.after": "after {issues}",
-  "backlog.then": "then {issues}",
   "backlog.unreadable": "can't be read: {problem}",
 
   // The attention view (Attention.tsx). Its summary is these facts, joined by semicolons;

@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { compact, withoutCacheReads, type Row } from "./analytics.ts";
-import { duration, weekdayName, type ActivityRow } from "./activity.ts";
+import { untilCounted, duration, weekdayName, type ActivityRow } from "./activity.ts";
 import { EngineService } from "./api.ts";
 import { calendar, dayLevel, longestChat, modelName, monthLabels, usageOverview, weeksThatFit, type CalendarDay } from "./overview.ts";
-import { locale, t } from "./i18n.ts";
+import { dayLabel, locale, t } from "./i18n.ts";
 
 // The overview at the top of the usage page (GUI-033): a year's totals and a calendar with
 // one square per day, in the colour of the model used most that day and as strong as the
@@ -14,7 +14,7 @@ const YEAR = 371; // the calendar's 53 weeks
 const WEEKDAY_LABELS = [0, -1, 2, -1, 4, -1, -1];
 const STEP = [32, 48, 64, 80, 100];
 
-const dateLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(locale(), { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+const dateLabel = (day: string) => dayLabel(day, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
 
 // compact is for the usage pane (GUI-038): its header names the view, and the days as a
 // table stay on the usage page. The grid fits the width it has, in a pane and on the page.
@@ -22,7 +22,6 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
   const [rows, setRows] = useState<Row[] | null>(null);
   const [today, setToday] = useState("");
   const [turns, setTurns] = useState<ActivityRow[]>([]);
-  const [titles, setTitles] = useState<Map<string, string>>(new Map());
   const failed = useEffectEvent((err: unknown) => onError(err));
   useEffect(() => {
     let live = true;
@@ -34,22 +33,10 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
       })
       .catch(failed);
     // A long history is counted in steps: ask again until none is left.
-    let timer: ReturnType<typeof setTimeout>;
-    const load = () =>
-      EngineService.ActivityReport(YEAR)
-        .then((r) => {
-          if (!live || !r) return;
-          setTurns((r.rows ?? []) as ActivityRow[]);
-          if (r.pending > 0) timer = setTimeout(load, 200);
-        })
-        .catch(failed);
-    load();
-    EngineService.ListSessions()
-      .then((list) => live && setTitles(new Map((list ?? []).map((s) => [s.id, s.title]))))
-      .catch(failed);
+    const stop = untilCounted(() => EngineService.ActivityReport(YEAR), (r) => setTurns((r.rows ?? []) as ActivityRow[]), failed);
     return () => {
       live = false;
-      clearTimeout(timer);
+      stop();
     };
   }, []);
 
@@ -78,6 +65,7 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the language is a cache key: the words come from t(), which reads it
   const months = useMemo(() => monthLabels(weeks), [weeks, loc]);
   const chat = useMemo(() => longestChat(turns), [turns]);
+  const chatTitle = turns.find((r) => r.sessionId === chat?.sessionId)?.title;
   const max = overview.peak?.tokens ?? 0;
 
   const colorOf = (model: string) => {
@@ -144,7 +132,7 @@ export default function UsageOverview({ cacheReads, compact: inPane = false, onE
         </div>
         <div>
           <strong>{chat ? duration(chat.millis) : t("overview.none")}</strong>
-          <Label text={chat && titles.get(chat.sessionId) ? t("overview.longestChatNamed", { title: titles.get(chat.sessionId)! }) : t("overview.longestChat")} />
+          <Label text={chatTitle ? t("overview.longestChatNamed", { title: chatTitle }) : t("overview.longestChat")} />
         </div>
         <div>
           <strong>{streak(overview.currentStreak)}</strong>

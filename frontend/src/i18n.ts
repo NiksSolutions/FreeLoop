@@ -61,6 +61,7 @@ let current: Language = "en";
 let currentLocale: string = current;
 const plurals = new Map<string, Intl.PluralRules>();
 const numberFormats = new Map<string, Intl.NumberFormat>();
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
 // localeFor is the locale numbers, dates and times are written in: the language, in the
 // region the system prefers for it (en-GB, de-AT, nl-BE) when its list has one, so a
@@ -103,6 +104,16 @@ export function numberFormat(options: Intl.NumberFormatOptions = {}): Intl.Numbe
   return f;
 }
 
+// dayLabel writes a calendar day (YYYY-MM-DD) in the locale's style. A date formatter takes
+// far longer to make than to use, so each is kept like the number formatters; the day is
+// read and written as UTC, so no time zone moves it.
+export function dayLabel(day: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }): string {
+  const key = `${currentLocale} ${JSON.stringify(options)}`;
+  let f = dateFormats.get(key);
+  if (!f) dateFormats.set(key, (f = new Intl.DateTimeFormat(locale(), { ...options, timeZone: "UTC" })));
+  return f.format(new Date(day));
+}
+
 function entry(key: Key, count: unknown): string {
   const e = (CATALOGUES[current] as Record<string, string | Plural>)[key] ?? (en as Record<string, string | Plural>)[key] ?? key;
   if (typeof e === "string") return e;
@@ -134,9 +145,10 @@ export function tParts<K extends Key, V>(key: K, ...args: Args<K, V>): (string |
   return out;
 }
 
-// t is a key's text in the language in force, its placeholders filled.
+// t is a key's text in the language in force, its placeholders filled. Most labels have
+// none, and a redraw asks for hundreds.
 export function t<K extends Key>(key: K, ...args: Args<K>): string {
-  return tParts(key, ...args).join("");
+  return args.length === 0 ? entry(key, undefined) : tParts(key, ...args).join("");
 }
 
 // list joins names into one: "A, B and C".

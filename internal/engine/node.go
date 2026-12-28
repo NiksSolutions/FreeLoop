@@ -11,7 +11,6 @@ import (
 	goruntime "runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
@@ -53,15 +52,8 @@ type NodeNeed struct {
 }
 
 type nodeDownload struct {
+	background
 	pin config.NodeRuntime
-
-	ctx    context.Context
-	cancel context.CancelFunc
-
-	mu       sync.Mutex
-	fetching context.CancelFunc
-	received int64
-	failed   string
 	// login is the login PATH's Node.js, asked about at most once a minute.
 	login loginNode
 	asked time.Time
@@ -76,12 +68,8 @@ type loginNode struct {
 }
 
 func newNodeDownload() *nodeDownload {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &nodeDownload{pin: config.BuiltinNode(), ctx: ctx, cancel: cancel}
+	return &nodeDownload{background: newBackground(), pin: config.BuiltinNode()}
 }
-
-// close stops a download when the app quits.
-func (n *nodeDownload) close() { n.cancel() }
 
 func (e *Engine) nodeFolder() string {
 	return e.appCache("tools", "node-"+e.node.pin.Version)
@@ -135,26 +123,7 @@ func (e *Engine) InstallNode() error {
 	if netguard.LocalOnly() {
 		return errors.New("local-only mode is on, so Freeloop does not download Node.js; turn it off in Settings, Network, to download it, or install Node.js yourself")
 	}
-	n := e.node
-	ctx, cancel := context.WithCancel(n.ctx)
-	n.mu.Lock()
-	if n.fetching != nil {
-		n.mu.Unlock()
-		cancel()
-		return nil
-	}
-	n.fetching, n.received, n.failed = cancel, 0, ""
-	n.mu.Unlock()
-	go e.safely("downloading Node.js", func() {
-		defer cancel()
-		err := e.fetchNode(ctx)
-		n.mu.Lock()
-		defer n.mu.Unlock()
-		n.fetching = nil
-		if err != nil && ctx.Err() == nil {
-			n.failed = err.Error()
-		}
-	})
+	e.node.start(e, "downloading Node.js", e.fetchNode)
 	return nil
 }
 
@@ -162,11 +131,7 @@ func (e *Engine) fetchNode(ctx context.Context) error {
 	n := e.node
 	b := n.pin.Builds[config.AssetKey()]
 	archive := e.appCache("tools", path.Base(b.URL))
-	err := saveFrom(ctx, http.DefaultClient, b.URL, archive, b.Size, b.SHA256, "Node.js", func(got int64) {
-		n.mu.Lock()
-		n.received = got
-		n.mu.Unlock()
-	})
+	err := saveFrom(ctx, http.DefaultClient, b.URL, archive, b.Size, b.SHA256, "Node.js", n.got)
 	if errors.Is(err, environment.ErrNotPinned) {
 		return errors.New("the download of Node.js is not the build Freeloop knows, so it was not kept")
 	}
@@ -212,13 +177,7 @@ func (e *Engine) nodeRuns(ctx context.Context) error {
 }
 
 // CancelNodeInstall stops a download; what arrived is thrown away.
-func (e *Engine) CancelNodeInstall() {
-	e.node.mu.Lock()
-	defer e.node.mu.Unlock()
-	if e.node.fetching != nil {
-		e.node.fetching()
-	}
-}
+func (e *Engine) CancelNodeInstall() { e.node.stop() }
 
 // RemoveNode deletes the app's Node.js. Agents that ran on it need another to
 // start again.
@@ -273,7 +232,7 @@ func (e *Engine) loginNodeNow() loginNode {
 // and node's version.
 func parseLoginNode(out string) loginNode {
 	var l loginNode
-	for _, line := range strings.Fields(out) {
+	for line := range strings.FieldsSeq(out) {
 		switch {
 		case line == "npx":
 			l.npx = true

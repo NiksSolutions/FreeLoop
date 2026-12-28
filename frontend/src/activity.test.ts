@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { language, setLanguage } from "./i18n.ts";
-import { decisionStats, duration, heldStats, efficiency, eventCount, forecast, heatLevel, heatmap, perDay, repeatApprovals, sessionStats, timeUnit, toolStats, turnStats, weekdayIndex, weekdayName, WEEKDAYS, type ActivityRow, type EffRow } from "./activity.ts";
+import { decisionStats, duration, heldStats, efficiency, eventCount, forecast, heatLevel, heatmap, perDay, repeatApprovals, sessionStats, timeUnit, toolStats, turnStats, weekdayIndex, weekdayName, type ActivityRow, type EffRow } from "./activity.ts";
 
 const row = (p: Partial<ActivityRow>): ActivityRow => ({ day: "2026-10-12", hour: 9, sessionId: "s1", kind: "tool", name: "shell", count: 1, failures: 0, millis: 0, ...p });
 const use = (p: Partial<EffRow>): EffRow => ({ day: "2026-10-12", sessionId: "s1", providerId: "p", model: "big", inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, calls: 1, cost: 0, priced: false, ...p });
@@ -175,7 +175,6 @@ test("durations and weekday names follow the language", () => {
   assert.equal(duration(26 * 3_600_000), "1\u00a0d 2\u00a0h");
   // The abbreviation's full stop depends on the ICU data.
   assert.deepEqual([0, 1, 6].map((d) => weekdayName(d).replace(/\.$/, "")), ["Mo", "Di", "So"]);
-  assert.equal(WEEKDAYS[2].replace(/\.$/, ""), "Mi");
   setLanguage("nl");
   assert.equal(duration(42_000), "42\u00a0s");
   assert.equal(duration(125_000), "2\u00a0min 5\u00a0s");
@@ -184,6 +183,5 @@ test("durations and weekday names follow the language", () => {
   assert.deepEqual([0, 1, 6].map(weekdayName), ["ma", "di", "zo"]);
   setLanguage("en");
   assert.deepEqual([0, 1, 6].map(weekdayName), ["Mon", "Tue", "Sun"]);
-  assert.equal(WEEKDAYS.length, 7);
   setLanguage(before);
 });

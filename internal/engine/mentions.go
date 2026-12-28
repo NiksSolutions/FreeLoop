@@ -58,6 +58,7 @@ func (e *Engine) embedMentions(sid string, env environment.Environment, text str
 	p := harness.Prompt{Text: text}
 	var skipped []string
 	total := 0
+	hidden := e.broker.Hidden(sid, env.Root())
 	for _, m := range mentionPaths(text) {
 		if len(p.Resources) == maxMentions {
 			break
@@ -68,7 +69,7 @@ func (e *Engine) embedMentions(sid string, env environment.Environment, text str
 		}
 		// A message can be text the user did not write, such as an issue's
 		// in the composer; a deny rule holds for what it attaches.
-		if err == nil && e.broker.Hidden(sid, env.Root(), env.Resolve(m)) {
+		if err == nil && hidden(env.Resolve(m)) {
 			err = errors.New("a deny rule covers it")
 		}
 		if err == nil && total+len(r.Text) > maxMentionTotal {
@@ -140,11 +141,8 @@ func readMention(env environment.Environment, rel string) (harness.Resource, err
 // ProjectFiles lists the files of a session's project for the @ picker,
 // relative to the root and without .git and node_modules (GUI-004).
 func (e *Engine) ProjectFiles(ctx context.Context, sid string) ([]string, error) {
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
 	var env environment.Environment
-	if ok {
+	if r := e.live(sid); r != nil {
 		env = r.env
 	} else {
 		ses, err := e.store.GetSession(ctx, sid)

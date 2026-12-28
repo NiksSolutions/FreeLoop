@@ -117,14 +117,14 @@ func split(b []byte) (fm, body []byte, ok bool) {
 	if bytes.HasPrefix(rest, []byte("---\n")) || bytes.Equal(rest, []byte("---")) {
 		return nil, bytes.TrimPrefix(bytes.TrimPrefix(rest, []byte("---")), []byte("\n")), true
 	}
-	i := bytes.Index(rest, []byte("\n---\n"))
-	if i < 0 {
+	before, after, ok := bytes.Cut(rest, []byte("\n---\n"))
+	if !ok {
 		if bytes.HasSuffix(rest, []byte("\n---")) {
 			return rest[:len(rest)-4], nil, true
 		}
 		return nil, s, false
 	}
-	return rest[:i], rest[i+5:], true
+	return before, after, true
 }
 
 // Body returns a file's text after its frontmatter.
@@ -214,7 +214,7 @@ func ParsePRD(path string, b []byte) PRD {
 
 // heading is a body's first Markdown heading, or fallback.
 func heading(body []byte, fallback string) string {
-	for _, line := range strings.Split(string(body), "\n") {
+	for line := range strings.SplitSeq(string(body), "\n") {
 		if t, ok := strings.CutPrefix(strings.TrimSpace(line), "#"); ok {
 			if t = strings.TrimSpace(strings.TrimLeft(t, "#")); t != "" {
 				return t

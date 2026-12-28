@@ -133,11 +133,6 @@ export function systemName(): string {
   return pick("macOS", "Windows", "Linux");
 }
 
-// fileManager is the app that shows folders, for "Show in …".
-export function fileManager(): string {
-  return pick("Finder", "File Explorer", "file manager");
-}
-
 // inFileManager ends "Show this folder …".
 export function inFileManager(): string {
   return t(pick("platform.inFileManager.mac", "platform.inFileManager.windows", "platform.inFileManager.linux"));

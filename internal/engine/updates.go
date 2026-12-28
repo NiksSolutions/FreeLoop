@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
@@ -64,14 +63,12 @@ type UpdateInfo struct {
 // background when the switch is on and the last one is a day old.
 func (e *Engine) UpdateStatus() UpdateInfo {
 	info := e.updateInfo()
-	if info.Enabled && time.Since(info.Checked) > updateInterval && !netguard.LocalOnly() {
-		e.updates.Do(func() {
-			e.goSafely("the update check", func() {
-				defer e.updates.Reset()
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				e.CheckForUpdate(ctx)
-			})
+	if info.Enabled && time.Since(info.Checked) > updateInterval && !netguard.LocalOnly() && e.checkingUpdate.CompareAndSwap(false, true) {
+		e.goSafely("the update check", func() {
+			defer e.checkingUpdate.Store(false)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			e.CheckForUpdate(ctx)
 		})
 	}
 	return info
@@ -137,28 +134,23 @@ type releaseAsset struct {
 }
 
 func fetchLatestRelease(ctx context.Context, url string) (latestRelease, error) {
-	version, page, assets, err := fetchRelease(ctx, url)
-	return latestRelease{Version: version, Page: page, Assets: assets}, err
-}
-
-func fetchRelease(ctx context.Context, url string) (version, page string, assets map[string]releaseAsset, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return "", "", nil, err
+		return latestRelease{}, err
 	}
 	// GitHub wants a User-Agent; this one says nothing about this copy.
 	req.Header.Set("User-Agent", "Freeloop-update-check")
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {
-		return "", "", nil, fmt.Errorf("could not reach GitHub: %w", err)
+		return latestRelease{}, fmt.Errorf("could not reach GitHub: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
-		return "", "", nil, errors.New("the project has published no release yet")
+		return latestRelease{}, errors.New("the project has published no release yet")
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", "", nil, fmt.Errorf("GitHub answered %d", resp.StatusCode)
+		return latestRelease{}, fmt.Errorf("GitHub answered %d", resp.StatusCode)
 	}
 	var rel struct {
 		TagName    string `json:"tag_name"`
@@ -172,21 +164,21 @@ func fetchRelease(ctx context.Context, url string) (version, page string, assets
 		} `json:"assets"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel); err != nil {
-		return "", "", nil, fmt.Errorf("read the release: %w", err)
+		return latestRelease{}, fmt.Errorf("read the release: %w", err)
 	}
 	v := strings.TrimPrefix(rel.TagName, "v")
 	if _, _, ok := parseVersion(v); !ok || rel.Draft || rel.Prerelease {
-		return "", "", nil, fmt.Errorf("the latest release %q is not a version", rel.TagName)
+		return latestRelease{}, fmt.Errorf("the latest release %q is not a version", rel.TagName)
 	}
 	// Only a page on GitHub opens from the app.
 	if !strings.HasPrefix(rel.HTMLURL, "https://github.com/") {
 		rel.HTMLURL = "https://github.com/NiksSolutions/FreeLoop/releases"
 	}
-	assets = map[string]releaseAsset{}
+	assets := map[string]releaseAsset{}
 	for _, a := range rel.Assets {
 		assets[a.Name] = releaseAsset{URL: a.URL, Size: a.Size}
 	}
-	return v, rel.HTMLURL, assets, nil
+	return latestRelease{Version: v, Page: rel.HTMLURL, Assets: assets}, nil
 }
 
 // parseVersion reads major.minor.patch, and says whether a pre-release such as
@@ -226,27 +218,4 @@ func newerVersion(a, b string) bool {
 		}
 	}
 	return bPre
-}
-
-// onceReset runs f once until Reset.
-type onceReset struct {
-	mu      sync.Mutex
-	running bool
-}
-
-func (o *onceReset) Do(f func()) {
-	o.mu.Lock()
-	if o.running {
-		o.mu.Unlock()
-		return
-	}
-	o.running = true
-	o.mu.Unlock()
-	f()
-}
-
-func (o *onceReset) Reset() {
-	o.mu.Lock()
-	o.running = false
-	o.mu.Unlock()
 }

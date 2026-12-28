@@ -548,11 +548,11 @@ func TestDenyRulesIgnoreCaseAndHideFromSearch(t *testing.T) {
 		if d.Outcome != Denied {
 			t.Errorf("read %s: %s", p, d.Outcome)
 		}
-		if !b.Hidden("s", root, filepath.Join(root, p)) {
+		if !b.Hidden("s", root)(filepath.Join(root, p)) {
 			t.Errorf("%s not hidden from searches", p)
 		}
 	}
-	if b.Hidden("s", root, filepath.Join(root, "src", "main.go")) {
+	if b.Hidden("s", root)(filepath.Join(root, "src", "main.go")) {
 		t.Error("an unrelated file is hidden")
 	}
 }
@@ -659,10 +659,10 @@ func TestReadAndWriteDenied(t *testing.T) {
 		b := NewBroker(NewPolicy(root, filepath.Join(root, "data")), func(string, event.Type, any) {})
 		b.SetRules(crossingRules{c.rule}, nil)
 		path := filepath.Join(root, "a.txt")
-		if got := b.ReadDenied("s", root, path); got != c.read {
+		if got := b.ReadDenied("s", root)(path); got != c.read {
 			t.Errorf("%+v: ReadDenied = %v", c.rule, got)
 		}
-		if got := b.WriteDenied("s", root, path); got != c.write {
+		if got := b.WriteDenied("s", root)(path); got != c.write {
 			t.Errorf("%+v: WriteDenied = %v", c.rule, got)
 		}
 	}

@@ -43,10 +43,12 @@ export function foldActivity(a: Activity, ev: ActivityEvent): Activity {
   switch (ev.type) {
     case "turn_started":
       return { ...next, doing: "", turnStart: ev.ts, tools: {}, waiting: [], finishedAt: null, stopReason: null };
+    // More of what it is already at changes nothing: the same object, so a streaming
+    // session does not draw the app again with every batch (NFR-PERF-001).
     case "agent_thought_chunk":
-      return { ...next, doing: THINKING };
+      return a.doing === THINKING ? a : { ...next, doing: THINKING };
     case "agent_message_chunk":
-      return { ...next, doing: WRITING };
+      return a.doing === WRITING ? a : { ...next, doing: WRITING };
     case "tool_call": {
       const title = d.title || d.tool || TOOL_CALL;
       return { ...next, doing: title, tools: d.toolCallId ? { ...a.tools, [d.toolCallId]: title } : a.tools };

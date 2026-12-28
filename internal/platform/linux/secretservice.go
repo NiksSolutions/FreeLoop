@@ -88,8 +88,7 @@ func busAddress() string {
 
 // noService says whether err means that nothing serves the Secret Service.
 func noService(err error) bool {
-	var de dbus.Error
-	if errors.As(err, &de) {
+	if de, ok := errors.AsType[dbus.Error](err); ok {
 		switch de.Name {
 		case "org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner",
 			"org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Spawn.ServiceNotFound",

@@ -727,11 +727,6 @@ func (s sessionSubagents) Stop(ctx context.Context, id string) (harness.Helper, 
 	return s.e.stopHelper(ctx, s.sid, id)
 }
 
-// List returns the session's helpers as they are.
-func (s sessionSubagents) List(ctx context.Context) ([]harness.Helper, error) {
-	return s.e.helpersOf(ctx, s.sid), nil
-}
-
 // Wait returns the helpers named, all of the session's for none named, once each
 // has settled, or, for any, once one has settled that no wait returned yet; at the
 // timeout, or with none at work, as they are. A settled helper comes with its answer.
@@ -810,10 +805,7 @@ const HelpersVia = "helpers"
 // after the turn (afterParentTurn). Each state is marked told before it is sent, so it
 // is sent once at most, also when two calls meet.
 func (e *Engine) reportHelpers(ctx context.Context, parent string) {
-	e.mu.Lock()
-	closing := e.closing
-	e.mu.Unlock()
-	if closing || e.turnRunning(parent) {
+	if e.isClosing() || e.turnRunning(parent) {
 		return
 	}
 	ses, err := e.store.GetSession(ctx, parent)
@@ -902,10 +894,7 @@ func (e *Engine) afterParentTurn(parent string) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	e.mu.Lock()
-	closing := e.closing
-	e.mu.Unlock()
-	if closing {
+	if e.isClosing() {
 		return
 	}
 	var working []string
@@ -998,9 +987,7 @@ func (e *Engine) helperCall(ctx context.Context, sid string) (sessionSubagents, 
 		}
 	}
 	callCtx, cancel := context.WithCancel(ctx)
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r != nil {
 		r.mu.Lock()
 		turn, busy := r.turn, r.busy

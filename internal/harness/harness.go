@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -22,13 +21,6 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/provider"
 	"github.com/FinanceNik/Freeloop/internal/web"
 )
-
-// Info describes a harness.
-type Info struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"` // builtin | acp
-}
 
 // Emitter records an event in the session's transcript; the store persists
 // it before the UI sees it.
@@ -81,9 +73,6 @@ type Params struct {
 	// Folders, when set, are the folders the user added to the session besides its
 	// own (ENV-011), asked before every model call so a change holds at the next.
 	Folders func() []Folder
-	// Commands are the profile's slash commands; a prompt that starts with
-	// /name runs the command's prompt (GUI-004).
-	Commands []Command
 	// Skills are the session's enabled skills, asked at every model call
 	// so toggles apply at once (SKL-002, SKL-004); nil means none.
 	Skills SkillSource
@@ -305,7 +294,6 @@ func ParseOptions(raw []byte) []Option {
 		Value       string   `json:"value"`
 		Name        string   `json:"name"`
 		Description string   `json:"description"`
-		Group       string   `json:"group"`
 		Options     []choice `json:"options"`
 	}
 	var in []struct {
@@ -345,26 +333,12 @@ func ParseOptions(raw []byte) []Option {
 	return out
 }
 
-// Command is a slash command that sends a prepared prompt; text after the
-// name is appended to it.
-type Command struct {
-	Name        string
-	Description string
-	Prompt      string
-}
-
 // StoredSession is a session an agent keeps by itself (SES-020).
 type StoredSession struct {
 	ID        string
 	Title     string
 	Folder    string
 	UpdatedAt time.Time
-}
-
-// Harness creates sessions.
-type Harness interface {
-	Info() Info
-	NewSession(ctx context.Context, p Params) (Session, error)
 }
 
 // StopReason says why a prompt ended.
@@ -383,7 +357,7 @@ const (
 // engine reads and embeds the way an ACP client embeds resources (GUI-004).
 type Prompt struct {
 	Text string
-	// Expanded is Text with a profile's slash command written out (ExpandCommand), for
+	// Expanded is Text with a profile's slash command written out, for
 	// the model; "" when Text names none. The transcript shows Text, what the user typed.
 	// The engine sets it for every harness (GUI-004).
 	Expanded  string
@@ -407,30 +381,6 @@ func (p Prompt) ModelText() string {
 	return p.Text
 }
 
-// ExpandCommand returns text with a slash command of commands written out: "/name rest"
-// is the command's prompt, with the rest after it. Text that names none of them is
-// returned as it is, an agent's own command among them.
-func ExpandCommand(text string, commands []Command) string {
-	text = strings.TrimSpace(text)
-	name, args := text, ""
-	if i := strings.IndexFunc(text, unicode.IsSpace); i >= 0 {
-		name, args = text[:i], text[i:]
-	}
-	name, ok := strings.CutPrefix(name, "/")
-	if !ok {
-		return text
-	}
-	for _, c := range commands {
-		if c.Name == name {
-			if args = strings.TrimSpace(args); args != "" {
-				return c.Prompt + "\n\n" + args
-			}
-			return c.Prompt
-		}
-	}
-	return text
-}
-
 // Subagents runs a child agent on a task and returns its final reply and
 // the session that holds its transcript. A child runs on the parent's model
 // and mode until the user chooses others for it.
@@ -445,8 +395,6 @@ type Subagents interface {
 	// for none named, once each has settled, or once one has for any, or at the
 	// timeout as they then are.
 	Wait(ctx context.Context, ids []string, any bool, timeout time.Duration) ([]Helper, error)
-	// List returns the session's helpers as they are, in the order started.
-	List(ctx context.Context) ([]Helper, error)
 	// Send sends one of the session's helpers another message, which it takes
 	// once its turn, if one runs, has ended. The helper is working from then on.
 	Send(ctx context.Context, id, text string) (Helper, error)

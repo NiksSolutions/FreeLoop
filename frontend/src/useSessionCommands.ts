@@ -55,8 +55,8 @@ export function useSessionCommands({
   useEffect(() => {
     if (!workflowId) return setAfkRun(null);
     const load = () =>
-      EngineService.Backlog(session.projectRoot, workflowId)
-        .then((b) => setAfkRun(b.run ?? null))
+      EngineService.ProjectRun(session.projectRoot)
+        .then(setAfkRun)
         .catch(() => setAfkRun(null));
     load();
     const timer = setInterval(load, 10000);

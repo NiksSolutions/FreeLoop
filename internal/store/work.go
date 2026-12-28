@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -276,7 +278,9 @@ func (s *Store) foldWorkSession(ctx context.Context, w workSession, since int64,
 					Command string `json:"command"`
 				} `json:"rawInput"`
 			}
-			if json.Unmarshal(ev.Data, &d) == nil && commitCommand.MatchString(d.RawInput.Command) {
+			// Most tool events hold a result, not a command, and a long one is slow to parse.
+			if !asked && bytes.Contains(ev.Data, []byte(`"rawInput"`)) && bytes.Contains(ev.Data, []byte("git")) &&
+				json.Unmarshal(ev.Data, &d) == nil && commitCommand.MatchString(d.RawInput.Command) {
 				asked = true
 			}
 		case event.UsageUpdate:
@@ -410,16 +414,15 @@ func (s *Store) foldWorkSession(ctx context.Context, w workSession, since int64,
 
 // WorkCommit is a commit a session made.
 type WorkCommit struct {
-	SHA         string    `json:"sha"`
-	RootID      string    `json:"rootId"`
-	SessionID   string    `json:"sessionId"`
-	ProjectID   string    `json:"projectId"`
-	UnitSeq     int64     `json:"unitSeq"`
-	UnitTS      time.Time `json:"unitTs"`
-	CommittedAt time.Time `json:"committedAt"`
-	Added       int       `json:"added"`
-	Deleted     int       `json:"deleted"`
-	Files       int       `json:"files"`
+	SHA       string    `json:"sha"`
+	RootID    string    `json:"rootId"`
+	SessionID string    `json:"sessionId"`
+	ProjectID string    `json:"projectId"`
+	UnitSeq   int64     `json:"unitSeq"`
+	UnitTS    time.Time `json:"unitTs"`
+	Added     int       `json:"added"`
+	Deleted   int       `json:"deleted"`
+	Files     int       `json:"files"`
 	// Before marks a commit from before the window, kept only to say where the
 	// first one in it starts counting.
 	Before bool `json:"-"`
@@ -446,8 +449,8 @@ type WorkUsage struct {
 
 // Queries of WorkSince; a test reads their plans, as each is to use an index.
 const (
-	workCommitsSince = `SELECT sha, root_id, session_id, project_id, unit_seq, unit_ts, committed_at, added, deleted, files FROM work_commits WHERE root_id != '' AND unit_ts >= ? ORDER BY unit_ts, unit_seq`
-	workCommitBefore = `SELECT sha, root_id, session_id, project_id, unit_seq, unit_ts, committed_at, added, deleted, files FROM work_commits WHERE root_id = ? AND unit_ts < ? ORDER BY unit_ts DESC, unit_seq DESC LIMIT 1`
+	workCommitsSince = `SELECT sha, root_id, session_id, project_id, unit_seq, unit_ts, added, deleted, files FROM work_commits WHERE root_id != '' AND unit_ts >= ? ORDER BY unit_ts, unit_seq`
+	workCommitBefore = `SELECT sha, root_id, session_id, project_id, unit_seq, unit_ts, added, deleted, files FROM work_commits WHERE root_id = ? AND unit_ts < ? ORDER BY unit_ts DESC, unit_seq DESC LIMIT 1`
 	workUnattributed = `SELECT count(*) FROM work_commits WHERE root_id = '' AND committed_at >= ?`
 	workUsageSince   = `SELECT session_id, root_id, project_id, harness_id, end_seq, ts, provider_id, model, input, output, cache_read, cache_write, cache_write_1h, calls FROM work_usage WHERE ts >= ? ORDER BY ts, end_seq`
 	workUsageOfRoot  = `SELECT session_id, root_id, project_id, harness_id, end_seq, ts, provider_id, model, input, output, cache_read, cache_write, cache_write_1h, calls FROM work_usage WHERE root_id = ? AND ts >= ? AND ts < ? ORDER BY ts, end_seq`
@@ -455,11 +458,11 @@ const (
 
 func scanWorkCommit(rows *sql.Rows) (WorkCommit, error) {
 	var c WorkCommit
-	var unit, at int64
-	if err := rows.Scan(&c.SHA, &c.RootID, &c.SessionID, &c.ProjectID, &c.UnitSeq, &unit, &at, &c.Added, &c.Deleted, &c.Files); err != nil {
+	var unit int64
+	if err := rows.Scan(&c.SHA, &c.RootID, &c.SessionID, &c.ProjectID, &c.UnitSeq, &unit, &c.Added, &c.Deleted, &c.Files); err != nil {
 		return c, err
 	}
-	c.UnitTS, c.CommittedAt = time.UnixMilli(unit), time.Unix(at, 0)
+	c.UnitTS = time.UnixMilli(unit)
 	return c, nil
 }
 
@@ -619,7 +622,7 @@ func (s *Store) BucketUsage(ctx context.Context, from, to time.Time, harnesses [
 	if len(harnesses) == 0 {
 		return nil, nil
 	}
-	q := `SELECT provider_id, model, SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(cache_write_1h), SUM(calls) FROM usage_buckets WHERE bucket >= ? AND bucket <= ? AND harness_id IN (?` + repeatComma(len(harnesses)-1) + `) GROUP BY provider_id, model`
+	q := `SELECT provider_id, model, SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(cache_write_1h), SUM(calls) FROM usage_buckets WHERE bucket >= ? AND bucket <= ? AND harness_id IN (?` + strings.Repeat(", ?", len(harnesses)-1) + `) GROUP BY provider_id, model`
 	args := []any{from.Truncate(RecentBucket).Unix(), to.Unix()}
 	for _, h := range harnesses {
 		args = append(args, h)
@@ -638,12 +641,4 @@ func (s *Store) BucketUsage(ctx context.Context, from, to time.Time, harnesses [
 		out = append(out, u)
 	}
 	return out, rows.Err()
-}
-
-func repeatComma(n int) string {
-	b := make([]byte, 0, 3*n)
-	for i := 0; i < n; i++ {
-		b = append(b, ", ?"...)
-	}
-	return string(b)
 }

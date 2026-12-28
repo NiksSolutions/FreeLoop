@@ -31,71 +31,45 @@ const (
 // or a .zip as Windows builds come. Every name stays inside dir, and a symbolic link
 // may only point at a name inside it; an archive with anything else is refused.
 func UnpackTree(dir, archive, top string) error {
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
-		return fmt.Errorf("environment: %w", err)
-	}
-	tmp := dir + ".tmp"
-	os.RemoveAll(tmp)
-	if err := os.Mkdir(tmp, 0o700); err != nil {
-		return fmt.Errorf("environment: %w", err)
-	}
-	head := make([]byte, 4)
-	f, err := os.Open(archive)
-	if err == nil {
-		_, err = io.ReadFull(f, head)
-		f.Close()
-	}
-	if err == nil {
-		t := &tree{root: tmp, top: top}
-		if bytes.Equal(head, []byte("PK\x03\x04")) {
-			err = t.unzip(archive)
-		} else {
-			err = t.untar(archive)
+	return replaceDir(dir, func(tmp string) error {
+		head := make([]byte, 4)
+		f, err := os.Open(archive)
+		if err == nil {
+			_, err = io.ReadFull(f, head)
+			f.Close()
 		}
-	}
-	if err == nil {
-		err = linksStayIn(tmp)
-	}
-	if err != nil {
-		os.RemoveAll(tmp)
-		return fmt.Errorf("environment: unpack %s: %w", filepath.Base(archive), err)
-	}
-	os.RemoveAll(dir)
-	if err := os.Rename(tmp, dir); err != nil {
-		os.RemoveAll(tmp)
-		return fmt.Errorf("environment: %w", err)
-	}
-	return nil
+		if err == nil {
+			t := &tree{root: tmp, top: top}
+			if bytes.Equal(head, []byte("PK\x03\x04")) {
+				err = t.unzip(archive)
+			} else {
+				err = t.untar(archive)
+			}
+		}
+		if err == nil {
+			err = linksStayIn(tmp)
+		}
+		if err != nil {
+			return fmt.Errorf("unpack %s: %w", filepath.Base(archive), err)
+		}
+		return nil
+	})
 }
 
 // InstallBinary makes dir hold only the program at file, under name, executable:
 // an agent published as a bare program rather than an archive (HRN-015).
 func InstallBinary(dir, file, name string) error {
-	if name == "" || name != filepath.Base(name) || name == "." || name == ".." {
+	if !plainName(name) {
 		return fmt.Errorf("environment: %q is not a plain name", name)
 	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
-		return fmt.Errorf("environment: %w", err)
-	}
-	tmp := dir + ".tmp"
-	os.RemoveAll(tmp)
-	err := os.Mkdir(tmp, 0o700)
-	if err == nil {
-		var in *os.File
-		if in, err = os.Open(file); err == nil {
-			err = (&tree{root: tmp}).file(name, in, fileSize(in), true)
-			in.Close()
+	return replaceDir(dir, func(tmp string) error {
+		in, err := os.Open(file)
+		if err != nil {
+			return err
 		}
-	}
-	if err == nil {
-		os.RemoveAll(dir)
-		err = os.Rename(tmp, dir)
-	}
-	if err != nil {
-		os.RemoveAll(tmp)
-		return fmt.Errorf("environment: %w", err)
-	}
-	return nil
+		defer in.Close()
+		return (&tree{root: tmp}).file(name, in, fileSize(in), true)
+	})
 }
 
 // MarkExecutable lets the user run the program at path, as an archive made on

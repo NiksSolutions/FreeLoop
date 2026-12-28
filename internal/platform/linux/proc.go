@@ -35,7 +35,7 @@ func boot() time.Time {
 		if err != nil {
 			return
 		}
-		for _, line := range bytes.Split(b, []byte("\n")) {
+		for line := range bytes.SplitSeq(b, []byte("\n")) {
 			if v, ok := bytes.CutPrefix(line, []byte("btime ")); ok {
 				if sec, err := strconv.ParseInt(string(bytes.TrimSpace(v)), 10, 64); err == nil && sec > 0 {
 					bootTime = time.Unix(sec, 0)

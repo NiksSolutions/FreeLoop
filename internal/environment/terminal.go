@@ -5,7 +5,6 @@ import (
 	"io"
 	"maps"
 	"runtime"
-	"slices"
 )
 
 // The integrated terminal (GUI-012): an interactive shell on a
@@ -44,15 +43,6 @@ var terminalVars = map[string]string{
 	"TERM_PROGRAM": "Freeloop",
 }
 
-// terminalEnv is terminalVars as KEY=value pairs, in a fixed order.
-func terminalEnv() []string {
-	env := make([]string, 0, len(terminalVars))
-	for _, k := range slices.Sorted(maps.Keys(terminalVars)) {
-		env = append(env, k+"="+terminalVars[k])
-	}
-	return env
-}
-
 // Terminals is an environment that can open terminals.
 type Terminals interface {
 	OpenTerminal(ctx context.Context, spec TerminalSpec) (Terminal, error)
@@ -63,9 +53,7 @@ type Terminals interface {
 func (d *Docker) OpenTerminal(ctx context.Context, spec TerminalSpec) (Terminal, error) {
 	id := newExecID()
 	env := maps.Clone(terminalVars)
-	for k, v := range spec.Env {
-		env[k] = v
-	}
+	maps.Copy(env, spec.Env)
 	args, hostEnv := d.execArgs(true, spec.Cwd, env, nil, id)
 	// -t after -i: the last argument execArgs adds is the container.
 	args = append(append(append([]string{}, args[:len(args)-1]...), "-t"), args[len(args)-1])

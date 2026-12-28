@@ -1,7 +1,7 @@
 // What a subscription's agent did, month by month, priced as if paid per token
 // (PRV-016), in words. Pure, so subscriptions.test.ts covers it.
 import { formatCost } from "./cost.ts";
-import { locale, numberFormat, t } from "./i18n.ts";
+import { dayLabel, numberFormat, t } from "./i18n.ts";
 import { percentText } from "./limits.ts";
 
 export interface MonthLike {
@@ -35,7 +35,7 @@ export function timesText(cost: number, price: number): string {
 
 // monthText names a month with its year, and says when it is not over.
 export function monthText(m: Pick<MonthLike, "month" | "daysGone" | "daysIn">): string {
-  const month = new Date(`${m.month}-15T12:00:00`).toLocaleDateString(locale(), { month: "long", year: "numeric" });
+  const month = dayLabel(`${m.month}-15`, { month: "long", year: "numeric" });
   return inProgress(m) ? t("subscriptions.soFar", { month }) : month;
 }
 

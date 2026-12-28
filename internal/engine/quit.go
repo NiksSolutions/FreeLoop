@@ -34,10 +34,7 @@ func (e *Engine) CheckQuit(ctx context.Context) QuitCheck {
 	for _, s := range list {
 		switch s.Status {
 		case session.StatusRunning, session.StatusQueued, session.StatusWaitingPermission:
-			e.mu.Lock()
-			_, started := e.runtimes[s.ID]
-			e.mu.Unlock()
-			if started {
+			if e.live(s.ID) != nil {
 				c.Working++
 			}
 		}

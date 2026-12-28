@@ -295,7 +295,7 @@ esac
 		time.Sleep(5 * time.Millisecond)
 	}
 	o, _ := e.findOptimizer("fake")
-	so.fail(o, "it did not answer in time.")
+	so.fail(o)
 	os.WriteFile(goOn, nil, 0o600)
 	if made := <-done; made != "" {
 		t.Errorf("with the probe failed meanwhile: %q", made)

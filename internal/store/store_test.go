@@ -224,6 +224,37 @@ func TestOnAppendOrderUnderConcurrency(t *testing.T) {
 	}
 }
 
+// SES-002: each appended event is fsynced within the interval, whichever session it is
+// in, though the sync loop sleeps while nothing is appended.
+func TestEveryAppendIsSynced(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t, t.TempDir(), nil)
+	for range 3 {
+		ses, err := s.CreateSession(ctx, session.Session{HarnessID: "builtin"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range 3 {
+			if _, err := s.Append(ctx, ses.ID, event.AgentMessageChunk, text("x")); err != nil {
+				t.Fatal(err)
+			}
+			tr, err := s.transcript(ctx, ses.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dirty := true
+			for end := time.Now().Add(5 * time.Second); dirty && time.Now().Before(end); time.Sleep(time.Millisecond) {
+				tr.mu.Lock()
+				dirty = tr.dirty
+				tr.mu.Unlock()
+			}
+			if dirty {
+				t.Fatalf("event %d of %s was not synced", i+1, ses.ID)
+			}
+		}
+	}
+}
+
 func TestFilePermissions(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

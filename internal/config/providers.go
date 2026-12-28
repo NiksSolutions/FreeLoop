@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -80,9 +81,7 @@ func LoadProviders(dir string) ([]Provider, []Issue, error) {
 		return nil, nil, fmt.Errorf("config: %w", err)
 	}
 	var f providersFile
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &f); err != nil {
 		return nil, []Issue{{File: path, Message: err.Error()}}, nil
 	}
 	var out []Provider
@@ -108,11 +107,8 @@ func LoadProviders(dir string) ([]Provider, []Issue, error) {
 // SaveProviders replaces providers.yaml atomically.
 func SaveProviders(dir string, providers []Provider) error {
 	path := filepath.Join(dir, ProvidersFileName)
-	if err := rewritable(path, func(b []byte) (int, error) {
-		var f providersFile
-		err := strictDecode(b, &f)
-		return f.Version, err
-	}); err != nil {
+	var f providersFile
+	if err := rewritable(path, &f, &f.Version); err != nil {
 		return err
 	}
 	b, err := yaml.Marshal(providersFile{Version: 1, Providers: providers})
@@ -126,7 +122,7 @@ func SaveProviders(dir string, providers []Provider) error {
 // rewritable refuses to replace a file that could not be read. What the app holds
 // then is empty, not what the file says: one bad key, or a key from a newer
 // version, and the next save would keep only the new entry.
-func rewritable(path string, read func([]byte) (int, error)) error {
+func rewritable(path string, file any, version *int) error {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -134,11 +130,10 @@ func rewritable(path string, read func([]byte) (int, error)) error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	version, err := read(b)
-	if err != nil {
+	if err := strictDecode(b, file); err != nil {
 		return fmt.Errorf("%s cannot be read, so it is not overwritten; fix or remove it first: %w", filepath.Base(path), err)
 	}
-	if version > 1 {
+	if *version > 1 {
 		return fmt.Errorf("%s was written by a newer version of Freeloop, so it is not overwritten", filepath.Base(path))
 	}
 	return nil
@@ -161,6 +156,30 @@ func keepPrevious(path string) {
 			log.Printf("config: keep a copy of %s: %v", filepath.Base(path), err)
 		}
 	}
+}
+
+// loadJSON reads dir's file name into v, which stays as it is when there is none.
+func loadJSON(dir, name string, v any) error {
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
+}
+
+// saveJSON replaces dir's file name.
+func saveJSON(dir, name string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(dir, name), b)
 }
 
 func writeAtomic(path string, b []byte) error {

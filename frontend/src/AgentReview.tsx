@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { EngineService, type Profile, type ReviewInfo, type Session } from "./api.ts";
 import { openSessionEvent } from "./ToolView.tsx";
 import { t } from "./i18n.ts";
+import { Options } from "./Options.tsx";
 
 // AgentReview is the Diff tab's review by a second agent (HRN-018): another
 // profile reads the session's changes in a read-only session of its own,
@@ -64,11 +65,7 @@ export default function AgentReview({ session, gitKey, onMessage, onError }: { s
       <p className="muted">{t("review.intro")}</p>
       <div className="row wrap">
         <select aria-label={t("review.reviewer")} value={profileId} onChange={(e) => setProfileId(e.target.value)}>
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
+          <Options of={profiles} />
         </select>
         <input aria-label={t("review.focus")} placeholder={t("review.focusPlaceholder")} value={focus} onChange={(e) => setFocus(e.target.value)} />
         <button disabled={busy || !profileId} onClick={ask}>

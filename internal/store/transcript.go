@@ -60,8 +60,7 @@ func openTranscript(path string) (*transcript, error) {
 		return nil, fmt.Errorf("store: open transcript: %w", err)
 	}
 	lastSeq, validLen, offsets, err := scanTranscript(f)
-	var damaged *damage
-	if errors.As(err, &damaged) {
+	if _, ok := errors.AsType[*damage](err); ok {
 		f.Close()
 		if err := repairTranscript(path); err != nil {
 			return nil, fmt.Errorf("store: repair %s: %w", path, err)
@@ -76,7 +75,9 @@ func openTranscript(path string) (*transcript, error) {
 		return nil, fmt.Errorf("store: %s: %w", path, err)
 	}
 	if fi, err := f.Stat(); err != nil || fi.Size() > validLen {
-		if err := truncate(path, validLen); err != nil {
+		// By its path: on Windows a file opened for appending has no right to be cut
+		// short through its own handle.
+		if err := os.Truncate(path, validLen); err != nil {
 			f.Close()
 			return nil, fmt.Errorf("store: truncate torn transcript tail: %w", err)
 		}
@@ -88,16 +89,10 @@ func openTranscript(path string) (*transcript, error) {
 	return &transcript{path: path, f: f, lastSeq: lastSeq, size: validLen, offsets: offsets}, nil
 }
 
-// truncate cuts a transcript to n bytes by its path: on Windows a file
-// opened for appending has no right to be truncated through its own handle.
-func truncate(path string, n int64) error {
-	return os.Truncate(path, n)
-}
-
 // scanTranscript returns the last seq, the length of the file up to and
 // including its last complete line, and the table of seq to offset.
 func scanTranscript(r io.Reader) (lastSeq, validLen int64, offsets []int64, err error) {
-	br := bufio.NewReader(r)
+	br := bufio.NewReaderSize(r, 64<<10)
 	var offset int64
 	for line := 1; ; line++ {
 		b, err := br.ReadBytes('\n')
@@ -161,7 +156,7 @@ func repairTranscript(path string) error {
 		line, _ := json.Marshal(ev)
 		out.Write(append(line, '\n'))
 	}
-	for _, line := range bytes.Split(b[:keep], []byte{'\n'}) {
+	for line := range bytes.SplitSeq(b[:keep], []byte{'\n'}) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
@@ -197,14 +192,11 @@ func (t *transcript) write(ev event.Event) error {
 	if err != nil {
 		return fmt.Errorf("store: marshal event: %w", err)
 	}
-	if bytes.IndexByte(b, '\n') >= 0 {
-		return fmt.Errorf("store: marshalled event contains a newline")
-	}
 	n, err := t.f.Write(append(b, '\n'))
 	if err != nil {
 		// A part of a line would swallow the next event when it is appended.
 		if n > 0 {
-			if terr := truncate(t.path, t.size); terr != nil {
+			if terr := os.Truncate(t.path, t.size); terr != nil {
 				err = errors.Join(err, terr)
 			}
 		}
@@ -219,14 +211,14 @@ func (t *transcript) write(ev event.Event) error {
 	return nil
 }
 
-func (t *transcript) syncIfDirty() {
+// syncIfDirty fsyncs what was appended since the last time, and says whether nothing is left.
+func (t *transcript) syncIfDirty() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.dirty {
-		if t.f.Sync() == nil {
-			t.dirty = false
-		}
+	if t.dirty && !t.closed {
+		t.dirty = t.f.Sync() != nil
 	}
+	return !t.dirty || t.closed
 }
 
 func (t *transcript) close() error {

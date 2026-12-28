@@ -17,7 +17,6 @@ export interface Spend {
   week: string;
   committed: boolean;
   cost: number;
-  tokens: number;
 }
 
 export interface LimitUse {
@@ -37,7 +36,6 @@ export interface WeekStats {
   median: number;
   p25: number;
   p75: number;
-  priced: boolean;
   medianTokens: number;
   medianLines: number;
   // All the week's spend in the projects shown, over its commits.
@@ -76,7 +74,6 @@ export function weekStats(weeks: readonly string[], commits: readonly CommitCost
       median: quantile(costs, 0.5),
       p25: quantile(costs, 0.25),
       p75: quantile(costs, 0.75),
-      priced: mine.some((c) => !c.unpriced),
       medianTokens: quantile(sortedOf(mine.map((c) => tokensOf(c, cacheReads))), 0.5),
       medianLines: quantile(sortedOf(lines), 0.5),
       allIn: mine.length ? total / mine.length : 0,

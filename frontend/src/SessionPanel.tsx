@@ -1,7 +1,7 @@
 import SessionSettings, { type SettingsPage } from "./SessionSettings.tsx";
 import type { ModeChoice } from "./SessionControls.tsx";
 import type { SourceNames } from "./sessionSettings.ts";
-import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, memo, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { visibleCommand } from "./a11y.ts";
 import { scrollMotion, tabAfterKey } from "./a11y.ts";
 import { describeRule } from "./Rules.tsx";
@@ -17,7 +17,7 @@ import DiffPanel from "./DiffPanel.tsx";
 import { PlanPanel } from "./PlanReview.tsx";
 import { planVersions } from "./planView.ts";
 import FilesPanel from "./FilesPanel.tsx";
-import { t, type PlainKey } from "./i18n.ts";
+import { locale, t, type PlainKey } from "./i18n.ts";
 import { AllowedIcon, CloseIcon, DiffIcon, FolderIcon, ForkIcon, GlobeIcon, NavIcon, PlanIcon, PlusIcon, TerminalIcon } from "./icons.tsx";
 import { Short } from "./ShortTable.tsx";
 import { tNodes } from "./i18nNodes.tsx";
@@ -189,11 +189,18 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
     setPanelWidth(next);
     setWidth(next);
   };
-  // After every draw, since a badge, the Plan tab or another language changes what
-  // fits, and whenever the strip's width changes.
+  // After a draw that changed what the strip says (a badge, the Plan tab, another
+  // language), the tab chosen or the fonts, which App sets on the page, and whenever the
+  // strip's width changes. Not after every draw: it lays the page out up to three times,
+  // and a streaming reply draws 50 a second.
   const tablist = useRef<HTMLDivElement>(null);
+  const fitted = useRef("");
   useLayoutEffect(() => {
-    if (tablist.current) fitTabs(tablist.current);
+    const list = tablist.current;
+    const now = tab + list?.textContent + document.documentElement.style.cssText;
+    if (!list || fitted.current === now) return;
+    fitted.current = now;
+    fitTabs(list);
   });
   useEffect(() => {
     const list = tablist.current;
@@ -262,11 +269,11 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
         </button>
       </div>
       <div className="panel-body" role="tabpanel" id="panel-body" aria-labelledby={`panel-tab-${tab}`}>
-        {tab === "approvals" && <Approvals session={session} configVersion={configVersion} settings={view.settings} pending={data.pending} decided={data.decided} onError={onError} />}
+        {tab === "approvals" && <Approvals session={session} configVersion={configVersion} settings={view.settings} pending={data.pending} decided={data.decided} locale={locale()} onError={onError} />}
         {tab === "plan" && <PlanPanel items={view.items} onError={onError} />}
         {tab === "helpers" && <Helpers helpers={data.helpers} />}
-        {tab === "diff" && <DiffPanel session={session} gitKey={JSON.stringify(view.git)} agentEdits={data.changes} onReview={onReview} onError={onError} />}
-        {tab === "files" && <FilesPanel session={session} gitKey={JSON.stringify(view.git) + data.changes.length} agentEdits={data.changes} onError={onError} />}
+        {tab === "diff" && <DiffPanel session={session} gitKey={JSON.stringify(view.git)} agentEdits={data.changes} locale={locale()} onReview={onReview} onError={onError} />}
+        {tab === "files" && <FilesPanel session={session} gitKey={JSON.stringify(view.git) + data.changes.length} agentEdits={data.changes} locale={locale()} onError={onError} />}
         {tab === "terminal" && (
           <Suspense fallback={<p className="muted">{t("panel.loading")}</p>}>
             <TerminalPanel key={terminalNonce} session={session} agent={names.harness} onSignIn={onSignIn} onError={onError} />
@@ -431,7 +438,7 @@ function RuleText({ rule }: { rule: Rule }) {
   );
 }
 
-function Approvals({
+const Approvals = memo(function Approvals({
   session,
   configVersion,
   settings,
@@ -444,6 +451,8 @@ function Approvals({
   settings: number;
   pending: ToolItem[];
   decided: ToolItem[];
+  // The language, so that its change draws the tab again.
+  locale: string;
   onError: (err: unknown) => void;
 }) {
   const saved = decided.filter((item) => item.permission?.decided?.persisted).length;
@@ -529,4 +538,4 @@ function Approvals({
       <SessionRules session={session} version={`${configVersion} ${settings} ${saved}`} onError={onError} />
     </>
   );
-}
+});

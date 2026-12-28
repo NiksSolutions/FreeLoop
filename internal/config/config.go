@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -315,8 +314,8 @@ type SourceMark struct {
 	// Icon is a picture the user chose, shown in place of the letters or the vendor's
 	// logo: a PNG of at most SourceIconSize pixels a side as a data: URL, which the
 	// window makes from the picture chosen. The app ships a vendor's logo only where
-	// the vendor's terms allow it (GUI-034, RISKS.md L-03); this is how a user shows
-	// another on their own computer.
+	// the vendor's terms allow it (GUI-034); this is how a user shows another on their
+	// own computer.
 	Icon string `yaml:"icon,omitempty" json:"icon"`
 }
 
@@ -427,7 +426,7 @@ func (c *Config) Validate() []Issue {
 	var subscriptionIssues []Issue
 	c.Subscriptions, subscriptionIssues = validateSubscriptions(c.Subscriptions)
 	priceIssues = append(priceIssues, subscriptionIssues...)
-	c.Hooks, hookIssues = validateHooks(c.Hooks, "hooks")
+	c.Hooks, hookIssues = validateHooks(c.Hooks)
 	var setIssues []Issue
 	c.ModelSets, setIssues = validateModelSets(c.ModelSets)
 	setIssues = append(setIssues, validateWorkflowModelSets(c.WorkflowModelSets, c.ModelSets)...)
@@ -525,10 +524,8 @@ func keepLastGood(dir string, b []byte) {
 
 func parse(b []byte) (Config, []Issue) {
 	cfg := Default()
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
 	var issues []Issue
-	if err := dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &cfg); err != nil {
 		// Read again without the strict check: an unknown key is reported
 		// and ignored; only a file that still cannot be read is dropped.
 		cfg = Default()

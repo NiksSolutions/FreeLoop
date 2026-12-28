@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
-import { backlogGroups, capDone, cardMeta, groupTitle, LANES, laneTitle, placeIssues, readCollapsed, rowsFor, rowState, waitingIssues, writeCollapsed, type IssueCard } from "./board.ts";
+import { backlogGroups, capDone, cardMeta, DONE_CAP, groupTitle, LANES, laneTitle, placeIssues, readCollapsed, rowsFor, rowState, waitingIssues, writeCollapsed, type IssueCard } from "./board.ts";
 import { scrollMotion } from "./a11y.ts";
 import { costAmount, runCostLine, runLine, stepLabel, stepWaits, waitingStep } from "./afk.ts";
 import { counts } from "./backlog.ts";
@@ -18,57 +18,57 @@ import { t } from "./i18n.ts";
 // attention keep the ordinary sessions.
 export default function Board({
   backlogs,
-  waiting = {},
+  waiting,
   renderRequest,
-  qa = {},
+  qa,
   onQADone,
   onSendBack,
   onMergeRun,
   onTrust,
   onStartWorkflow,
   onHelp,
-  onError = () => {},
+  onError,
   onOpen,
   onArchive,
   onAddIssue,
   onRemoveIssue,
   onWorkOn,
-  onChanged = () => {},
+  onChanged,
   backlogActions,
 }: {
   // Trusted projects' workflow backlogs (WFL-004).
   backlogs: BacklogInfo[];
   // How many requests each session has waiting for the user (GUI-002), by session.
-  waiting?: Record<string, number>;
+  waiting: Record<string, number>;
   // The request a session waits on longest, answered on its card.
-  renderRequest?: (sessionId: string) => ReactNode;
+  renderRequest: (sessionId: string) => ReactNode;
   // What the review of an issue ready for QA answered, by run and issue ("run:issue").
-  qa?: Record<string, { reply: string }>;
+  qa: Record<string, { reply: string }>;
   // The user checked an issue a run finished (WFL-006): it moves to Done; or sends it back
   // with what is still wrong (WFL-016).
-  onQADone?: (runId: string, issue: string) => void;
-  onSendBack?: (runId: string, issue: string, note: string) => Promise<unknown>;
+  onQADone: (runId: string, issue: string) => void;
+  onSendBack: (runId: string, issue: string, note: string) => Promise<unknown>;
   // Merges an ended run's branch into the project's checkout, and says what came of it;
   // nothing when the user did not go through with it.
-  onMergeRun?: (b: BacklogInfo) => Promise<string | undefined>;
+  onMergeRun: (b: BacklogInfo) => Promise<string | undefined>;
   // Trusts a project whose row says it is not trusted, so its backlog can be read (SEC-006).
-  onTrust?: (b: BacklogInfo) => void;
+  onTrust: (b: BacklogInfo) => void;
   // With no backlog anywhere: start a session with a workflow, or read how they work.
-  onStartWorkflow?: () => void;
-  onHelp?: () => void;
-  onError?: (err: unknown) => void;
+  onStartWorkflow: () => void;
+  onHelp: () => void;
+  onError: (err: unknown) => void;
   onOpen: (sessionId: string) => void;
-  onArchive?: (b: BacklogInfo) => void;
+  onArchive: (b: BacklogInfo) => void;
   // Adds an issue to a row's Backlog, and deletes one no run works on, saying whether it
   // did (GUI-016).
-  onAddIssue?: (b: BacklogInfo, issue: NewIssue) => Promise<unknown>;
-  onRemoveIssue?: (b: BacklogInfo, issue: { id: string; title: string }) => Promise<boolean>;
+  onAddIssue: (b: BacklogInfo, issue: NewIssue) => Promise<unknown>;
+  onRemoveIssue: (b: BacklogInfo, issue: { id: string; title: string }) => Promise<boolean>;
   // Starts a session of the user's own on an issue.
-  onWorkOn?: (b: BacklogInfo, issue: IssueDetail) => void;
+  onWorkOn: (b: BacklogInfo, issue: IssueDetail) => void;
   // An issue was changed in its panel.
-  onChanged?: () => void;
+  onChanged: () => void;
   // Controls for a project's row, such as its AFK run (WFL-005).
-  backlogActions?: (b: BacklogInfo) => ReactNode;
+  backlogActions: (b: BacklogInfo) => ReactNode;
 }) {
   const total = backlogs.reduce((n, b) => n + (b.issues ?? []).length, 0);
   const placed = backlogs.map((b) => placeIssues(b.issues, b.run, waiting, !b.unmerged && b.run?.state !== "running" && b.run?.state !== "paused"));
@@ -97,7 +97,6 @@ export default function Board({
   const [merged, setMerged] = useState<Record<string, string>>({});
   const [merging, setMerging] = useState("");
   const merge = (b: BacklogInfo) => {
-    if (!onMergeRun) return;
     setMerging(b.projectId);
     onMergeRun(b)
       .then((said) => said && setMerged((m) => ({ ...m, [b.projectId]: said })))
@@ -146,16 +145,12 @@ export default function Board({
           <p className="muted board-empty">{t("board.noBacklogs")}</p>
           <p className="muted board-empty">{t("board.empty.how")}</p>
           <p className="row">
-            {onStartWorkflow && (
-              <button className="primary" onClick={onStartWorkflow}>
-                {t("board.empty.start")}
-              </button>
-            )}
-            {onHelp && (
-              <button className="link" onClick={onHelp}>
-                {t("board.empty.help")}
-              </button>
-            )}
+            <button className="primary" onClick={onStartWorkflow}>
+              {t("board.empty.start")}
+            </button>
+            <button className="link" onClick={onHelp}>
+              {t("board.empty.help")}
+            </button>
           </p>
         </div>
       )}
@@ -170,11 +165,9 @@ export default function Board({
                     <strong>{b.projectName}</strong>
                     <span className="muted"> · {t("board.untrusted")}</span>
                   </div>
-                  {onTrust && (
-                    <button className="primary" onClick={() => onTrust(b)}>
-                      {t("trust.banner.button")}
-                    </button>
-                  )}
+                  <button className="primary" onClick={() => onTrust(b)}>
+                    {t("trust.banner.button")}
+                  </button>
                 </header>
               </section>
             );
@@ -204,12 +197,12 @@ export default function Board({
                   </span>
                 </div>
                 <div className="board-lane-actions">
-                  {b.finished > 0 && onArchive && (
+                  {b.finished > 0 && (
                     <button className="link board-lane-archive" onClick={() => onArchive(b)} title={archiveTitle(b)}>
                       {b.finished > b.finishedPrds ? t("board.archive", { count: b.finished - b.finishedPrds }) : t("board.archivePrds", { count: b.finishedPrds })}
                     </button>
                   )}
-                  {backlogActions?.(b)}
+                  {backlogActions(b)}
                 </div>
               </header>
               {b.run && (
@@ -233,7 +226,7 @@ export default function Board({
                 // branch, without which no other run starts (OQ-040).
                 <p className="board-lane-status board-lane-merge">
                   <span>{b.unmerged.toCheck > 0 ? t("board.merge.toCheck", { count: b.unmerged.toCheck, branch: b.unmerged.branch }) : t("board.merge.ready", { branch: b.unmerged.branch })}</span>
-                  {b.unmerged.toCheck === 0 && b.unmerged.sessionId && onMergeRun && (
+                  {b.unmerged.toCheck === 0 && b.unmerged.sessionId && (
                     <button className="primary" disabled={merging === b.projectId} onClick={() => merge(b)}>
                       {t("board.merge.button")}
                     </button>
@@ -258,13 +251,13 @@ export default function Board({
                   <div key={lane} className={`board-col board-col-${lane}`} role="group" aria-label={laneTitle(lane)}>
                     <h3>
                       {laneTitle(lane)} <span className="muted">{cols[lane].length}</span>
-                      {lane === "backlog" && onAddIssue && (
+                      {lane === "backlog" && (
                         <button className="link board-add-issue" aria-expanded={adding === b.projectId} onClick={() => setAdding(adding === b.projectId ? "" : b.projectId)}>
                           {t("board.addIssue")}
                         </button>
                       )}
                     </h3>
-                    {lane === "backlog" && adding === b.projectId && onAddIssue && (
+                    {lane === "backlog" && adding === b.projectId && (
                       <IssueForm others={(b.issues ?? []).filter((it) => it.status !== "done")} submit={t("board.addIssue")} onSubmit={(issue) => onAddIssue(b, issue).then(() => setAdding(""))} onCancel={() => setAdding("")} />
                     )}
                     {(lane === "backlog" ? backlogGroups(cols.backlog) : [{ group: null, cards: lane === "done" ? done.shown : cols[lane] }]).map(({ group, cards }) => (
@@ -282,16 +275,16 @@ export default function Board({
                                 onDetail={() => openDetail(b, card)}
                                 onOpen={onOpen}
                                 reply={b.run ? qa[`${b.run.id}:${card.id}`]?.reply : undefined}
-                                onQADone={b.run && onQADone ? () => onQADone(b.run!.id, card.id) : undefined}
-                                onSendBack={b.run && onSendBack ? (note) => onSendBack(b.run!.id, card.id, note) : undefined}
-                                request={card.waiting > 0 && card.asking ? renderRequest?.(card.asking) : null}
+                                onQADone={b.run ? () => onQADone(b.run!.id, card.id) : undefined}
+                                onSendBack={b.run ? (note) => onSendBack(b.run!.id, card.id, note) : undefined}
+                                request={card.waiting > 0 && card.asking ? renderRequest(card.asking) : null}
                               />
                             </li>
                           ))}
                         </ul>
                       </div>
                     ))}
-                    {lane === "done" && (done.hidden > 0 || allDone.includes(b.projectId)) && cols.done.length > 5 && (
+                    {lane === "done" && cols.done.length > DONE_CAP && (
                       <button className="link board-done-more" onClick={() => setAllDone((l) => (l.includes(b.projectId) ? l.filter((x) => x !== b.projectId) : [...l, b.projectId]))}>
                         {done.hidden > 0 ? t("board.showAllDone", { count: cols.done.length }) : t("board.showFewerDone")}
                       </button>
@@ -317,8 +310,8 @@ export default function Board({
           onClose={closeDetail}
           onOpen={onOpen}
           onChanged={onChanged}
-          onWorkOn={onWorkOn && ((d) => onWorkOn(backlogs[at], d))}
-          onRemove={onRemoveIssue && ((d) => onRemoveIssue(backlogs[at], d))}
+          onWorkOn={(d) => onWorkOn(backlogs[at], d)}
+          onRemove={(d) => onRemoveIssue(backlogs[at], d)}
           onError={onError}
         />
       )}

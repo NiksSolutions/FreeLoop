@@ -53,7 +53,7 @@ func Server(ctx context.Context, call Caller, sid string) *sdk.Server {
 	var profiles []harness.HelperProfile
 	call(ctx, "helpers.profiles", map[string]any{"session": sid}, &profiles)
 	for _, t := range harness.HelperTools() {
-		tool := &sdk.Tool{Name: t.Name, Description: t.Description, InputSchema: t.Schema}
+		tool := &sdk.Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema}
 		if t.Name == "start_helper" {
 			tool.Description += harness.HelperProfilesText(profiles)
 		}

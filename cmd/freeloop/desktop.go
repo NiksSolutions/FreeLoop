@@ -52,7 +52,6 @@ const servedBuild = false
 // clicked, and keeps the dock badge at the number of things waiting
 // (GUI-008).
 type desktop struct {
-	eng   *engine.Engine
 	app   *application.App
 	win   *application.WebviewWindow
 	notes *notifications.NotificationService
@@ -75,7 +74,7 @@ type windowLook struct {
 }
 
 func newDesktop(eng *engine.Engine) *desktop {
-	d := &desktop{eng: eng, notes: notifications.New(), dock: dock.New(), windowLook: thisPlatform.WindowLook}
+	d := &desktop{notes: notifications.New(), dock: dock.New(), windowLook: thisPlatform.WindowLook}
 	d.look = lookOf(eng.Config().UI.Glass, eng.Config().UI.WindowOpacity)
 	return d
 }

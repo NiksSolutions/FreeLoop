@@ -53,7 +53,7 @@ func TestProtectAPathFromTheSession(t *testing.T) {
 			t.Errorf("%s: a search was %s", mode, o)
 		}
 	}
-	if !e.broker.Hidden(ses.ID, root, filepath.Join(notes, "a.txt")) {
+	if !e.broker.Hidden(ses.ID, root)(filepath.Join(notes, "a.txt")) {
 		t.Error("a search of the whole folder would show what is protected")
 	}
 	if err := e.DeleteSessionRule(ses.ID, r); err != nil {

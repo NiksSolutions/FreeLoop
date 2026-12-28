@@ -49,17 +49,15 @@ type Tool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"inputSchema"`
-	ReadOnly    bool            `json:"readOnly"`
 }
 
 // Status is a server as the UI shows it.
 type Status struct {
-	ID       string    `json:"id"`
-	State    State     `json:"state"`
-	Protocol string    `json:"protocol"`
-	Tools    []Tool    `json:"tools"`
-	Error    string    `json:"error,omitempty"`
-	Started  time.Time `json:"started"`
+	ID       string `json:"id"`
+	State    State  `json:"state"`
+	Protocol string `json:"protocol"`
+	Tools    []Tool `json:"tools"`
+	Error    string `json:"error,omitempty"`
 }
 
 // Launch is a server's configuration with its secrets resolved: variables
@@ -140,11 +138,7 @@ func (m *Manager) Start(ctx context.Context, l Launch) error {
 		if plain := (*PlainError)(nil); errors.As(err, &plain) {
 			msg = plain.Msg
 		}
-		if s.proc != nil {
-			if tail := strings.TrimSpace(environment.StderrAfterExit(s.proc)); tail != "" {
-				msg += ": " + lastLines(tail, 6)
-			}
-		}
+		msg += s.lastSaid()
 		m.mu.Lock()
 		s.status.State, s.status.Error = Failed, msg
 		if errors.Is(err, ErrSignIn) || strings.Contains(msg, ErrSignIn.Error()) {
@@ -209,7 +203,7 @@ func (m *Manager) Start(ctx context.Context, l Launch) error {
 		return errors.New("the server was stopped while it started")
 	}
 	s.session = cs
-	s.status.State, s.status.Tools, s.status.Started, s.status.Error = Running, tools, time.Now().UTC(), ""
+	s.status.State, s.status.Tools, s.status.Error = Running, tools, ""
 	if ir := cs.InitializeResult(); ir != nil {
 		s.status.Protocol = ir.ProtocolVersion
 	}
@@ -217,17 +211,11 @@ func (m *Manager) Start(ctx context.Context, l Launch) error {
 
 	go func() {
 		cs.Wait()
-		tail := ""
-		if s.proc != nil {
-			tail = strings.TrimSpace(environment.StderrAfterExit(s.proc))
-		}
+		said := s.lastSaid()
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if s.status.State == Running {
-			s.status.State, s.status.Error = Failed, "the server stopped"
-			if tail != "" {
-				s.status.Error += ": " + lastLines(tail, 6)
-			}
+			s.status.State, s.status.Error = Failed, "the server stopped"+said
 		}
 	}()
 	return nil
@@ -243,11 +231,7 @@ func listTools(ctx context.Context, cs *sdk.ClientSession) ([]Tool, error) {
 		}
 		for _, t := range res.Tools {
 			schema, _ := json.Marshal(t.InputSchema)
-			tool := Tool{Name: t.Name, Description: t.Description, InputSchema: schema}
-			if t.Annotations != nil {
-				tool.ReadOnly = t.Annotations.ReadOnlyHint
-			}
-			out = append(out, tool)
+			out = append(out, Tool{Name: t.Name, Description: t.Description, InputSchema: schema})
 		}
 		if res.NextCursor == "" {
 			break
@@ -333,15 +317,9 @@ type Result struct {
 
 // Call runs a tool on a running server.
 func (m *Manager) Call(ctx context.Context, id, tool string, args json.RawMessage) (Result, error) {
-	m.mu.Lock()
-	s, ok := m.servers[id]
-	var cs *sdk.ClientSession
-	if ok && s.status.State == Running {
-		cs = s.session
-	}
-	m.mu.Unlock()
-	if cs == nil {
-		return Result{}, fmt.Errorf("the MCP server %s is not running", id)
+	s, _, err := m.running(id)
+	if err != nil {
+		return Result{}, err
 	}
 	ctx, stop := untilStopped(ctx, s.ctx)
 	defer stop()
@@ -364,7 +342,7 @@ func (m *Manager) Call(ctx context.Context, id, tool string, args json.RawMessag
 			m.mu.Unlock()
 		}()
 	}
-	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: arguments})
+	res, err := s.session.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: arguments})
 	if err != nil {
 		return Result{}, m.clean(id, err)
 	}
@@ -419,21 +397,23 @@ func valuesHash(sets ...map[string]string) string {
 
 func merge(a, b map[string]string) map[string]string {
 	out := map[string]string{}
-	for k, v := range a {
-		out[k] = v
-	}
-	for k, v := range b {
-		out[k] = v
-	}
+	maps.Copy(out, a)
+	maps.Copy(out, b)
 	return out
 }
 
-func lastLines(s string, n int) string {
-	lines := strings.Split(s, "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
+// lastSaid is ": " and the last six lines a server's process wrote to its error output as it
+// ended, or "" when there are none.
+func (s *server) lastSaid() string {
+	if s.proc == nil {
+		return ""
 	}
-	return strings.Join(lines, " | ")
+	tail := strings.TrimSpace(environment.StderrAfterExit(s.proc))
+	if tail == "" {
+		return ""
+	}
+	lines := strings.Split(tail, "\n")
+	return ": " + strings.Join(lines[max(0, len(lines)-6):], " | ")
 }
 
 // headers adds configured headers, secret ones included, to every request.

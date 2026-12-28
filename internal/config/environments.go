@@ -1,10 +1,8 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -178,32 +176,11 @@ func environmentsDir(dir string) string { return filepath.Join(dir, Environments
 // LoadEnvironments reads every environments/*.yaml in dir, sorted by ID.
 // Files with problems are skipped and reported.
 func LoadEnvironments(dir string) ([]Environment, []Issue, error) {
-	entries, err := os.ReadDir(environmentsDir(dir))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, fmt.Errorf("config: %w", err)
-	}
 	var out []Environment
-	var issues []Issue
-	for _, de := range entries {
-		id, ok := strings.CutSuffix(de.Name(), ".yaml")
-		if !ok || de.IsDir() {
-			continue
-		}
-		path := filepath.Join(environmentsDir(dir), de.Name())
-		b, err := os.ReadFile(path)
-		if err != nil {
-			issues = append(issues, Issue{File: path, Message: err.Error()})
-			continue
-		}
+	issues, err := eachYAML(environmentsDir(dir), func(id string, b []byte) *Issue {
 		var e Environment
-		dec := yaml.NewDecoder(bytes.NewReader(b))
-		dec.KnownFields(true)
-		if err := dec.Decode(&e); err != nil && !errors.Is(err, io.EOF) {
-			issues = append(issues, Issue{File: path, Message: err.Error()})
-			continue
+		if err := strictDecode(b, &e); err != nil {
+			return &Issue{Message: err.Error()}
 		}
 		e.ID = id
 		if e.Kind == "" {
@@ -213,13 +190,49 @@ func LoadEnvironments(dir string) ([]Environment, []Issue, error) {
 			e.Rules[i].Scope, e.Rules[i].Source = permission.ScopeEnvironment, filepath.Join(EnvironmentsDir, id+".yaml")
 		}
 		if err := e.Validate(); err != nil {
-			issues = append(issues, Issue{File: path, Message: err.Error()})
-			continue
+			return &Issue{Message: err.Error()}
 		}
 		out = append(out, e)
+		return nil
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("config: %w", err)
 	}
 	slices.SortFunc(out, func(a, b Environment) int { return strings.Compare(a.ID, b.ID) })
 	return out, issues, nil
+}
+
+// eachYAML calls each with the name, less its extension, and the contents of every .yaml
+// file in dir, and returns the problems it reports, under the file's path, with those of the
+// files that cannot be read. The error is that of a folder that is there and cannot be read.
+func eachYAML(dir string, each func(id string, b []byte) *Issue) ([]Issue, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var issues []Issue
+	for _, de := range entries {
+		id, ok := strings.CutSuffix(de.Name(), ".yaml")
+		if !ok || de.IsDir() {
+			continue
+		}
+		path := filepath.Join(dir, de.Name())
+		b, err := os.ReadFile(path)
+		issue := &Issue{}
+		if err != nil {
+			issue.Message = err.Error()
+		} else {
+			issue = each(id, b)
+		}
+		if issue != nil {
+			issue.File = path
+			issues = append(issues, *issue)
+		}
+	}
+	return issues, nil
 }
 
 // SaveEnvironment writes environments/<id>.yaml.
@@ -227,19 +240,24 @@ func SaveEnvironment(dir string, e Environment) error {
 	if err := e.Validate(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(environmentsDir(dir), 0o700); err != nil {
-		return fmt.Errorf("config: %w", err)
-	}
-	b, err := yaml.Marshal(e)
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(environmentsDir(dir), e.ID+".yaml"), b)
+	return saveYAML(environmentsDir(dir), e.ID, e)
 }
 
 // DeleteEnvironment removes environments/<id>.yaml.
 func DeleteEnvironment(dir, id string) error {
 	return removeYAML(environmentsDir(dir), "environment", id)
+}
+
+// saveYAML writes v to <id>.yaml in a folder, which it makes when it is missing.
+func saveYAML(folder, id string, v any) error {
+	b, err := yaml.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	return writeAtomic(filepath.Join(folder, id+".yaml"), b)
 }
 
 // removeYAML removes <id>.yaml from a folder; a missing one is fine.

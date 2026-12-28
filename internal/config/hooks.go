@@ -1,18 +1,14 @@
 package config
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"path"
 	"slices"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // Hooks (EXT-005) are shell commands the app runs at points of a session's
@@ -124,12 +120,12 @@ func (h Hook) Matches(event, tool string) bool {
 }
 
 // validateHooks drops hooks that cannot work and reports them.
-func validateHooks(hooks []Hook, field string) ([]Hook, []Issue) {
+func validateHooks(hooks []Hook) ([]Hook, []Issue) {
 	var issues []Issue
 	out := hooks[:0:0]
 	for i, h := range hooks {
 		if err := h.Validate(); err != nil {
-			issues = append(issues, Issue{Field: fmt.Sprintf("%s[%d]", field, i), Message: err.Error()})
+			issues = append(issues, Issue{Field: fmt.Sprintf("hooks[%d]", i), Message: err.Error()})
 			continue
 		}
 		out = append(out, h)
@@ -146,12 +142,10 @@ type hooksFile struct {
 // left out and reported.
 func ParseHooks(b []byte, source string) ([]Hook, []Issue) {
 	var f hooksFile
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &f); err != nil {
 		return nil, []Issue{{File: source, Line: yamlErrorLine(err), Message: err.Error()}}
 	}
-	hooks, issues := validateHooks(f.Hooks, "hooks")
+	hooks, issues := validateHooks(f.Hooks)
 	for i := range issues {
 		issues[i].File = source
 		issues[i].Line = fieldLine(b, issues[i].Field)

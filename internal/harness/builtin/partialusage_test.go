@@ -23,7 +23,6 @@ type cutOff struct {
 }
 
 func (c *cutOff) ID() string                                               { return "cut" }
-func (c *cutOff) Type() provider.Type                                      { return provider.TypeScripted }
 func (c *cutOff) ListModels(context.Context) ([]provider.ModelInfo, error) { return nil, nil }
 func (c *cutOff) Capabilities(string) provider.ModelCaps                   { return provider.ModelCaps{Tools: true} }
 

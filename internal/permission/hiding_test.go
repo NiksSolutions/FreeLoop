@@ -198,15 +198,15 @@ func TestADenyRuleOnAWrapperHolds(t *testing.T) {
 // is kept for the first maxWrappers of them, and past that the line is unseen, and find
 // follows each -exec once (a long chain of either would otherwise hold the broker up).
 func TestLongChainsStayCheap(t *testing.T) {
-	if out, unseen := commandsOf(strings.Repeat("nohup ", 5000)+"ls", 0); len(out) > maxWrappers+1 || len(unseen) != 1 {
+	if out, unseen := commandsOf(strings.Repeat("nohup ", 5000) + "ls"); len(out) > maxWrappers+1 || len(unseen) != 1 {
 		t.Errorf("5000 wrappers: %d commands, unseen %q", len(out), unseen)
 	}
-	if out, _ := commandsOf(strings.Repeat("find . -exec ", 2000)+"ls", 0); len(out) > 2*maxDepth {
+	if out, _ := commandsOf(strings.Repeat("find . -exec ", 2000) + "ls"); len(out) > 2*maxDepth {
 		t.Errorf("2000 nested -exec: %d commands", len(out))
 	}
 	// Nor do those that are read further than their options (launchers.go).
 	for _, word := range []string{"script -q f ", "flock l -c ", "su -c ", "mise x -- ", "uv run ", "trap "} {
-		if out, _ := commandsOf(strings.Repeat(word, 3000)+"ls", 0); len(out) > 100*maxDepth {
+		if out, _ := commandsOf(strings.Repeat(word, 3000) + "ls"); len(out) > 100*maxDepth {
 			t.Errorf("3000 times %q: %d commands", word, len(out))
 		}
 	}

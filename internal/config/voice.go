@@ -13,9 +13,6 @@ type Voice struct {
 	Language string `yaml:"language,omitempty" json:"language"`
 }
 
-// VoiceLanguages are the choices offered for Language, besides empty.
-var VoiceLanguages = []string{"auto", "en", "de", "nl"}
-
 // SpeechDownload is a file the app fetches for voice input.
 type SpeechDownload struct {
 	URL    string

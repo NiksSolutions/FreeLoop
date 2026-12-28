@@ -92,7 +92,7 @@ func (e *Engine) appSkillsFS() (skill.FS, string) {
 		return nil, ""
 	}
 	root = environment.Canonical(root)
-	env, err := environment.NewLocal(environment.LocalOptions{ID: "skills", Root: root, Guard: insideGuard{root}})
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: insideGuard{root}})
 	if err != nil {
 		return nil, ""
 	}

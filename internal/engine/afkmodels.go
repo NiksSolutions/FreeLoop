@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
-	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/session"
@@ -110,11 +109,9 @@ func (e *Engine) reportedOption(ctx context.Context, harnessID string, category 
 // projectProfile is the project at root, or the one whose worktree it is, and the
 // profile its sessions would have.
 func (e *Engine) projectProfile(ctx context.Context, root, profileID string) (session.Project, config.Profile, error) {
-	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(root))
+	project, err := e.projectAt(ctx, root)
 	if err != nil {
-		if project, err = e.projectOfWorktree(ctx, root); err != nil {
-			return session.Project{}, config.Profile{}, err
-		}
+		return session.Project{}, config.Profile{}, err
 	}
 	prof, err := e.profileFor(project, profileID)
 	return project, prof, err

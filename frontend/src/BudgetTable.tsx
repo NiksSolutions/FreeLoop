@@ -1,5 +1,6 @@
 import type { Budget, Profile } from "./api.ts";
 import { t } from "./i18n.ts";
+import { Options } from "./Options.tsx";
 
 // The budgets to edit beside the prices (PRV-017): an amount a day or a month, for
 // every session or one profile's.
@@ -25,11 +26,7 @@ export default function BudgetTable({ budgets, profiles, onChange }: { budgets: 
           />
           <select aria-label={t("budgets.for")} value={b.profileId} onChange={(e) => set(i, { profileId: e.target.value })}>
             <option value="">{t("budgets.everySession")}</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+            <Options of={profiles} />
           </select>
           <button type="button" className="danger" onClick={() => onChange(budgets.filter((_, j) => j !== i))}>
             {t("common.remove")}

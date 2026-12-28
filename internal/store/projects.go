@@ -126,59 +126,50 @@ func (s *Store) DeleteProject(ctx context.Context, id string) error {
 // SetProjectFolders records the folders remembered for a project's next sessions
 // (ENV-011): UpdateProject leaves them as they are.
 func (s *Store) SetProjectFolders(ctx context.Context, id string, folders []string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE projects SET folders = ? WHERE id = ?`, encodeFolders(folders), id)
+	return s.setProject(ctx, id, "folders", encodeFolders(folders))
+}
+
+// setProject sets one column of a project's row.
+func (s *Store) setProject(ctx context.Context, id, column, value string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE projects SET `+column+` = ? WHERE id = ?`, value, id)
 	if err != nil {
-		return fmt.Errorf("store: project folders: %w", err)
+		return fmt.Errorf("store: project %s: %w", column, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrProjectNotFound
 	}
 	return nil
+}
+
+// projectText reads one column of a project's row.
+func (s *Store) projectText(ctx context.Context, id, column string) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT `+column+` FROM projects WHERE id = ?`, id).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrProjectNotFound
+	}
+	return v, err
 }
 
 // ProjectScripts returns the worktree scripts set in the app for a
 // project, as JSON, "" when none (SES-016).
 func (s *Store) ProjectScripts(ctx context.Context, id string) (string, error) {
-	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT worktree_scripts FROM projects WHERE id = ?`, id).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrProjectNotFound
-	}
-	return v, err
+	return s.projectText(ctx, id, "worktree_scripts")
 }
 
 // SetProjectScripts records a project's worktree scripts, as JSON.
 func (s *Store) SetProjectScripts(ctx context.Context, id, scripts string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE projects SET worktree_scripts = ? WHERE id = ?`, scripts, id)
-	if err != nil {
-		return fmt.Errorf("store: project scripts: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrProjectNotFound
-	}
-	return nil
+	return s.setProject(ctx, id, "worktree_scripts", scripts)
 }
 
 // ProjectCheck returns the check set in the app for a project, as JSON, or "" (HRN-024).
 func (s *Store) ProjectCheck(ctx context.Context, id string) (string, error) {
-	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT turn_check FROM projects WHERE id = ?`, id).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrProjectNotFound
-	}
-	return v, err
+	return s.projectText(ctx, id, "turn_check")
 }
 
 // SetProjectCheck records a project's check, as JSON.
 func (s *Store) SetProjectCheck(ctx context.Context, id, check string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE projects SET turn_check = ? WHERE id = ?`, check, id)
-	if err != nil {
-		return fmt.Errorf("store: project check: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrProjectNotFound
-	}
-	return nil
+	return s.setProject(ctx, id, "turn_check", check)
 }
 
 // PortBases returns the port blocks of the sessions that are not archived.

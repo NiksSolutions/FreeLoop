@@ -24,7 +24,6 @@ var (
 
 	mu      sync.Mutex
 	blocked []Blocked
-	notify  func(Blocked)
 )
 
 // Blocked is a refused connection.
@@ -96,13 +95,6 @@ func SetLocalOnly(on bool) {
 // LocalOnly reports the switch.
 func LocalOnly() bool { return localOnly.Load() }
 
-// OnBlocked sets a function told of each refused connection.
-func OnBlocked(f func(Blocked)) {
-	mu.Lock()
-	notify = f
-	mu.Unlock()
-}
-
 // Check refuses addr (host:port) when the switch is on and it is not this
 // Mac, and records the attempt.
 func Check(addr string) error {
@@ -116,16 +108,11 @@ func Check(addr string) error {
 	if Local(host) {
 		return nil
 	}
-	b := Blocked{Host: host, At: time.Now().UTC()}
 	mu.Lock()
-	blocked = append(blocked, b)
+	defer mu.Unlock()
+	blocked = append(blocked, Blocked{Host: host, At: time.Now().UTC()})
 	if len(blocked) > maxBlocked {
 		blocked = blocked[len(blocked)-maxBlocked:]
-	}
-	f := notify
-	mu.Unlock()
-	if f != nil {
-		f(b)
 	}
 	return fmt.Errorf("local-only mode blocks the connection to %s", host)
 }

@@ -7,7 +7,7 @@ const b = { period: "day", amount: 10, profileId: "", spent: 8, unpriced: false,
 
 test("a budget names its period, amount and profile", () => {
   assert.equal(budgetName(b), "Daily budget, $10.00");
-  assert.equal(budgetName({ ...b, period: "month", profileId: "work" }, "Work"), "Monthly budget, $10.00 for Work");
+  assert.equal(budgetName({ ...b, period: "month", profileId: "work" }), "Monthly budget, $10.00 for work");
 });
 
 test("a budget's line says what it leaves out", () => {
@@ -27,7 +27,7 @@ test("a budget is written in the language in force (GUI-048)", () => {
   assert.equal(budgetLine({ ...b, unpriced: true }), "≈ $8.00 spent, 80%, not counting models without a price");
   setLanguage("de");
   assert.equal(budgetName(b), "Täglicher Kostenrahmen, 10,00\u00a0$");
-  assert.equal(budgetName({ ...b, period: "month", profileId: "work" }, "Work"), "Monatlicher Kostenrahmen, 10,00\u00a0$ für Work");
+  assert.equal(budgetName({ ...b, period: "month", profileId: "work" }), "Monatlicher Kostenrahmen, 10,00\u00a0$ für work");
   assert.equal(budgetLine(b), "≈ 8,00\u00a0$ ausgegeben, 80\u00a0%");
   assert.equal(budgetLine({ ...b, unreported: 1 }), "≈ 8,00\u00a0$ ausgegeben, 80\u00a0%, ausgenommen 1 Runde, die ein Agent nicht gemeldet hat");
   assert.equal(

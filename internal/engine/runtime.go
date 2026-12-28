@@ -44,7 +44,7 @@ type runtime struct {
 	profileID  string
 	// commands are the profile's slash commands, which the engine writes out for
 	// every harness, and advertised is how the session lists them (GUI-004).
-	commands   []harness.Command
+	commands   []config.Command
 	advertised event.AvailableCommandsData
 	// Tool calls in progress, for post_tool_use hooks (EXT-005).
 	callsMu sync.Mutex
@@ -75,6 +75,8 @@ type runtime struct {
 	gitMu   sync.Mutex
 	base    string
 	lastGit event.GitStateData
+	// gitWaits is set while a refresh is started that has not read yet.
+	gitWaits atomic.Bool
 
 	// jobs are the git refreshes in flight, which stopRuntime waits for.
 	jobs sync.WaitGroup
@@ -185,12 +187,19 @@ func (e *Engine) hostEnv(ses session.Session, envCfg config.Environment) (host *
 		return nil, nil, missingRoot(ses)
 	}
 	host, err = environment.NewLocal(environment.LocalOptions{
-		ID: "local", Root: ses.WorkRoot(), Env: vars,
+		Root: ses.WorkRoot(), Env: vars,
 		// The folders the user added hold at the next write (ENV-011).
 		Guard:      e.broker.Policy().GuardFolders(ses.WorkRoot(), func() []string { return e.addedFolders(ses.ID) }),
 		NoSSHAgent: !envCfg.ShareSSHAgent(),
 	})
 	return host, vars, err
+}
+
+// live returns the running session for sid; nil for one that has not started.
+func (e *Engine) live(sid string) *runtime {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.runtimes[sid]
 }
 
 // runtimeFor returns the live session for sid, starting it on first use:
@@ -213,12 +222,9 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 	e.mu.Unlock()
 	lock.(*sync.Mutex).Lock()
 	defer lock.(*sync.Mutex).Unlock()
-	e.mu.Lock()
-	if r, ok := e.runtimes[sid]; ok {
-		e.mu.Unlock()
+	if r := e.live(sid); r != nil {
 		return r, nil
 	}
-	e.mu.Unlock()
 
 	// A new worktree is set up before its session starts (SES-016).
 	if err := e.waitSetup(ctx, sid); err != nil {
@@ -305,18 +311,16 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 	// again instead of running on.
 	ready := false
 	defer func() {
-		e.mu.Lock()
-		inUse := e.runtimes[sid] != nil
-		e.mu.Unlock()
-		if !ready && !inUse {
-			closeEgress()
+		if ready || e.live(sid) != nil {
+			return
 		}
-		if s, ok := env.(*environment.SSH); ok && !ready && !inUse {
+		closeEgress()
+		if s, ok := env.(*environment.SSH); ok {
 			sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			s.Close(sctx)
 		}
-		if d, ok := env.(*environment.Docker); ok && !ready && !inUse {
+		if d, ok := env.(*environment.Docker); ok {
 			sctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			d.Stop(sctx)
@@ -356,13 +360,12 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 			lastCommands = ev.Data
 		}
 	}
-	commands, advertised := commandsOf(prof)
-	r.commands, r.advertised = commands, advertised
+	r.commands, r.advertised = prof.Commands, commandsOf(prof)
 	// An external agent's own commands stay listed until it advertises them again:
 	// the profile's replace only the profile's.
-	listed := advertised
+	listed := r.advertised
 	if ses.HarnessID != "" && ses.HarnessID != builtin.ID {
-		listed = withAgentCommands(advertised, lastCommands)
+		listed = withAgentCommands(r.advertised, lastCommands)
 	}
 	if b, _ := json.Marshal(listed); !bytes.Equal(b, lastCommands) {
 		// The profile's commands changed since the session last ran.
@@ -395,7 +398,6 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		Tools:          prof.Tools,
 		MaxTurns:       prof.MaxTurns,
 		NoInstructions: prof.Instructions == "none",
-		Commands:       commands,
 		Trusted:        func() bool { return e.trusted(ses.ProjectID) },
 		Folders:        func() []harness.Folder { return e.sessionFolders(sid) },
 		Web:            sessionWeb{e: e},
@@ -415,8 +417,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 				return
 			}
 			e.emit(sid, typ, data)
-			e.toolHooks(r, typ, data)
-			if changesFiles(typ, data) {
+			if e.toolHooks(r, typ, data) || typ == event.TurnEnded {
 				e.refreshGitLater(r)
 			}
 		},
@@ -537,22 +538,12 @@ func (e *Engine) takeMode(ctx context.Context, sid string, hs harness.Session) e
 	return nil
 }
 
-// changesFiles reports events after which the checkout may have changed: a
-// finished tool call or a finished turn. A check that ran is refreshed after on its own.
-func changesFiles(typ event.Type, data any) bool {
-	if typ == event.TurnEnded {
-		return true
-	}
-	if typ != event.ToolCallUpdate {
-		return false
-	}
-	m, ok := data.(map[string]any)
-	return ok && m["status"] == "completed"
-}
-
 // refreshGitLater refreshes the git state in the background, counted in
-// the runtime's jobs.
+// the runtime's jobs. One that waits and has not read yet does for this one too.
 func (e *Engine) refreshGitLater(r *runtime) {
+	if r.gitWaits.Swap(true) {
+		return
+	}
 	r.jobs.Add(1)
 	e.goSafely("a git refresh", func() {
 		defer r.jobs.Done()
@@ -567,6 +558,7 @@ func (e *Engine) refreshGitLater(r *runtime) {
 func (e *Engine) refreshGit(r *runtime) {
 	r.gitMu.Lock()
 	defer r.gitMu.Unlock()
+	r.gitWaits.Store(false)
 	ctx := context.Background()
 	trusted := e.trusted(r.projectID)
 	st, ok := gitState(ctx, r.host, trusted)
@@ -874,7 +866,7 @@ func (e *Engine) promptSafely(r *runtime, ctx context.Context, p harness.Prompt)
 	p.Note = strings.TrimSpace(e.optimizerNote(ctx, r) + "\n\n" + p.Note)
 	// A profile's slash command is written out here, for every harness alike: the
 	// agent gets its prompt, and the transcript keeps what the user typed.
-	if text := harness.ExpandCommand(p.Text, r.commands); text != strings.TrimSpace(p.Text) {
+	if text := expandCommand(p.Text, r.commands); text != strings.TrimSpace(p.Text) {
 		p.Expanded = text
 	}
 	_, err = r.hs.Prompt(ctx, p)
@@ -941,10 +933,8 @@ func (e *Engine) Cancel(sid string) error {
 // way, and how many queued prompts were not sent. A turn stopped before its agent
 // had the prompt says it after the prompt.
 func (e *Engine) stopTurn(sid, why string) {
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
-	if !ok {
+	r := e.live(sid)
+	if r == nil {
 		return
 	}
 	r.mu.Lock()
@@ -993,13 +983,11 @@ func (e *Engine) SetMode(ctx context.Context, sid, mode string) error {
 // it and then reads the row, so one of the two sees the other's (SEC-001).
 func (e *Engine) setMode(sid string, m, now permission.Mode) {
 	live := func() bool {
-		e.mu.Lock()
-		r, ok := e.runtimes[sid]
-		e.mu.Unlock()
-		if ok {
+		r := e.live(sid)
+		if r != nil {
 			r.hs.SetMode(m)
 		}
-		return ok
+		return r != nil
 	}
 	if live() {
 		return
@@ -1012,7 +1000,7 @@ func (e *Engine) setMode(sid string, m, now permission.Mode) {
 
 // unattendedRefusal says why a session's auto or bypass mode does not hold. Auto needs
 // an agent with such a mode and a project the user trusts: an agent's own mode acts
-// out of the broker's sight, as bypass does on such an agent (SECURITY.md).
+// out of the broker's sight, as bypass does on such an agent.
 func (e *Engine) unattendedRefusal(ses session.Session) error {
 	if permission.Mode(ses.Mode) == permission.ModeBypass {
 		return e.bypassRefusal(ses.ProjectID)
@@ -1148,10 +1136,8 @@ func (e *Engine) forwardPlanFeedback(asked *permission.Request, req DecideReques
 	if i < 0 || !strings.HasPrefix(asked.Options[i].Kind, "reject") {
 		return
 	}
-	e.mu.Lock()
-	r, ok := e.runtimes[asked.SessionID]
-	e.mu.Unlock()
-	if !ok {
+	r := e.live(asked.SessionID)
+	if r == nil {
 		return
 	}
 	if d, ok := r.hs.(harness.ReasonDropper); !ok || !d.DropsReasons() {

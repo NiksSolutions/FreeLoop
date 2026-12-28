@@ -69,16 +69,39 @@ func openDB(dbPath string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	var check string
-	if err := db.QueryRow(`PRAGMA quick_check(1)`).Scan(&check); err != nil {
-		db.Close()
+	// Table by table: a check of the whole database also reads every text again to compare
+	// the search index with it, which takes seconds. checkSearch does that later.
+	var damage string
+	err = db.QueryRow(`SELECT t.name || ': ' || substr(c.quick_check, 1, 200)
+		FROM (SELECT name FROM sqlite_schema WHERE type = 'table' AND rootpage > 0 UNION ALL SELECT 'sqlite_schema') t, pragma_quick_check(t.name) c
+		WHERE c.quick_check != 'ok' LIMIT 1`).Scan(&damage)
+	if errors.Is(err, sql.ErrNoRows) {
+		return db, nil
+	}
+	db.Close()
+	if err != nil {
 		return nil, fmt.Errorf("store: check db: %w", err)
 	}
-	if check != "ok" {
-		db.Close()
-		return nil, fmt.Errorf("store: integrity check failed: %s", check)
+	return nil, fmt.Errorf("store: integrity check failed: %s", damage)
+}
+
+// checkSearch builds the search index again if it does not match its texts. It asks on a
+// connection of its own: one that used the index before another wrote to it takes a sound
+// index for a damaged one.
+func (s *Store) checkSearch(ctx context.Context) {
+	db, err := sql.Open("sqlite", "file:"+uriPath(filepath.Join(s.dir, "freeloop.db"))+"?mode=ro")
+	if err != nil {
+		return
 	}
-	return db, nil
+	defer db.Close()
+	var check string
+	if err := db.QueryRowContext(ctx, `PRAGMA quick_check(search)`).Scan(&check); err != nil || check == "ok" {
+		return
+	}
+	log.Printf("store: the search index was damaged (%s); building it again", check)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO search(search) VALUES('rebuild')`); err != nil {
+		log.Printf("store: build the search index: %v", err)
+	}
 }
 
 // uriPath writes a file's path for an SQLite URI, in which % starts an escape, ?
@@ -187,19 +210,6 @@ func (s *Store) writeMeta(ses session.Session) {
 	if err := os.Rename(tmp, path); err != nil {
 		log.Printf("store: record session %s: %v", ses.ID, err)
 		os.Remove(tmp)
-	}
-}
-
-// backfillMeta records the settings of sessions from before meta.json.
-func (s *Store) backfillMeta(ctx context.Context) {
-	list, err := s.ListSessions(ctx)
-	if err != nil {
-		return
-	}
-	for _, ses := range list {
-		if _, err := os.Stat(filepath.Join(s.sessionDir(ses.ID), metaName)); errors.Is(err, os.ErrNotExist) {
-			s.writeMeta(ses)
-		}
 	}
 }
 

@@ -304,13 +304,13 @@ func TestWorktreeCopyStaysInside(t *testing.T) {
 	os.WriteFile(filepath.Join(src, "dir", "own.txt"), []byte("mine"), 0o600)
 	a, _ := e.localEnv(src, nil)
 	b, _ := e.localEnv(dst, nil)
-	if _, err := copyTree(a, b, ".env", 0); err != errMissing {
+	if _, err := copyTree(a, b, ".env"); err != errMissing {
 		t.Errorf("a link out of the project: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dst, ".env")); err == nil {
 		t.Error("the link's target was copied")
 	}
-	n, err := copyTree(a, b, "dir", 0)
+	n, err := copyTree(a, b, "dir")
 	if err != nil || n != 1 {
 		t.Errorf("copied %d files, %v", n, err)
 	}

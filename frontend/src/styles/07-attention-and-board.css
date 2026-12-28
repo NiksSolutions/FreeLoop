@@ -352,15 +352,12 @@ button.issue-title:hover {
 }
 
 .board-lane-title {
-  font-size: calc(13rem / 14);
-  overflow-wrap: anywhere;
-}
-
-.board-lane-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px 6px;
+  font-size: calc(13rem / 14);
+  overflow-wrap: anywhere;
 }
 
 /* A row folds away under its header: the chevron points down while it is open. */
@@ -727,7 +724,7 @@ button.issue-title:hover {
   margin: 0 12px 6px;
   padding: 8px 12px;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--warning, var(--accent));
+  border-left: 3px solid var(--warn);
   border-radius: var(--r-md);
   background: var(--surface);
 }

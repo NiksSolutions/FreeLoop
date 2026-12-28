@@ -8,6 +8,8 @@ import { t } from "./i18n.ts";
 import { NodeInstalled, NodeOffer, useNode } from "./NodeInstall.tsx";
 import AgentPicker from "./AgentPicker.tsx";
 import type { Source } from "./source.ts";
+import { Options } from "./Options.tsx";
+import { SaveRow } from "./SaveRow.tsx";
 
 interface Props {
   providers: ProviderInfo[];
@@ -169,11 +171,7 @@ export default function Providers({ providers, onChanged, onError, agents, defau
           <label>
             {t("providers.kind")}
             <select value={form.preset} onChange={(e) => choosePreset(e.target.value)} disabled={!!form.id}>
-              {presets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.local ? t("providers.localPreset", { name: p.name }) : p.name}
-                </option>
-              ))}
+              <Options of={presets} label={(p) => p.local ? t("providers.localPreset", { name: p.name }) : p.name} />
             </select>
           </label>
           {preset?.note && <p className="muted">{preset.note}</p>}
@@ -206,14 +204,7 @@ export default function Providers({ providers, onChanged, onError, agents, defau
             {t("providers.defaultModelLabel")} <span className="muted">{t("providers.optional")}</span>
             <input value={form.defaultModel} onChange={set("defaultModel")} placeholder={preset?.local ? t("providers.pickWhenStarting") : ""} />
           </label>
-          <div className="row">
-            <button type="submit" className="primary" disabled={busy}>
-              {t("common.save")}
-            </button>
-            <button type="button" onClick={() => setForm(null)}>
-              {t("common.cancel")}
-            </button>
-          </div>
+          <SaveRow busy={busy} onCancel={() => setForm(null)} />
         </form>
       )}
     </section>

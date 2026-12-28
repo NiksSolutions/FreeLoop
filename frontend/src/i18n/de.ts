@@ -55,7 +55,6 @@ export const de = translationOf<typeof en>()({
   "settings.nav.waiting": { one: ", {count} wartet", other: ", {count} warten" },
 
   "settings.save.waiting": { one: "{names} wartet aufs Speichern.", other: "{names} warten aufs Speichern." },
-  "settings.save.nothing": "Nichts",
   "settings.save.auto": "Änderungen werden von selbst gespeichert.",
 
   "settings.appearance.title": "Farbmodus und Textgröße",
@@ -1220,7 +1219,6 @@ export const de = translationOf<typeof en>()({
   "panel.rule.allow": "erlauben",
   "panel.rule.deny": "verbieten",
   "panel.rules.listed.session": "diese Sitzung",
-  "panel.rules.listed.global": "alle Sitzungen",
   "panel.rules.pending": "wartet auf Freigabe in den Einstellungen",
   "panel.rules.remove": "Regel {rule} entfernen",
   "panel.rules.effect": "Wirkung",
@@ -1734,7 +1732,6 @@ export const de = translationOf<typeof en>()({
   "usagePage.col.shareOfCost": "Anteil an den Kosten",
   "usagePage.showOnly": "Nur dies zeigen, auf jedem Tab",
   "usagePage.topSessions": "Sitzungen mit der höchsten Nutzung",
-  "usagePage.unknownProvider": "Unbekannter Anbieter",
   "usagePage.deletedSessions": "Gelöschte Sitzungen",
 
   "chart.noUse": "Keine Nutzung",
@@ -2143,14 +2140,12 @@ export const de = translationOf<typeof en>()({
   "sendBack.hint": "Das kommt in die Datei des Issues, das damit wieder offen ist, und der Lauf lässt es noch einmal von einem Agenten erledigen.",
   "sendBack.send": "Zurückgeben",
   "board.noBacklogs": "Noch kein Projekt hat ein Backlog.",
-  "board.backlog": "Backlog",
   "board.backlogOf": "Backlog von {project}",
   "board.backlogCounts": "{open} offen, {ready} AFK-bereit",
   "board.notCommitted": "nicht committet",
   "board.afkStep": "AFK-Lauf: {step}",
   "board.openSession": "Zugehörige Sitzung öffnen",
   "board.openMerge": "Merge öffnen",
-  "board.noIssues": "Noch keine Issues",
   "board.archiveTitle":
     "Entfernt erledigte Issues und PRDs, deren Issues alle erledigt sind, in einem eigenen Commit aus dem Projekt. Die Git-Historie behält sie.",
   "board.archive": "Erledigte archivieren ({count})",
@@ -2163,14 +2158,10 @@ export const de = translationOf<typeof en>()({
   "board.since.yesterday": "gestern",
   "board.since.days": "vor {days} Tagen",
 
-  "backlog.state.ready": "Bereit",
-  "backlog.state.blocked": "Blockiert",
-  "backlog.state.done": "Erledigt",
   "backlog.type.afk": "AFK",
   "backlog.type.human": "Mensch",
   "backlog.cycle": "wartet über andere auf sich selbst",
   "backlog.after": "nach {issues}",
-  "backlog.then": "dann {issues}",
   "backlog.unreadable": "nicht lesbar: {problem}",
 
   "attention.requests": { one: "{count} Anfrage wartet in {sessions}", other: "{count} Anfragen warten in {sessions}" },

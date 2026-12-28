@@ -1,18 +1,14 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // PresetsDir holds ACP agent presets (HRN-005, HRN-006): one YAML file per
@@ -516,42 +512,25 @@ func (p HarnessPreset) Validate() error {
 // on top, sorted by ID.
 func LoadPresets(dir string) ([]HarnessPreset, []Issue) {
 	out := BuiltinPresets()
-	var issues []Issue
 	pdir := filepath.Join(dir, PresetsDir)
-	entries, err := os.ReadDir(pdir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		issues = append(issues, Issue{File: pdir, Message: err.Error()})
-	}
-	for _, de := range entries {
-		id, ok := strings.CutSuffix(de.Name(), ".yaml")
-		if !ok || de.IsDir() {
-			continue
-		}
-		path := filepath.Join(pdir, de.Name())
-		b, err := os.ReadFile(path)
-		if err != nil {
-			issues = append(issues, Issue{File: path, Message: err.Error()})
-			continue
-		}
+	issues, err := eachYAML(pdir, func(id string, b []byte) *Issue {
 		var p HarnessPreset
-		dec := yaml.NewDecoder(bytes.NewReader(b))
-		dec.KnownFields(true)
-		if err := dec.Decode(&p); err != nil && !errors.Is(err, io.EOF) {
-			issues = append(issues, Issue{File: path, Line: yamlErrorLine(err), Message: err.Error()})
-			continue
+		if err := strictDecode(b, &p); err != nil {
+			return &Issue{Line: yamlErrorLine(err), Message: err.Error()}
 		}
 		p.ID = id
 		if err := p.Validate(); err != nil {
-			is := Issue{File: path, Message: err.Error()}
-			var fe fieldError
-			if errors.As(err, &fe) {
+			is := Issue{Message: err.Error()}
+			if fe, ok := errors.AsType[fieldError](err); ok {
 				is.Field, is.Message, is.Line = fe.field, fe.msg, fieldLine(b, fe.field)
 			}
-			issues = append(issues, is)
-			continue
+			return &is
 		}
-		out = slices.DeleteFunc(out, func(x HarnessPreset) bool { return x.ID == id })
-		out = append(out, p)
+		out = append(slices.DeleteFunc(out, func(x HarnessPreset) bool { return x.ID == id }), p)
+		return nil
+	})
+	if err != nil {
+		issues = []Issue{{File: pdir, Message: err.Error()}}
 	}
 	slices.SortFunc(out, func(a, b HarnessPreset) int { return strings.Compare(a.ID, b.ID) })
 	return out, issues
@@ -579,14 +558,7 @@ func SavePreset(dir string, p HarnessPreset) error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	b, err := yaml.Marshal(p)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Join(dir, PresetsDir), 0o700); err != nil {
-		return fmt.Errorf("config: %w", err)
-	}
-	return writeAtomic(filepath.Join(dir, PresetsDir, p.ID+".yaml"), b)
+	return saveYAML(filepath.Join(dir, PresetsDir), p.ID, p)
 }
 
 // DirFingerprint describes the files below dir by path, size and

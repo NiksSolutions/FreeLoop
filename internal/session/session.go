@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"encoding/binary"
-	"strings"
 	"time"
 )
 
@@ -133,7 +132,7 @@ func newID(prefix string, now time.Time) string {
 	var b [16]byte
 	binary.BigEndian.PutUint64(b[:8], uint64(now.UnixMilli())<<16)
 	rand.Read(b[6:])
-	return prefix + strings.ToLower(idEncoding.EncodeToString(b[:]))
+	return prefix + idEncoding.EncodeToString(b[:])
 }
 
 // WorkRoot is where the session's agent works: its worktree, or the

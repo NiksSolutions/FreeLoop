@@ -39,11 +39,8 @@ type FS interface {
 
 // Skill is one skill's frontmatter and where it was found.
 type Skill struct {
-	Name          string            `json:"name"`
-	Description   string            `json:"description"`
-	License       string            `json:"license,omitempty"`
-	Compatibility string            `json:"compatibility,omitempty"`
-	Metadata      map[string]string `json:"metadata,omitempty"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
 	// AllowedTools is experimental in the spec and only shown, never
 	// treated as permission; an external agent does not get it (WithoutGrants).
 	AllowedTools []string `json:"allowedTools,omitempty"`
@@ -86,12 +83,12 @@ func Split(b []byte) (front, body []byte, err error) {
 		return nil, nil, errors.New("SKILL.md must start with YAML frontmatter between --- lines")
 	}
 	rest := s[4:]
-	end := strings.Index(rest, "\n---")
-	if end < 0 {
+	before, after, ok := strings.Cut(rest, "\n---")
+	if !ok {
 		return nil, nil, errors.New("the frontmatter is not closed with ---")
 	}
-	body = []byte(strings.TrimLeft(strings.TrimPrefix(rest[end+4:], "\n"), "\n"))
-	return []byte(rest[:end]), body, nil
+	body = []byte(strings.TrimLeft(strings.TrimPrefix(after, "\n"), "\n"))
+	return []byte(before), body, nil
 }
 
 // WithoutGrants returns a SKILL.md for an agent that reads it by itself, without what would
@@ -144,14 +141,10 @@ func grants(field string) bool {
 	return false
 }
 
-// Parse reads the skill in dir. Fields beyond the spec, which other tools
-// add, are ignored so their skills load unchanged; a missing name is the
+// Parse reads b, the SKILL.md of the skill in dir. Fields beyond the spec, which other
+// tools add, are ignored so their skills load unchanged; a missing name is the
 // folder's.
-func Parse(fs FS, dir, source, abs string) (Skill, error) {
-	b, err := fs.ReadFile(path.Join(dir, FileName))
-	if err != nil {
-		return Skill{}, err
-	}
+func Parse(b []byte, dir, source, abs string) (Skill, error) {
 	front, body, err := Split(b)
 	if err != nil {
 		return Skill{}, err
@@ -163,7 +156,7 @@ func Parse(fs FS, dir, source, abs string) (Skill, error) {
 	folder := path.Base(dir)
 	s := Skill{
 		Name: strings.TrimSpace(fm.Name), Description: strings.TrimSpace(fm.Description),
-		License: fm.License, Compatibility: fm.Compatibility, Source: source, Dir: dir, Path: abs,
+		Source: source, Dir: dir, Path: abs,
 		Lines: bytes.Count(body, []byte("\n")) + 1,
 	}
 	if s.Name == "" {
@@ -178,14 +171,8 @@ func Parse(fs FS, dir, source, abs string) (Skill, error) {
 		return s, errors.New("description is required")
 	case len(s.Description) > 1024:
 		return s, fmt.Errorf("description is %d characters; at most 1024", len(s.Description))
-	case len(s.Compatibility) > 500:
-		return s, fmt.Errorf("compatibility is %d characters; at most 500", len(s.Compatibility))
-	}
-	if len(fm.Metadata) > 0 {
-		s.Metadata = map[string]string{}
-		for k, v := range fm.Metadata {
-			s.Metadata[k] = fmt.Sprint(v)
-		}
+	case len(fm.Compatibility) > 500:
+		return s, fmt.Errorf("compatibility is %d characters; at most 500", len(fm.Compatibility))
 	}
 	s.AllowedTools = allowedTools(fm.AllowedTools)
 	return s, nil
@@ -220,12 +207,13 @@ func Discover(fs FS, base, source, root string) ([]Skill, []Issue) {
 			continue
 		}
 		dir := path.Join(base, e.Name)
-		if _, err := fs.ReadFile(path.Join(dir, FileName)); err != nil {
+		b, err := fs.ReadFile(path.Join(dir, FileName))
+		if err != nil {
 			continue // not a skill
 		}
 		// root is a path on this machine, in its spelling (C:\... on Windows); dir
 		// is the file system's, always with slashes.
-		s, err := Parse(fs, dir, source, filepath.Join(root, e.Name))
+		s, err := Parse(b, dir, source, filepath.Join(root, e.Name))
 		if err != nil {
 			issues = append(issues, Issue{Path: filepath.Join(root, e.Name, FileName), Message: err.Error()})
 			continue

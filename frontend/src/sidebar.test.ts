@@ -77,13 +77,13 @@ test("the digit keys open the same sessions while sessions stream, and follow a 
   };
   // Grouped by project: One (a, b, d), then Two (c).
   assert.deepEqual(opens(), ["a", "b", "d", "c"]);
-  for (let i = 1; i <= 30; i++) list = foldSessions(list, [ev(i, "agent_message_chunk", "d"), ev(i, "tool_call", "c"), ev(i, "usage_update", "b")]).sessions;
+  for (let i = 1; i <= 30; i++) list = foldSessions(list, [ev(i, "agent_message_chunk", "d"), ev(i, "tool_call", "c"), ev(i, "usage_update", "b")]);
   assert.deepEqual(opens(), ["a", "b", "d", "c"]);
   // c's turn ends: its project comes first, and ⌘1 opens it.
-  list = foldSessions(list, [ev(31, "turn_ended", "c", { stopReason: "end_turn" })]).sessions;
+  list = foldSessions(list, [ev(31, "turn_ended", "c", { stopReason: "end_turn" })]);
   assert.deepEqual(opens(), ["c", "a", "b", "d"]);
   // d asks for a permission: it leads its project.
-  list = foldSessions(list, [ev(31, "permission_requested", "d", { requestId: "r" })]).sessions;
+  list = foldSessions(list, [ev(31, "permission_requested", "d", { requestId: "r" })]);
   assert.deepEqual(opens(), ["d", "a", "b", "c"]);
   // By date, the same order within the day.
   const byDate = sidebarView(list, choices({ groupBy: "date" }));
@@ -103,7 +103,7 @@ for (const groupBy of ["project", "date"] as const) {
     });
     const c = choices({ projects, groupBy, collapsed: ["p3", "p7"] });
     const frame = (seq: number) => {
-      list = foldSessions(list, Array.from({ length: 50 }, (_, i) => ev(seq * 50 + i, "agent_message_chunk", "s2998"))).sessions;
+      list = foldSessions(list, Array.from({ length: 50 }, (_, i) => ev(seq * 50 + i, "agent_message_chunk", "s2998")));
       const view = sidebarView(list, c);
       // What each row asks while it is drawn.
       for (const g of view.groups) {

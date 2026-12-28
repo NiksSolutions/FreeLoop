@@ -169,11 +169,12 @@ func (e *Engine) modelUnavailable(row config.ModelChoice) string {
 	if !row.Fixed() || row.Provider == "" {
 		return ""
 	}
-	i := slices.IndexFunc(e.ListProviders(), func(p ProviderInfo) bool { return p.ID == row.Provider })
+	list := e.ListProviders()
+	i := slices.IndexFunc(list, func(p ProviderInfo) bool { return p.ID == row.Provider })
 	if i < 0 {
 		return fmt.Sprintf("%s on %s: the provider is gone", row.Model, row.Provider)
 	}
-	p := e.ListProviders()[i]
+	p := list[i]
 	if !canCallUnasked(p) {
 		return fmt.Sprintf("%s on %s: the provider has no key", row.Model, p.Name)
 	}

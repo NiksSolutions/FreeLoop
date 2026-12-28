@@ -5,7 +5,6 @@ import { formatCost } from "./cost.ts";
 import {
   bucketsOf,
   filterRecent,
-  formatTokens,
   groupedChart,
   NO_RECENT_FILTERS,
   recentChart,
@@ -25,6 +24,8 @@ import { useDismiss } from "./useDismiss.ts";
 import { Tile } from "./UsageInsights.tsx";
 import { locale, t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { Options } from "./Options.tsx";
+import { compact as formatTokens } from "./analytics.ts";
 
 // LiveUsage is the last 12 or 24 hours of usage (GUI-023), on the usage page and
 // in a pane of its own beside sessions. It follows model calls as they finish, and
@@ -84,7 +85,7 @@ export default function LiveUsage({
         .then((r) => {
           if (ask !== latest.current) return;
           setRows((r.rows ?? []) as RecentRow[]);
-          setStarts((r.buckets ?? []).map((b) => b.start));
+          setStarts(r.starts ?? []);
           setStep(r.stepMinutes);
         })
         .catch(failed);
@@ -156,11 +157,7 @@ export default function LiveUsage({
     <label className="row">
       {t("sidebar.groupBy")}
       <select value={group} onChange={(e) => setGroup(e.target.value as RecentGroup)}>
-        {GROUPS.map((g) => (
-          <option key={g.id} value={g.id}>
-            {t(g.label)}
-          </option>
-        ))}
+        <Options of={GROUPS} label={(g) => t(g.label)} />
       </select>
     </label>
   );

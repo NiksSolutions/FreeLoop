@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { chord, primaryKey } from "./platform.ts";
 import { ask } from "./ask.ts";
 import { EngineService, type ChangedFile, type Changes, type FileDiff, type Session } from "./api.ts";
@@ -30,6 +30,8 @@ interface Props {
   // Puts the review into the composer (GUI-019).
   onReview: (text: string) => void;
   onError: (err: unknown) => void;
+  // The language, so that its change draws the tab again.
+  locale: string;
 }
 
 // Review comments wait here per session until sent, so they outlive
@@ -45,7 +47,7 @@ const STATUS_TITLE: Record<string, PlainKey> = {
   untracked: "diff.status.untracked",
 };
 
-export default function DiffPanel({ session, gitKey, agentEdits, onReview, onError }: Props) {
+export default memo(function DiffPanel({ session, gitKey, agentEdits, onReview, onError }: Props) {
   const [changes, setChanges] = useState<Changes | null>(null);
   const [comments, setCommentsState] = useState<ReviewComment[]>(() => pendingReviews.get(session.id) ?? []);
   useEffect(() => setCommentsState(pendingReviews.get(session.id) ?? []), [session.id]);
@@ -95,9 +97,9 @@ export default function DiffPanel({ session, gitKey, agentEdits, onReview, onErr
   // The panel's actions in the palette (GUI-014), while the tab is open.
   const messageBox = useRef<HTMLTextAreaElement>(null);
   const ready = !!changes?.repo && !changes.blocked;
-  const live = ready ? (changes.files ?? []) : [];
-  const liveStaged = live.filter((f) => f.staged);
-  const liveUncommitted = live.filter((f) => f.staged || f.unstaged);
+  const files = changes?.files ?? [];
+  const staged = files.filter((f) => f.staged);
+  const uncommitted = files.filter((f) => f.staged || f.unstaged);
   // The palette's group, by its name in palette.ts; not text.
   const item = (id: string, title: string, run: () => void, extra: Partial<PaletteItem> = {}): PaletteItem => ({
     id: `diff:${session.id}:${id}`,
@@ -106,19 +108,19 @@ export default function DiffPanel({ session, gitKey, agentEdits, onReview, onErr
     run,
     ...extra,
   });
-  usePaletteActions(
+  usePaletteActions(() =>
     ready
       ? [
           item("refresh", t("diff.palette.refresh"), load),
-          ...(liveUncommitted.some((f) => f.unstaged) ? [item("stage", t("diff.palette.stageAll"), () => act(EngineService.StageFiles(session.id, liveUncommitted.map((f) => f.path), true)))] : []),
-          ...(liveStaged.length ? [item("unstage", t("diff.palette.unstageAll"), () => act(EngineService.StageFiles(session.id, liveStaged.map((f) => f.path), false)))] : []),
-          ...(liveStaged.length
-            ? [item("commit", t("diff.palette.commit", { count: liveStaged.length }), () => messageBox.current?.focus(), { detail: t("diff.palette.commitDetail") })]
+          ...(uncommitted.some((f) => f.unstaged) ? [item("stage", t("diff.palette.stageAll"), () => act(EngineService.StageFiles(session.id, uncommitted.map((f) => f.path), true)))] : []),
+          ...(staged.length ? [item("unstage", t("diff.palette.unstageAll"), () => act(EngineService.StageFiles(session.id, staged.map((f) => f.path), false)))] : []),
+          ...(staged.length
+            ? [item("commit", t("diff.palette.commit", { count: staged.length }), () => messageBox.current?.focus(), { detail: t("diff.palette.commitDetail") })]
             : []),
-          ...(liveUncommitted.length ? [item("suggest", t("diff.palette.suggest"), () => suggest(), { detail: t("diff.palette.usesTokens") })] : []),
+          ...(uncommitted.length ? [item("suggest", t("diff.palette.suggest"), () => suggest(), { detail: t("diff.palette.usesTokens") })] : []),
           ...(session.worktree ? [item("merge", t("diff.palette.merge"), () => setMerging(true), { keywords: "worktree branch" })] : []),
           ...(comments.length ? [item("review", t("diff.palette.review", { count: comments.length }), sendReview, { keywords: "comments feedback" })] : []),
-          ...live.flatMap((f) => [
+          ...files.flatMap((f) => [
             item(`open:${f.path}`, t("diff.palette.show", { path: f.path }), () => setOpen(f.path), { keywords: "file" }),
             ...(f.unstaged ? [item(`stage:${f.path}`, t("diff.stageFile", { path: f.path }), () => act(EngineService.StageFiles(session.id, [f.path], true)))] : []),
             ...(f.staged ? [item(`unstage:${f.path}`, t("diff.palette.unstage", { path: f.path }), () => act(EngineService.StageFiles(session.id, [f.path], false)))] : []),
@@ -138,9 +140,6 @@ export default function DiffPanel({ session, gitKey, agentEdits, onReview, onErr
   if (!changes.repo) return <p className="muted">{t("diff.notRepo")}</p>;
   if (changes.blocked) return <p className="banner warn">{changes.blocked}</p>;
 
-  const files = changes.files ?? [];
-  const staged = files.filter((f) => f.staged);
-  const uncommitted = files.filter((f) => f.staged || f.unstaged);
   const edited = new Map(agentEdits.map((c) => [relative(c.path, session.projectRoot), c]));
 
   const commit = () =>
@@ -286,7 +285,7 @@ export default function DiffPanel({ session, gitKey, agentEdits, onReview, onErr
       <PullRequest session={session} gitKey={gitKey} onMessage={onReview} onError={onError} />
     </div>
   );
-}
+});
 
 interface RowProps {
   file: ChangedFile;
@@ -325,7 +324,7 @@ function FileRow({ file, sessionId, open, version, edit, busy, onToggle, onStage
     latest(EngineService.FileDiff(sessionId, file.path), setDiff).catch(failed);
   }, [open, version, sessionId, file.path, latest]);
 
-  const rows = diff ? parseDiff(diff.diff) : [];
+  const rows = useMemo(() => (diff ? parseDiff(diff.diff) : []), [diff]);
   const stats = diffStats(rows);
   // Each comment at its line in the current diff; one whose line changed
   // since is listed above the diff.

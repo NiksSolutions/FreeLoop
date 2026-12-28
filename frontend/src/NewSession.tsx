@@ -33,6 +33,7 @@ import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { NodeOffer, useNode } from "./NodeInstall.tsx";
 import { GitOffer } from "./GitInstall.tsx";
+import { Options } from "./Options.tsx";
 
 interface Props {
   providers: ProviderInfo[];
@@ -501,11 +502,7 @@ export default function NewSession({ providers, projects, environments, profiles
           <select value={profileId} onChange={(e) => pickProfile(e.target.value)}>
             {profileGroups(harnesses, profiles, projectProfiles).map(({ harness: h, fromProject, profiles: list }) => (
               <optgroup key={h.id + fromProject} label={fromProject ? t("newSession.profile.fromProject", { harness: h.name }) : h.name}>
-                {list.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {project && project.defaultProfileId === p.id ? t("newSession.profile.projectDefault", { name: p.name }) : p.name}
-                  </option>
-                ))}
+                <Options of={list} label={(p) => project && project.defaultProfileId === p.id ? t("newSession.profile.projectDefault", { name: p.name }) : p.name} />
               </optgroup>
             ))}
           </select>
@@ -556,11 +553,7 @@ export default function NewSession({ providers, projects, environments, profiles
         <label>
           {t("settings.defaults.provider")}
           <select value={providerId} onChange={(e) => pickProvider(e.target.value)}>
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+            <Options of={providers} />
           </select>
         </label>
         <label>
@@ -691,11 +684,7 @@ export default function NewSession({ providers, projects, environments, profiles
                 ? t("newSession.modeWaits", { mode: modeName("ask") })
                 : t(profile?.mode ? "newSession.modeFromProfile" : "newSession.modeFromEnvironment", { mode: modeName(profile?.mode || env?.defaultMode || "ask") })}
             </option>
-            {STARTING_MODES.map((m) => (
-              <option key={m.id} value={m.id}>
-                {modeName(m.id)}
-              </option>
-            ))}
+            <Options of={STARTING_MODES} label={(m) => modeName(m.id)} />
           </select>
         </label>
         {/* What most sessions leave as it is folds away, its line saying what the
@@ -757,11 +746,7 @@ export default function NewSession({ providers, projects, environments, profiles
                 <select value={workflow} onChange={(e) => setWorkflow(e.target.value)}>
                   <option value="">{inheritedLabel(profile?.workflow, defaults?.workflow, workflows)}</option>
                   <option value={OPTIMIZER_OFF}>{t("newSession.off")}</option>
-                  {workflows.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.reason ? t("newSession.notApproved", { name: w.name }) : w.name}
-                    </option>
-                  ))}
+                  <Options of={workflows} label={(w) => w.reason ? t("newSession.notApproved", { name: w.name }) : w.name} />
                 </select>
                 <span className="muted">{t("newSession.workflowTip")}</span>
               </label>

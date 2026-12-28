@@ -130,22 +130,6 @@ export function scrollMotion(): ScrollBehavior {
   return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
-// Colour contrast, as WCAG 2 defines it, for the theme's tokens.
-function luminance(hex: string): number {
-  let h = hex.replace("#", "");
-  if (h.length === 3) h = [...h].map((c) => c + c).join("");
-  const [r, g, b] = [0, 2, 4].map((i) => {
-    const v = parseInt(h.slice(i, i + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-export function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
-
 // quietCommand drops a leading `cd` into a folder the session already works in,
 // which agents repeat on every command and which hides what the command does.
 // Only for a finished call's one-line title: its card shows the whole input.

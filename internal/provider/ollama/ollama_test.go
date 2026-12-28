@@ -115,7 +115,7 @@ func TestChatWithToolCallsAndThinking(t *testing.T) {
 			done = ev
 		}
 	}
-	if got := strings.Join(types, ","); got != "thinking_delta,text_delta,tool_call_start,tool_call_start,done" {
+	if got := strings.Join(types, ","); got != "thinking_delta,text_delta,done" {
 		t.Errorf("events = %s", got)
 	}
 	calls := done.Message.ToolCalls()

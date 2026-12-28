@@ -87,7 +87,7 @@ func TestTheEnvironmentRefusesAProtectedFileThroughTheDataVolume(t *testing.T) {
 	}
 	p := NewPolicy(home, filepath.Join(home, "data"))
 	// The project itself is opened through the volume's name.
-	env, err := environment.NewLocal(environment.LocalOptions{ID: "t", Root: "/System/Volumes/Data" + project, Guard: p.Guard(project)})
+	env, err := environment.NewLocal(environment.LocalOptions{Root: "/System/Volumes/Data" + project, Guard: p.Guard(project)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heldSessions, ingestHeld, letGo, LET_GO_MS } from "./heldTranscripts.ts";
+import { heldSessions, ingestHeld, letGo, LET_GO_MS, Transcripts } from "./heldTranscripts.ts";
 import { emptyTranscript, type Transcript, type TranscriptEvent } from "./transcript.ts";
 
 const ev = (sid: string, seq: number): TranscriptEvent => ({ sid, seq, ts: "2026-01-01T00:00:00Z", type: "agent_message_chunk", data: {} }) as TranscriptEvent;
@@ -48,6 +48,19 @@ test("nothing held, nothing changed: the same object comes back", () => {
   const trs = { a: tr(2) };
   const { transcripts } = ingestHeld(trs, new Set(["a"]), new Map([["b", [ev("b", 1)]]]));
   assert.equal(transcripts, trs);
+});
+
+test("the views following the transcripts hear of a change, and of nothing else", () => {
+  const held = new Transcripts();
+  let heard = 0;
+  const stop = held.subscribe(() => heard++);
+  held.set({ a: tr(1) });
+  held.set(held.all);
+  assert.equal(heard, 1);
+  assert.equal(held.all.a.length, 1);
+  stop();
+  held.set({});
+  assert.equal(heard, 1);
 });
 
 test("a session no pane shows is let go after a while, and one shown again is kept", () => {

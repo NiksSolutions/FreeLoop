@@ -86,17 +86,16 @@ test("bySession keeps each session's order", () => {
 
 const session = (id: string): Session => ({ id, title: id, lastSeq: 0, status: "idle", updatedAt: "" }) as unknown as Session;
 
-test("foldSessions applies changes in place and names unknown ones without side effects", () => {
+test("foldSessions applies changes in place, passes over unknown sessions and has no side effects", () => {
   const list = [session("a"), session("b"), session("c")];
   const r = foldSessions(list, [ev(1, "session_status", "c", { status: "running" }), ev(1, "x", "zzz"), ev(2, "session_info_update", "b", { title: "B!" }), ev(2, "x", "zzz")]);
   assert.deepEqual(
-    r.sessions.map((s) => s.id),
+    r.map((s) => s.id),
     ["a", "b", "c"],
   );
-  assert.equal(r.sessions[2].status, "running");
-  assert.equal(r.sessions[1].title, "B!");
-  assert.equal(r.sessions[1].lastSeq, 2);
-  assert.deepEqual(r.unknown, ["zzz"]);
+  assert.equal(r[2].status, "running");
+  assert.equal(r[1].title, "B!");
+  assert.equal(r[1].lastSeq, 2);
   assert.equal(list[2].status, "idle");
   assert.equal(list[1].title, "b");
 });
@@ -119,9 +118,9 @@ const streaming = (sid: string, from: number) => [
 test("a session's added folders follow its folders_changed events", () => {
   const list = [session("a")];
   let r = foldSessions(list, [ev(1, "folders_changed", "a", { folders: ["/code/lib", "/code/Shared Stuff"] })]);
-  assert.deepEqual(r.sessions[0].folders, ["/code/lib", "/code/Shared Stuff"]);
-  r = foldSessions(r.sessions, [ev(2, "folders_changed", "a", { folders: [] })]);
-  assert.deepEqual(r.sessions[0].folders, []);
+  assert.deepEqual(r[0].folders, ["/code/lib", "/code/Shared Stuff"]);
+  r = foldSessions(r, [ev(2, "folders_changed", "a", { folders: [] })]);
+  assert.deepEqual(r[0].folders, []);
 });
 
 test("two sessions streaming at once keep their places", () => {
@@ -131,14 +130,14 @@ test("two sessions streaming at once keep their places", () => {
   const batch = c.flatMap((e, i) => [e, d[i]]);
   const r = foldSessions(list, batch);
   assert.deepEqual(
-    r.sessions.map((s) => s.id),
+    r.map((s) => s.id),
     ["a", "b", "c", "d"],
   );
-  assert.equal(r.sessions[2].lastSeq, 10);
-  assert.equal(r.sessions[3].branch, "main");
+  assert.equal(r[2].lastSeq, 10);
+  assert.equal(r[3].branch, "main");
   // Batch after batch, as the frames come.
   let sessions: Session[] = list;
-  for (let i = 0; i < 20; i++) sessions = foldSessions(sessions, [...streaming("d", 10 * i + 1), ...streaming("c", 10 * i + 1)]).sessions;
+  for (let i = 0; i < 20; i++) sessions = foldSessions(sessions, [...streaming("d", 10 * i + 1), ...streaming("c", 10 * i + 1)]);
   assert.deepEqual(
     sessions.map((s) => s.id),
     ["a", "b", "c", "d"],
@@ -161,7 +160,7 @@ test("a prompt, a turn's end, a permission request or question and a wait for a 
     assert.equal(moves(e), true, e.type);
     const r = foldSessions([session("a"), session("b"), session("c")], [e]);
     assert.deepEqual(
-      r.sessions.map((s) => s.id),
+      r.map((s) => s.id),
       ["c", "a", "b"],
       e.type,
     );
@@ -177,13 +176,13 @@ test("the session moved last comes first, and what streams after its move does n
   const list = [session("a"), session("b"), session("c"), session("d")];
   const r = foldSessions(list, [ev(1, "turn_started", "c"), ...streaming("a", 1), ev(1, "turn_ended", "b", { stopReason: "end_turn" }), ...streaming("c", 2)]);
   assert.deepEqual(
-    r.sessions.map((s) => s.id),
+    r.map((s) => s.id),
     ["b", "c", "a", "d"],
   );
   // c streams on, a starts a turn: only a moves.
-  const next = foldSessions(r.sessions, [...streaming("c", 20), ev(20, "turn_started", "a"), ...streaming("c", 30)]);
+  const next = foldSessions(r, [...streaming("c", 20), ev(20, "turn_started", "a"), ...streaming("c", 30)]);
   assert.deepEqual(
-    next.sessions.map((s) => s.id),
+    next.map((s) => s.id),
     ["a", "b", "c", "d"],
   );
 });
@@ -196,12 +195,26 @@ function countingList(n: number) {
   return { list, reads };
 }
 
+// NFR-PERF-001: a list that is the same object draws nothing again.
+test("a batch of streamed chunks leaves the list as it is but once a second", () => {
+  const chunk = (seq: number, ms: number) => ({ ...ev(seq, "agent_message_chunk", "b"), ts: new Date(1_800_000_000_000 + ms).toISOString() });
+  const list = foldSessions([session("a"), session("b")], [chunk(1, 0)]);
+  assert.equal(list[1].lastSeq, 1);
+  assert.equal(foldSessions(list, [chunk(2, 16), chunk(3, 999)]), list);
+  const later = foldSessions(list, [chunk(4, 1000), chunk(5, 1016)]);
+  assert.equal(later[1].lastSeq, 4);
+  assert.equal(later[0], list[0]);
+  // Anything else counts at once, and an unknown session's events change nothing.
+  assert.equal(foldSessions(later, [{ ...chunk(6, 1020), type: "tool_call" }])[1].lastSeq, 6);
+  assert.equal(foldSessions(later, [ev(1, "turn_started", "zzz")]), later);
+});
+
 test("with 3,000 sessions and one streaming, a batch is folded in one pass over the list", () => {
   const { list, reads } = countingList(3000);
   // A frame's worth of tokens for the session listed last, the farthest from the front.
   const batch = Array.from({ length: 200 }, (_, i) => ev(i + 1, "agent_message_chunk", "s2999"));
   const r = foldSessions(list, batch);
-  assert.equal(r.sessions.at(-1)!.lastSeq, 200);
+  assert.equal(r.at(-1)!.lastSeq, 200);
   // A scan of the list per event read every session's ID 200 times: 600,000 reads.
   assert.ok(reads.n < 4 * list.length, `${reads.n} reads of 3,000 sessions`);
 });
@@ -212,7 +225,7 @@ test("the set of sessions stays the same object while a fold moves and changes t
   assert.deepEqual([...ids].sort(), ["a", "b", "c"]);
   let sessions: Session[] = list;
   for (let i = 0; i < 50; i++) {
-    sessions = foldSessions(sessions, [...streaming("b", 10 * i + 1), ev(10 * i + 1, "turn_ended", i % 2 ? "c" : "a")]).sessions;
+    sessions = foldSessions(sessions, [...streaming("b", 10 * i + 1), ev(10 * i + 1, "turn_ended", i % 2 ? "c" : "a")]);
     assert.equal(idsOf(sessions, ids), ids, "a batch alone");
   }
   // Pruning what deleted sessions left runs on a new set: one gone, one come, one gone and another come.
@@ -238,11 +251,11 @@ test("an agent's model option and an effort change reach the session list", () =
     { type: "select", id: "effort", name: "Effort", category: "thought_level", currentValue: "high", options: [] },
   ];
   const r = foldSessions([session("a")], [ev(1, "config_option_update", "a", { configOptions: options }), ev(2, "effort_changed", "a", { effort: "low" })]);
-  assert.equal(r.sessions[0].model, "agent-large");
-  assert.equal(r.sessions[0].effort, "low");
+  assert.equal(r[0].model, "agent-large");
+  assert.equal(r[0].effort, "low");
   // Options naming no model leave the model as it was.
   const kept = foldSessions([{ ...session("b"), model: "profile-model" }], [ev(1, "config_option_update", "b", { configOptions: [options[1]] })]);
-  assert.equal(kept.sessions[0].model, "profile-model");
+  assert.equal(kept[0].model, "profile-model");
 });
 
 test("a read session list keeps what the window learned after asking for it", () => {

@@ -43,8 +43,8 @@ func loadSchema(t *testing.T) schemaDoc {
 
 func TestSchemaTypesMatchGo(t *testing.T) {
 	s := loadSchema(t)
-	if got, want := s.Properties.Type.Enum, AllTypes(); !slices.Equal(got, want) {
-		t.Errorf("schema type enum = %v\nGo AllTypes()   = %v", got, want)
+	if got, want := s.Properties.Type.Enum, slices.Concat(ACPTypes, FreeloopTypes); !slices.Equal(got, want) {
+		t.Errorf("schema type enum = %v\nGo types         = %v", got, want)
 	}
 	if got := s.Properties.Type.ACPTypes; !slices.Equal(got, ACPTypes) {
 		t.Errorf("schema x-acp-types = %v\nGo ACPTypes        = %v", got, ACPTypes)

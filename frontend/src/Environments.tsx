@@ -4,6 +4,8 @@ import { ask } from "./ask.ts";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { EngineService, modeName, STARTING_MODES, type EnvironmentInfo } from "./api.ts";
+import { Options } from "./Options.tsx";
+import { SaveRow } from "./SaveRow.tsx";
 
 interface Props {
   environments: EnvironmentInfo[];
@@ -400,21 +402,10 @@ export default function Environments({ environments, onChanged, onError }: Props
             {t("environments.defaultMode")}
             <select value={form.defaultMode} onChange={(e) => setForm({ ...form, defaultMode: e.target.value })}>
               <option value="">{t("environments.defaultModeAsk", { mode: modeName("ask") })}</option>
-              {STARTING_MODES.filter((m) => m.id !== "ask").map((m) => (
-                <option key={m.id} value={m.id}>
-                  {modeName(m.id)}
-                </option>
-              ))}
+              <Options of={STARTING_MODES.filter((m) => m.id !== "ask")} label={(m) => modeName(m.id)} />
             </select>
           </label>
-          <div className="row">
-            <button type="submit" className="primary" disabled={busy}>
-              {t("common.save")}
-            </button>
-            <button type="button" onClick={() => setForm(null)}>
-              {t("common.cancel")}
-            </button>
-          </div>
+          <SaveRow busy={busy} onCancel={() => setForm(null)} />
         </form>
       )}
     </section>

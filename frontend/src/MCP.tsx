@@ -8,6 +8,7 @@ import McpRegistry from "./McpRegistry.tsx";
 import { added as alreadyAdded, AUTH_HEADER, MCP_SUGGESTIONS, registryValues, secretsToSave, serverLine, type McpSuggestion } from "./mcpSuggestions.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { SaveRow } from "./SaveRow.tsx";
 
 // MCP servers (MCP-001, MCP-005): stdio commands and Streamable HTTP
 // endpoints in mcp.yaml. A server runs only after the user approves exactly
@@ -309,14 +310,7 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
             <input type="checkbox" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} /> {t("mcp.form.enabled")}
             <span className="muted">{t("mcp.form.enabledHint")}</span>
           </label>
-          <div className="row">
-            <button type="submit" className="primary">
-              {t("common.save")}
-            </button>
-            <button type="button" onClick={() => setForm(null)}>
-              {t("common.cancel")}
-            </button>
-          </div>
+          <SaveRow onCancel={() => setForm(null)} />
         </form>
       </section>
     );

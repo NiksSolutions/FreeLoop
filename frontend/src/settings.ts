@@ -101,17 +101,24 @@ export function textSizeAfter(k: Keys, current: number): number | null {
   return null;
 }
 
-// settingsKey compares two configs as the General page edits them. Approvals are not
-// edits: the engine keeps those itself.
-export function settingsKey<T extends { commandApprovals?: unknown }>(c: T): string {
-  const { commandApprovals: _approvals, ...rest } = c;
-  return JSON.stringify(rest);
-}
-
 // autoSaved is what the General page saves by itself: everything but hooks, prices,
 // budgets, subscriptions and the web search settings. Saving a hook approves a command
 // to run, a half-typed address would take its key along, and a price, budget or
 // subscription row is unfinished while being typed, so those wait for the Save button.
-export function autoSaved<T extends { hooks?: unknown; prices?: unknown; budgets?: unknown; subscriptions?: unknown; web?: unknown }>(form: T, saved: T): T {
-  return { ...form, hooks: saved.hooks, prices: saved.prices, budgets: saved.budgets, subscriptions: saved.subscriptions, web: saved.web };
+export function autoSaved<T extends Waits>(form: T, saved: T): T {
+  return { ...form, ...waitingOf(saved) };
+}
+
+// What waits for the Save button, and what each is called.
+const WAITING = { hooks: "settings.hooks.title", prices: "settings.prices.title", budgets: "settings.budgets.title", subscriptions: "settings.subscriptions.title", web: "settings.web.title" } as const;
+type Waits = { [K in keyof typeof WAITING]?: unknown };
+const WAITS = Object.keys(WAITING) as (keyof Waits)[];
+
+export function waitingOf<T extends Waits>(c: T): Pick<T, keyof Waits> {
+  return Object.fromEntries(WAITS.map((k) => [k, c[k]])) as Pick<T, keyof Waits>;
+}
+
+// waitingNames names what of the form differs from what is saved and waits for Save.
+export function waitingNames(form: Waits, saved: Waits): string[] {
+  return WAITS.filter((k) => JSON.stringify(form[k] ?? null) !== JSON.stringify(saved[k] ?? null)).map((k) => t(WAITING[k]));
 }

@@ -5,6 +5,7 @@ import { Events } from "@wailsio/runtime";
 import { EngineService, FILES_DROPPED_EVENT_NAME, type ProjectInfo, type ProviderInfo, type SkillCandidate, type SkillList, type SkillTest } from "./api.ts";
 import { list as joinNames, locale, t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { Options } from "./Options.tsx";
 
 // Skills (SKL-002): every skill the app found, where it came from, and
 // switches globally and per project. The model sees only the names and
@@ -377,11 +378,7 @@ export default function Skills({ projects, providers, configVersion, onConfigCha
                     value={testing.providerId}
                     onChange={(e) => setTesting({ ...testing, providerId: e.target.value, model: providers.find((p) => p.id === e.target.value)?.defaultModel ?? "" })}
                   >
-                    {providers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
+                    <Options of={providers} />
                   </select>
                   <input aria-label={t("settings.defaults.model")} placeholder={t("settings.defaults.model")} value={testing.model} onChange={(e) => setTesting({ ...testing, model: e.target.value })} />
                   <button type="submit" disabled={testing.busy || !testing.providerId}>

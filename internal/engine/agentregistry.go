@@ -32,9 +32,6 @@ import (
 // Freeloop, so each says so: it may run commands and edit files itself, without
 // asking, as an external agent's own process is never confined.
 
-// OfficialAgentRegistry is what Settings offers to fill in.
-const OfficialAgentRegistry = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json"
-
 // RegistryAgent is one agent of the registry, and how it would run here.
 type RegistryAgent struct {
 	ID          string `json:"id"`

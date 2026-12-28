@@ -77,7 +77,14 @@ export function bySession<T extends { sid: string }>(batch: readonly T[]): Map<s
   return groups;
 }
 
+// CHUNK_MS is how often a streamed chunk counts as a change of its session's row. It says
+// nothing there but when the session was last at work, so the batches between leave the
+// list, and with it the app, as they are; the engine's own rows leave chunks out.
+const CHUNK_MS = 1000;
+const isChunk = (type: string) => type === "agent_message_chunk" || type === "agent_thought_chunk" || type === "user_message_chunk";
+
 function touch(s: Session, ev: TranscriptEvent): Session {
+  if (isChunk(ev.type) && Date.parse(ev.ts) - Date.parse(s.updatedAt) < CHUNK_MS) return s;
   const d = (ev.data ?? {}) as Record<string, string>;
   const next = { ...s, lastSeq: Math.max(s.lastSeq, ev.seq), updatedAt: ev.ts };
   if (ev.type === "session_status" && d.status) next.status = d.status as Session["status"];
@@ -123,31 +130,31 @@ export function moves(ev: { type: string; data?: unknown }): boolean {
 
 // foldSessions applies what a batch's events change to the sessions of the list, each
 // where it is, and moves a session to the front when an event moves it, the one moved
-// last first. Sessions the list does not hold are named in unknown, for the caller to
-// refresh outside any state updater. It does not change its input, and it passes over
-// the list once however long the batch is: a search of the list per event was a frame's
-// work growing with tokens times sessions.
-export function foldSessions(list: readonly Session[], batch: readonly TranscriptEvent[]): { sessions: Session[]; unknown: string[] } {
-  const sessions = [...list];
-  const index = new Map(sessions.map((s, i) => [s.id, i]));
-  const unknown = new Set<string>();
-  // The sessions moved, each by the place in the batch of its last move.
-  const moved = new Map<string, number>();
-  batch.forEach((ev, at) => {
+// last first. Events of a session the list does not hold change nothing. It returns the
+// list itself when nothing changed, does not change its input, and passes over the list
+// once however long the batch is: a search of the list per event was a frame's work
+// growing with tokens times sessions.
+export function foldSessions(list: Session[], batch: readonly TranscriptEvent[]): Session[] {
+  const index = new Map(list.map((s, i) => [s.id, i]));
+  let sessions = list;
+  // The sessions moved, in the order of their last moves.
+  const moved = new Set<string>();
+  for (const ev of batch) {
     const i = index.get(ev.sid);
-    if (i === undefined) {
-      unknown.add(ev.sid);
-      return;
+    if (i === undefined) continue;
+    const next = touch(sessions[i], ev);
+    if (next !== sessions[i]) {
+      if (sessions === list) sessions = [...list];
+      sessions[i] = next;
     }
-    sessions[i] = touch(sessions[i], ev);
     if (moves(ev)) {
       moved.delete(ev.sid);
-      moved.set(ev.sid, at);
+      moved.add(ev.sid);
     }
-  });
-  if (moved.size === 0) return { sessions, unknown: [...unknown] };
-  const front = [...moved.keys()].reverse().map((sid) => sessions[index.get(sid)!]);
-  return { sessions: [...front, ...sessions.filter((s) => !moved.has(s.id))], unknown: [...unknown] };
+  }
+  if (moved.size === 0) return sessions;
+  const front = [...moved].reverse().map((sid) => sessions[index.get(sid)!]);
+  return [...front, ...sessions.filter((s) => !moved.has(s.id))];
 }
 
 // idsOf is the set of the list's session IDs, the same object as before while the list

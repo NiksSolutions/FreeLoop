@@ -3,7 +3,7 @@
 
 import { days, tokensOf, type Row } from "./analytics.ts";
 import { weekdayIndex } from "./activity.ts";
-import { locale, t } from "./i18n.ts";
+import { dayLabel, t } from "./i18n.ts";
 
 // An agent need not say which model it ran, as with its default in the early rows; the
 // name is the language in force's, so what holds it needs locale() among its dependencies.
@@ -123,7 +123,7 @@ export function monthLabels(weeks: (CalendarDay | null)[][]): { week: number; la
     if (month === seen) return;
     seen = month;
     if (out.length > 0 && i - out[out.length - 1].week < 3) out.pop();
-    out.push({ week: i, label: new Date(`${first}T12:00:00`).toLocaleDateString(locale(), { month: "short" }) });
+    out.push({ week: i, label: dayLabel(first, { month: "short" }) });
   });
   return out;
 }

@@ -62,7 +62,7 @@ func setup(t *testing.T, mode permission.Mode, steps ...scripted.Step) *fixture 
 	root := filepath.Join(home, "repo")
 	os.MkdirAll(root, 0o755)
 	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
-	env, err := environment.NewLocal(environment.LocalOptions{ID: "local", Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +671,7 @@ func TestProfileToolsAndTurnCap(t *testing.T) {
 	root := filepath.Join(home, "repo")
 	os.MkdirAll(root, 0o755)
 	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
-	env, _ := environment.NewLocal(environment.LocalOptions{ID: "local", Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
+	env, _ := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
 	l := &log{}
 	prov := scripted.New("p",
 		scripted.Step{Calls: []scripted.Call{{Name: "write_file", Input: map[string]any{"path": "x.txt", "content": "x"}}}},

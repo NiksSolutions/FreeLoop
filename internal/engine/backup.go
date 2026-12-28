@@ -184,17 +184,8 @@ func (e *Engine) RestorePreviewed(ctx context.Context, path, fingerprint string)
 	return e.restoreBundle(b)
 }
 
-// ImportConfig restores a config backup from path. The files it replaces
-// are kept under backups/ in the data folder; the config is reloaded at
-// once.
-func (e *Engine) ImportConfig(ctx context.Context, path string) (ConfigRestore, error) {
-	b, err := e.readBundle(path)
-	if err != nil {
-		return ConfigRestore{}, err
-	}
-	return e.restoreBundle(b)
-}
-
+// restoreBundle puts a backup's files in place. Those it replaces are kept under
+// backups/ in the data folder; the config is reloaded at once.
 func (e *Engine) restoreBundle(b []byte) (ConfigRestore, error) {
 	approvals := e.Config().CommandApprovals
 	before := guards(e.filesNow())

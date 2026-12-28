@@ -60,6 +60,14 @@ test("replayed events do not take it back", () => {
   assert.equal(foldActivity(a, { seq: 3, ts: at(3), type: "tool_call", data: { title: "old" } }), a);
 });
 
+test("more of the same streamed work leaves the activity as it is", () => {
+  const a = run([["turn_started"], ["agent_message_chunk"]]);
+  assert.equal(run([["agent_message_chunk"], ["agent_message_chunk"]], a), a);
+  const thinking = run([["agent_thought_chunk"]], a);
+  assert.notEqual(thinking, a);
+  assert.equal(run([["agent_thought_chunk"]], thinking), thinking);
+});
+
 test("how long something has been going reads shortly", () => {
   assert.equal(elapsed(at(30), now), "0s");
   assert.equal(elapsed(at(26), now), "4m");

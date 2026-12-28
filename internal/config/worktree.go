@@ -1,14 +1,9 @@
 package config
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
-	"io"
 	"path"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // WorktreeFileName is a project's worktree scripts in .freeloop/ (SES-016).
@@ -78,9 +73,7 @@ func (w WorktreeScripts) Validate() error {
 // ParseWorktreeScripts reads a .freeloop/worktree.yaml.
 func ParseWorktreeScripts(b []byte) (WorktreeScripts, error) {
 	var w WorktreeScripts
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&w); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &w); err != nil {
 		return WorktreeScripts{}, err
 	}
 	return w, w.Validate()

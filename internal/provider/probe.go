@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -22,7 +23,7 @@ const ProbeTimeout = 2 * time.Minute
 func ProbeTools(ctx context.Context, p Provider, model string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
 	defer cancel()
-	ch, err := p.Stream(ctx, ChatRequest{
+	done, err := Reply(ctx, p, ChatRequest{
 		Model:     model,
 		System:    "You are being tested for tool use. Use the provided tool when asked.",
 		MaxTokens: 256,
@@ -37,25 +38,12 @@ func ProbeTools(ctx context.Context, p Provider, model string) (bool, error) {
 				"required":   []string{"value"},
 			},
 		}},
-	})
+	}, nil)
+	if err != nil && ctx.Err() != nil {
+		return false, errors.New("the probe timed out")
+	}
 	if err != nil {
 		return false, err
 	}
-	for ev := range ch {
-		switch ev.Type {
-		case EventDone:
-			for _, c := range ev.Message.ToolCalls() {
-				if c.ToolName == "ping" {
-					return true, nil
-				}
-			}
-			return false, nil
-		case EventError:
-			return false, ev.Err
-		}
-	}
-	if ctx.Err() != nil {
-		return false, errors.New("the probe timed out")
-	}
-	return false, errors.New("the provider stream ended without a response")
+	return slices.ContainsFunc(done.Message.ToolCalls(), func(c Part) bool { return c.ToolName == "ping" }), nil
 }

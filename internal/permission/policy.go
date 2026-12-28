@@ -14,8 +14,9 @@ import (
 // Policy holds the fixed path rules: locations no harness may read in any
 // mode (SEC-013) and locations no harness may write in any mode (SEC-005).
 type Policy struct {
-	neverRead  []string
-	neverWrite []string
+	// neverRead is what is never written either; folded is the same as within compares
+	// it, since a search asks about every file.
+	neverRead, folded []string
 	// shown is neverRead as written, one spelling each, for the policy page.
 	shown []string
 }
@@ -93,7 +94,9 @@ func NewPolicy(home, appDataDir string) *Policy {
 	for _, d := range neverRead {
 		p.neverRead = append(p.neverRead, canonical(d)...)
 	}
-	p.neverWrite = p.neverRead
+	for _, d := range p.neverRead {
+		p.folded = append(p.folded, folded(d))
+	}
 	return p
 }
 
@@ -160,23 +163,29 @@ func canonicalAll(folders []string) []string {
 // compare names, so ~/.SSH is ~/.ssh and .GIT is .git (environment.FoldPath), and
 // /System/Volumes/Data/Users/me is /Users/me (environment.Unaliased). Both are
 // cleaned first, so on Windows C:/p/x is C:\p\x, whoever spelled it.
-func within(p, dir string) bool {
-	p, dir = environment.FoldPath(environment.Unaliased(filepath.Clean(p))), environment.FoldPath(environment.Unaliased(filepath.Clean(dir)))
-	return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator))
-}
+func within(p, dir string) bool { return withinAny(p, []string{dir}) }
 
 func withinAny(p string, dirs []string) bool {
-	for _, d := range dirs {
-		if within(p, d) {
-			return true
-		}
-	}
-	return false
+	p = folded(p)
+	return slices.ContainsFunc(dirs, func(d string) bool { return foldedWithin(p, folded(d)) })
+}
+
+func folded(p string) string { return environment.FoldPath(environment.Unaliased(filepath.Clean(p))) }
+
+func foldedWithin(p, dir string) bool {
+	rest, ok := strings.CutPrefix(p, dir)
+	return ok && (rest == "" || rest[0] == filepath.Separator)
+}
+
+// never reports a location nothing may read or write.
+func (p *Policy) never(path string) bool {
+	f := folded(path)
+	return slices.ContainsFunc(p.folded, func(dir string) bool { return foldedWithin(f, dir) })
 }
 
 // readRefusal explains why p may never be read, or returns "".
 func (p *Policy) readRefusal(path string) string {
-	if withinAny(path, p.neverRead) {
+	if p.never(path) {
 		return fmt.Sprintf("%s is a protected location and is never readable", path)
 	}
 	return ""
@@ -188,7 +197,7 @@ func (p *Policy) readRefusal(path string) string {
 func (p *Policy) writeRefusal(folders []string, path string) string {
 	roots := canonicalAll(folders)
 	switch {
-	case withinAny(path, p.neverWrite):
+	case p.never(path):
 		return fmt.Sprintf("%s is a protected location and is never writable", path)
 	case !withinAny(path, roots) && len(folders) == 1:
 		return fmt.Sprintf("%s is outside the project root %s", path, folders[0])
@@ -308,10 +317,6 @@ func (p *Policy) actedOn(folders []string, paths []string) bool {
 			if slices.ContainsFunc(parts, func(part string) bool { return shortNameOf(part, folded) }) {
 				return true
 			}
-		}
-		// direnv looks in every folder on the way.
-		if last := parts[len(parts)-1]; last == environment.FoldPath(".envrc") || shortNameOf(last, ".envrc") {
-			return true
 		}
 	}
 	return false

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func TestBacklogNeedsTrust(t *testing.T) {
 	// An untrusted project with a backlog folder gets a row to trust it by, and nothing in the
 	// folder is read for it: the folder is only looked for (SEC-006).
 	list, _ := e.Backlogs(ctx)
-	if len(list) != 1 || list[0].Trusted || len(list[0].Issues) != 0 || len(list[0].PRDs) != 0 || list[0].Finished != 0 || list[0].Folder != "backlog" || list[0].ProjectRoot == "" || list[0].ProjectName == "" {
+	if len(list) != 1 || list[0].Trusted || len(list[0].Issues) != 0 || len(list[0].PRDs) != 0 || list[0].Finished != 0 || list[0].ProjectRoot == "" || list[0].ProjectName == "" {
 		t.Errorf("an untrusted project's row: %+v", list)
 	}
 	// A project without a backlog folder has no row, trusted or not.
@@ -64,7 +65,7 @@ func TestBacklogNeedsTrust(t *testing.T) {
 	if list, _ := e.Backlogs(ctx); len(list) != 1 {
 		t.Errorf("a trusted project with no backlog got a row: %+v", list)
 	}
-	if _, err := e.Backlog(ctx, root, ""); err == nil {
+	if _, err := e.IssueDetail(ctx, root, "", "001-store"); err == nil {
 		t.Error("an untrusted project's backlog was read")
 	}
 	if _, err := e.SetProjectTrust(ctx, root, true); err != nil {
@@ -78,16 +79,31 @@ func TestBacklogNeedsTrust(t *testing.T) {
 	if !b.Trusted {
 		t.Error("a trusted project's row says it is not trusted")
 	}
-	if b.WorkflowID != config.BuiltinWorkflowID || b.Folder != "backlog" || len(b.Issues) != 2 || len(b.PRDs) != 1 || b.Uncommitted {
+	if b.WorkflowID != config.BuiltinWorkflowID || len(b.Issues) != 2 || len(b.PRDs) != 1 || b.Uncommitted {
 		t.Fatalf("backlog = %+v", b)
 	}
 	if b.Issues[0].State != backlog.Ready || b.Issues[1].State != backlog.Blocked || strings.Join(b.Issues[0].Blocks, ",") != "002-search" {
 		t.Errorf("issues = %+v", b.Issues)
 	}
 	writeIssue(t, root, "003-new", "title: New\ntype: human")
-	if b, _ := e.Backlog(ctx, root, ""); !b.Uncommitted || len(b.Issues) != 3 {
+	if b := boardRow(t, e, root); !b.Uncommitted || len(b.Issues) != 3 {
 		t.Errorf("an uncommitted issue: %+v", b)
 	}
+}
+
+// boardRow is the backlog of the project at root as the Board shows it.
+func boardRow(t *testing.T, e *Engine, root string) BacklogInfo {
+	t.Helper()
+	list, err := e.Backlogs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root = environment.Canonical(root)
+	i := slices.IndexFunc(list, func(b BacklogInfo) bool { return b.ProjectRoot == root })
+	if i < 0 {
+		t.Fatalf("no row for %s: %+v", root, list)
+	}
+	return list[i]
 }
 
 // WFL-004, OQ-041: "Archive finished" removes done issues and finished PRDs from the
@@ -149,7 +165,7 @@ func TestArchiveKeepsWhatOpenIssuesWaitOn(t *testing.T) {
 	writeIssue(t, root, "004-typo", "title: Waits on a typo\ntype: afk\nblockedBy: [009-stroe]")
 	gitIn(t, root, "add", ".")
 	gitIn(t, root, "commit", "-qm", "001 done")
-	if b, _ := e.Backlog(ctx, root, ""); b.Finished != 1 {
+	if b := boardRow(t, e, root); b.Finished != 1 {
 		t.Errorf("finished = %d, want 1: the issue 002 waits on is not one to archive", b.Finished)
 	}
 	res, err := e.ArchiveBacklog(ctx, root, "")
@@ -165,10 +181,7 @@ func TestArchiveKeepsWhatOpenIssuesWaitOn(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "backlog", "issues", "001-store.md")); err != nil {
 		t.Errorf("the issue 002 waits on was archived: %v", err)
 	}
-	b, err := e.Backlog(ctx, root, "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := boardRow(t, e, root)
 	state := map[string]string{}
 	for _, it := range b.Issues {
 		state[it.ID] = it.State
@@ -318,7 +331,7 @@ func TestAddAndRemoveIssues(t *testing.T) {
 	if st := gitIn(t, root, "status", "--porcelain"); strings.TrimSpace(st) != "" || !strings.Contains(gitIn(t, root, "log", "-1", "--format=%s"), "Add backlog issue 003-export-drafts-as-pdf") {
 		t.Errorf("the new issue was not committed alone: %q", st)
 	}
-	info, _ := e.Backlog(ctx, root, "")
+	info := boardRow(t, e, root)
 	if info.Uncommitted || len(info.Issues) != 3 {
 		t.Errorf("backlog after adding: %+v", info)
 	}
@@ -396,7 +409,7 @@ func TestAFailedBacklogCommitLeavesTheFolderAsItWas(t *testing.T) {
 	if st := gitIn(t, root, "status", "--porcelain", "--untracked-files=all"); st != "" {
 		t.Errorf("left behind:\n%s", st)
 	}
-	info, _ := e.Backlog(ctx, root, "")
+	info := boardRow(t, e, root)
 	if info.Uncommitted || len(info.Issues) != 2 {
 		t.Errorf("backlog = %+v", info)
 	}
@@ -465,7 +478,7 @@ func TestEditAndMarkIssues(t *testing.T) {
 	if err := e.SetIssueDone(ctx, root, "", d.ID, d.Version, true); err != nil {
 		t.Fatal(err)
 	}
-	info, _ := e.Backlog(ctx, root, "")
+	info := boardRow(t, e, root)
 	if info.Uncommitted || info.Issues[0].State != "done" || info.Issues[1].State != "ready" {
 		t.Errorf("after it was marked done: %+v", info.Issues)
 	}

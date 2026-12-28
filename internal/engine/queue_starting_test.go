@@ -161,7 +161,7 @@ func TestQueueTaskStartedBeforeACrash(t *testing.T) {
 
 	// Saved as starting, and the app stopped before the session was made.
 	q.Tasks = append(q.Tasks, config.Task{ID: "task_2", Title: "second", Prompt: "second", ProjectRoot: root, ProfileID: "main",
-		State: config.TaskRunning, Starting: true, SessionID: session.NewID(time.Now()), AddedAt: time.Now().UTC(), StartedAt: time.Now().UTC()})
+		State: config.TaskRunning, Starting: true, SessionID: session.NewID(time.Now())})
 	if err := config.SaveQueue(dir, q); err != nil {
 		t.Fatal(err)
 	}

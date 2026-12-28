@@ -148,7 +148,7 @@ func TestImportAgentSession(t *testing.T) {
 		t.Errorf("picture %q: %d bytes, %v", picture, len(data), err)
 	}
 	// None of it counts as activity of today.
-	if got := foldActivity(evs, 0); len(got) != 0 {
+	if got := foldActivity(evs, 0, 0); len(got) != 0 {
 		t.Errorf("activity = %+v", got)
 	}
 

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -117,16 +118,7 @@ func startHint(err error) error {
 // it is wherever it is asked: ShellFor asks it only for Linux and the like, and its
 // answer does not depend on the system the test runs on.
 func isPOSIXShell(p string) bool {
-	return path.IsAbs(p) && contains(posixShells, path.Base(p))
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
+	return path.IsAbs(p) && slices.Contains(posixShells, path.Base(p))
 }
 
 func newShell(path string) Shell {
@@ -228,7 +220,7 @@ func passwdShell() string {
 
 // shellOfPasswd finds the shell field of the line for uid.
 func shellOfPasswd(passwd, uid string) string {
-	for _, line := range strings.Split(passwd, "\n") {
+	for line := range strings.SplitSeq(passwd, "\n") {
 		f := strings.Split(line, ":")
 		if len(f) >= 7 && f[2] == uid {
 			return strings.TrimSpace(f[6])

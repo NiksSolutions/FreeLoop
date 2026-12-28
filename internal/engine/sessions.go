@@ -27,7 +27,7 @@ const defaultTitle = "New session"
 // whitespace collapsed, cut at a word boundary near 60 characters.
 func titleFrom(text string) string {
 	line := ""
-	for _, l := range strings.Split(text, "\n") {
+	for l := range strings.SplitSeq(text, "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			line = strings.Join(strings.Fields(l), " ")
 			break
@@ -56,9 +56,7 @@ func (e *Engine) RenameSession(ctx context.Context, sid, title string) error {
 		return err
 	}
 	e.emit(sid, event.SessionInfoUpdate, map[string]any{"title": title, "chosen": true})
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r != nil {
 		r.keepTitle.Store(true)
 	}
@@ -235,10 +233,8 @@ func (e *Engine) DeleteSession(ctx context.Context, sid string) error {
 	if err := environment.RemoveCache(e.sshSetAsideDir(sid)); err != nil {
 		log.Printf("engine: remove what deleted session %s set aside: %v", sid, err)
 	}
-	if _, err := environment.FindDocker(); err == nil {
-		if err := environment.RemoveContainer(ctx, containerName(sid)); err != nil {
-			log.Printf("engine: remove the container of deleted session %s: %v", sid, err)
-		}
+	if err := environment.RemoveContainer(ctx, containerName(sid)); err != nil {
+		log.Printf("engine: remove the container of deleted session %s: %v", sid, err)
 	}
 	if ses.Worktree != "" {
 		// Uncommitted work keeps the worktree; the branch always stays.
@@ -291,10 +287,8 @@ func (e *Engine) SetModel(ctx context.Context, sid, providerID, model string) er
 	if err := e.requireTools(ctx, providerID, model); err != nil {
 		return err
 	}
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
-	if ok {
+	r := e.live(sid)
+	if r != nil {
 		if ms, ok := r.hs.(harness.ModelSetter); ok {
 			window := 0
 			if caps, err := e.ModelCapabilities(ctx, providerID, model, false); err == nil {

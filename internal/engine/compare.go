@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -155,22 +156,12 @@ func (e *Engine) diffStat(ctx context.Context, ses session.Session) (files, adde
 	if blocked(ctx, env) != "" {
 		return
 	}
-	if res, err := gitRun(ctx, env, 30*time.Second, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--numstat", ses.BaseCommit, "--"); err == nil && res.ExitCode == 0 {
-		for _, line := range strings.Split(strings.TrimSpace(res.Output), "\n") {
-			f := strings.Fields(line)
-			if len(f) < 3 {
-				continue
-			}
-			files++
-			a, _ := strconv.Atoi(f[0]) // "-" for a binary file
-			d, _ := strconv.Atoi(f[1])
-			added += a
-			deleted += d
-		}
+	if res, err := gitRun(ctx, env, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--numstat", ses.BaseCommit, "--"); err == nil && res.ExitCode == 0 {
+		added, deleted, files = numstat(res.Output)
 	}
-	if res, err := gitRun(ctx, env, 30*time.Second, "ls-files", "--others", "--exclude-standard"); err == nil && res.ExitCode == 0 {
-		for i, line := range strings.Split(strings.TrimSpace(res.Output), "\n") {
-			if line == "" {
+	if res, err := gitRun(ctx, env, "ls-files", "-z", "--others", "--exclude-standard"); err == nil && res.ExitCode == 0 {
+		for i, name := range strings.Split(strings.TrimSuffix(res.Output, "\x00"), "\x00") {
+			if name == "" {
 				continue
 			}
 			files++
@@ -178,11 +169,14 @@ func (e *Engine) diffStat(ctx context.Context, ses session.Session) (files, adde
 			if i >= maxCountedNew {
 				continue
 			}
-			if res, err := gitRun(ctx, env, 30*time.Second, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--numstat", "--", "/dev/null", line); err == nil {
-				if f := strings.Fields(res.Output); len(f) >= 3 {
-					a, _ := strconv.Atoi(f[0])
-					added += a
-				}
+			// None for a binary one, as git counts, nor for one the app does not read.
+			b, err := env.FS().ReadFile(name)
+			if err != nil || bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0 {
+				continue
+			}
+			added += bytes.Count(b, []byte("\n"))
+			if len(b) > 0 && b[len(b)-1] != '\n' {
+				added++
 			}
 		}
 	}

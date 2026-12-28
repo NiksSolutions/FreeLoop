@@ -26,7 +26,6 @@ type delegator struct {
 }
 
 func (d *delegator) ID() string                                               { return "d" }
-func (d *delegator) Type() provider.Type                                      { return provider.TypeScripted }
 func (d *delegator) ListModels(context.Context) ([]provider.ModelInfo, error) { return nil, nil }
 func (d *delegator) Capabilities(string) provider.ModelCaps {
 	return provider.ModelCaps{Source: provider.CapsStatic, Tools: true}
@@ -168,8 +167,7 @@ type picker struct {
 	asked   []string // the models the subagents were called on
 }
 
-func (p *picker) ID() string          { return "d" }
-func (p *picker) Type() provider.Type { return provider.TypeScripted }
+func (p *picker) ID() string { return "d" }
 func (p *picker) ListModels(context.Context) ([]provider.ModelInfo, error) {
 	return []provider.ModelInfo{{ID: "m"}, {ID: "claude-small-2"}}, nil
 }

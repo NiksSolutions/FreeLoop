@@ -5,17 +5,12 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/FinanceNik/Freeloop/internal/provider"
 )
 
 // The helper tools (HRN-023), as the built-in agent offers them and the app's own MCP
 // server gives an external agent: one set of names, descriptions, inputs and answers.
-
-// HelperToolSpec is a helper tool: its name, what it tells the model, and its input.
-type HelperToolSpec struct {
-	Name        string
-	Description string
-	Schema      map[string]any
-}
 
 // Waits for helpers: what one takes when the agent names no time, and the most.
 const (
@@ -31,31 +26,33 @@ func HelperWaitFor(seconds int) time.Duration {
 	return min(time.Duration(seconds)*time.Second, HelperWaitMax)
 }
 
-func helperSchema(required []string, props map[string]any) map[string]any {
+// Schema is the JSON schema of a tool's input, and Str a text field of one.
+func Schema(required []string, props map[string]any) map[string]any {
+	// Never null: Azure and OpenAI refuse the whole request over it, where Anthropic lets it pass.
 	if required == nil {
 		required = []string{}
 	}
 	return map[string]any{"type": "object", "properties": props, "required": required}
 }
 
-func helperStr(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
+func Str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 
 // HelperTools are the helper tools, start first.
-func HelperTools() []HelperToolSpec {
-	return []HelperToolSpec{
+func HelperTools() []provider.ToolSpec {
+	return []provider.ToolSpec{
 		{
 			Name:        "start_helper",
 			Description: "Start a helper: another agent that works on a self-contained task in the same project folder while you go on. It returns at once with the helper's ID; call wait_helpers for its answer. Start several for independent tasks, such as surveying separate parts of a codebase, and give helpers that change files separate files, since they share the folder. A helper cannot see this conversation: put everything it needs in the prompt. Without a profile it is your own agent on your model, unless the user chose otherwise; a profile makes it another agent or model, such as a cheaper one for a search. It is never in a looser permission mode than you, and the user may be asked before it starts.",
-			Schema: helperSchema([]string{"description", "prompt"}, map[string]any{
-				"description": helperStr("A short name for the helper's task, three to six words."),
-				"prompt":      helperStr("The full instructions for the helper, with every detail it needs."),
-				"profile":     helperStr("The profile the helper runs on, from the list in this tool's description; your own when left out."),
+			InputSchema: Schema([]string{"description", "prompt"}, map[string]any{
+				"description": Str("A short name for the helper's task, three to six words."),
+				"prompt":      Str("The full instructions for the helper, with every detail it needs."),
+				"profile":     Str("The profile the helper runs on, from the list in this tool's description; your own when left out."),
 			}),
 		},
 		{
 			Name:        "wait_helpers",
 			Description: "Wait for helpers you started and get their answers. With no helpers named it waits for all of yours. It returns when every one has settled (done, failed, stopped, or waiting for the user to answer it), or with any set, as soon as one has that you were not yet told of. At the timeout it returns with who is still working: call it again to go on waiting. A helper that settles while you are not waiting is reported to you in a message of its own.",
-			Schema: helperSchema(nil, map[string]any{
+			InputSchema: Schema(nil, map[string]any{
 				"helpers":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The IDs of the helpers to wait for; all of yours when left out."},
 				"any":             map[string]any{"type": "boolean", "description": "Return as soon as one helper has settled, not when all have."},
 				"timeout_seconds": map[string]any{"type": "integer", "description": "How long to wait at most; 600 when left out, 1800 at most."},
@@ -64,16 +61,16 @@ func HelperTools() []HelperToolSpec {
 		{
 			Name:        "send_helper",
 			Description: "Send one of your helpers another message: a follow-up question, a correction or the next step. The helper keeps what it did and said before. If it is still working, it takes the message when its current turn ends. Call wait_helpers for its answer.",
-			Schema: helperSchema([]string{"helper", "message"}, map[string]any{
-				"helper":  helperStr("The helper's ID, as start_helper returned it."),
-				"message": helperStr("What to tell the helper."),
+			InputSchema: Schema([]string{"helper", "message"}, map[string]any{
+				"helper":  Str("The helper's ID, as start_helper returned it."),
+				"message": Str("What to tell the helper."),
 			}),
 		},
 		{
 			Name:        "stop_helper",
 			Description: "Stop one of your helpers: its current turn, and messages you sent it that it has not taken yet. It stays, with what it did so far, and send_helper gives it work again.",
-			Schema: helperSchema([]string{"helper"}, map[string]any{
-				"helper": helperStr("The helper's ID, as start_helper returned it."),
+			InputSchema: Schema([]string{"helper"}, map[string]any{
+				"helper": Str("The helper's ID, as start_helper returned it."),
 			}),
 		},
 	}

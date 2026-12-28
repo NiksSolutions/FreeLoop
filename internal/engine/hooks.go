@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -139,9 +140,7 @@ func (e *Engine) runHooks(ctx context.Context, r *runtime, ev string, tools []st
 	if tool != "" {
 		in["tool"] = tool
 	}
-	for k, v := range payload {
-		in[k] = v
-	}
+	maps.Copy(in, payload)
 	stdin, err := json.Marshal(in)
 	if err != nil {
 		log.Printf("engine: hook input: %v", err)
@@ -262,10 +261,11 @@ func (h engineHooks) PermissionRequest(ctx context.Context, pc permission.Contex
 
 // toolHooks follows a session's tool calls and runs post_tool_use hooks
 // when one finishes, before the harness goes on, so a formatter's changes
-// are in place for the next step.
-func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) {
+// are in place for the next step. It reports a call that ran and may have changed the
+// checkout: one of a kind that only reads leaves that to the turn's end.
+func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) (mayChange bool) {
 	if typ != event.ToolCall && typ != event.ToolCallUpdate {
-		return
+		return false
 	}
 	b, _ := json.Marshal(data)
 	var d struct {
@@ -279,7 +279,7 @@ func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) {
 		} `json:"content"`
 	}
 	if json.Unmarshal(b, &d) != nil || d.ToolCallID == "" {
-		return
+		return false
 	}
 	r.callsMu.Lock()
 	if typ == event.ToolCall {
@@ -288,7 +288,7 @@ func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) {
 		}
 		r.calls[d.ToolCallID] = d.hookCall
 		r.callsMu.Unlock()
-		return
+		return false
 	}
 	call, ok := r.calls[d.ToolCallID]
 	if ok && d.Status == "in_progress" {
@@ -301,8 +301,9 @@ func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) {
 	r.callsMu.Unlock()
 	// A call that failed before it started was denied or refused: it never
 	// ran, so it gets no post_tool_use hook.
+	mayChange = d.Status == "completed" && !slices.Contains([]string{"read", "search", "fetch"}, call.Kind)
 	if !ok || !(d.Status == "completed" || (d.Status == "failed" && call.started)) {
-		return
+		return mayChange
 	}
 	// The turn's context, so Stop also stops the hook.
 	r.mu.Lock()
@@ -330,4 +331,5 @@ func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) {
 		// so.
 		e.emit(r.sid, event.Notice, event.NoticeData{Message: "A post_tool_use hook objected to " + call.Title + ": " + why})
 	}
+	return mayChange
 }

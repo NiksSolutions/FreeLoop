@@ -97,15 +97,8 @@ func diffContent(path, oldText, newText string) map[string]any {
 	return map[string]any{"type": "diff", "path": path, "oldText": oldText, "newText": newText}
 }
 
-func schema(required []string, props map[string]any) map[string]any {
-	// Never null: Azure and OpenAI refuse the whole request over it, where Anthropic lets it pass.
-	if required == nil {
-		required = []string{}
-	}
-	return map[string]any{"type": "object", "properties": props, "required": required}
-}
+var schema, str = harness.Schema, harness.Str
 
-func str(desc string) map[string]any  { return map[string]any{"type": "string", "description": desc} }
 func num(desc string) map[string]any  { return map[string]any{"type": "integer", "description": desc} }
 func flag(desc string) map[string]any { return map[string]any{"type": "boolean", "description": desc} }
 
@@ -166,6 +159,17 @@ func decode(input json.RawMessage, v any, required ...string) error {
 	return nil
 }
 
+// typed has prepare take a tool's input as its own fields, read by decode.
+func typed[T any](prepare func(*session, T) (*call, error), required ...string) func(*session, json.RawMessage) (*call, error) {
+	return func(s *session, input json.RawMessage) (*call, error) {
+		var in T
+		if err := decode(input, &in, required...); err != nil {
+			return nil, err
+		}
+		return prepare(s, in)
+	}
+}
+
 // given checks that input has a string for key, which may be empty: a file emptied or a text
 // deleted because the model left the new text out, or its call was cut off, is not what
 // anyone asked for. what says how to send an empty one on purpose.
@@ -194,14 +198,10 @@ func readFile() *tool {
 			}),
 		},
 		kind: permission.KindRead, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct {
-				Path          string
-				Offset, Limit int
-			}
-			if err := decode(input, &in, "path"); err != nil {
-				return nil, err
-			}
+		prepare: typed(func(s *session, in struct {
+			Path          string
+			Offset, Limit int
+		}) (*call, error) {
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "Read " + in.Path, paths: []string{abs}, run: func(context.Context, permission.Decision) (result, error) {
 				b, err := s.env.FS().ReadFile(abs)
@@ -227,7 +227,7 @@ func readFile() *tool {
 				}
 				return result{text: sb.String()}, nil
 			}}, nil
-		},
+		}, "path"),
 	}
 }
 
@@ -239,14 +239,8 @@ func listDir() *tool {
 			InputSchema: schema(nil, map[string]any{"path": str("Directory, relative to the project root. Default the root.")}),
 		},
 		kind: permission.KindRead, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Path string }
-			if err := decode(input, &in); err != nil {
-				return nil, err
-			}
-			if in.Path == "" {
-				in.Path = "."
-			}
+		prepare: typed(func(s *session, in struct{ Path string }) (*call, error) {
+			in.Path = cmp.Or(in.Path, ".")
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "List " + in.Path, paths: []string{abs}, run: func(context.Context, permission.Decision) (result, error) {
 				entries, err := s.env.FS().ReadDir(abs)
@@ -263,7 +257,7 @@ func listDir() *tool {
 				}
 				return result{text: sb.String()}, nil
 			}}, nil
-		},
+		}),
 	}
 }
 
@@ -278,34 +272,29 @@ func globTool() *tool {
 			}),
 		},
 		kind: permission.KindSearch, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Pattern, Path string }
-			if err := decode(input, &in, "pattern"); err != nil {
-				return nil, err
-			}
-			if in.Path == "" {
-				in.Path = "."
-			}
+		prepare: typed(func(s *session, in struct{ Pattern, Path string }) (*call, error) {
+			in.Path = cmp.Or(in.Path, ".")
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "Find " + in.Pattern, paths: []string{abs}, run: func(ctx context.Context, _ permission.Decision) (result, error) {
 				paths, err := s.env.FS().Glob(ctx, abs, in.Pattern, 200)
 				if err != nil {
 					return result{}, err
 				}
-				paths = slices.DeleteFunc(paths, func(p string) bool { return s.hidden(p) })
+				paths = slices.DeleteFunc(paths, s.hidden())
 				if len(paths) == 0 {
 					return result{text: "No files matched."}, nil
 				}
 				return result{text: strings.Join(paths, "\n")}, nil
 			}}, nil
-		},
+		}, "pattern"),
 	}
 }
 
-// hidden reports whether a search result is a file a deny rule refuses to
-// read, so a search over its folder does not show it either.
-func (s *session) hidden(p string) bool {
-	return s.p.Broker.Hidden(s.p.SessionID, s.env.Root(), s.env.Resolve(p))
+// hidden returns a test for the search results that are files a deny rule refuses to
+// read, so a search over their folder does not show them either.
+func (s *session) hidden() func(p string) bool {
+	denied := s.p.Broker.Hidden(s.p.SessionID, s.env.Root())
+	return func(p string) bool { return denied(s.env.Resolve(p)) }
 }
 
 func grepTool() *tool {
@@ -321,17 +310,11 @@ func grepTool() *tool {
 			}),
 		},
 		kind: permission.KindSearch, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct {
-				Pattern, Path, Include string
-				IgnoreCase             bool `json:"ignore_case"`
-			}
-			if err := decode(input, &in, "pattern"); err != nil {
-				return nil, err
-			}
-			if in.Path == "" {
-				in.Path = "."
-			}
+		prepare: typed(func(s *session, in struct {
+			Pattern, Path, Include string
+			IgnoreCase             bool `json:"ignore_case"`
+		}) (*call, error) {
+			in.Path = cmp.Or(in.Path, ".")
 			abs := s.env.Resolve(in.Path)
 			paths := []string{abs}
 			// An include that names secret files asks for them, so the user is asked as
@@ -353,7 +336,8 @@ func grepTool() *tool {
 				if err != nil {
 					return result{}, err
 				}
-				matches = slices.DeleteFunc(matches, func(m environment.Match) bool { return s.hidden(m.Path) })
+				hidden := s.hidden()
+				matches = slices.DeleteFunc(matches, func(m environment.Match) bool { return hidden(m.Path) })
 				var sb strings.Builder
 				for _, m := range matches {
 					fmt.Fprintf(&sb, "%s:%d: %s\n", m.Path, m.Line, m.Text)
@@ -371,7 +355,7 @@ func grepTool() *tool {
 				}
 				return result{text: sb.String()}, nil
 			}}, nil
-		},
+		}, "pattern"),
 	}
 }
 
@@ -528,17 +512,13 @@ func shellTool() *tool {
 			}),
 		},
 		kind: permission.KindExecute,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct {
-				Command string
-				Timeout int    `json:"timeout_seconds"`
-				Outside bool   `json:"outside_sandbox"`
-				Why     string `json:"why"`
-				Raw     bool   `json:"raw"`
-			}
-			if err := decode(input, &in, "command"); err != nil {
-				return nil, err
-			}
+		prepare: typed(func(s *session, in struct {
+			Command string
+			Timeout int    `json:"timeout_seconds"`
+			Outside bool   `json:"outside_sandbox"`
+			Why     string `json:"why"`
+			Raw     bool   `json:"raw"`
+		}) (*call, error) {
 			c := &call{title: in.Command, command: in.Command}
 			spec := environment.ExecSpec{Command: in.Command, Timeout: time.Duration(in.Timeout) * time.Second}
 			sandboxed := environment.IsSandboxed(s.env)
@@ -594,7 +574,7 @@ func shellTool() *tool {
 				return result{text: sb.String(), content: []any{output}}, nil
 			}
 			return c, nil
-		},
+		}, "command"),
 	}
 }
 
@@ -640,14 +620,7 @@ func loadSkill() *tool {
 			}),
 		},
 		kind: permission.KindRead, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Name, File string }
-			if err := decode(input, &in, "name"); err != nil {
-				return nil, err
-			}
-			if s.p.Skills == nil {
-				return nil, errors.New("this session has no skills")
-			}
+		prepare: typed(func(s *session, in struct{ Name, File string }) (*call, error) {
 			title := "Load skill " + in.Name
 			if in.File != "" {
 				title += ": " + in.File
@@ -669,7 +642,7 @@ func loadSkill() *tool {
 					return result{text: truncate(text, maxToolOutput), content: []any{textContent(fmt.Sprintf("Loaded %d characters", len(text)))}}, nil
 				},
 			}, nil
-		},
+		}, "name"),
 	}
 }
 
@@ -683,11 +656,7 @@ func presentPlan() *tool {
 			InputSchema: schema([]string{"plan"}, map[string]any{"plan": str("The plan, in Markdown.")}),
 		},
 		kind: permission.KindSwitchMode, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Plan string }
-			if err := decode(input, &in, "plan"); err != nil {
-				return nil, err
-			}
+		prepare: typed(func(s *session, in struct{ Plan string }) (*call, error) {
 			return &call{
 				title: "Plan ready for review",
 				options: []permission.Option{
@@ -704,7 +673,7 @@ func presentPlan() *tool {
 					return result{text: fmt.Sprintf("The user approved the plan. The session is now in %s mode; go ahead.", mode)}, nil
 				},
 			}, nil
-		},
+		}, "plan"),
 	}
 }
 
@@ -728,12 +697,8 @@ func askUser() *tool {
 			InputSchema: schema([]string{"questions"}, map[string]any{"questions": map[string]any{"type": "array", "items": question}}),
 		},
 		kind: permission.KindOther, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Questions []harness.Question }
+		prepare: typed(func(s *session, in struct{ Questions []harness.Question }) (*call, error) {
 			// CheckQuestions requires them: decode's check is for text fields.
-			if err := decode(input, &in); err != nil {
-				return nil, err
-			}
 			if err := harness.CheckQuestions(in.Questions); err != nil {
 				return nil, err
 			}
@@ -746,7 +711,7 @@ func askUser() *tool {
 					return result{text: "The user answered:\n" + harness.QuestionAnswers(in.Questions, d.Answers)}, nil
 				},
 			}, nil
-		},
+		}),
 	}
 }
 
@@ -768,14 +733,7 @@ func taskTool() *tool {
 			}),
 		},
 		kind: permission.KindThink, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Description, Prompt string }
-			if err := decode(input, &in, "description", "prompt"); err != nil {
-				return nil, err
-			}
-			if s.p.Subagents == nil {
-				return nil, errors.New("subagents are not available in this session")
-			}
+		prepare: typed(func(s *session, in struct{ Description, Prompt string }) (*call, error) {
 			return &call{
 				title: "Helper: " + in.Description,
 				run: func(ctx context.Context, _ permission.Decision) (result, error) {
@@ -795,7 +753,7 @@ func taskTool() *tool {
 					}}, nil
 				},
 			}, nil
-		},
+		}, "description", "prompt"),
 	}
 }
 
@@ -803,14 +761,11 @@ func taskTool() *tool {
 func helperTool(name string) provider.ToolSpec {
 	for _, t := range harness.HelperTools() {
 		if t.Name == name {
-			return provider.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: t.Schema}
+			return t
 		}
 	}
 	panic("no helper tool " + name)
 }
-
-// helperOff is what a helper tool says in a session with no helpers.
-var helperOff = errors.New("helpers are not available in this session")
 
 // startHelper starts a helper (HRN-023): a child session as the task tool's, which
 // works in the background while this session goes on. Its answer comes from
@@ -819,14 +774,7 @@ func startHelper() *tool {
 	return &tool{
 		spec: helperTool("start_helper"),
 		kind: permission.KindThink, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Description, Prompt, Profile string }
-			if err := decode(input, &in, "description", "prompt"); err != nil {
-				return nil, err
-			}
-			if s.p.Subagents == nil {
-				return nil, helperOff
-			}
+		prepare: typed(func(s *session, in struct{ Description, Prompt, Profile string }) (*call, error) {
 			return &call{
 				title: "Start a helper: " + in.Description,
 				run: func(ctx context.Context, _ permission.Decision) (result, error) {
@@ -838,7 +786,7 @@ func startHelper() *tool {
 					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
 				},
 			}, nil
-		},
+		}, "description", "prompt"),
 	}
 }
 
@@ -847,18 +795,11 @@ func waitHelpers() *tool {
 	return &tool{
 		spec: helperTool("wait_helpers"),
 		kind: permission.KindThink, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct {
-				Helpers []string
-				Any     bool
-				Timeout int `json:"timeout_seconds"`
-			}
-			if err := decode(input, &in); err != nil {
-				return nil, err
-			}
-			if s.p.Subagents == nil {
-				return nil, helperOff
-			}
+		prepare: typed(func(s *session, in struct {
+			Helpers []string
+			Any     bool
+			Timeout int `json:"timeout_seconds"`
+		}) (*call, error) {
 			return &call{
 				title: "Wait for helpers",
 				run: func(ctx context.Context, _ permission.Decision) (result, error) {
@@ -874,7 +815,7 @@ func waitHelpers() *tool {
 					return result{text: text, content: append(content, textContent(truncate(text, 4000)))}, nil
 				},
 			}, nil
-		},
+		}),
 	}
 }
 
@@ -883,14 +824,7 @@ func sendHelper() *tool {
 	return &tool{
 		spec: helperTool("send_helper"),
 		kind: permission.KindThink, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Helper, Message string }
-			if err := decode(input, &in, "helper", "message"); err != nil {
-				return nil, err
-			}
-			if s.p.Subagents == nil {
-				return nil, helperOff
-			}
+		prepare: typed(func(s *session, in struct{ Helper, Message string }) (*call, error) {
 			return &call{
 				title: "Message a helper",
 				run: func(ctx context.Context, _ permission.Decision) (result, error) {
@@ -902,7 +836,7 @@ func sendHelper() *tool {
 					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
 				},
 			}, nil
-		},
+		}, "helper", "message"),
 	}
 }
 
@@ -911,14 +845,7 @@ func stopHelper() *tool {
 	return &tool{
 		spec: helperTool("stop_helper"),
 		kind: permission.KindThink, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Helper string }
-			if err := decode(input, &in, "helper"); err != nil {
-				return nil, err
-			}
-			if s.p.Subagents == nil {
-				return nil, helperOff
-			}
+		prepare: typed(func(s *session, in struct{ Helper string }) (*call, error) {
 			return &call{
 				title: "Stop a helper",
 				run: func(ctx context.Context, _ permission.Decision) (result, error) {
@@ -930,7 +857,7 @@ func stopHelper() *tool {
 					return result{text: text, content: []any{helperLink(h), textContent(text)}}, nil
 				},
 			}, nil
-		},
+		}, "helper"),
 	}
 }
 

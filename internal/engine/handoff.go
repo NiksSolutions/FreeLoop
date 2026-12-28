@@ -47,9 +47,7 @@ func (e *Engine) SwitchProfile(ctx context.Context, sid, profileID string) (sess
 	if err != nil {
 		return session.Session{}, err
 	}
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r != nil {
 		r.mu.Lock()
 		busy, done := r.busy, r.done
@@ -114,11 +112,14 @@ func (e *Engine) handoffSummary(ctx context.Context, src session.Session, harnes
 		}
 		cctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		cctx = provider.WithPurpose(cctx, provider.PurposeHandoff, "The conversation so far, as text ("+sizeText(len(transcript))+")")
-		text, u, err := complete(cctx, e.limitAside(cp, src.ID), provider.ChatRequest{Model: c.model, System: handoffPrompt,
-			Messages: []provider.Message{{Role: provider.RoleUser, Parts: []provider.Part{{Type: provider.PartText, Text: transcript}}}}})
+		done, err := provider.Reply(cctx, e.limitAside(cp, src.ID), provider.ChatRequest{Model: c.model, System: handoffPrompt,
+			Messages: []provider.Message{{Role: provider.RoleUser, Parts: []provider.Part{{Type: provider.PartText, Text: transcript}}}}}, nil)
 		cancel()
-		if err == nil && strings.TrimSpace(text) != "" {
-			return strings.TrimSpace(text), &event.UsageData{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+		if err != nil {
+			continue
+		}
+		if text, u := strings.TrimSpace(done.Message.Text()), done.Usage; text != "" {
+			return text, &event.UsageData{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 				CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ProviderID: c.provider, Model: c.model}, true
 		}
 	}
@@ -126,34 +127,6 @@ func (e *Engine) handoffSummary(ctx context.Context, src session.Session, harnes
 		transcript = "[earlier parts left out]\n" + transcript[len(transcript)-handoffExcerpt:]
 	}
 	return transcript, nil, false
-}
-
-// complete runs one model call and returns its text and usage.
-func complete(ctx context.Context, p provider.Provider, req provider.ChatRequest) (string, provider.Usage, error) {
-	ch, err := p.Stream(ctx, req)
-	if err != nil {
-		return "", provider.Usage{}, err
-	}
-	for ev := range ch {
-		switch ev.Type {
-		case provider.EventDone:
-			var sb strings.Builder
-			if ev.Message != nil {
-				for _, part := range ev.Message.Parts {
-					if part.Type == provider.PartText {
-						sb.WriteString(part.Text)
-					}
-				}
-			}
-			return sb.String(), ev.Usage, nil
-		case provider.EventError:
-			return "", provider.Usage{}, ev.Err
-		}
-	}
-	if ctx.Err() != nil {
-		return "", provider.Usage{}, ctx.Err()
-	}
-	return "", provider.Usage{}, errors.New("the provider stream ended without a response")
 }
 
 // pendingHandoff is the handoff a session's first prompt carries, or nil

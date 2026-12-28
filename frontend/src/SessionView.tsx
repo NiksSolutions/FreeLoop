@@ -22,11 +22,8 @@ import {
   type Profile,
   type Session,
 } from "./api.ts";
-import {
-  viewOf,
-  type Item,
-  type Transcript,
-} from "./transcript.ts";
+import type { Transcripts } from "./heldTranscripts.ts";
+import { emptyTranscript, viewOf, type Item } from "./transcript.ts";
 import { heardChange, pickLabel } from "./a11y.ts";
 import { useDismiss, useDismissOpen } from "./useDismiss.ts";
 import { continueList, placeholder, resourceNote, tabAction } from "./composer.ts";
@@ -59,10 +56,12 @@ import { trustLines, trustStep } from "./trust.ts";
 import { locale, t } from "./i18n.ts";
 import { rewindCheck } from "./rewind.ts";
 import { fromApp } from "./turnCheck.ts";
+import { Options } from "./Options.tsx";
 
 interface Props {
   session: Session;
-  transcript: Transcript;
+  // The transcripts the window holds, of which this view follows its session's.
+  transcripts: Transcripts;
   // A search hit to scroll to (SES-007); n tells repeated jumps apart.
   focus?: { seq: number; n: number };
   // The price table for cost estimates (PRV-008).
@@ -75,7 +74,6 @@ interface Props {
   onOpenSettings?: (page: SettingsPage) => void;
   // Shows a project's AFK run in full (WFL-009).
   onShowRun?: (root: string) => void;
-  // Text for the composer, as after a fork (SES-009).
   // Profiles to continue the session with (HRN-012).
   profiles: Profile[];
   onForked: (sessionId: string, text: string) => void;
@@ -140,7 +138,8 @@ function ApprovalJump({ side, onShow }: { side: "above" | "below"; onShow: () =>
   );
 }
 
-export default function SessionView({ session, transcript, focus, prices, onForked, profiles, provider, providers, environment, harness, project, onProjectsChanged, allowBypass, configVersion, onError, onDeleted, onOpenWindow, knownTags = [], onOpenCompare, active = true, onClosePane, onPaneDrag, source, onRunAFK, onOpenModelSets, onOpenSettings, onShowRun }: Props) {
+export default function SessionView({ session, transcripts, focus, prices, onForked, profiles, provider, providers, environment, harness, project, onProjectsChanged, allowBypass, configVersion, onError, onDeleted, onOpenWindow, knownTags = [], onOpenCompare, active = true, onClosePane, onPaneDrag, source, onRunAFK, onOpenModelSets, onOpenSettings, onShowRun }: Props) {
+  const transcript = useSyncExternalStore(transcripts.subscribe, () => transcripts.all[session.id] ?? emptyTranscript);
   // Beside other panes the panel starts closed and only the active pane shows
   // it; the remembered choice is for a session alone in the window.
   const split = !!onClosePane;
@@ -924,9 +923,11 @@ export default function SessionView({ session, transcript, focus, prices, onFork
         showPanel("terminal");
       })
       .catch(onError);
-  const latestActions = useRef({ onError, rewind, fork, signIn });
+  // A review of the diff is added to what is already typed, for the user to edit and send.
+  const review = (text: string) => putText(typed.current.trim() ? `${typed.current.trimEnd()}\n\n${text}` : text);
+  const latestActions = useRef({ onError, rewind, fork, signIn, review });
   useLayoutEffect(() => {
-    latestActions.current = { onError, rewind, fork, signIn };
+    latestActions.current = { onError, rewind, fork, signIn, review };
   });
   const itemActions = useMemo(
     () => ({
@@ -934,6 +935,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
       onRewind: (seq: number, text: string) => void latestActions.current.rewind(seq, text),
       onFork: (seq: number) => void latestActions.current.fork(seq),
       onSignIn: () => void latestActions.current.signIn(),
+      onReview: (text: string) => latestActions.current.review(text),
     }),
     [],
   );
@@ -1018,7 +1020,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
     const opt = tool.permission.options.find((o) => (kind === "reject" ? o.kind.startsWith("reject") : o.kind === kind));
     if (opt) EngineService.Decide({ requestId: tool.permission.requestId, optionId: opt.optionId, reason: "", scope: "session" }).catch(onError);
   };
-  usePaletteActions(!active ? [] : [
+  usePaletteActions(() => !active ? [] : [
     ...waitingTools.flatMap((tool) =>
       tool.kind !== "tool"
         ? []
@@ -1340,11 +1342,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
               onChange={(e) => setSwitching({ providerId: e.target.value, model: providers.find((p) => p.id === e.target.value)?.defaultModel ?? "" })}
               aria-label={t("settings.defaults.provider")}
             >
-              {providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              <Options of={providers} />
             </select>
             <input
               value={switching.model}
@@ -1407,11 +1405,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
             {otherProfiles.length > 0 && (
               <select aria-label={t("session.stuck.otherLabel")} value="" disabled={!!switchingTo} onChange={(e) => e.target.value && handOff(e.target.value)}>
                 <option value="">{t(view.stuck.profileId ? "session.stuck.another" : "session.stuck.choose")}</option>
-                {otherProfiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                <Options of={otherProfiles} />
               </select>
             )}
             <button className="icon-button stuck-dismiss" aria-label={t("session.dismiss")} title={t("session.stuck.dismissTip")} onClick={dismissStuck}>
@@ -1771,11 +1765,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                     <span className="sr-only">{t("composer.workflow")}</span>
                     <select value={session.workflow ?? ""} onChange={(e) => setWorkflow(e.target.value)} onFocus={loadWorkflows}>
                       <option value="">{t("composer.workflow.off")}</option>
-                      {workflows.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.reason ? t("composer.workflow.notApproved", { name: w.name }) : w.name}
-                        </option>
-                      ))}
+                      <Options of={workflows} label={(w) => w.reason ? t("composer.workflow.notApproved", { name: w.name }) : w.name} />
                       {session.workflow && !workflows.some((w) => w.id === session.workflow) && (
                         <option value={session.workflow}>{t("composer.workflow.missing", { name: session.workflow })}</option>
                       )}
@@ -1787,11 +1777,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                     <span className="sr-only">{t("composer.optimizer")}</span>
                     <select value={session.optimizer} onChange={(e) => setOptimizer(e.target.value)} onFocus={loadOptimizers}>
                       <option value="">{t("composer.optimizer.off")}</option>
-                      {optimizers.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.available ? o.name : t("composer.optimizer.unavailable", { name: o.name })}
-                        </option>
-                      ))}
+                      <Options of={optimizers} label={(o) => o.available ? o.name : t("composer.optimizer.unavailable", { name: o.name })} />
                       {session.optimizer && !optimizers.some((o) => o.id === session.optimizer) && (
                         <option value={session.optimizer}>{t("composer.optimizer.missing", { name: session.optimizer })}</option>
                       )}
@@ -1885,12 +1871,9 @@ export default function SessionView({ session, transcript, focus, prices, onFork
           terminalNonce={terminalNonce}
           onSignIn={harness?.signIn ? signIn : undefined}
           onJump={(seq) => setAim({ seq, n: ++aims.current })}
-          onReview={(text) => {
-            // Added to what is already typed, for the user to edit and send.
-            putText(typed.current.trim() ? `${typed.current.trimEnd()}\n\n${text}` : text);
-          }}
+          onReview={itemActions.onReview}
           onClose={togglePanel}
-          onError={onError}
+          onError={itemActions.onError}
         />
       )}
     </div>

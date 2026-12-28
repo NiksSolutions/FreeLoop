@@ -155,8 +155,7 @@ func (w sessionWeb) Search(ctx context.Context, query string) ([]web.Result, err
 	if err != nil {
 		// Go's error quotes the whole address, a key in it included, and it goes
 		// to the model and the transcript.
-		var uerr *url.Error
-		if errors.As(err, &uerr) {
+		if uerr, ok := errors.AsType[*url.Error](err); ok {
 			return nil, fmt.Errorf("the search endpoint at %s: %w", u.Host, uerr.Err)
 		}
 		return nil, err

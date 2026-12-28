@@ -54,13 +54,7 @@ func (l *Local) OpenTerminal(ctx context.Context, spec TerminalSpec) (Terminal, 
 	if spec.Cwd != "" {
 		dir = l.Resolve(spec.Cwd)
 	}
-	env := append(l.baseEnv(), terminalEnv()...)
-	for k, v := range l.env {
-		env = append(env, k+"="+v)
-	}
-	for k, v := range spec.Env {
-		env = append(env, k+"="+v)
-	}
+	env := l.environ(terminalVars, l.env, spec.Env)
 
 	// Two pipes: one the console reads the user's typing from, one it writes the
 	// screen to. The console keeps its own copies of its ends.

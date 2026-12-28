@@ -15,10 +15,10 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/event"
 )
 
-// scanWindow is how many bytes ScanBack reads first; each further read is four times
-// the one before, so a lookup that must go far back costs about a third more than one
-// read of what it covers.
-const scanWindow = 64 << 10
+// scanWindow is how many bytes ScanBack reads first: at the start of the app the answer
+// is each session's last event. Each further read is four times the one before, so a
+// lookup that must go far back costs about a third more than one read of what it covers.
+const scanWindow = 4 << 10
 
 // ScanBack calls visit with a session's events, the newest first, until visit
 // returns true or the events run out. It is for the question "what was the last
@@ -26,7 +26,7 @@ const scanWindow = 64 << 10
 // by its end and does not open the transcript, so asking about a session that was
 // released (OQ-053) does not hold its file open again.
 func (s *Store) ScanBack(ctx context.Context, sid string, visit func(event.Event) bool) error {
-	if _, err := s.GetSession(ctx, sid); err != nil {
+	if err := s.exists(ctx, sid); err != nil {
 		return err
 	}
 	path := filepath.Join(s.sessionDir(sid), "events.jsonl")

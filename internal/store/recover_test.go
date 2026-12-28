@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -86,6 +87,56 @@ func TestRebuildsADamagedDatabase(t *testing.T) {
 	kept, _ := filepath.Glob(db + ".damaged-*")
 	if len(kept) == 0 {
 		t.Error("the damaged file was not kept")
+	}
+}
+
+// A search index that does not match its texts does not hold up the start: it is found
+// after it, and built again.
+func TestBuildsADamagedSearchIndexAgain(t *testing.T) {
+	dir := t.TempDir()
+	sid := seeded(t, dir)
+	open := func() *Store {
+		t.Helper()
+		s, err := Open(Options{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.indexed.Wait()
+		return s
+	}
+	s := open()
+	s.Append(context.Background(), sid, event.UserMessageChunk, text("findable words"))
+	s.Append(context.Background(), sid, event.TurnStarted, nil)
+	// The text changes behind the index's back.
+	if res, err := s.db.Exec(`UPDATE search_content SET c0 = 'other words'`); err != nil {
+		t.Fatal(err)
+	} else if n, _ := res.RowsAffected(); n == 0 {
+		t.Fatal("nothing was indexed")
+	}
+	check := func(s *Store) (got string) {
+		t.Helper()
+		db, err := sql.Open("sqlite", "file:"+uriPath(filepath.Join(dir, "freeloop.db")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if err := db.QueryRow(`PRAGMA quick_check(search)`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := check(s); got == "ok" {
+		t.Fatal("the index was not damaged")
+	}
+	s.Close()
+
+	s = open()
+	defer s.Close()
+	if s.Rebuilt() != "" {
+		t.Errorf("the whole database was rebuilt: %s", s.Rebuilt())
+	}
+	if got := check(s); got != "ok" {
+		t.Errorf("the index is still damaged: %s", got)
 	}
 }
 

@@ -166,9 +166,3 @@ func deleteOnClose(h windows.Handle) {
 	del := uint32(1)
 	windows.SetFileInformationByHandle(h, windows.FileDispositionInfo, (*byte)(unsafe.Pointer(&del)), uint32(unsafe.Sizeof(del)))
 }
-
-// errNotRegular is a write to something other than a regular file.
-var errNotRegular = errors.New("not a regular file")
-
-// beforeMkdir runs before each folder a write makes, for tests of that moment.
-var beforeMkdir = func() {}

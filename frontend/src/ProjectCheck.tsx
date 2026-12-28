@@ -3,6 +3,7 @@ import { visibleCommand } from "./a11y.ts";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { EngineService, type ProjectCheckInfo } from "./api.ts";
+import { SaveRow } from "./SaveRow.tsx";
 
 // ProjectCheck shows and sets a project's check (HRN-024) in the new-session form, beside
 // its worktree scripts: the command Freeloop runs when a turn that changed files ends, how
@@ -73,14 +74,7 @@ export default function ProjectCheck({ projectId, onError }: { projectId: string
             {t("projectCheck.minutes")} <span className="muted">{t("projectCheck.minutesHint")}</span>
             <input type="number" min={1} max={info.maxMinutes} step={1} value={form.minutes} placeholder={String(info.repo.minutes || info.defaultMinutes)} onChange={(e) => setForm({ ...form, minutes: e.target.value })} />
           </label>
-          <div className="row">
-            <button type="button" className="primary" onClick={save}>
-              {t("common.save")}
-            </button>
-            <button type="button" onClick={() => (setEditing(false), load())}>
-              {t("common.cancel")}
-            </button>
-          </div>
+          <SaveRow onSave={save} onCancel={() => (setEditing(false), load())} />
         </div>
       )}
     </div>

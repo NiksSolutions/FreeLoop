@@ -1,7 +1,7 @@
 // The board view's columns (GUI-016). Pure, so board.test.ts covers it.
 import { t, type PlainKey } from "./i18n.ts";
 
-import { relations, typeLabel, type BacklogItem } from "./backlog.ts";
+import { trouble, typeLabel, type BacklogItem } from "./backlog.ts";
 import type { RunLike, StepLike } from "./afk.ts";
 
 // The Board is a scrum board of workflow issues (GUI-016): one row per project, and in it
@@ -30,7 +30,6 @@ export interface IssueCard {
   // The number it starts with ("001"), or its whole id when it has none.
   short: string;
   title: string;
-  path: string;
   type: string;
   state: string;
   column: Lane;
@@ -114,7 +113,6 @@ export function placeIssues(items: BacklogItem[] | null | undefined, run: RunLik
       id: it.id,
       short: shortId(it.id),
       title: it.title,
-      path: it.path ?? "",
       type: it.type,
       state: it.state,
       column,
@@ -128,7 +126,7 @@ export function placeIssues(items: BacklogItem[] | null | undefined, run: RunLik
       sentBack: step?.state === "sent_back" ? (step.sentBack ?? "") : undefined,
       stopped: column === "backlog" && step?.state === "failed" ? step.note || run?.reason || "" : undefined,
       endedAt: step?.endedAt,
-      note: it.cycle || it.problem ? relationsOf(it) : "",
+      note: trouble(it),
       hover: it.path ? `${it.title}\n${it.path}` : it.title,
     });
   }
@@ -172,9 +170,9 @@ export function backlogGroups(cards: IssueCard[]): { group: BacklogGroup; cards:
 export const DONE_CAP = 5;
 
 // capDone keeps the first cards of Done, and says how many it left out.
-export function capDone<T>(cards: T[], all: boolean, cap: number = DONE_CAP): { shown: T[]; hidden: number } {
-  if (all || cards.length <= cap) return { shown: cards, hidden: 0 };
-  return { shown: cards.slice(0, cap), hidden: cards.length - cap };
+export function capDone<T>(cards: T[], all: boolean): { shown: T[]; hidden: number } {
+  if (all || cards.length <= DONE_CAP) return { shown: cards, hidden: 0 };
+  return { shown: cards.slice(0, DONE_CAP), hidden: cards.length - DONE_CAP };
 }
 
 // A row is open unless the user collapsed it, and then still open while one of its issues
@@ -218,12 +216,6 @@ export function writeCollapsed(store: Store | undefined, ids: string[]): void {
 // waitingIssues counts the cards whose agent waits for the user.
 export function waitingIssues(cols: Record<Lane, IssueCard[]>): number {
   return LANES.reduce((n, lane) => n + cols[lane].filter((c) => c.waiting > 0).length, 0);
-}
-
-// relationsOf says only what is wrong with an issue's place in the backlog: a cycle, or
-// a file the app cannot read. What it waits on is in the card's meta line.
-function relationsOf(it: BacklogItem): string {
-  return relations({ ...it, waitsOn: [], blocks: [] });
 }
 
 // cardMeta is a card's one meta line, in parts: its number, who does it, and what it

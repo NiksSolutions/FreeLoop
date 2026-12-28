@@ -365,9 +365,14 @@ func defaultOption(pending []permission.Request, id string, deny bool) string {
 // tool calls and requests waiting for the user as they come, until the
 // turn ends, and the project's check after it, when it has one.
 func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
-	// The reply starts after the session's last event, which may be pages away: the
-	// app gives at most engine.MaxEventsPage at a time.
-	var after int64
+	// The reply starts after the session's last event. Its record says which that is, but
+	// for the last chunks of a reply, which may be pages: the app gives at most
+	// engine.MaxEventsPage at a time.
+	var ses session.Session
+	if err := c.Call("sessions.get", map[string]any{"id": sid}, &ses); err != nil {
+		return err
+	}
+	after := ses.LastSeq
 	for {
 		var page []event.Event
 		if err := c.Call("sessions.events", map[string]any{"id": sid, "after": after}, &page); err != nil {

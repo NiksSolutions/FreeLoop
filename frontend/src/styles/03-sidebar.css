@@ -336,14 +336,6 @@
   line-height: 1.5;
 }
 
-.session-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-  align-items: center;
-  font-size: calc(12rem / 14);
-}
-
 .project-group {
   margin-bottom: 12px;
 }

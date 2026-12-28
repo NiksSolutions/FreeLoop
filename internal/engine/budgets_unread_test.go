@@ -131,20 +131,7 @@ func TestAFKRunHoldsWhenBudgetSpendCannotBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	theRun := func() config.AFKRun {
-		t.Helper()
-		runs, err := e.AFKRuns(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, r := range runs {
-			if r.ID == run.ID {
-				return r
-			}
-		}
-		t.Fatal("the run is gone")
-		return config.AFKRun{}
-	}
+	theRun := func() config.AFKRun { return runNow(t, e, run.ID) }
 
 	restore := loseUsage(t, dir)
 	for range 2 {

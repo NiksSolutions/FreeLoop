@@ -108,6 +108,7 @@ func started(t *testing.T) (*engine.Engine, *Server, *phone) {
 		"icon-512.png":         {Data: []byte("png")},
 		"apple-touch-icon.png": {Data: []byte("png")},
 		"sw.js":                {Data: []byte("// worker")},
+		"assets/index-1a2b.js": {Data: []byte("// app")},
 	})
 	srv.Store(s)
 	st := e.RemoteState()
@@ -483,6 +484,18 @@ func TestPhoneAppInstallFilesAreServed(t *testing.T) {
 	csp := resp.Header.Get("Content-Security-Policy")
 	if !strings.Contains(csp, "worker-src 'self'") || !strings.Contains(csp, "manifest-src 'self'") {
 		t.Errorf("policy does not allow the worker and manifest: %s", csp)
+	}
+}
+
+// The phone keeps the app's built files, whose names change with their content; the page
+// that names them, and a file that is gone, are asked for each time.
+func TestThePhoneKeepsTheAppsFiles(t *testing.T) {
+	_, _, p := started(t)
+	for path, kept := range map[string]bool{"/phone/assets/index-1a2b.js": true, "/phone/": false, "/phone/assets/index-old.js": false} {
+		resp, _ := p.do("GET", path, nil, nil)
+		if got := resp.Header.Get("Cache-Control"); strings.Contains(got, "immutable") != kept {
+			t.Errorf("%s (%d): Cache-Control %q", path, resp.StatusCode, got)
+		}
 	}
 }
 

@@ -9,6 +9,7 @@ package event
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -117,19 +118,9 @@ var FreeloopTypes = []Type{
 	FoldersChanged, TurnCheck, CheckChanged,
 }
 
-// AllTypes returns every known variant.
-func AllTypes() []Type {
-	return append(append([]Type{}, ACPTypes...), FreeloopTypes...)
-}
-
 // Valid reports whether t is a known variant.
 func (t Type) Valid() bool {
-	for _, k := range AllTypes() {
-		if k == t {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ACPTypes, t) || slices.Contains(FreeloopTypes, t)
 }
 
 // Event is one line of a session transcript.

@@ -153,10 +153,10 @@ func (e *Engine) goOnLater(ctx context.Context, t config.Task) (config.Task, *li
 		return t, stop, err
 	}
 	later, again := t, false
-	q, err := e.changeQueue(func(q *config.Queue) error {
+	_, err = e.changeQueue(func(q *config.Queue) error {
 		i := slices.IndexFunc(q.Tasks, func(have config.Task) bool { return have.RunID == t.RunID && have.SessionID == t.SessionID })
 		if i < 0 {
-			t.ID, t.AddedAt = fmt.Sprintf("task_%d", time.Now().UnixNano()), time.Now().UTC()
+			t.ID = fmt.Sprintf("task_%d", time.Now().UnixNano())
 			i, q.Tasks = len(q.Tasks), append(q.Tasks, t)
 		}
 		if again = q.Tasks[i].State != config.TaskWaiting; again {
@@ -169,7 +169,6 @@ func (e *Engine) goOnLater(ctx context.Context, t config.Task) (config.Task, *li
 		return t, stop, err
 	}
 	if again {
-		e.notifyQueue(q)
 		e.emit(t.SessionID, event.Notice, event.NoticeData{Message: stop.why + ". The AFK run waits for that and then goes on in this session by itself."})
 		// Nor does it need the user meanwhile (goesOnAlone), so it is not in error either.
 		if ses, err := e.store.GetSession(ctx, t.SessionID); err == nil && ses.Status == session.StatusError {

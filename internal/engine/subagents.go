@@ -39,9 +39,7 @@ func (s sessionSubagents) Run(ctx context.Context, description, prompt string) (
 	// The child's runtime, and a container it started, stop until the
 	// user prompts it again, also when the parent's turn was stopped.
 	defer e.stopRuntime(child.ID)
-	e.mu.Lock()
-	r := e.runtimes[child.ID]
-	e.mu.Unlock()
+	r := e.live(child.ID)
 	if r != nil {
 		r.mu.Lock()
 		done := r.done
@@ -177,13 +175,7 @@ func lastReply(events []event.Event) string {
 				Message provider.Message `json:"message"`
 			}
 			if json.Unmarshal(ev.Data, &h) == nil && h.Message.Role == provider.RoleAssistant {
-				var sb strings.Builder
-				for _, p := range h.Message.Parts {
-					if p.Type == provider.PartText {
-						sb.WriteString(p.Text)
-					}
-				}
-				history = sb.String()
+				history = h.Message.Text()
 			}
 		case event.UserMessageChunk, event.ToolCall:
 			streamed.Reset()

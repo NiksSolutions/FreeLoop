@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { optimizerCounts, apply, awaitingDecision, buildView as foldOnce, emptyTranscript, transcriptFrom, viewOf, withEarlier, type SessionView, type Transcript, HELD_BY, hookFailedText, lineDiff, noRuleNote, panelData, splitMissed, summary, toolRuns, type Item, type TranscriptEvent } from "./transcript.ts";
+import { optimizerCounts, apply, awaitingDecision, buildView as foldOnce, emptyTranscript, transcriptFrom, viewOf, withEarlier, type SessionView, type Transcript, HELD_BY, hookFailedText, lineDiff, noRuleNote, panelData, splitMissed, toolRuns, type Item, type TranscriptEvent } from "./transcript.ts";
 import { setLanguage } from "./i18n.ts";
 
 // stepped folds events the way a window gets them: in batches through apply, the view
@@ -75,12 +75,6 @@ test("replay then live is the same as live alone", () => {
   const replayed = apply(apply(emptyTranscript, [ev(1), ev(2)]).transcript, [ev(2), ev(3)]).transcript;
   const live = apply(emptyTranscript, [ev(1), ev(2), ev(3)]).transcript;
   assert.deepEqual(replayed, live);
-});
-
-test("summary prefers text content", () => {
-  assert.equal(summary(ev(1, { content: { type: "text", text: "hi" } })), "hi");
-  assert.equal(summary(ev(1, { status: "idle" })), "idle");
-  assert.equal(summary(ev(1, { a: 1 })), '{"a":1}');
 });
 
 const at = (seq: number, type: string, data: unknown): TranscriptEvent => ({ v: 1, seq, ts: "2026-10-28T00:00:00Z", sid: "s", type, data });
@@ -192,7 +186,6 @@ test("buildView attaches mentioned files to the user message", () => {
   ]);
   assert.equal(v.items.length, 1);
   assert.deepEqual(v.items[0].kind === "user" && v.items[0].files, ["a.go"]);
-  assert.equal(v.items[0].rev, 2);
 });
 
 test("panelData lists approvals and finished edits", () => {
@@ -797,11 +790,11 @@ test("a rewind, a history reset and a change of language still give the right vi
     e(6, "tool_call", { toolCallId: "t2", tool: "edit_file", status: "pending" }),
     e(7, "tool_call_update", { toolCallId: "t2", status: "completed" }),
   ];
-  const users = (v: SessionView) => v.items.filter((i) => i.kind === "user").map((i) => [i.kind === "user" && i.filesOnly, !!i.rewound, i.rev]);
+  const users = (v: SessionView) => v.items.filter((i) => i.kind === "user").map((i) => [i.kind === "user" && i.filesOnly, !!i.rewound]);
   // A rewind to the second checkpoint dims what came after it, in the view already built.
   let tr = apply(emptyTranscript, evs).transcript;
   const early = viewOf(tr);
-  assert.deepEqual(users(early), [[undefined, false, 2], [undefined, false, 5]]);
+  assert.deepEqual(users(early), [[undefined, false], [undefined, false]]);
   tr = apply(tr, [e(8, "rewind", { checkpointSeq: 4, context: true })]).transcript;
   const rewound = viewOf(tr);
   assert.deepEqual(rewound.items.map((i) => !!i.rewound), [false, false, true, true, false]);

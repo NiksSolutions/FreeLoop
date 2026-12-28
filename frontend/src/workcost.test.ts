@@ -27,8 +27,8 @@ test("quantiles read between neighbours", () => {
 test("a week's commits: the median, the middle half, all-in and what no commit followed", () => {
   const commits = [commit("w1", 1), commit("w1", 2), commit("w1", 30, { added: -1, deleted: -1 }), commit("w2", 5)];
   const spend = [
-    { week: "w1", committed: true, cost: 33, tokens: 0 },
-    { week: "w1", committed: false, cost: 11, tokens: 0 },
+    { week: "w1", committed: true, cost: 33 },
+    { week: "w1", committed: false, cost: 11 },
   ];
   const [w1, w2, w3] = weekStats(["w1", "w2", "w3"], commits, spend, true);
   assert.equal(w1.commits, 3);

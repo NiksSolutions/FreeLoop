@@ -11,7 +11,7 @@ const COLUMNS: PlainKey[] = ["limits.col.limit", "limits.col.runs", "limits.col.
 // No agent or vendor is asked: a report comes back with a model call, and the page says
 // how old it is. Each limit is one number and a reset time, so it is a tile, not a chart.
 // show picks a part: the tiles of the limits now, or how their finished runs went.
-export default function Limits({ compact = false, show = compact ? "tiles" : "both", onError }: { compact?: boolean; show?: "tiles" | "history" | "both"; onError: (err: unknown) => void }) {
+export default function Limits({ compact = false, show = "tiles", onError }: { compact?: boolean; show?: "tiles" | "history"; onError: (err: unknown) => void }) {
   const [periods, setPeriods] = useState<LimitPeriodRow[] | null>(null);
   const [now, setNow] = useState(() => new Date());
   const failed = useEffectEvent((err: unknown) => onError(err));

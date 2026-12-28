@@ -98,7 +98,7 @@ func ParsePrivateKey(s string) (ed25519.PrivateKey, error) {
 // file is the project's own and has none of those.
 func Sums(sums []byte) (map[string]string, error) {
 	out := map[string]string{}
-	for _, line := range strings.Split(strings.TrimRight(string(sums), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimRight(string(sums), "\n"), "\n") {
 		sum, name, ok := strings.Cut(line, "  ")
 		name = strings.TrimPrefix(name, "*")
 		if !ok || len(sum) != 64 || strings.Trim(sum, "0123456789abcdef") != "" || name == "" || strings.ContainsAny(name, `/\`) {

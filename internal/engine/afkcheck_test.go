@@ -140,11 +140,7 @@ func TestAnIssueWhoseCheckFailsStopsTheRun(t *testing.T) {
 	}
 	// Merged as it is, its branch does not call the issue done.
 	gitIn(t, root, "merge", "-q", run.Branch)
-	info, err := e.Backlog(ctx, root, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, it := range info.Issues {
+	for _, it := range boardRow(t, e, root).Issues {
 		if it.State == backlog.Done || it.ID == "002-search" && it.State != backlog.Blocked {
 			t.Errorf("after the merge %s is %s", it.ID, it.State)
 		}

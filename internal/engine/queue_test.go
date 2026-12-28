@@ -186,8 +186,8 @@ func TestLimitHolds(t *testing.T) {
 	}
 }
 
-// SES-025: tasks move within the list and leave it.
-func TestQueueOrder(t *testing.T) {
+// SES-025: a task leaves the list, and the limit has bounds.
+func TestRemoveTask(t *testing.T) {
 	t.Parallel()
 	e, root := queueEngine(t)
 	e.SetQueue(true, 0)
@@ -195,12 +195,8 @@ func TestQueueOrder(t *testing.T) {
 		e.AddTask(config.Task{Prompt: p, ProjectRoot: root})
 	}
 	q, _ := e.Queue()
-	q, _ = e.MoveTask(q.Tasks[2].ID, -2)
-	if q.Tasks[0].Title != "c" {
-		t.Errorf("moved: %v", q.Tasks)
-	}
 	q, _ = e.RemoveTask(q.Tasks[1].ID)
-	if len(q.Tasks) != 2 || q.Tasks[1].Title != "b" {
+	if len(q.Tasks) != 2 || q.Tasks[0].Prompt != "a" || q.Tasks[1].Prompt != "c" {
 		t.Errorf("removed: %v", q.Tasks)
 	}
 	if _, err := e.SetQueue(false, 99); err == nil {

@@ -51,7 +51,7 @@ func TestValidatePrices(t *testing.T) {
 // OQ-023: every model with a list price is found under its name and its dated
 // names, a long prompt pays the long rate, and an hour's cache write its own.
 func TestBuiltinPrices(t *testing.T) {
-	prices := BuiltinPrices()
+	prices := builtinPrices
 	for _, c := range []struct {
 		model         string
 		input, output float64
@@ -114,7 +114,7 @@ func TestBuiltinPrices(t *testing.T) {
 // by the list's row. Found on 2026-12-09 in real usage: two models Copilot CLI named
 // that way counted as free. Only an agent's usage, which names no provider.
 func TestAnAgentsSpellingOfAModelIsPriced(t *testing.T) {
-	prices := BuiltinPrices()
+	prices := builtinPrices
 	for _, c := range [][2]string{
 		{"claude-opus-5.5", "claude-opus-5-5"}, {"claude-sonnet-5.5", "claude-sonnet-5-5"}, {"claude-3.5-haiku", "claude-3-5-haiku"},
 		{"gpt-5-4", "gpt-5.4"}, {"anthropic/claude-opus-5.5", "claude-opus-5-5"}, {"claude-opus-5.5/high", "claude-opus-5-5"},
@@ -145,11 +145,11 @@ func TestAnAgentsSpellingOfAModelIsPriced(t *testing.T) {
 }
 
 func TestQwenFlashIsPriced(t *testing.T) {
-	p, ok := FindPrice(BuiltinPrices(), "openrouter", "qwen/qwen3.8-flash")
+	p, ok := FindPrice(builtinPrices, "openrouter", "qwen/qwen3.8-flash")
 	if !ok || p.Input != 0.15 || p.Output != 0.47 || p.CacheRead != 0.016 {
 		t.Errorf("%v %+v", ok, p)
 	}
-	if _, ok := FindPrice(BuiltinPrices(), "openrouter", "qwen/qwen3.8-max-prime"); ok {
+	if _, ok := FindPrice(builtinPrices, "openrouter", "qwen/qwen3.8-max-prime"); ok {
 		t.Error("the row reaches another Qwen model, at the wrong price")
 	}
 }
@@ -174,8 +174,8 @@ func TestPriceHoldsFromADay(t *testing.T) {
 		t.Error("a price that has not begun applied")
 	}
 	// The built-in table's change of a price is dated too.
-	before, _ := FindPriceOn(BuiltinPrices(), "", "gemini-4-argon", "2026-11-30")
-	after, _ := FindPriceOn(BuiltinPrices(), "", "gemini-4-argon", "2026-12-01")
+	before, _ := FindPriceOn(builtinPrices, "", "gemini-4-argon", "2026-11-30")
+	after, _ := FindPriceOn(builtinPrices, "", "gemini-4-argon", "2026-12-01")
 	if before.Input != 2 || after.Input != 4 {
 		t.Errorf("gemini-4-argon: %v before, %v after", before.Input, after.Input)
 	}

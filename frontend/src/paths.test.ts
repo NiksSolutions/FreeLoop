@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { basename, isAbsolute, isMarkdownFile, isPdfFile, nameStart, pathParts, relative, relativeToAny } from "./paths.ts";
+import { basename, isMarkdownFile, isPdfFile, nameStart, pathParts, relative, relativeToAny } from "./paths.ts";
 
 test("basename is the last part", () => {
   assert.equal(basename("/a/b/c"), "c");
@@ -37,11 +37,6 @@ test("relativeToAny takes the first of a session's folders the path is in, on an
   assert.equal(relativeToAny("C:\\Users\\x\\proj\\docs\\plan.md", ["c:\\users\\x\\proj"]), "docs/plan.md");
   assert.equal(relativeToAny("D:\\elsewhere\\a.md", ["C:\\proj"]), "D:\\elsewhere\\a.md");
   assert.equal(relativeToAny("/work/app/a.md", []), "/work/app/a.md");
-});
-
-test("isAbsolute knows each system's roots", () => {
-  for (const p of ["/usr/bin", "C:\\Users", "c:/Users", "\\\\server\\share"]) assert.ok(isAbsolute(p), p);
-  for (const p of ["src/a.ts", "src\\a.ts", "./a", "C:", "C:file"]) assert.ok(!isAbsolute(p), p);
 });
 
 test("nameStart finds the file name after either separator", () => {

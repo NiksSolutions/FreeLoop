@@ -6,7 +6,7 @@ import { setLanguage } from "./i18n.ts";
 
 type ToolItem = Extract<Item, { kind: "tool" }>;
 const tool = (over: Partial<ToolItem>): ToolItem =>
-  ({ kind: "tool", key: "k", rev: 0, toolCallId: "t", tool: "acp:switch_mode", title: "Approve Plan", toolKind: "switch_mode", status: "pending", input: { plan: "# Plan" }, content: [], ...over }) as ToolItem;
+  ({ kind: "tool", key: "k", toolCallId: "t", tool: "acp:switch_mode", title: "Approve Plan", toolKind: "switch_mode", status: "pending", input: { plan: "# Plan" }, content: [], ...over }) as ToolItem;
 
 test("a plan is found by its kind and input, for either agent", () => {
   assert.equal(planText(tool({})), "# Plan");
@@ -31,7 +31,7 @@ test("the versions say how each plan went", () => {
   const options = [{ optionId: "y", name: "Yes", kind: "allow_once" }];
   const items: Item[] = [
     tool({ toolCallId: "a", permission: { requestId: "r1", options, decided: { outcome: "denied", actor: "user" } } }),
-    { kind: "agent", key: "x", rev: 0, text: "hi" },
+    { kind: "agent", key: "x", text: "hi" },
     tool({ toolCallId: "b", permission: { requestId: "r2", options, decided: { outcome: "allowed", actor: "user" } } }),
     tool({ toolCallId: "c", permission: { requestId: "r3", options } }),
   ];

@@ -463,68 +463,46 @@ func byRule(r *Rule) Decision {
 	return Decision{Outcome: outcome, Actor: ActorRule, Reason: fmt.Sprintf("%s (%s rule)", r, r.Scope), Rule: r}
 }
 
-// WriteDenied reports whether a deny rule refuses writing path, for what a machine
-// elsewhere would change here (ENV-008). A rule with no path covers every path. Rules that
-// cannot be loaded refuse everything.
-func (b *Broker) WriteDenied(sessionID, root, path string) bool {
-	return b.denied(sessionID, root, path, Request{Tool: "write_file", Kind: KindEdit}, Request{Tool: "edit_file", Kind: KindEdit})
+// WriteDenied returns a test for the paths a deny rule refuses writing, for what a
+// machine elsewhere would change here (ENV-008). A rule with no path covers every path.
+func (b *Broker) WriteDenied(sessionID, root string) func(path string) bool {
+	return b.denied(sessionID, root, true, "write_file", "edit_file")
 }
 
-// ReadDenied reports whether a deny rule refuses reading path, for what would leave this
-// Mac (ENV-008). Unlike Hidden, which keeps a search useful, a rule with no path counts.
-func (b *Broker) ReadDenied(sessionID, root, path string) bool {
-	return b.denied(sessionID, root, path, Request{Tool: "read_file", Kind: KindRead}, Request{Tool: "grep", Kind: KindSearch}, Request{Tool: "glob", Kind: KindSearch})
+// ReadDenied returns a test for the paths a deny rule refuses reading, for what would
+// leave this Mac (ENV-008). Unlike Hidden, which keeps a search useful, a rule with no
+// path counts.
+func (b *Broker) ReadDenied(sessionID, root string) func(path string) bool {
+	return b.denied(sessionID, root, true, "read_file", "grep", "glob")
 }
 
-func (b *Broker) denied(sessionID, root, path string, reqs ...Request) bool {
+// Hidden returns a test for the paths a deny rule refuses reading, for leaving them out
+// of search results: a search names a folder, and a deny rule on a file inside it would
+// otherwise be read through grep.
+func (b *Broker) Hidden(sessionID, root string) func(path string) bool {
+	return b.denied(sessionID, root, false, "read_file", "grep", "glob")
+}
+
+// denied returns a test for the paths a deny rule keeps from one of tools. It reads the
+// rules once, for all the paths of one search or one copy; everyPath counts a rule that
+// names no path, which covers each. Rules that cannot be loaded refuse everything.
+func (b *Broker) denied(sessionID, root string, everyPath bool, tools ...string) func(path string) bool {
 	if b.rules == nil {
-		return false
+		return func(string) bool { return false }
 	}
 	rules, err := b.rules.Rules(sessionID)
 	if err != nil {
-		return true
+		return func(string) bool { return true }
 	}
+	var deny []Rule
 	for _, r := range rules {
-		if r.Effect != Deny || r.Command != "" {
-			continue
-		}
-		for _, req := range reqs {
-			req.Paths = []string{path}
-			if r.Matches(req, root) {
-				return true
-			}
+		if r.Effect == Deny && r.Command == "" && (r.Path != "" || everyPath) && slices.ContainsFunc(tools, r.toolMatches) {
+			deny = append(deny, r)
 		}
 	}
-	return false
-}
-
-// Hidden reports whether a deny rule refuses reading path, for leaving it
-// out of search results: a search names a folder, and a deny rule on a
-// file inside it would otherwise be read through grep. Rules that cannot
-// be loaded hide everything.
-func (b *Broker) Hidden(sessionID, root, path string) bool {
-	if b.rules == nil {
-		return false
+	return func(path string) bool {
+		return slices.ContainsFunc(deny, func(r Rule) bool { return r.Path == "" || r.matchPath(root, path) })
 	}
-	rules, err := b.rules.Rules(sessionID)
-	if err != nil {
-		return true
-	}
-	for _, r := range rules {
-		if r.Effect != Deny || r.Path == "" {
-			continue
-		}
-		for _, req := range []Request{
-			{Tool: "read_file", Kind: KindRead, Paths: []string{path}},
-			{Tool: "grep", Kind: KindSearch, Paths: []string{path}},
-			{Tool: "glob", Kind: KindSearch, Paths: []string{path}},
-		} {
-			if r.Matches(req, root) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // evaluate applies the path policy and the mode. It returns false when the

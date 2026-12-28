@@ -30,8 +30,7 @@ func cleanError(err error, address string) error {
 		return nil
 	}
 	msg := cleanText(err.Error(), address)
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		msg = cleanText(msg, ue.URL)
 	}
 	if msg == err.Error() {

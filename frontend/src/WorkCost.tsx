@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { compact, weeks as weeksOf } from "./analytics.ts";
+import { signedPercent, percent, compact, weeks as weeksOf } from "./analytics.ts";
 import { EngineService, type WorkCommitCost, type WorkReport } from "./api.ts";
 import { formatCost } from "./cost.ts";
-import { locale, numberFormat, t } from "./i18n.ts";
+import { dayLabel, t } from "./i18n.ts";
 import UsageChart from "./UsageChart.tsx";
 import { commitChange, limitChange, limitSeries, tokensOf, weekStats, type Change } from "./workcost.ts";
+import { untilCounted } from "./activity.ts";
 
 // What a commit costs, week by week (GUI-051), in the Usage page's Efficiency tab.
 // Models and subscriptions change under the user; the same kind of work costing
@@ -28,10 +29,7 @@ interface Props {
 // How far back it reads: half a year, in weeks.
 const WEEKS = 26;
 
-const signed = (ratio: number) => numberFormat({ style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" }).format(ratio);
-const share = (ratio: number) => numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(ratio);
-const weekLabel = (monday: string) => t("work.weekOf", { day: new Date(`${monday}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" }) });
-const axisLabel = (monday: string) => new Date(`${monday}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
+const weekLabel = (monday: string) => t("work.weekOf", { day: dayLabel(monday) });
 
 export default function WorkCostView({ matches, tagged, cacheReads, onOpenSession, onError }: Props) {
   const [report, setReport] = useState<WorkReport | null>(null);
@@ -39,23 +37,7 @@ export default function WorkCostView({ matches, tagged, cacheReads, onOpenSessio
   const [exported, setExported] = useState("");
   // A long history is folded in steps: ask again until none is left.
   const failed = useEffectEvent((err: unknown) => onError(err));
-  useEffect(() => {
-    let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const load = () =>
-      EngineService.WorkCost(WEEKS)
-        .then((r) => {
-          if (!live) return;
-          setReport(r);
-          if (r.pending > 0) timer = setTimeout(load, 200);
-        })
-        .catch(failed);
-    load();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, []);
+  useEffect(() => untilCounted(() => EngineService.WorkCost(WEEKS), setReport, failed), []);
 
   if (!report) return <p className="muted">{t("work.loading")}</p>;
   const today = new Date();
@@ -73,7 +55,7 @@ export default function WorkCostView({ matches, tagged, cacheReads, onOpenSessio
   const series = limitSeries(limits);
   const change = commitChange(weeks, commits, per);
   const said = (c: Change | null, key: "work.change" | "work.limitChange", label?: string) =>
-    c ? t(key, { change: signed(c.ratio), recent: c.recent, earlier: c.earlier, label: label ?? "" }) : null;
+    c ? t(key, { change: signedPercent(c.ratio), recent: c.recent, earlier: c.earlier, label: label ?? "" }) : null;
 
   const exportCSV = () =>
     EngineService.ExportWorkCost(WEEKS)
@@ -96,7 +78,7 @@ export default function WorkCostView({ matches, tagged, cacheReads, onOpenSessio
             series={[{ key: "median", label: t(priced ? "work.chart.cost" : "work.chart.tokens"), color: "var(--series-1)" }]}
             format={fmt}
             bucketLabel={weekLabel}
-            axisLabel={axisLabel}
+            axisLabel={dayLabel}
             label={t(priced ? "work.chart.cost" : "work.chart.tokens")}
           />
         </>
@@ -140,7 +122,7 @@ export default function WorkCostView({ matches, tagged, cacheReads, onOpenSessio
                   </td>
                   <td className="num">{s.commits}</td>
                   <td className="num">{s.commits ? fmt(priced ? s.median : s.medianTokens) : "–"}</td>
-                  <td className="num">{s.spend > 0 ? share(s.uncommitted) : "–"}</td>
+                  <td className="num">{s.spend > 0 ? percent(s.uncommitted) : "–"}</td>
                 </tr>,
                 open === s.week && (
                   <tr key={`${s.week}-commits`} className="work-commits">

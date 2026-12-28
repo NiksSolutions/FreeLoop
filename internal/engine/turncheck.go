@@ -292,9 +292,7 @@ func (e *Engine) holdForCheck(r *runtime, typ event.Type, data any) (any, bool) 
 
 // checking reports a session whose turn has ended and whose check has not.
 func (e *Engine) checking(sid string) bool {
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r == nil {
 		return false
 	}
@@ -419,9 +417,7 @@ func (e *Engine) checkNotStarted(sid, why string) {
 // askedCheckGoesOn reports a session at work on a check that was asked for: running it,
 // or in a round after it.
 func (e *Engine) askedCheckGoesOn(sid string) bool {
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r == nil {
 		return false
 	}

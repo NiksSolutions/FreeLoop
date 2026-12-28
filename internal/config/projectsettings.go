@@ -1,10 +1,8 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -51,10 +49,8 @@ func (s ProjectSettings) EnvironmentIssue(why string) Issue {
 // kept, and a file that cannot be read suggests nothing.
 func ParseProjectSettings(b []byte, source string) (ProjectSettings, []Issue) {
 	var s ProjectSettings
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
 	var issues []Issue
-	if err := dec.Decode(&s); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &s); err != nil {
 		var te *yaml.TypeError
 		if !errors.As(err, &te) {
 			return ProjectSettings{source: source}, []Issue{{File: source, Line: yamlErrorLine(err), Message: yamlMessage(err) + "; nothing in the file applies", Unreadable: true}}

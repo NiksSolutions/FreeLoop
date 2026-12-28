@@ -17,7 +17,7 @@ func Opened(dir, name string) (string, bool) {
 		name = dir + "/" + name
 	}
 	at := "/"
-	for _, part := range strings.Split(name, "/") {
+	for part := range strings.SplitSeq(name, "/") {
 		switch part {
 		case "", ".":
 		case "..":

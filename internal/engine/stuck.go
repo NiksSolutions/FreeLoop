@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -79,9 +80,14 @@ func (e *Engine) observe(ev event.Event) {
 		e.KickRuns()
 	}
 	e.observeHelper(ev)
-	var data map[string]any
-	json.Unmarshal(ev.Data, &data)
-	str := func(k string) string { v, _ := data[k].(string); return v }
+	var d struct{ ToolCallID, Tool, Kind, Title, Outcome, Status, StopReason string }
+	switch ev.Type {
+	case event.ToolCall, event.PermissionDecided, event.ToolCallUpdate, event.TurnEnded:
+		json.Unmarshal(ev.Data, &d)
+	case event.TurnStarted, event.Rewind, event.LimitUpdate, event.HandedOff:
+	default:
+		return // most events: a turn's chunks
+	}
 	w := &e.stuck
 	w.mu.Lock()
 	s := w.state(ev.SID)
@@ -97,15 +103,15 @@ func (e *Engine) observe(ev event.Event) {
 		s.rewinds, s.said, s.now = 0, map[string]bool{}, nil
 		s.turn, s.over = s.turn+1, false
 	case event.ToolCall:
-		s.tools[str("toolCallId")] = cmpOr(str("tool"), str("kind"), str("title"))
+		s.tools[d.ToolCallID] = cmp.Or(d.Tool, d.Kind, d.Title)
 	case event.PermissionDecided:
-		if str("outcome") == "denied" || str("outcome") == "cancelled" {
-			s.denied[str("toolCallId")] = true
+		if d.Outcome == "denied" || d.Outcome == "cancelled" {
+			s.denied[d.ToolCallID] = true
 		}
 	case event.ToolCallUpdate:
-		id := str("toolCallId")
+		id := d.ToolCallID
 		tool := s.tools[id]
-		switch str("status") {
+		switch d.Status {
 		case "failed":
 			if tool != "" && !s.denied[id] {
 				s.failures[tool]++
@@ -132,11 +138,10 @@ func (e *Engine) observe(ev event.Event) {
 			say(stuckLimit, fmt.Sprintf("%s reached; %s", win.Label, resets))
 		}
 	case event.TurnEnded:
-		stop := str("stopReason")
-		if stop == "max_turns" {
+		if d.StopReason == "max_turns" {
 			say(stuckMaxTurns, "the turn limit was reached")
 		}
-		if stop == "error" {
+		if d.StopReason == "error" {
 			s.errored++
 			if s.errored == errorTurns {
 				say(stuckErrors, fmt.Sprintf("%d turns in a row ended in an error", errorTurns))
@@ -180,20 +185,11 @@ func (e *Engine) continueOnLimit(sid, profile string) {
 	}
 }
 
-func cmpOr(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
 // limitProfile is the profile that session ses continues on by itself at a limit, as its
 // own profile's onLimit says.
 func (e *Engine) limitProfile(ctx context.Context, ses session.Session) (config.Profile, bool) {
 	project := e.sessionProject(ctx, ses)
-	own, err := e.profileFor(project, cmpOr(ses.ProfileID, config.DefaultProfileID))
+	own, err := e.profileFor(project, cmp.Or(ses.ProfileID, config.DefaultProfileID))
 	if err != nil || own.OnLimit == "" {
 		return config.Profile{}, false
 	}
@@ -219,7 +215,7 @@ func (e *Engine) sayStuck(sid, reason, detail string, turn int) {
 		}
 	}
 	if d.ProfileID == "" {
-		if id := e.Config().Fallbacks[cmpOr(ses.HarnessID, "builtin")]; id != "" && id != ses.ProfileID {
+		if id := e.Config().Fallbacks[cmp.Or(ses.HarnessID, "builtin")]; id != "" && id != ses.ProfileID {
 			if p, err := e.profileFor(project, id); err == nil {
 				d.ProfileID, d.ProfileName = p.ID, p.Name
 			}

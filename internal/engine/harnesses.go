@@ -237,18 +237,10 @@ func (e *Engine) agentServers(ses session.Session, prof config.Profile, env conf
 			continue
 		}
 		spec := harness.MCPServerSpec{Name: s.ID, Transport: s.Transport, Command: s.Command, Args: s.Args, Env: map[string]string{}, URL: s.URL, Headers: map[string]string{}}
-		for k, v := range s.Env {
-			spec.Env[k] = v
-		}
-		for k, v := range l.Env {
-			spec.Env[k] = v
-		}
-		for k, v := range s.Headers {
-			spec.Headers[k] = v
-		}
-		for k, v := range l.Headers {
-			spec.Headers[k] = v
-		}
+		maps.Copy(spec.Env, s.Env)
+		maps.Copy(spec.Env, l.Env)
+		maps.Copy(spec.Headers, s.Headers)
+		maps.Copy(spec.Headers, l.Headers)
 		out = append(out, spec)
 	}
 	if own, ok := e.helperServer(ses, prof, env); ok {

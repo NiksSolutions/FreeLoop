@@ -40,6 +40,7 @@
 
 /* The analytics beyond tokens (GUI-021). */
 .usage-tabs {
+  flex-wrap: wrap;
   margin: 0 0 14px;
   width: fit-content;
   max-width: 100%;
@@ -251,15 +252,9 @@
   margin-bottom: 24px;
 }
 
-.pane-usage {
-  flex: 1;
-  min-width: 0;
-  overflow-y: auto;
-  padding: 14px 16px 24px;
-}
-
 .pane-usage-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
@@ -461,22 +456,19 @@
    left, so it is on screen in a pane of any size. A very small pane scrolls. */
 .pane-usage {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  overflow-y: auto;
   padding: 10px 12px 12px;
-}
-.pane-usage-head h2 {
-  margin: 0;
 }
 .limits-compact .limits-tiles {
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 8px;
+  gap: 8px 20px;
   margin-bottom: 0;
 }
 /* In a pane the limits are lines, not boxes in a box (GUI-042). */
-.limits-compact .limits-tiles {
-  gap: 8px 20px;
-}
 .limits-compact .limit-tile {
   gap: 4px;
   padding: 0;
@@ -522,7 +514,9 @@
   background: none;
 }
 .live-usage-compact .usage-card-head h3 {
+  color: var(--muted);
   font-size: 0.8em;
+  font-weight: var(--weight-medium);
 }
 .usage-chart-fill {
   flex: 1;
@@ -820,16 +814,8 @@
   margin-right: 6px;
 }
 
-.session-child {
-  justify-content: flex-start;
-}
-
 .session-child > .badge {
   margin-left: auto;
-}
-
-.session-titleline {
-  align-items: center;
 }
 
 .pane-tab .source-mark {
@@ -840,12 +826,12 @@
 .pane-split::before {
   content: "";
   position: absolute;
-  top: 0;
-  left: 12px;
-  right: 12px;
+  top: 5px;
+  left: 16px;
+  right: 16px;
   height: 3px;
   z-index: 5;
-  border-radius: 0 0 2px 2px;
+  border-radius: 2px;
   background: var(--pane-source, transparent);
   pointer-events: none;
 }
@@ -1066,9 +1052,6 @@
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
-.pane-usage-head {
-  flex-wrap: wrap;
-}
 .pane-range {
   display: flex;
   flex-direction: column;
@@ -1119,20 +1102,8 @@
 /* A pane's header has room (2026-11-06): the provider's line stands clear of the outline
    of the active pane, which is drawn over the pane's top 2 px, and the title stands clear
    of the line. */
-.pane-split::before {
-  top: 5px;
-  left: 16px;
-  right: 16px;
-  border-radius: 2px;
-}
 .pane-split .session-header {
   padding: 16px 14px 10px 20px;
-}
-.session-titleline {
-  gap: 10px;
-}
-.session-actions {
-  gap: 4px;
 }
 .pane-split .banner {
   margin-top: 8px;
@@ -1491,10 +1462,6 @@
 .usage-chips .chip svg {
   width: 11px;
   height: 11px;
-}
-.live-usage-compact .usage-card-head h3 {
-  color: var(--muted);
-  font-weight: var(--weight-medium);
 }
 
 /* What the model sees (NFR-PRIV-003): long text scrolls in its own box, wrapped. */

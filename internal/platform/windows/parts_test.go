@@ -17,7 +17,7 @@ func TestParts(t *testing.T) {
 				t.Fatalf("%d bytes: a part of %d bytes", n, len(c))
 			}
 		}
-		if got := join(chunks); !bytes.Equal(got, v) {
+		if got := bytes.Join(chunks, nil); !bytes.Equal(got, v) {
 			t.Errorf("%d bytes: joined back to %d", n, len(got))
 		}
 		if got := partCount("Freeloop; parts=" + strconv.Itoa(len(chunks))); got != len(chunks) {

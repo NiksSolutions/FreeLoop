@@ -49,13 +49,11 @@ func (s *Server) Notify(n engine.Notice) {
 	kind := pushKind(n.Kind)
 	var wg sync.WaitGroup
 	for _, id := range ids {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if err := s.Push(id, kind, n.SessionID); err != nil {
 				log.Printf("freeloop: phone push: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

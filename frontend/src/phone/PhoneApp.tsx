@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { language, LANGUAGES, setLanguage, t, type Language } from "../i18n.ts";
 import { visibleCommand, visibleText } from "../a11y.ts";
 import { Markdown } from "../Markdown.tsx";
@@ -10,6 +10,7 @@ import { prepareImage } from "../imageprep.ts";
 import { api, followSession, followSummary, PasskeyNeeded, passkeyCeremony, SlowDown, Unpaired, type Picture, type PhoneRequest, type Summary } from "./api.ts";
 import { applicationServerKey, asks, deviceName, onceOptions, requestOf, pairCode, pastedPictures, pushBody, sessionFromHash, pushSupported, toolCommand } from "./phone.ts";
 import { cancelled, OldBrowser, passkeysSupported, type Challenge, type Need } from "./passkey.ts";
+import { Options } from "../Options.tsx";
 
 // The phone app (GUI-052): what needs the user, the sessions, one session live with
 // a message box, and settings. From here a plain request is allowed or denied once;
@@ -299,7 +300,7 @@ function Pairing({ onPaired }: { onPaired: () => void }) {
   );
 }
 
-function RequestCard({ req, onDone }: { req: PhoneRequest; onDone?: () => void }) {
+function RequestCard({ req }: { req: PhoneRequest }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // An answer the server holds back until the phone shows its passkey, and what it needs.
@@ -310,7 +311,6 @@ function RequestCard({ req, onDone }: { req: PhoneRequest; onDone?: () => void }
     setError("");
     api
       .decide(req.requestId, optionId)
-      .then(() => onDone?.())
       .catch((err) => (err instanceof PasskeyNeeded ? setHeld({ need: err.need, optionId }) : setError(String(err.message ?? err))))
       .finally(() => setBusy(false));
   };
@@ -654,7 +654,7 @@ function SentPictures({ sid, images }: { sid: string; images: { name: string }[]
   );
 }
 
-function PhoneItem({ item, sid }: { item: Item; sid: string }) {
+const PhoneItem = memo(function PhoneItem({ item, sid }: { item: Item; sid: string }) {
   switch (item.kind) {
     case "user":
       return (
@@ -730,7 +730,7 @@ function PhoneItem({ item, sid }: { item: Item; sid: string }) {
     default:
       return null;
   }
-}
+});
 
 function Settings({ onLanguage, onSignedOut }: { onLanguage: (l: Language) => void; onSignedOut: () => void }) {
   const [error, setError] = useState("");
@@ -739,11 +739,7 @@ function Settings({ onLanguage, onSignedOut }: { onLanguage: (l: Language) => vo
       <label>
         {t("phone.settings.language")}
         <select value={language()} onChange={(e) => onLanguage(e.target.value as Language)}>
-          {LANGUAGES.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
+          <Options of={LANGUAGES} />
         </select>
       </label>
       <Notify />

@@ -26,7 +26,6 @@ const (
 
 // Environment is a place to run a session.
 type Environment interface {
-	ID() string
 	Kind() Kind
 	// Root is the project root as an absolute path inside the environment.
 	Root() string

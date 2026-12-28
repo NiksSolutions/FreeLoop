@@ -112,9 +112,7 @@ func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environm
 		}
 		return r.env, nil
 	}
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r != nil {
 		return r.host, nil
 	}

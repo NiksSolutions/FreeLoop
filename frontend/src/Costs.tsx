@@ -4,6 +4,7 @@ import { tNodes } from "./i18nNodes.tsx";
 import { EngineService, errorText, type DayCost, type Price, type PriceUpdate, type ProviderInfo } from "./api.ts";
 import { formatCost, pricesToday } from "./cost.ts";
 import { shortTokens } from "./contextMeter.ts";
+import { Options } from "./Options.tsx";
 
 // The price table and the usage per day on the Settings page (PRV-008).
 
@@ -84,11 +85,7 @@ export function PriceTable({
                 <td>
                   <select aria-label={t("prices.provider")} value={p.providerId} onChange={(e) => set(i, { providerId: e.target.value })}>
                     <option value="">{t("prices.anyProvider")}</option>
-                    {providers.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name}
-                      </option>
-                    ))}
+                    <Options of={providers} />
                     {p.providerId && !providers.some((x) => x.id === p.providerId) && <option value={p.providerId}>{p.providerId}</option>}
                   </select>
                 </td>

@@ -1,4 +1,4 @@
-import { compact, OTHER, type Day, type Metric } from "./analytics.ts";
+import { OTHER, type Day, type Metric } from "./analytics.ts";
 import { locale, t } from "./i18n.ts";
 import { sourceName } from "./source.ts";
 import { basename } from "./paths.ts";
@@ -72,11 +72,6 @@ export function shortTime(text: string): string {
 // stepLabel is a step in the chart's readout: from when to when.
 export function stepLabel(start: string | number, stepMinutes: number): string {
   return t("recentUsage.step", { from: timeLabel(start), to: timeLabel(Number(start) + stepMinutes * 60_000) });
-}
-
-// formatTokens is a count of tokens the short way, in the locale's style: 7.9M, 7,9 Mio.
-export function formatTokens(v: number): string {
-  return compact(v);
 }
 
 // One step's use by one project, agent and model, for the pane's filters and groups.

@@ -229,7 +229,7 @@ func team(ctx context.Context, path string, run runner) (string, error) {
 
 // teamOf reads the team from codesign's description of a signature.
 func teamOf(out string) string {
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "TeamIdentifier="); ok && v != "not set" {
 			return v
 		}

@@ -92,16 +92,14 @@ func (s *Server) Serve() {
 		}
 		s.conns[c] = struct{}{}
 		s.mu.Unlock()
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
+		s.wg.Go(func() {
 			defer func() {
 				s.mu.Lock()
 				delete(s.conns, c)
 				s.mu.Unlock()
 			}()
 			s.conn(c)
-		}()
+		})
 	}
 }
 
@@ -363,7 +361,7 @@ type helperP struct {
 
 // helpers answers the helpers.* methods. They let a process give the engine nothing it
 // could not do with sessions.create and sessions.prompt, and a start still asks the
-// user through the broker on the calling session (docs/SECURITY.md).
+// user through the broker on the calling session.
 func (s *Server) helpers(ctx context.Context, method string, raw json.RawMessage) (any, error) {
 	e := s.e
 	var p helperP

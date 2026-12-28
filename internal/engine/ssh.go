@@ -20,7 +20,7 @@ import (
 // SSH environments (ENV-008): a session's commands run on another machine, in a working
 // copy kept in sync with the project here. The project stays on this computer, so the app's
 // git, diffs, checkpoints and file tools work as they do for a local folder. The other
-// machine is not trusted: see internal/environment/sshsync.go and docs/SECURITY.md.
+// machine is not trusted: see internal/environment/sshsync.go.
 // The broker asks about commands there as it does here.
 
 const (
@@ -57,15 +57,17 @@ func (e *Engine) sshOptionsFor(ses session.Session, cfg config.Environment, vars
 	root := ses.WorkRoot()
 	rel := func(p string) string { return filepath.Join(root, filepath.FromSlash(p)) }
 	return environment.SSHOptions{
-		ID: cfg.ID, Host: cfg.Host, RemoteDir: cfg.RemoteDir, SessionID: ses.ID, Root: root,
+		Host: cfg.Host, RemoteDir: cfg.RemoteDir, SessionID: ses.ID, Root: root,
 		Env: maps.Clone(vars), Setup: cfg.Setup, Health: cfg.Health, Guard: e.broker.Policy().Guard(root),
 		ControlDir: e.sshDir(), ConfigFile: e.sshConfig,
 		Allowed:   func() error { return e.sshAllowed(cfg) },
 		ListFiles: func(ctx context.Context) ([]string, error) { return projectFiles(ctx, host) },
 		Ignored:   func(ctx context.Context, paths []string) ([]string, error) { return ignoredFiles(ctx, host, paths) },
-		NoRead:    func(p string) bool { return e.broker.ReadDenied(ses.ID, root, rel(p)) },
-		NoWrite:   func(p string) bool { return e.broker.WriteDenied(ses.ID, root, rel(p)) },
-		ActedOn:   permission.ActedOnLater, SetAsideDir: e.sshSetAsideDir(ses.ID),
+		Denied: func() (read, write func(string) bool) {
+			noRead, noWrite := e.broker.ReadDenied(ses.ID, root), e.broker.WriteDenied(ses.ID, root)
+			return func(p string) bool { return noRead(rel(p)) }, func(p string) bool { return noWrite(rel(p)) }
+		},
+		ActedOn: permission.ActedOnLater, SetAsideDir: e.sshSetAsideDir(ses.ID),
 		Notify: func(m string) { e.emit(ses.ID, event.Notice, event.NoticeData{Message: m}) },
 	}
 }
@@ -131,7 +133,7 @@ func (e *Engine) removeSSHCopy(ctx context.Context, ses session.Session) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	// It needs a folder to be rooted in, and the session's may be gone.
-	opts := environment.SSHOptions{ID: cfg.ID, Host: cfg.Host, RemoteDir: cfg.RemoteDir, SessionID: ses.ID, Root: "/", Guard: e.broker.Policy().Guard("/"),
+	opts := environment.SSHOptions{Host: cfg.Host, RemoteDir: cfg.RemoteDir, SessionID: ses.ID, Root: "/", Guard: e.broker.Policy().Guard("/"),
 		ControlDir: e.sshDir(), ConfigFile: e.sshConfig,
 		ListFiles: func(context.Context) ([]string, error) { return nil, nil }}
 	return environment.RemoveSSHCopy(ctx, opts)
@@ -220,7 +222,7 @@ func ignoredFiles(ctx context.Context, host *environment.Local, paths []string) 
 
 func splitNul(s string) []string {
 	var out []string
-	for _, p := range strings.Split(s, "\x00") {
+	for p := range strings.SplitSeq(s, "\x00") {
 		if p != "" {
 			out = append(out, p)
 		}

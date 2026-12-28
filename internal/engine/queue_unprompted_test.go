@@ -53,9 +53,8 @@ func TestTaskNeverPromptedGetsItsPrompt(t *testing.T) {
 			if err := e.SetProjectScripts(ctx, ses.ProjectID, config.WorktreeScripts{Setup: "echo x >> " + shPath(marker)}); err != nil {
 				t.Fatal(err)
 			}
-			now := time.Now().UTC()
 			if err := config.SaveQueue(dir, config.Queue{Limit: 1, Tasks: []config.Task{
-				{ID: "task_1", Title: "first", Prompt: "first", ProjectRoot: root, ProfileID: "main", Worktree: true, State: config.TaskRunning, Starting: starting, SessionID: ses.ID, AddedAt: now, StartedAt: now},
+				{ID: "task_1", Title: "first", Prompt: "first", ProjectRoot: root, ProfileID: "main", Worktree: true, State: config.TaskRunning, Starting: starting, SessionID: ses.ID},
 			}}); err != nil {
 				t.Fatal(err)
 			}
@@ -97,9 +96,8 @@ func TestStoppedRunHoldsNoPlaceInTheQueue(t *testing.T) {
 	if err := config.SaveAFKRuns(dir, config.AFKRuns{Runs: []config.AFKRun{{ID: "afk_1", State: config.RunStopped, Steps: []config.AFKStep{}}}}); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().UTC()
 	task := func(id, run, sid, state string) config.Task {
-		return config.Task{ID: id, Title: id, Prompt: id, ProjectRoot: root, ProfileID: "main", RunID: run, SessionID: sid, State: state, AddedAt: now}
+		return config.Task{ID: id, Title: id, Prompt: id, ProjectRoot: root, ProfileID: "main", RunID: run, SessionID: sid, State: state}
 	}
 	if err := config.SaveQueue(dir, config.Queue{Limit: 1, Tasks: []config.Task{
 		task("begun", "afk_1", ses.ID, config.TaskRunning), task("waiting", "afk_1", "", config.TaskWaiting), task("next", "", "", config.TaskWaiting),

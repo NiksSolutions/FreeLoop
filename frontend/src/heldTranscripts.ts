@@ -11,6 +11,26 @@ import { apply, emptyTranscript, type Transcript, type TranscriptEvent } from ".
 // enough that going back and forth between two sessions costs no fetch.
 export const LET_GO_MS = 30_000;
 
+// Transcripts are those the window holds, kept outside React's state: a session's view
+// follows its own, so a batch of streamed events draws that view again and not the whole
+// app (NFR-PERF-001).
+export class Transcripts {
+  all: Readonly<Record<string, Transcript>> = {};
+  private readonly views = new Set<() => void>();
+
+  set(next: Readonly<Record<string, Transcript>>) {
+    if (next === this.all) return;
+    this.all = next;
+    for (const changed of this.views) changed();
+  }
+
+  // For useSyncExternalStore, so it keeps its this.
+  readonly subscribe = (changed: () => void) => {
+    this.views.add(changed);
+    return () => void this.views.delete(changed);
+  };
+}
+
 // heldSessions are the sessions whose transcripts the window keeps: those in a pane and
 // the one on the screen. A standalone window holds its own session and no other.
 export function heldSessions(w: { panes: readonly (string | null)[]; screenSession: string; standalone?: string }): Set<string> {

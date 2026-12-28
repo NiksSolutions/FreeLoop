@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useState, type ReactElement } from "react";
+import { memo, useEffect, useEffectEvent, useMemo, useState, type ReactElement } from "react";
 import { EngineService, type FileEntry, type FileView, type Session } from "./api.ts";
 import type { FileChange } from "./transcript.ts";
 import { relative } from "./paths.ts";
@@ -21,9 +21,11 @@ interface Props {
   gitKey: string;
   agentEdits: FileChange[];
   onError: (err: unknown) => void;
+  // The language, so that its change draws the tab again.
+  locale: string;
 }
 
-export default function FilesPanel({ session, gitKey, agentEdits, onError }: Props) {
+export default memo(function FilesPanel({ session, gitKey, agentEdits, onError }: Props) {
   const root = session.worktree || session.projectRoot;
   const [folders, setFolders] = useState<Record<string, FileEntry[]>>({});
   // A folder can be named "constructor" or "__proto__", which any plain object has.
@@ -133,4 +135,4 @@ export default function FilesPanel({ session, gitKey, agentEdits, onError }: Pro
       )}
     </div>
   );
-}
+});

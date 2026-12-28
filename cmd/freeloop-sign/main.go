@@ -135,7 +135,7 @@ func sign(version, dir string) error {
 	}
 	// An app only takes a release signed with a key it carries: signing with
 	// another would make a release no installed copy accepts.
-	if len(release.Keys) > 0 && !contains(release.Keys, public(key)) {
+	if len(release.Keys) > 0 && !slices.ContainsFunc(release.Keys, func(k string) bool { return strings.TrimSpace(k) == public(key) }) {
 		return errors.New("the signing key is not one of release.Keys, so no copy of the app would accept this release")
 	}
 	sums, err := os.ReadFile(filepath.Join(dir, release.SumsName))
@@ -143,15 +143,6 @@ func sign(version, dir string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, release.SigName), []byte(release.Sign(key, version, sums)), 0o644)
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if strings.TrimSpace(v) == s {
-			return true
-		}
-	}
-	return false
 }
 
 // verify checks a release folder as the app checks a download: the signature

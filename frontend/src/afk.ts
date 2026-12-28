@@ -179,11 +179,6 @@ export function waitingStep(r: RunLike): StepLike | undefined {
   return (r.steps ?? []).find(stepWaits);
 }
 
-// issueStep is what the run has done with an issue, for its card on the Board.
-export function issueStep(r: RunLike | null | undefined, issue: string): StepLike | undefined {
-  return (r?.steps ?? []).filter((s) => s.issue === issue).pop();
-}
-
 // The run's line by its state; a state the app does not know reads as stopped.
 const LINE = {
   running: "afk.line.running",

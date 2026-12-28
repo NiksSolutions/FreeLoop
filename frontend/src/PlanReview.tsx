@@ -23,7 +23,7 @@ const STATE_LABEL: Record<PlanVersion["state"], PlainKey> = {
 
 // PlanDecision approves or sends back a waiting plan. feedback is what goes back with
 // "keep planning": the comments, if any, and the note typed here.
-export function PlanDecision({ item, comments = [], onSent, onError }: { item: ToolItem; comments?: PlanNote[]; onSent?: () => void; onError: (err: unknown) => void }) {
+export function PlanDecision({ item, comments = [], onError }: { item: ToolItem; comments?: PlanNote[]; onError: (err: unknown) => void }) {
   const options = item.permission?.options ?? [];
   const { approve, back } = planChoices(options);
   const [chosen, setChosen] = useState(approve[0]?.optionId ?? "");
@@ -32,7 +32,6 @@ export function PlanDecision({ item, comments = [], onSent, onError }: { item: T
   const decide = (optionId: string, reason: string) => {
     setBusy(true);
     EngineService.Decide({ requestId: item.permission!.requestId, optionId, reason, scope: "", answers: undefined })
-      .then(() => onSent?.())
       .catch(onError)
       .finally(() => setBusy(false));
   };

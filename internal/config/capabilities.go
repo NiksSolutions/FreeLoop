@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -16,8 +15,7 @@ const CapabilitiesFileName = "capabilities.yaml"
 
 // ProbeResult is one cached probe.
 type ProbeResult struct {
-	Tools    bool      `yaml:"tools"`
-	ProbedAt time.Time `yaml:"probedAt"`
+	Tools bool `yaml:"tools"`
 }
 
 // Probes maps provider ID to model ID to result.

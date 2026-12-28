@@ -116,8 +116,7 @@ type claim struct {
 	answer string // "", "allowed" or "refused"
 	token  string
 	// device is the phone allowed, kept only once it took its key.
-	device  config.Device
-	claimed time.Time
+	device config.Device
 }
 
 // New makes the server for eng, its phone app's files under assets (the built
@@ -331,20 +330,10 @@ func (s *Server) RenameDevice(id, name string) error {
 	if name == "" {
 		return errors.New("give the phone a name")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	next := append([]config.Device{}, s.devices...)
-	for i := range next {
-		if next[i].ID == id {
-			next[i].Name = name
-			if err := config.SaveDevices(s.dataDir, next); err != nil {
-				return err
-			}
-			s.devices = next
-			return nil
-		}
-	}
-	return errors.New("no such phone")
+	return s.updateDevice(id, func(d *config.Device) error {
+		d.Name = name
+		return nil
+	})
 }
 
 // groups writes a code in groups of four, for reading out.
@@ -488,6 +477,11 @@ func (s *Server) Handler() http.Handler {
 			w.Header().Set("Service-Worker-Allowed", "/phone/")
 			w.Header().Set("Cache-Control", "no-cache")
 		}
+		// A built file's name changes with its content: the phone keeps it, rather than
+		// fetch the whole app each time it is opened.
+		if strings.HasPrefix(r.URL.Path, "/phone/assets/") {
+			w.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		}
 		files.ServeHTTP(w, r)
 	})
 	mux.Handle("GET /phone/", phone)
@@ -625,7 +619,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "Phone"
 	}
-	p.claim = &claim{id: newID(), name: name, login: r.Header.Get(tsLogin), claimed: s.now()}
+	p.claim = &claim{id: newID(), name: name, login: r.Header.Get(tsLogin)}
 	writeJSON(w, http.StatusAccepted, map[string]string{"id": p.claim.id})
 }
 

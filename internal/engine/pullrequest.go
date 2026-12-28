@@ -97,7 +97,7 @@ func (e *Engine) pullRequestInfo(ctx context.Context, sid, base string) (PullReq
 		return info, env, nil
 	}
 	remotes, _ := git(ctx, env, "remote")
-	for _, r := range strings.Fields(remotes) {
+	for r := range strings.FieldsSeq(remotes) {
 		if info.Remote == "" || r == "origin" {
 			info.Remote = r
 		}
@@ -122,7 +122,7 @@ func (e *Engine) pullRequestInfo(ctx context.Context, sid, base string) (PullReq
 	}
 	if from != "" {
 		if out, ok := git(ctx, env, "log", "--format=%s", "-n", "50", from+"..HEAD"); ok {
-			for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+			for l := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
 				if l != "" {
 					info.Commits = append(info.Commits, l)
 				}

@@ -53,8 +53,8 @@ type Changes struct {
 	Blocked string `json:"blocked,omitempty"`
 }
 
-func gitRun(ctx context.Context, env environment.Environment, timeout time.Duration, args ...string) (environment.ExecResult, error) {
-	return gitRunWith(ctx, env, timeout, nil, args...)
+func gitRun(ctx context.Context, env environment.Environment, args ...string) (environment.ExecResult, error) {
+	return gitRunWith(ctx, env, 30*time.Second, nil, args...)
 }
 
 // gitRunOver is gitRun for the few commands that must reach a repository, over
@@ -84,7 +84,7 @@ func gitRunWith(ctx context.Context, env environment.Environment, timeout time.D
 // gitOK runs git and turns a non-zero exit into an error carrying git's
 // message.
 func gitOK(ctx context.Context, env environment.Environment, args ...string) (string, error) {
-	res, err := gitRun(ctx, env, 30*time.Second, args...)
+	res, err := gitRun(ctx, env, args...)
 	if err != nil {
 		return "", err
 	}
@@ -104,10 +104,8 @@ func (e *Engine) sessionGit(ctx context.Context, sid string) (environment.Enviro
 	if err != nil {
 		return nil, ses, err
 	}
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
-	if ok {
+	r := e.live(sid)
+	if r != nil {
 		return r.host, ses, nil
 	}
 	if !environment.IsDir(ses.WorkRoot()) {
@@ -192,7 +190,10 @@ func (e *Engine) Changes(ctx context.Context, sid string) (Changes, error) {
 // untrustedDiff is why the diff panel is off in an untrusted project.
 const untrustedDiff = "Trust this project to see and commit its changes. Until then the app runs no git command its configuration could extend (SEC-006)."
 
-func changes(ctx context.Context, env environment.Environment, base string) (Changes, error) {
+// changes lists them all, or with paths those of paths, which spares git looking at the
+// rest of a large repository.
+func changes(ctx context.Context, env environment.Environment, base string, paths ...string) (Changes, error) {
+	only := append([]string{"--"}, paths...)
 	// Where the project's folder is in the repository: nothing at its top folder.
 	prefix, ok := git(ctx, env, "rev-parse", "--show-prefix")
 	if !ok {
@@ -211,13 +212,12 @@ func changes(ctx context.Context, env environment.Environment, base string) (Cha
 		c.Blocked = "The project folder is inside a larger repository; the diff panel works on a repository's top folder only."
 		return c, nil
 	}
-	st, err := gitOK(ctx, env, "status", "--porcelain=v2", "-z", "--branch", "--no-renames", "--untracked-files=all", "--ignore-submodules=all")
+	st, err := gitOK(ctx, env, append([]string{"status", "--porcelain=v2", "-z", "--branch", "--no-renames", "--untracked-files=all", "--ignore-submodules=all"}, only...)...)
 	if err != nil {
 		return c, err
 	}
 	files := map[string]*ChangedFile{}
-	entries := strings.Split(st, "\x00")
-	for _, ent := range entries {
+	for ent := range strings.SplitSeq(st, "\x00") {
 		switch {
 		case strings.HasPrefix(ent, "# branch.oid "):
 			if oid := strings.TrimPrefix(ent, "# branch.oid "); oid != "(initial)" {
@@ -251,7 +251,7 @@ func changes(ctx context.Context, env environment.Environment, base string) (Cha
 	if from == "" {
 		from = emptyTree
 	}
-	diff, err := gitOK(ctx, env, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--name-status", "-z", from)
+	diff, err := gitOK(ctx, env, append([]string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=all", "--name-status", "-z", from}, only...)...)
 	if err != nil {
 		return c, err
 	}
@@ -289,7 +289,7 @@ func (e *Engine) changedFiles(ctx context.Context, sid string, paths ...string) 
 	if !e.trusted(ses.ProjectID) {
 		return nil, ses, nil, errors.New(untrustedDiff)
 	}
-	c, err := changes(ctx, env, ses.BaseCommit)
+	c, err := changes(ctx, env, ses.BaseCommit, paths...)
 	if err != nil {
 		return nil, ses, nil, err
 	}
@@ -330,7 +330,7 @@ func (e *Engine) FileDiff(ctx context.Context, sid, path string) (FileDiff, erro
 	if f.Status == "untracked" {
 		args = []string{"diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path}
 	}
-	res, err := gitRun(ctx, env, 30*time.Second, args...)
+	res, err := gitRun(ctx, env, args...)
 	if err != nil {
 		return FileDiff{}, err
 	}
@@ -384,7 +384,7 @@ func (e *Engine) Commit(ctx context.Context, sid, message string) (string, error
 		return "", err
 	}
 	head, _ := git(ctx, env, "rev-parse", "HEAD")
-	e.committed(ctx, ses.ID, env, strings.TrimSpace(before), true)
+	e.committed(ctx, ses.ID, env, strings.TrimSpace(before))
 	return strings.TrimSpace(head), nil
 }
 
@@ -433,10 +433,8 @@ func (e *Engine) sessionConfined(ctx context.Context, sid string) bool {
 // commit the app made that git could not be read after (issue 114). A read that
 // fails records nothing.
 func (e *Engine) gitChanged(sid string) {
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
-	if ok {
+	r := e.live(sid)
+	if r != nil {
 		e.refreshGitLater(r)
 		return
 	}
@@ -514,37 +512,18 @@ func (e *Engine) complete(ctx context.Context, ses session.Session, system, prom
 	// Through the session's limit, as every model call for a session is: it waits for a
 	// free slot (OQ-013), and what it sends is recorded (NFR-PRIV-003). Not a turn, so a
 	// wait leaves the session as it was (issue 118).
-	ch, err := e.limitAside(p, ses.ID).Stream(ctx, provider.ChatRequest{
+	done, err := provider.Reply(ctx, e.limitAside(p, ses.ID), provider.ChatRequest{
 		Model:     ses.Model,
 		System:    system,
 		Messages:  []provider.Message{{Role: provider.RoleUser, Parts: []provider.Part{{Type: provider.PartText, Text: prompt}}}},
 		MaxTokens: max(maxTokens, 4000),
 		Effort:    "low",
-	})
+	}, nil)
+	e.book(ses.ID, ses.ProviderID, ses.Model, done.Usage, err != nil)
 	if err != nil {
 		return "", err
 	}
-	var text strings.Builder
-	spend := e.spending(ses.ID, ses.ProviderID, ses.Model)
-	defer spend.end()
-	for ev := range ch {
-		switch ev.Type {
-		case provider.EventUsage:
-			spend.report(ev.Usage)
-		case provider.EventError:
-			return "", ev.Err
-		case provider.EventDone:
-			spend.done(ev.Usage)
-			if ev.Message != nil {
-				for _, part := range ev.Message.Parts {
-					if part.Type == provider.PartText {
-						text.WriteString(part.Text)
-					}
-				}
-			}
-		}
-	}
-	msg := strings.TrimSpace(text.String())
+	msg := strings.TrimSpace(done.Message.Text())
 	if msg == "" {
 		return "", errors.New("the model returned no message")
 	}

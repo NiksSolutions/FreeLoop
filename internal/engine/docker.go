@@ -117,7 +117,7 @@ func (e *Engine) dockerEnv(ctx context.Context, ses session.Session, project ses
 func (e *Engine) dockerOptions(ctx context.Context, ses session.Session, project session.Project, envCfg config.Environment, vars map[string]string, host *environment.Local, plugin string) (environment.DockerOptions, error) {
 	sid := ses.ID
 	opts := environment.DockerOptions{
-		ID: envCfg.ID, Container: containerName(ses.ID), Root: ses.WorkRoot(), Image: envCfg.Image,
+		Container: containerName(ses.ID), Root: ses.WorkRoot(), Image: envCfg.Image,
 		Env: maps.Clone(vars), Setup: envCfg.Setup, Health: envCfg.Health,
 		// The folders the user added hold at the next write (ENV-011).
 		Guard: e.broker.Policy().GuardFolders(ses.WorkRoot(), func() []string { return e.addedFolders(sid) }),

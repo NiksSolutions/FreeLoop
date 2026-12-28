@@ -133,7 +133,7 @@ func (e *Egress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.Out.Header.Del("Proxy-Authorization")
 			p.Out.Header.Del("Proxy-Connection")
 		},
-		Transport: &http.Transport{DialContext: e.dial, Proxy: nil},
+		Transport: &http.Transport{DialContext: e.dial, DisableKeepAlives: true},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			e.refuse(w, host, err.Error())
 		},

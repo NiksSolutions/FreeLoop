@@ -51,7 +51,7 @@ func newTest(t *testing.T, g Guard) *Local {
 	if g == nil {
 		g = denyGuard{}
 	}
-	l, err := NewLocal(LocalOptions{ID: "t", Root: dir, Guard: g, Shell: []string{"sh", "-c"}})
+	l, err := NewLocal(LocalOptions{Root: dir, Guard: g, Shell: []string{"sh", "-c"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +129,21 @@ func TestGlobAndGrep(t *testing.T) {
 	m, _ = l.FS().Grep(ctx, ".", "TODO", "*.go", false, 0)
 	if len(m) != 1 || m[0].Path != "pkg/x/x.go" || m[0].Line != 2 {
 		t.Errorf("Grep with include = %+v", m)
+	}
+}
+
+// A line of several megabytes, as in a minified file, is searched too, and so is what
+// comes after it, which used to be skipped without a word.
+func TestGrepReadsOnAfterAVeryLongLine(t *testing.T) {
+	l := newTest(t, nil)
+	l.FS().WriteFile("app.min.js", []byte("first\r\n"+strings.Repeat("x", 3<<20)+"needle\nplain\nneedle\r\nneedle"))
+	m, err := l.FS().Grep(context.Background(), ".", "needle$", "", false, 0)
+	var at []int
+	for _, hit := range m {
+		at = append(at, hit.Line)
+	}
+	if err != nil || !slices.Equal(at, []int{2, 4, 5}) {
+		t.Errorf("found on lines %v, %v", at, err)
 	}
 }
 

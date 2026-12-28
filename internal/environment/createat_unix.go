@@ -34,7 +34,7 @@ func createNoFollow(real string, newMode os.FileMode) (*os.File, error) {
 	}
 	defer func() { unix.Close(fd) }()
 	at := "/"
-	for _, name := range strings.Split(strings.Trim(dir, "/"), "/") {
+	for name := range strings.SplitSeq(strings.Trim(dir, "/"), "/") {
 		if name == "" {
 			continue
 		}
@@ -101,9 +101,3 @@ func openDirAt(dirfd int, name string) (int, error) {
 		return fd, err
 	}
 }
-
-// errNotRegular is a write to something other than a regular file.
-var errNotRegular = errors.New("not a regular file")
-
-// beforeMkdir runs before each folder a write makes, for tests of that moment.
-var beforeMkdir = func() {}

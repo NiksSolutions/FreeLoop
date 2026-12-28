@@ -46,7 +46,6 @@ type lead struct {
 }
 
 func (l *lead) ID() string                                               { return "lead" }
-func (l *lead) Type() provider.Type                                      { return provider.TypeScripted }
 func (l *lead) ListModels(context.Context) ([]provider.ModelInfo, error) { return nil, nil }
 func (l *lead) Capabilities(string) provider.ModelCaps {
 	return provider.ModelCaps{Source: provider.CapsStatic, Tools: true}
@@ -367,9 +366,8 @@ func TestHelpersWait(t *testing.T) {
 	if got[0].SessionID != a.SessionID || got[0].Text != "Answer to: First." || got[0].Name != "A" {
 		t.Errorf("the first = %+v", got[0])
 	}
-	list, err := sub.List(ctx)
-	if err != nil || len(list) != 2 || list[1].Name != "B" || list[1].State != harness.HelperDone {
-		t.Errorf("list = %+v, %v", list, err)
+	if list := e.helpersOf(ctx, parent.ID); len(list) != 2 || list[1].Name != "B" || list[1].State != harness.HelperDone {
+		t.Errorf("list = %+v", list)
 	}
 	// A session that is not this one's helper is not waited for.
 	other := leadSession(t, e, l)
@@ -433,8 +431,8 @@ func TestStoppingAWaitLeavesTheHelpersWorking(t *testing.T) {
 	e.Cancel(parent.ID)
 	waitIdle(t, e, ch, parent.ID)
 	sub := sessionSubagents{e: e, sid: parent.ID}
-	if list, err := sub.List(ctx); err != nil || len(list) != 1 || list[0].State != harness.HelperWorking {
-		t.Fatalf("after the stop: %+v, %v", list, err)
+	if list := e.helpersOf(ctx, parent.ID); len(list) != 1 || list[0].State != harness.HelperWorking {
+		t.Fatalf("after the stop: %+v", list)
 	}
 	close(l.gate)
 	if got, err := sub.Wait(ctx, nil, false, 10*time.Second); err != nil || got[0].State != harness.HelperDone {
@@ -1095,8 +1093,7 @@ func TestACapOnHelpersAtOnce(t *testing.T) {
 	allowHelpers(t, e, parent.ID)
 	l.gate <- struct{}{}
 	until(t, "a helper to settle", func() bool {
-		list, _ := sub.List(ctx)
-		return slices.ContainsFunc(list, func(h harness.Helper) bool { return h.Settled() })
+		return slices.ContainsFunc(e.helpersOf(ctx, parent.ID), func(h harness.Helper) bool { return h.Settled() })
 	})
 	if _, err := sub.Start(ctx, harness.HelperRequest{Description: "Gamma", Prompt: "Hello."}); err != nil {
 		t.Errorf("with one settled: %v", err)
@@ -1214,7 +1211,7 @@ func TestAHelperSettlingInAParentsTurn(t *testing.T) {
 		e.Prompt(ctx, parent.ID, "Go.")
 		// The parent's second call waits while the helper answers.
 		until(t, "the helper's answer", func() bool {
-			list, _ := (sessionSubagents{e: e, sid: parent.ID}).List(ctx)
+			list := e.helpersOf(ctx, parent.ID)
 			return len(list) == 1 && list[0].State == harness.HelperDone
 		})
 		time.Sleep(200 * time.Millisecond)
@@ -1418,7 +1415,7 @@ func TestAQueuedTaskWaitsForItsHelpers(t *testing.T) {
 		if sid == "" {
 			return false
 		}
-		list, _ := (sessionSubagents{e: e, sid: sid}).List(ctx)
+		list := e.helpersOf(ctx, sid)
 		return len(list) == 1 && list[0].State == harness.HelperWorking && !e.turnRunning(sid)
 	})
 	time.Sleep(200 * time.Millisecond)

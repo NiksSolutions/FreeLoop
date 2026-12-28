@@ -35,15 +35,13 @@ const (
 
 // BacklogInfo is a project's backlog as the Board shows it.
 type BacklogInfo struct {
-	ProjectID    string `json:"projectId"`
-	ProjectRoot  string `json:"projectRoot"`
-	ProjectName  string `json:"projectName"`
-	WorkflowID   string `json:"workflowId"`
-	WorkflowName string `json:"workflowName"`
+	ProjectID   string `json:"projectId"`
+	ProjectRoot string `json:"projectRoot"`
+	ProjectName string `json:"projectName"`
+	WorkflowID  string `json:"workflowId"`
 	// Trusted says the project is trusted, so its backlog was read. An untrusted project
 	// with a backlog folder has a row with nothing in it, for the user to trust it by.
 	Trusted bool           `json:"trusted"`
-	Folder  string         `json:"folder"`
 	Issues  []backlog.Item `json:"issues"`
 	PRDs    []backlog.PRD  `json:"prds"`
 	// Finished counts the files "Archive finished" would move, FinishedPRDs those of them
@@ -62,6 +60,8 @@ type BacklogInfo struct {
 	// Unmerged is the branch of that run once it has ended, while an issue it finished is
 	// not done in what the project has checked out; nil when nothing waits to be merged.
 	Unmerged *UnmergedRun `json:"unmerged"`
+	// git is the folder read; nil when git may not run in it (blocked).
+	git environment.Environment
 }
 
 // UnmergedRun is an ended run's branch that the user has yet to merge (OQ-040).
@@ -118,7 +118,7 @@ func readBacklog(env environment.Environment, folder string) ([]backlog.Issue, [
 // projectBacklog reads the backlog of a workflow in the folder root, which is a
 // trusted project's checkout or a worktree of it.
 func (e *Engine) projectBacklog(ctx context.Context, project session.Project, root string, w config.Workflow) (BacklogInfo, error) {
-	info := BacklogInfo{ProjectID: project.ID, ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, WorkflowName: w.Name, Folder: w.BacklogDir(), Issues: []backlog.Item{}, PRDs: []backlog.PRD{}}
+	info := BacklogInfo{ProjectID: project.ID, ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, Issues: []backlog.Item{}, PRDs: []backlog.PRD{}}
 	if !project.Trusted {
 		return info, errors.New("the backlog is read only in a trusted project")
 	}
@@ -126,6 +126,9 @@ func (e *Engine) projectBacklog(ctx context.Context, project session.Project, ro
 	env, err := e.localEnv(root, nil)
 	if err != nil {
 		return info, err
+	}
+	if blocked(ctx, env) == "" {
+		info.git = env
 	}
 	issues, prds, err := readBacklog(env, w.BacklogDir())
 	if err != nil {
@@ -138,10 +141,9 @@ func (e *Engine) projectBacklog(ctx context.Context, project session.Project, ro
 	take, kept := backlog.Archivable(info.Issues)
 	info.FinishedPRDs, info.KeptDone = len(backlog.Finished(info.PRDs, info.Issues)), len(kept)
 	info.Finished = len(take) + info.FinishedPRDs
-	if blocked(ctx, env) == "" {
-		if out, ok := git(ctx, env, "status", "--porcelain", "--untracked-files=all", "--", w.BacklogDir()); ok && strings.TrimSpace(out) != "" {
-			info.Uncommitted = true
-		}
+	if info.git != nil {
+		out, ok := git(ctx, env, "status", "--porcelain", "--untracked-files=all", "--", w.BacklogDir())
+		info.Uncommitted = ok && strings.TrimSpace(out) != ""
 	}
 	return info, nil
 }
@@ -175,22 +177,6 @@ func (e *Engine) backlogWorkflow(project session.Project, id string) (config.Wor
 	return first, nil
 }
 
-// Backlog reads the backlog of the project at root; workflowID chooses whose, empty
-// for the project's usual one.
-func (e *Engine) Backlog(ctx context.Context, root, workflowID string) (BacklogInfo, error) {
-	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(root))
-	if err != nil {
-		return BacklogInfo{}, err
-	}
-	w, err := e.backlogWorkflow(project, workflowID)
-	if err != nil {
-		return BacklogInfo{}, err
-	}
-	info, err := e.projectBacklog(ctx, project, project.Root, w)
-	e.addRun(ctx, &info, project)
-	return info, err
-}
-
 // addRun gives a backlog its project's last run, what that cost, and its branch if the
 // user has yet to merge it.
 func (e *Engine) addRun(ctx context.Context, info *BacklogInfo, project session.Project) {
@@ -200,11 +186,8 @@ func (e *Engine) addRun(ctx context.Context, info *BacklogInfo, project session.
 	}
 	rc := e.runCost(ctx, *r)
 	info.Run, info.RunCost = r, &rc
-	if r.Active() || r.Branch == "" {
-		return
-	}
-	env, err := e.localEnv(project.Root, nil)
-	if err != nil || blocked(ctx, env) != "" {
+	env := info.git
+	if r.Active() || r.Branch == "" || env == nil {
 		return
 	}
 	u := &UnmergedRun{Branch: r.Branch}
@@ -260,7 +243,7 @@ func (e *Engine) Backlogs(ctx context.Context) ([]BacklogInfo, error) {
 		if !p.Trusted {
 			// Only that the folder is there, which is not reading it: nothing in an
 			// untrusted project is (SEC-006). The row lets the user trust the project.
-			out = append(out, BacklogInfo{ProjectID: p.ID, ProjectRoot: p.Root, ProjectName: p.Name, WorkflowID: w.ID, WorkflowName: w.Name, Folder: w.BacklogDir(), Issues: []backlog.Item{}, PRDs: []backlog.PRD{}})
+			out = append(out, BacklogInfo{ProjectID: p.ID, ProjectRoot: p.Root, ProjectName: p.Name, WorkflowID: w.ID, Issues: []backlog.Item{}, PRDs: []backlog.PRD{}})
 			continue
 		}
 		info, err := e.projectBacklog(ctx, p, p.Root, w)
@@ -341,16 +324,16 @@ func addBacklogFile(ctx context.Context, env environment.Environment, rel string
 	if err := env.FS().WriteFile(rel, b); err != nil {
 		return err
 	}
-	_, err := gitOKWaiting(ctx, env, "add", "--", rel)
+	err := gitOKWaiting(ctx, env, "add", "--", rel)
 	if err == nil {
-		_, err = gitOKWaiting(ctx, env, "commit", "--quiet", "-m", msg, "--", rel)
+		err = gitOKWaiting(ctx, env, "commit", "--quiet", "-m", msg, "--", rel)
 	}
 	if err == nil {
 		return nil
 	}
 	// Also when the caller gave up, which may be why it failed.
 	undo := context.WithoutCancel(ctx)
-	if _, uerr := gitOKWaiting(undo, env, "rm", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", rel); uerr != nil {
+	if uerr := gitOKWaiting(undo, env, "rm", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", rel); uerr != nil {
 		return fmt.Errorf("%w (%s is still there: %v)", err, rel, uerr)
 	}
 	// Its folder may be ignored, which is one reason git takes no file there.
@@ -374,7 +357,7 @@ func committedAsIs(ctx context.Context, env environment.Environment, rel string)
 // removeBacklogFiles removes committed files of the backlog in a commit of their own;
 // when it cannot be made they are put back.
 func removeBacklogFiles(ctx context.Context, env environment.Environment, msg string, rels ...string) error {
-	if _, err := gitOKWaiting(ctx, env, append([]string{"rm", "--quiet", "--"}, rels...)...); err != nil {
+	if err := gitOKWaiting(ctx, env, append([]string{"rm", "--quiet", "--"}, rels...)...); err != nil {
 		return err
 	}
 	return commitBacklogFiles(ctx, env, msg, rels...)
@@ -383,11 +366,11 @@ func removeBacklogFiles(ctx context.Context, env environment.Environment, msg st
 // commitBacklogFiles commits files of the backlog that were changed or removed and were
 // committed as they were before; when it cannot, they are put back.
 func commitBacklogFiles(ctx context.Context, env environment.Environment, msg string, rels ...string) error {
-	_, err := gitOKWaiting(ctx, env, append([]string{"commit", "--quiet", "-m", msg, "--"}, rels...)...)
+	err := gitOKWaiting(ctx, env, append([]string{"commit", "--quiet", "-m", msg, "--"}, rels...)...)
 	if err == nil {
 		return nil
 	}
-	if _, uerr := gitOKWaiting(context.WithoutCancel(ctx), env, append([]string{"checkout", "--quiet", "HEAD", "--"}, rels...)...); uerr != nil {
+	if uerr := gitOKWaiting(context.WithoutCancel(ctx), env, append([]string{"checkout", "--quiet", "HEAD", "--"}, rels...)...); uerr != nil {
 		return fmt.Errorf("%w (%s could not be put back: %v)", err, strings.Join(rels, ", "), uerr)
 	}
 	return err
@@ -397,12 +380,9 @@ func commitBacklogFiles(ctx context.Context, env environment.Environment, msg st
 // backlog as it is with the project's run, and the project as an environment git may
 // run in.
 func (e *Engine) changeBacklog(ctx context.Context, root, workflowID string) (config.Workflow, BacklogInfo, environment.Environment, error) {
-	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(root))
+	project, err := e.projectAt(ctx, root)
 	if err != nil {
-		// A worktree's root is not a project's: find the project it belongs to.
-		if project, err = e.projectOfWorktree(ctx, root); err != nil {
-			return config.Workflow{}, BacklogInfo{}, nil, err
-		}
+		return config.Workflow{}, BacklogInfo{}, nil, err
 	}
 	w, err := e.backlogWorkflow(project, workflowID)
 	if err != nil {
@@ -625,13 +605,16 @@ func (e *Engine) RemoveIssue(ctx context.Context, root, workflowID, issueID stri
 	return removeBacklogFiles(ctx, env, "Remove backlog issue "+issueID+"\n\nIt stays in git history.", it.Path)
 }
 
-// projectOfWorktree finds the project a session's worktree folder belongs to.
-func (e *Engine) projectOfWorktree(ctx context.Context, root string) (session.Project, error) {
+// projectAt finds the project at root, or the one a session's worktree there belongs to.
+func (e *Engine) projectAt(ctx context.Context, root string) (session.Project, error) {
+	root = environment.Canonical(root)
+	if p, err := e.store.ProjectByRoot(ctx, root); err == nil {
+		return p, nil
+	}
 	list, err := e.store.ListSessions(ctx)
 	if err != nil {
 		return session.Project{}, err
 	}
-	root = environment.Canonical(root)
 	for _, s := range list {
 		if s.Worktree != "" && environment.Canonical(s.Worktree) == root {
 			return e.store.GetProject(ctx, s.ProjectID)
@@ -675,7 +658,6 @@ type IssueSession struct {
 	Kind string `json:"kind"`
 	// State is the run's step for it (working, reviewing, qa, qa_done or failed).
 	State     string    `json:"state"`
-	RunID     string    `json:"runId"`
 	StartedAt time.Time `json:"startedAt"`
 }
 
@@ -771,7 +753,7 @@ func (e *Engine) IssueDetail(ctx context.Context, root, workflowID, issueID stri
 				if ses, err := e.store.GetSession(ctx, sid); err == nil {
 					title = ses.Title
 				}
-				f.sessions = append(f.sessions, IssueSession{SessionID: sid, Title: title, Kind: kind, State: s.State, RunID: r.ID, StartedAt: s.StartedAt})
+				f.sessions = append(f.sessions, IssueSession{SessionID: sid, Title: title, Kind: kind, State: s.State, StartedAt: s.StartedAt})
 			}
 			add(s.SessionID, "issue")
 			add(s.ReviewID, "review")

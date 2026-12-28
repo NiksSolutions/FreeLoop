@@ -134,41 +134,24 @@ func (e *Engine) TestSkill(ctx context.Context, req SkillTestRequest) (SkillTest
 	model := cmp.Or(req.Model, cp.cfg.DefaultModel)
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	ch, err := e.limit(cp, "").Stream(cctx, provider.ChatRequest{
+	done, err := provider.Reply(cctx, e.limit(cp, ""), provider.ChatRequest{
 		Model:    model,
 		System:   "You are a coding agent working in the user's project." + builtin.SkillsIndex(entries),
 		Messages: []provider.Message{{Role: provider.RoleUser, Parts: []provider.Part{{Type: provider.PartText, Text: req.Prompt}}}},
 		Tools:    []provider.ToolSpec{builtin.LoadSkillSpec()},
-	})
+	}, nil)
+	e.book("", req.ProviderID, model, done.Usage, err != nil)
 	if err != nil {
 		return SkillTest{}, err
 	}
-	spend := e.spending("", req.ProviderID, model)
-	defer spend.end()
-	for ev := range ch {
-		switch ev.Type {
-		case provider.EventUsage:
-			spend.report(ev.Usage)
-		case provider.EventError:
-			return SkillTest{}, ev.Err
-		case provider.EventDone:
-			spend.done(ev.Usage)
-			var res SkillTest
-			if ev.Message != nil {
-				for _, p := range ev.Message.Parts {
-					switch {
-					case p.Type == provider.PartText:
-						res.Reply += p.Text
-					case p.Type == provider.PartToolUse && p.ToolName == "load_skill" && res.Loaded == "":
-						var in struct{ Name string }
-						json.Unmarshal(p.Input, &in)
-						res.Loaded = in.Name
-					}
-				}
-			}
-			res.Picked = res.Loaded == req.Name
-			return res, nil
+	res := SkillTest{Reply: done.Message.Text()}
+	for _, c := range done.Message.ToolCalls() {
+		if c.ToolName == "load_skill" && res.Loaded == "" {
+			var in struct{ Name string }
+			json.Unmarshal(c.Input, &in)
+			res.Loaded = in.Name
 		}
 	}
-	return SkillTest{}, errors.New("the provider stream ended without a response")
+	res.Picked = res.Loaded == req.Name
+	return res, nil
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -105,7 +106,7 @@ func validSyncPath(rel string) bool {
 	if path.Clean(rel) != rel {
 		return false
 	}
-	for _, part := range strings.Split(rel, "/") {
+	for part := range strings.SplitSeq(rel, "/") {
 		// A leading ~ would mean the home folder to whatever reads the path next.
 		if part == "" || part == "." || part == ".." || part == "~" || len(part) > 255 {
 			return false
@@ -234,12 +235,9 @@ func SyncHeldNames() []string {
 }
 
 // SecretPath reports a path, relative to the project, that holds secrets by its name:
-// what the sync never sends, and the broker asks about before it is read.
-func SecretPath(rel string) bool { return secretPath(rel) }
-
-// secretPath reports a path that never leaves this computer, tracked or not, and does not
-// come back either.
-func secretPath(rel string) bool {
+// what the sync never sends or brings back, tracked or not, and the broker asks about
+// before it is read.
+func SecretPath(rel string) bool {
 	parts := strings.Split(FoldPath(rel), "/")
 	if inAny(parts, secretDirs, secretFiles) {
 		return true
@@ -265,14 +263,22 @@ func secretPath(rel string) bool {
 	return false
 }
 
+// askDenied takes up what the deny rules cover now: once for all the paths a copy is about
+// to decide on.
+func (s *SSH) askDenied() {
+	if s.opts.Denied != nil {
+		s.noRead, s.noWrite = s.opts.Denied()
+	}
+}
+
 // keepsHere reports a path that is not sent, and the reason to tell the user.
 func (s *SSH) keepsHere(rel string) (bool, string) {
 	switch {
 	case !validSyncPath(rel):
 		return true, "its name is unusual"
-	case secretPath(rel):
+	case SecretPath(rel):
 		return true, "it looks like a secret"
-	case s.opts.NoRead != nil && s.opts.NoRead(rel):
+	case s.noRead != nil && s.noRead(rel):
 		return true, "a deny rule covers it"
 	case settingPath(rel, s.acted):
 		return true, "it is a tool's settings or installed code"
@@ -314,6 +320,7 @@ func (s *SSH) push(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.askDenied()
 	type sending struct {
 		rel, hash string
 		exec      bool
@@ -372,7 +379,7 @@ func (s *SSH) push(ctx context.Context) error {
 			if err := tw.Close(); err != nil {
 				return err
 			}
-			if _, err := s.scriptBig(ctx, buf.Bytes(), `cd "$1" && exec tar -xof -`, s.work); err != nil {
+			if err := s.script(ctx, syncTimeout, buf.Bytes(), `cd "$1" && exec tar -xof -`, s.work); err != nil {
 				return err
 			}
 			buf.Reset()
@@ -429,13 +436,7 @@ func (s *SSH) removeThere(ctx context.Context, rels []string) error {
 	for _, rel := range rels {
 		names.WriteString("./" + rel + "\x00")
 	}
-	_, err := s.scriptBig(ctx, names.Bytes(), `cd "$1" && exec xargs -0 rm -f --`, s.work)
-	return err
-}
-
-// scriptBig is script for a large standard input.
-func (s *SSH) scriptBig(ctx context.Context, stdin []byte, script string, args ...string) (ExecResult, error) {
-	return s.script(ctx, syncTimeout, stdin, script, args...)
+	return s.script(ctx, syncTimeout, names.Bytes(), `cd "$1" && exec xargs -0 rm -f --`, s.work)
 }
 
 // tell says something about a set of paths once, and again only when the set grows.
@@ -517,10 +518,19 @@ func parseLists(out []byte) (remoteLists, error) {
 	return lists, nil
 }
 
+// remoteFiles asks for the lists.
+func (s *SSH) remoteFiles(ctx context.Context) (remoteLists, error) {
+	out, err := s.readRemote(ctx, maxListBytes, listScript, s.work, s.state, s.newerFlag)
+	if err != nil {
+		return remoteLists{}, err
+	}
+	return parseLists(out)
+}
+
 // readRemote runs a script and returns its standard output, up to limit.
-func (s *SSH) readRemote(ctx context.Context, limit int64, stdin []byte, script string, args ...string) ([]byte, error) {
+func (s *SSH) readRemote(ctx context.Context, limit int64, script string, args ...string) ([]byte, error) {
 	var out bytes.Buffer
-	err := s.streamRemote(ctx, stdin, func(r io.Reader) error {
+	err := s.streamRemote(ctx, nil, func(r io.Reader) error {
 		_, err := io.Copy(&out, io.LimitReader(r, limit+1))
 		return err
 	}, script, args...)
@@ -611,11 +621,7 @@ func (s *SSH) streamRemote(ctx context.Context, stdin []byte, read func(io.Reade
 // should know. A file that does not come back keeps its baseline, so the next push does
 // not take it for a change here.
 func (s *SSH) pull(ctx context.Context) ([]string, error) {
-	out, err := s.readRemote(ctx, maxListBytes, nil, listScript, s.work, s.state, s.newerFlag)
-	if err != nil {
-		return nil, err
-	}
-	lists, err := parseLists(out)
+	lists, err := s.remoteFiles(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -659,7 +665,7 @@ func (s *SSH) pull(ctx context.Context) ([]string, error) {
 	}
 	// Rules that cannot be read bring nothing back: what they would have kept out could be
 	// a package that runs here. The list decides nothing about what is ignored by itself.
-	ignored, err := s.ignoredOf(ctx, slices.Collect(mapKeys(wanted)))
+	ignored, err := s.ignoredOf(ctx, slices.Collect(maps.Keys(wanted)))
 	if err != nil {
 		return nil, fmt.Errorf("read the project's ignore rules: %w", err)
 	}
@@ -667,15 +673,16 @@ func (s *SSH) pull(ctx context.Context) ([]string, error) {
 		delete(wanted, rel)
 	}
 	var held []string
+	s.askDenied()
 	for rel := range wanted {
-		if s.holdBack(rel) != "" || s.bareRepoConfig(rel, lists.all) {
+		if s.holdBack(rel) || s.bareRepoConfig(rel, lists.all) {
 			held = append(held, rel)
 			delete(wanted, rel)
 		}
 	}
 	if len(wanted) > 0 {
 		var names bytes.Buffer
-		for _, rel := range slices.Sorted(mapKeys(wanted)) {
+		for _, rel := range slices.Sorted(maps.Keys(wanted)) {
 			names.WriteString("./" + rel + "\x00")
 		}
 		err := s.streamRemote(ctx, names.Bytes(), func(r io.Reader) error {
@@ -702,16 +709,6 @@ func (s *SSH) pull(ctx context.Context) ([]string, error) {
 		notes = append(notes, fmt.Sprintf("Only regular files come back, so these stay on %s: %s.", s.opts.Host, listed(fresh)))
 	}
 	return notes, nil
-}
-
-func mapKeys(m map[string]bool) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		for k := range m {
-			if !yield(k) {
-				return
-			}
-		}
-	}
 }
 
 // fresh returns those of paths not yet told to the user.
@@ -751,19 +748,10 @@ func (s *SSH) bareRepoConfig(rel string, remote []string) bool {
 	return slices.ContainsFunc(remote, func(r string) bool { return FoldPath(r) == want })
 }
 
-// holdBack says why a path must not change here from over there, or "".
-func (s *SSH) holdBack(rel string) string {
-	switch {
-	case heldPath(rel), settingPath(rel, s.acted):
-		return "settings"
-	case secretPath(rel):
-		return "secret"
-	case s.opts.NoWrite != nil && s.opts.NoWrite(rel):
-		return "denied"
-	case s.opts.NoRead != nil && s.opts.NoRead(rel):
-		return "denied"
-	}
-	return ""
+// holdBack reports a path that must not change here from over there.
+func (s *SSH) holdBack(rel string) bool {
+	return heldPath(rel) || settingPath(rel, s.acted) || SecretPath(rel) ||
+		s.noWrite != nil && s.noWrite(rel) || s.noRead != nil && s.noRead(rel)
 }
 
 // applyTar reads a tar stream as data and applies the regular files in it that were
@@ -771,7 +759,6 @@ func (s *SSH) holdBack(rel string) string {
 // a sender with a different idea of what to send is itself worth telling.
 func (s *SSH) applyTar(r io.Reader, wanted map[string]bool) ([]string, error) {
 	var (
-		notes            []string
 		strange          int
 		total            int64
 		conflicts, large []string
@@ -779,7 +766,7 @@ func (s *SSH) applyTar(r io.Reader, wanted map[string]bool) ([]string, error) {
 		seen             int
 	)
 	stop := func(err error) ([]string, error) {
-		return s.syncNotes(notes, conflicts, large, failed, strange), err
+		return s.syncNotes(conflicts, large, failed, strange), err
 	}
 	// Entries it skips cost time too, so the whole stream has a limit.
 	tr := tar.NewReader(io.LimitReader(r, maxPullTotal+maxPullFiles*4096))
@@ -861,10 +848,10 @@ func (s *SSH) applyTar(r io.Reader, wanted map[string]bool) ([]string, error) {
 		s.baseline[rel] = hash
 		delete(s.stats, rel)
 	}
-	return s.syncNotes(notes, conflicts, large, failed, strange), nil
+	return s.syncNotes(conflicts, large, failed, strange), nil
 }
 
-func (s *SSH) syncNotes(notes, conflicts, large, failed []string, strange int) []string {
+func (s *SSH) syncNotes(conflicts, large, failed []string, strange int) (notes []string) {
 	if fresh := s.fresh("conflict", conflicts); len(fresh) > 0 {
 		notes = append(notes, fmt.Sprintf("Changed both here and on %s; the version here stays and replaces the other: %s.", s.opts.Host, listed(fresh)))
 	}
@@ -902,11 +889,13 @@ func (s *SSH) applyDeletes(remote map[string]bool) []string {
 		return []string{fmt.Sprintf("%d files were deleted on %s, on top of %d earlier in this session, which was not applied here; they are copied back. Delete them here if that was meant.", len(gone), s.opts.Host, s.deleted)}
 	}
 	var held, kept, failed []string
+	// Asked again: a transfer may have gone on for a while since.
+	s.askDenied()
 	for _, rel := range gone {
 		base := s.baseline[rel]
 		delete(s.baseline, rel)
 		switch {
-		case s.holdBack(rel) != "":
+		case s.holdBack(rel):
 			held = append(held, rel)
 		case s.localHash(rel) != base:
 			kept = append(kept, rel)
@@ -991,11 +980,7 @@ func (s *SSH) removeHere(rel string) error {
 // have, unless the project ignores it, so that it does not come back as new. A build
 // folder stays. Nothing is brought back: the project here is what counts at a start.
 func (s *SSH) clearStale(ctx context.Context) error {
-	out, err := s.readRemote(ctx, maxListBytes, nil, listScript, s.work, s.state, s.newerFlag)
-	if err != nil {
-		return err
-	}
-	lists, err := parseLists(out)
+	lists, err := s.remoteFiles(ctx)
 	if err != nil {
 		return err
 	}

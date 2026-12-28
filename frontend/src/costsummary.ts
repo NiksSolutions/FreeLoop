@@ -105,7 +105,8 @@ const NOTE = "400 14px";
 // drawSummary draws the picture: a fixed light card, whatever the app's theme, so it
 // reads the same wherever it is pasted. Text goes in a size that survives a chat's
 // scaling, and long names are cut rather than run into the numbers.
-export function drawSummary(s: CostSummary, ctx: CanvasRenderingContext2D, scale = 2): { width: number; height: number } {
+export function drawSummary(s: CostSummary, ctx: CanvasRenderingContext2D): void {
+  const scale = 2;
   const width = 720;
   const pad = 32;
   const rowH = 30;
@@ -160,7 +161,6 @@ export function drawSummary(s: CostSummary, ctx: CanvasRenderingContext2D, scale
     y += 20;
     text(line, pad, y, "400 14px", muted);
   }
-  return { width, height };
 }
 
 function fit(ctx: CanvasRenderingContext2D, name: string, max: number): string {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { added, MCP_SUGGESTIONS, pinned, registryValues, SECRET_NAME, secretsToSave, serverLine, type McpSuggestion } from "./mcpSuggestions.ts";
+import { added, MCP_SUGGESTIONS, registryValues, SECRET_NAME, secretsToSave, serverLine } from "./mcpSuggestions.ts";
 
 test("every suggestion is complete, secure and pinned", () => {
   assert.equal(new Set(MCP_SUGGESTIONS.map((s) => s.id)).size, MCP_SUGGESTIONS.length);
@@ -13,18 +13,10 @@ test("every suggestion is complete, secure and pinned", () => {
       assert.equal(s.command, undefined, s.id);
     } else {
       assert.ok(s.command, s.id);
-      assert.ok(pinned(s), `${s.id} runs one exact version`);
+      assert.ok(s.args?.some((a) => /@\d+\.\d+\.\d+$/.test(a)), `${s.id} runs one exact version`);
     }
     if (s.signIn === "token") assert.ok(s.secretHeader, `${s.id} says where its token goes`);
   }
-});
-
-test("pinned refuses latest and ranges", () => {
-  const local = (args: string[]): McpSuggestion => ({ id: "x", name: "x", description: "x", reach: "x", transport: "stdio", command: "npx", args, signIn: "none", docs: "https://x" });
-  assert.equal(pinned(local(["-y", "@acme/mcp@1.2.3"])), true);
-  assert.equal(pinned(local(["-y", "@acme/mcp@latest"])), false);
-  assert.equal(pinned(local(["-y", "@acme/mcp"])), false);
-  assert.equal(pinned(local(["-y", "@acme/mcp@^1.2.3"])), false);
 });
 
 test("a suggestion already set up is known by its ID, address or command", () => {

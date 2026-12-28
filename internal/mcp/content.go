@@ -55,33 +55,29 @@ type ResourceText struct {
 // errUnsupported marks a server without the capability asked for.
 var errUnsupported = errors.New("not offered by the server")
 
-// running returns a running server's session and capabilities, and the context that
-// ends when the server is stopped.
-func (m *Manager) running(id string) (*sdk.ClientSession, *sdk.ServerCapabilities, context.Context, error) {
+// running returns a running server, whose session is there, and its capabilities.
+func (m *Manager) running(id string) (*server, *sdk.ServerCapabilities, error) {
 	m.mu.Lock()
 	s, ok := m.servers[id]
-	var cs *sdk.ClientSession
-	if ok && s.status.State == Running {
-		cs = s.session
-	}
+	up := ok && s.status.State == Running
 	m.mu.Unlock()
-	if cs == nil {
-		return nil, nil, nil, fmt.Errorf("the MCP server %s is not running", id)
+	if !up {
+		return nil, nil, fmt.Errorf("the MCP server %s is not running", id)
 	}
 	caps := &sdk.ServerCapabilities{}
-	if ir := cs.InitializeResult(); ir != nil && ir.Capabilities != nil {
+	if ir := s.session.InitializeResult(); ir != nil && ir.Capabilities != nil {
 		caps = ir.Capabilities
 	}
-	return cs, caps, s.ctx, nil
+	return s, caps, nil
 }
 
 // Resources lists a running server's resources; none when it offers none.
 func (m *Manager) Resources(ctx context.Context, id string) ([]Resource, error) {
-	cs, caps, server, err := m.running(id)
+	s, caps, err := m.running(id)
 	if err != nil {
 		return nil, err
 	}
-	ctx, stop := untilStopped(ctx, server)
+	ctx, stop := untilStopped(ctx, s.ctx)
 	defer stop()
 	out := []Resource{}
 	if caps.Resources == nil {
@@ -89,7 +85,7 @@ func (m *Manager) Resources(ctx context.Context, id string) ([]Resource, error) 
 	}
 	params := &sdk.ListResourcesParams{}
 	for range 20 {
-		res, err := cs.ListResources(ctx, params)
+		res, err := s.session.ListResources(ctx, params)
 		if err != nil {
 			return nil, m.clean(id, err)
 		}
@@ -106,11 +102,11 @@ func (m *Manager) Resources(ctx context.Context, id string) ([]Resource, error) 
 
 // Prompts lists a running server's prompts; none when it offers none.
 func (m *Manager) Prompts(ctx context.Context, id string) ([]Prompt, error) {
-	cs, caps, server, err := m.running(id)
+	s, caps, err := m.running(id)
 	if err != nil {
 		return nil, err
 	}
-	ctx, stop := untilStopped(ctx, server)
+	ctx, stop := untilStopped(ctx, s.ctx)
 	defer stop()
 	out := []Prompt{}
 	if caps.Prompts == nil {
@@ -118,7 +114,7 @@ func (m *Manager) Prompts(ctx context.Context, id string) ([]Prompt, error) {
 	}
 	params := &sdk.ListPromptsParams{}
 	for range 20 {
-		res, err := cs.ListPrompts(ctx, params)
+		res, err := s.session.ListPrompts(ctx, params)
 		if err != nil {
 			return nil, m.clean(id, err)
 		}
@@ -140,16 +136,16 @@ func (m *Manager) Prompts(ctx context.Context, id string) ([]Prompt, error) {
 // ReadResource returns a resource's text. Binary contents are left out
 // with a note; a resource with no text at all is an error.
 func (m *Manager) ReadResource(ctx context.Context, id, uri string) (string, error) {
-	cs, caps, server, err := m.running(id)
+	s, caps, err := m.running(id)
 	if err != nil {
 		return "", err
 	}
-	ctx, stop := untilStopped(ctx, server)
+	ctx, stop := untilStopped(ctx, s.ctx)
 	defer stop()
 	if caps.Resources == nil {
 		return "", fmt.Errorf("resources are %w %s", errUnsupported, id)
 	}
-	res, err := cs.ReadResource(ctx, &sdk.ReadResourceParams{URI: uri})
+	res, err := s.session.ReadResource(ctx, &sdk.ReadResourceParams{URI: uri})
 	if err != nil {
 		return "", m.clean(id, err)
 	}
@@ -178,16 +174,16 @@ func (m *Manager) ReadResource(ctx context.Context, id, uri string) (string, err
 
 // GetPrompt renders a prompt with its arguments.
 func (m *Manager) GetPrompt(ctx context.Context, id, name string, args map[string]string) (PromptText, error) {
-	cs, caps, server, err := m.running(id)
+	s, caps, err := m.running(id)
 	if err != nil {
 		return PromptText{}, err
 	}
-	ctx, stop := untilStopped(ctx, server)
+	ctx, stop := untilStopped(ctx, s.ctx)
 	defer stop()
 	if caps.Prompts == nil {
 		return PromptText{}, fmt.Errorf("prompts are %w %s", errUnsupported, id)
 	}
-	res, err := cs.GetPrompt(ctx, &sdk.GetPromptParams{Name: name, Arguments: args})
+	res, err := s.session.GetPrompt(ctx, &sdk.GetPromptParams{Name: name, Arguments: args})
 	if err != nil {
 		return PromptText{}, m.clean(id, err)
 	}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -106,8 +107,8 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 			return sc, err
 		}
 		sc.sid, sc.project = ses.ID, e.sessionProject(ctx, ses)
-		sc.root = cmpOr(ses.Worktree, ses.ProjectRoot)
-		envID, profileID, mode = cmpOr(envID, ses.EnvironmentID), cmpOr(profileID, ses.ProfileID), cmpOr(mode, ses.Mode)
+		sc.root = cmp.Or(ses.Worktree, ses.ProjectRoot)
+		envID, profileID, mode = cmp.Or(envID, ses.EnvironmentID), cmp.Or(profileID, ses.ProfileID), cmp.Or(mode, ses.Mode)
 	} else {
 		if q.ProjectRoot == "" {
 			return sc, errors.New("name a session or a project folder")
@@ -123,10 +124,10 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 			sc.project = p
 		}
 		sc.root = root
-		envID = cmpOr(envID, sc.project.DefaultEnvironmentID)
-		profileID = cmpOr(profileID, sc.project.DefaultProfileID, e.Config().Defaults.ProfileID)
+		envID = cmp.Or(envID, sc.project.DefaultEnvironmentID)
+		profileID = cmp.Or(profileID, sc.project.DefaultProfileID, e.Config().Defaults.ProfileID)
 	}
-	env, err := e.environment(cmpOr(envID, DefaultEnvironmentID))
+	env, err := e.environment(cmp.Or(envID, DefaultEnvironmentID))
 	if err != nil {
 		return sc, err
 	}
@@ -137,7 +138,7 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 	sc.env, sc.profile = env, prof
 	if mode == "" {
 		// As a new session starts: never in a mode only the user chooses (SEC-001).
-		mode = cmpOr(e.startMode(prof), env.DefaultMode, string(permission.ModeAsk))
+		mode = cmp.Or(e.startMode(prof), env.DefaultMode, string(permission.ModeAsk))
 		if m := permission.Mode(mode); !m.Valid() || m.Unattended() {
 			mode = string(permission.ModeAsk)
 		}
@@ -146,7 +147,7 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 	if !sc.mode.Valid() {
 		return sc, fmt.Errorf("no mode %q; the modes are ask, accept_edits, plan, auto and bypass", mode)
 	}
-	sc.harness = cmpOr(prof.Harness, builtin.ID)
+	sc.harness = cmp.Or(prof.Harness, builtin.ID)
 	if sc.harness != builtin.ID {
 		if p, err := e.preset(sc.harness); err == nil {
 			sc.preset = &p
@@ -180,7 +181,7 @@ func (e *Engine) projectRootOf(ctx context.Context, dir string) string {
 			break
 		}
 	}
-	return cmpOr(repo, dir)
+	return cmp.Or(repo, dir)
 }
 
 // agentNotes says what the scene's agent decides by itself, in mode; "" for every mode.
@@ -340,7 +341,7 @@ func (e *Engine) policyHooks(sc policyScene) []PolicyHook {
 		add(h, "profile "+sc.profile.Name, true)
 	}
 	for _, h := range pc.Hooks {
-		h.Source = cmpOr(h.Source, "the project")
+		h.Source = cmp.Or(h.Source, "the project")
 		out = append(out, PolicyHook{Hook: h, Approved: projectOK})
 	}
 	return out

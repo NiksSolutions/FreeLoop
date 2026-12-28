@@ -75,20 +75,17 @@ func (e *Engine) changeRun(id string, fn func(r *config.AFKRun) error) (config.A
 	if err := e.saveRuns(all); err != nil {
 		return all.Runs[i], err
 	}
-	if e.onQueue != nil {
-		e.onQueue()
-	}
 	return all.Runs[i], nil
 }
 
-// AFKRuns lists the runs, newest first.
-func (e *Engine) AFKRuns(ctx context.Context) ([]config.AFKRun, error) {
-	all, err := e.runs()
-	if err != nil {
+// ProjectRun is the AFK run going on in the project at root, else its latest; nil for
+// none, and in a project that is not trusted.
+func (e *Engine) ProjectRun(ctx context.Context, root string) (*config.AFKRun, error) {
+	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(root))
+	if err != nil || !project.Trusted {
 		return nil, err
 	}
-	slices.Reverse(all.Runs)
-	return all.Runs, nil
+	return e.lastRun(project.ID), nil
 }
 
 // lastRun is a project's run going on, else its latest.
@@ -127,10 +124,9 @@ type AFKCommand struct {
 
 // AFKPlan is what starting a run would do, for the user to look at first.
 type AFKPlan struct {
-	ProjectRoot  string `json:"projectRoot"`
-	ProjectName  string `json:"projectName"`
-	WorkflowID   string `json:"workflowId"`
-	WorkflowName string `json:"workflowName"`
+	ProjectRoot string `json:"projectRoot"`
+	ProjectName string `json:"projectName"`
+	WorkflowID  string `json:"workflowId"`
 	// Next is the issue it would do first; Ready counts the AFK issues ready now,
 	// Waiting those blocked, and Human the open issues for a person.
 	Next    *backlog.Item `json:"next"`
@@ -155,8 +151,6 @@ type AFKPlan struct {
 	AtOnceMax      int          `json:"atOnceMax"`
 	AtOnceWorkflow int          `json:"atOnceWorkflow"`
 	Commands       []AFKCommand `json:"commands"`
-	// Running is the project's run going on, if any.
-	Running *config.AFKRun `json:"running"`
 	// QueuePaused says the queue is paused, so the run's issues wait until it is
 	// resumed (SES-025).
 	QueuePaused bool `json:"queuePaused"`
@@ -318,18 +312,15 @@ func (e *Engine) afkEnvironment(project session.Project, w config.Workflow) (str
 
 // PrepareAFK says what a run of the project's backlog would do, without starting it.
 func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPlan, error) {
-	project, err := e.store.ProjectByRoot(ctx, environment.Canonical(root))
+	project, err := e.projectAt(ctx, root)
 	if err != nil {
-		project, err = e.projectOfWorktree(ctx, root)
-		if err != nil {
-			return AFKPlan{}, err
-		}
+		return AFKPlan{}, err
 	}
 	w, err := e.backlogWorkflow(project, workflowID)
 	if err != nil {
 		return AFKPlan{}, err
 	}
-	plan := AFKPlan{ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, WorkflowName: w.Name, Mode: w.AFKMode(), MaxIssues: w.IssueCap(), Commands: []AFKCommand{}, Issues: []PlanIssue{}, ReviewOff: w.Review.Off,
+	plan := AFKPlan{ProjectRoot: project.Root, ProjectName: project.Name, WorkflowID: w.ID, Mode: w.AFKMode(), MaxIssues: w.IssueCap(), Commands: []AFKCommand{}, Issues: []PlanIssue{}, ReviewOff: w.Review.Off,
 		AtOnce: 1, AtOnceMax: config.DefaultQueueLimit, AtOnceWorkflow: w.IssuesAtOnce(), CheckOffers: []string{}}
 	if !slices.ContainsFunc(w.Stages, func(s config.WorkflowStage) bool { return s.StageKind() == config.StageAFK }) {
 		plan.Problem = w.Name + " has no AFK stage."
@@ -352,7 +343,6 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 	plan.AtOnce = min(plan.AtOnceWorkflow, plan.AtOnceMax)
 	plan.Held = e.limitNote(ctx, project.Root, plan.ProfileID)
 	if r := e.lastRun(project.ID); r != nil && r.Active() {
-		plan.Running = r
 		plan.Problem = "A run is going on in this project; pause or stop it first."
 	}
 	info, err := e.projectBacklog(ctx, project, project.Root, w)
@@ -468,9 +458,7 @@ func branchUnmerged(ctx context.Context, env environment.Environment, branch str
 	}
 	// By its full name, so a branch named like an option or a tag is still this one.
 	ref := "refs/heads/" + branch
-	if _, ok := git(ctx, env, "rev-parse", "--verify", "--quiet", ref); !ok {
-		return false
-	}
+	// 1 is "not in it"; a branch that is gone is another code.
 	_, code, ok := gitCode(ctx, env, "merge-base", "--is-ancestor", ref, "HEAD")
 	return ok && code == 1
 }
@@ -510,8 +498,6 @@ type AFKStart struct {
 	AtOnce int `json:"atOnce"`
 	// Issues are the issues of the plan the run is to do; empty for all of them.
 	Issues []string `json:"issues"`
-	// StartedBy says where it was started, for the record.
-	StartedBy string `json:"startedBy"`
 	// FromSession is the session it was started from, where it was planned (WFL-015).
 	FromSession string `json:"fromSession"`
 	// Check is the one of the plan's CheckOffers the user chose, which becomes the
@@ -600,7 +586,7 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 	if err != nil {
 		return config.AFKRun{}, err
 	}
-	reviewOption, reviewLabel, err := pick(review, req.ReviewModel)
+	reviewOption, _, err := pick(review, req.ReviewModel)
 	if err != nil {
 		return config.AFKRun{}, err
 	}
@@ -619,13 +605,12 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 	run := config.AFKRun{
 		ModelOption: modelOption, Model: req.Model, ReviewModelOption: reviewOption, ReviewModel: req.ReviewModel,
 		EffortOption: effortOption, Effort: effort, ReviewEffortOption: reviewEffortOption, ReviewEffort: reviewEffort,
-		ModelLabel: modelLabel, ReviewModelLabel: reviewLabel,
+		ModelLabel:      modelLabel,
 		PlanningSession: planning,
 		ID:              fmt.Sprintf("afk_%d", time.Now().UnixNano()), WorkflowID: plan.WorkflowID, ProjectID: project.ID, ProjectRoot: project.Root,
 		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Mode: plan.Mode, Allow: allow,
-		MaxIssues: plan.MaxIssues, Issues: chosen, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, StartedBy: req.StartedBy, PlanningUsage: planned, StartedAt: started,
+		MaxIssues: plan.MaxIssues, Issues: chosen, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, PlanningUsage: planned, StartedAt: started,
 	}
-	run.Backlog = w0.BacklogDir()
 	if run.Approved, err = e.grantMark(run.ProjectRoot, run.Mode, run.Allow); err != nil {
 		return config.AFKRun{}, err
 	}
@@ -1310,7 +1295,7 @@ func (e *Engine) commitLeftovers(ctx context.Context, env environment.Environmen
 	if strings.TrimSpace(out) != "" {
 		msg := fmt.Sprintf("%s: %s", s.Issue, s.Title)
 		before, _ := git(ctx, env, "rev-parse", "--verify", "--quiet", "HEAD")
-		if _, err := gitOKWaiting(ctx, env, "add", "--all"); err != nil {
+		if err := gitOKWaiting(ctx, env, "add", "--all"); err != nil {
 			return "", "", fmt.Errorf("git add: %w", err)
 		}
 		// Status also lists what add does not stage, such as a submodule's own changes,
@@ -1320,13 +1305,13 @@ func (e *Engine) commitLeftovers(ctx context.Context, env environment.Environmen
 			return "", "", errors.New("git could not say what was staged")
 		}
 		if code == 1 {
-			if _, err := gitOKWaiting(ctx, env, "commit", "--quiet", "-m", msg); err != nil {
+			if err := gitOKWaiting(ctx, env, "commit", "--quiet", "-m", msg); err != nil {
 				return "", "", fmt.Errorf("git commit: %w", err)
 			}
 			note = "Its session left changes uncommitted; the run committed them."
 			// The issue's work, so its session's (GUI-051).
 			if s.SessionID != "" {
-				e.committed(ctx, s.SessionID, env, strings.TrimSpace(before), true)
+				e.committed(ctx, s.SessionID, env, strings.TrimSpace(before))
 			}
 		}
 	}
@@ -1342,21 +1327,21 @@ const lockWait = 10 * time.Second
 
 // gitOKWaiting is gitOK that tries again, for up to lockWait, while git says another
 // process holds the index. A lock that stays still fails, with git's words.
-func gitOKWaiting(ctx context.Context, env environment.Environment, args ...string) (string, error) {
+func gitOKWaiting(ctx context.Context, env environment.Environment, args ...string) error {
 	deadline := time.Now().Add(lockWait)
 	var locked error
 	for {
-		out, err := gitOK(ctx, env, args...)
+		_, err := gitOK(ctx, env, args...)
 		if err != nil && locked != nil && ctx.Err() != nil {
-			return out, locked // cut off while it waited: the lock is why
+			return locked // cut off while it waited: the lock is why
 		}
 		if err == nil || !strings.Contains(err.Error(), "index.lock") || time.Now().After(deadline) {
-			return out, err
+			return err
 		}
 		locked = err
 		select {
 		case <-ctx.Done():
-			return out, err
+			return err
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
@@ -1560,7 +1545,8 @@ func (e *Engine) nextIssue(ctx context.Context, r config.AFKRun, w config.Workfl
 		return
 	}
 	if again != nil {
-		if err := e.reopenInRun(ctx, env, r, *again); err == nil {
+		err := e.reopenInRun(ctx, env, r, *again)
+		if err == nil {
 			info, err = e.projectBacklog(ctx, project, root, w)
 		}
 		i := slices.IndexFunc(info.Issues, func(it backlog.Item) bool { return it.ID == again.Issue })

@@ -96,19 +96,6 @@ function extend(tr: Transcript, added: TranscriptEvent[], lastSeq: number): Tran
   return { events, length: events.length, lastSeq, firstSeq: tr.firstSeq };
 }
 
-// summary renders an event's payload as one line of text for the M0 view.
-export function summary(ev: TranscriptEvent): string {
-  const d = ev.data as Record<string, unknown> | null;
-  if (d && typeof d === "object") {
-    const content = d.content as { type?: string; text?: string } | undefined;
-    if (content?.type === "text" && typeof content.text === "string") return content.text;
-    if (typeof d.status === "string") return d.status;
-    if (typeof d.stopReason === "string") return d.stopReason;
-    if (typeof d.message === "string") return d.message;
-  }
-  return JSON.stringify(ev.data);
-}
-
 // ---- Conversation view: events folded into items to render ----
 
 export interface PermissionOption {
@@ -159,8 +146,6 @@ export interface ToolContent {
   command?: string;
 }
 
-// Every item carries rev, the seq of the last event that changed it, so the
-// view can skip re-rendering items that did not change.
 // Items after a rewind's checkpoint carry rewound (SES-014).
 export type Item = ItemKinds & { rewound?: boolean };
 
@@ -168,7 +153,6 @@ type ItemKinds =
   | {
       kind: "user";
       key: string;
-      rev: number;
       text: string;
       ts: string;
       files: string[];
@@ -183,12 +167,11 @@ type ItemKinds =
       // (GUI-052).
       via?: string;
     }
-  | { kind: "agent"; key: string; rev: number; text: string }
-  | { kind: "thought"; key: string; rev: number; text: string }
+  | { kind: "agent"; key: string; text: string }
+  | { kind: "thought"; key: string; text: string }
   | {
       kind: "tool";
       key: string;
-      rev: number;
       toolCallId: string;
       tool: string;
       title: string;
@@ -203,22 +186,22 @@ type ItemKinds =
       // The token optimizer that ran this command in a shorter form (HRN-019).
       via?: string;
     }
-  | { kind: "turn_end"; key: string; rev: number; stopReason: string; ts: string; calls: ModelCall[] }
+  | { kind: "turn_end"; key: string; stopReason: string; ts: string; calls: ModelCall[] }
   // signIn: the agent is not signed in, and the window can run its own command to (HRN-022).
-  | { kind: "error"; key: string; rev: number; message: string; signIn?: boolean }
-  | { kind: "mode"; key: string; rev: number; mode: string }
+  | { kind: "error"; key: string; message: string; signIn?: boolean }
+  | { kind: "mode"; key: string; mode: string }
   // A stage of the session's workflow starting (WFL-008).
-  | { kind: "stage"; key: string; rev: number; command: string; title: string }
-  | { kind: "model"; key: string; rev: number; model: string; providerId: string }
-  | { kind: "notice"; key: string; rev: number; message: string; warn: boolean; optimizer?: string }
-  | { kind: "cache_resend"; key: string; rev: number; tokens: number }
-  | { kind: "compaction"; key: string; rev: number; reason: string; before: number; after: number; summary: string }
-  | { kind: "handoff"; key: string; rev: number; fromTitle: string; summary: string; generated: boolean }
-  | { kind: "pull_request"; key: string; rev: number; url: string; title: string; base: string; head: string; draft: boolean }
+  | { kind: "stage"; key: string; command: string; title: string }
+  | { kind: "model"; key: string; model: string }
+  | { kind: "notice"; key: string; message: string; warn: boolean; optimizer?: string }
+  | { kind: "cache_resend"; key: string; tokens: number }
+  | { kind: "compaction"; key: string; reason: string; before: number; after: number; summary: string }
+  | { kind: "handoff"; key: string; fromTitle: string; summary: string; generated: boolean }
+  | { kind: "pull_request"; key: string; url: string; title: string; base: string; head: string; draft: boolean }
   // The setup of the session's own worktree (SES-016), updated in place.
-  | { kind: "setup"; key: string; rev: number; status: string; copied: string[]; missing: string[]; command: string; output: string; error: string }
+  | { kind: "setup"; key: string; status: string; copied: string[]; missing: string[]; command: string; output: string; error: string }
   // The project's check after a turn (HRN-024), updated in place while it runs.
-  | { kind: "check"; key: string; rev: number; status: string; command: string; exitCode: number | null; durationMs: number; output: string; error: string; round: number; rounds: number; sent: string; held: string };
+  | { kind: "check"; key: string; status: string; command: string; exitCode: number | null; durationMs: number; output: string; error: string; round: number; rounds: number; sent: string; held: string };
 
 export interface Usage {
   inputTokens: number;
@@ -482,7 +465,7 @@ function newFold(): Fold {
     if (ck) {
       checkpointed.push(items.length);
       rewindableDirty = true;
-      if (lastReset > ck) item = { ...item, filesOnly: true, rev: Math.max(item.rev, lastReset) };
+      if (lastReset > ck) item = { ...item, filesOnly: true };
     }
     push(item);
   };
@@ -492,7 +475,7 @@ function newFold(): Fold {
     lastReset = seq;
     for (const i of checkpointed) {
       const it = items[i];
-      if (it.kind === "user" && it.checkpointSeq! < seq) put(i, { ...it, filesOnly: true, rev: Math.max(it.rev, seq) });
+      if (it.kind === "user" && it.checkpointSeq! < seq) put(i, { ...it, filesOnly: true });
     }
   };
   // markRewound: a rewind at `to` undid what came after the checkpoint `from`.
@@ -507,20 +490,19 @@ function newFold(): Fold {
       else lo = mid + 1;
     }
     for (let i = lo; i < items.length && Number(items[i].key) < to; i++) {
-      if (!items[i].rewound) put(i, { ...items[i], rewound: true, rev: to });
+      if (!items[i].rewound) put(i, { ...items[i], rewound: true });
     }
   };
 
   const add = (ev: TranscriptEvent) => {
     const d = (ev.data ?? {}) as Data;
     const key = String(ev.seq);
-    const rev = ev.seq;
     switch (ev.type) {
       case "user_message_chunk": {
         // A resource_link is a file the message mentions (GUI-004).
         const prev = last();
         if (d.content?.type === "resource_link") {
-          if (prev?.kind === "user") put(items.length - 1, { ...prev, rev, files: [...prev.files, d.content.name ?? d.content.uri] });
+          if (prev?.kind === "user") put(items.length - 1, { ...prev, files: [...prev.files, d.content.name ?? d.content.uri] });
           touch(d.content.name);
           break;
         }
@@ -528,13 +510,13 @@ function newFold(): Fold {
           const uri = typeof d.content.uri === "string" ? d.content.uri : "";
           const image = { name: uri.slice("attachment:".length), mimeType: d.content.mimeType ?? "" };
           if (uri.startsWith("attachment:")) {
-            if (prev?.kind === "user") put(items.length - 1, { ...prev, rev, images: [...(prev.images ?? []), image] });
+            if (prev?.kind === "user") put(items.length - 1, { ...prev, images: [...(prev.images ?? []), image] });
             // An imported message may start with its picture (SES-020).
-            else pushUser({ kind: "user", key, rev, text: "", ts: ev.ts, files: [], images: [image], checkpointSeq: checkpoint ?? undefined });
+            else pushUser({ kind: "user", key, text: "", ts: ev.ts, files: [], images: [image], checkpointSeq: checkpoint ?? undefined });
           }
           break;
         }
-        pushUser({ kind: "user", key, rev, text: d.content?.text ?? "", ts: ev.ts, files: [], checkpointSeq: checkpoint ?? undefined, ...(d.via ? { via: d.via } : {}) });
+        pushUser({ kind: "user", key, text: d.content?.text ?? "", ts: ev.ts, files: [], checkpointSeq: checkpoint ?? undefined, ...(d.via ? { via: d.via } : {}) });
         checkpoint = null;
         break;
       }
@@ -544,14 +526,14 @@ function newFold(): Fold {
         const prev = last();
         const text = d.content?.text ?? "";
         if (prev && prev.kind === kind) {
-          put(items.length - 1, { ...prev, rev, text: prev.text + text });
+          put(items.length - 1, { ...prev, text: prev.text + text });
         } else {
-          push({ kind, key, rev, text });
+          push({ kind, key, text });
         }
         break;
       }
       case "pull_request":
-        push({ kind: "pull_request", key, rev, url: d.url ?? "", title: d.title ?? "", base: d.base ?? "", head: d.head ?? "", draft: !!d.draft });
+        push({ kind: "pull_request", key, url: d.url ?? "", title: d.title ?? "", base: d.base ?? "", head: d.head ?? "", draft: !!d.draft });
         break;
       case "plan":
         planThisTurn = true;
@@ -566,7 +548,6 @@ function newFold(): Fold {
         const item = {
           kind: "setup" as const,
           key: prev && prev.kind === "setup" && prev.status === "running" ? prev.key : key,
-          rev,
           status: d.status ?? "",
           copied: d.copied ?? [],
           missing: d.missing ?? [],
@@ -590,7 +571,6 @@ function newFold(): Fold {
         const item = {
           kind: "check" as const,
           key: follows ? prev.key : key,
-          rev,
           status: String(d.status ?? ""),
           command: d.command ?? "",
           exitCode: typeof d.exitCode === "number" ? d.exitCode : null,
@@ -607,7 +587,7 @@ function newFold(): Fold {
         break;
       }
       case "handoff":
-        push({ kind: "handoff", key, rev, fromTitle: d.fromTitle ?? "", summary: d.summary ?? "", generated: !!d.generated });
+        push({ kind: "handoff", key, fromTitle: d.fromTitle ?? "", summary: d.summary ?? "", generated: !!d.generated });
         break;
       case "history_message":
         if (d.reset) reset(ev.seq);
@@ -619,7 +599,6 @@ function newFold(): Fold {
         const item = {
           kind: "tool" as const,
           key,
-          rev,
           toolCallId: d.toolCallId,
           tool: d.tool ?? "",
           title: d.title ?? d.tool ?? t("transcript.toolCall"),
@@ -653,7 +632,6 @@ function newFold(): Fold {
         // Agents send the command or path later, as a new title and input.
         const next = {
           ...item,
-          rev,
           status: d.status ?? item.status,
           content: d.content ?? item.content,
           title: d.title || item.title,
@@ -679,7 +657,7 @@ function newFold(): Fold {
           form: d.form ?? undefined,
         };
         if (item) {
-          replaceTool({ ...item, rev, permission });
+          replaceTool({ ...item, permission });
           break;
         }
         // A request no tool call was announced for (an agent that asks before it
@@ -691,7 +669,6 @@ function newFold(): Fold {
         const card = {
           kind: "tool" as const,
           key,
-          rev,
           toolCallId: id,
           tool: d.tool ?? "",
           title: d.title || d.form?.message || d.command || d.tool || t("transcript.aRequest"),
@@ -720,17 +697,17 @@ function newFold(): Fold {
           : { requestId: d.requestId, options: [], decided };
         // A request's own card has no call to end it: its answer does.
         const status = item.asked ? (d.outcome === "allowed" ? "completed" : "failed") : item.status;
-        replaceTool({ ...item, rev, status, permission });
+        replaceTool({ ...item, status, permission });
         break;
       }
       case "mode_refused":
         // The user chose the mode approving a plan, and the app does not allow it here.
         if (d.chosen) {
           const message = d.reason ? t("transcript.modeRefused.chosen", { mode: String(d.to), reason: String(d.reason) }) : t("transcript.modeRefused.chosenUnavailable", { mode: String(d.to) });
-          push({ kind: "notice", key, rev, message, warn: true });
+          push({ kind: "notice", key, message, warn: true });
           break;
         }
-        push({ kind: "notice", key, rev, message: t("transcript.modeRefused.agent", { from: String(d.from), to: String(d.to) }), warn: false });
+        push({ kind: "notice", key, message: t("transcript.modeRefused.agent", { from: String(d.from), to: String(d.to) }), warn: false });
         deny({ seq: ev.seq, kind: "mode_change", what: t("transcript.held.modeChangeWhat", { from: String(d.from), to: String(d.to) }), reason: "" });
         break;
       case "turn_started":
@@ -740,7 +717,7 @@ function newFold(): Fold {
         break;
       case "stuck":
         stuck = { seq: ev.seq, reason: d.reason ?? "", detail: d.detail ?? "", profileId: d.profileId, profileName: d.profileName, auto: !!d.auto };
-        push({ kind: "notice", key, rev, message: t("transcript.stuck", { detail: String(d.detail ?? d.reason) }), warn: true });
+        push({ kind: "notice", key, message: t("transcript.stuck", { detail: String(d.detail ?? d.reason) }), warn: true });
         break;
       case "stuck_dismissed":
         // The user put the banner away; the notice stays in the conversation. A dismissal
@@ -748,7 +725,7 @@ function newFold(): Fold {
         if (stuck?.seq === d.stuckSeq) stuck = null;
         break;
       case "workflow_stage":
-        push({ kind: "stage", key, rev, command: d.command ?? "", title: d.title || `/${d.command ?? ""}` });
+        push({ kind: "stage", key, command: d.command ?? "", title: d.title || `/${d.command ?? ""}` });
         break;
       case "helper":
         // The state a helper is in from here on; the panel lists them.
@@ -762,7 +739,6 @@ function newFold(): Fold {
         push({
           kind: "notice",
           key,
-          rev,
           message: d.profileName != null ? t("transcript.handedOff", { title: String(d.toTitle ?? ""), profile: String(d.profileName) }) : t("transcript.handedOffAnother", { title: String(d.toTitle ?? "") }),
           warn: false,
         });
@@ -771,7 +747,7 @@ function newFold(): Fold {
         // A project's check follows (HRN-024): the session's idle status ends it.
         running = d.checking === true;
         turnEnds++;
-        push({ kind: "turn_end", key, rev, stopReason: d.stopReason ?? "", ts: ev.ts, calls: turnCalls });
+        push({ kind: "turn_end", key, stopReason: d.stopReason ?? "", ts: ev.ts, calls: turnCalls });
         turnCalls = [];
         break;
       case "model_context":
@@ -806,7 +782,7 @@ function newFold(): Fold {
         }
         if (d.contextTokens) {
           if (spent) {
-            if (contextResent(lastCallContext, d.contextTokens, c.cacheWriteTokens)) push({ kind: "cache_resend", key, rev, tokens: c.cacheWriteTokens });
+            if (contextResent(lastCallContext, d.contextTokens, c.cacheWriteTokens)) push({ kind: "cache_resend", key, tokens: c.cacheWriteTokens });
             lastCallContext = d.contextTokens;
           }
           contextTokens = d.contextTokens;
@@ -817,7 +793,7 @@ function newFold(): Fold {
       }
       case "current_mode_update":
         mode = d.currentModeId ?? mode;
-        push({ kind: "mode", key, rev, mode: d.currentModeId });
+        push({ kind: "mode", key, mode: d.currentModeId });
         break;
       case "checkpoint":
         checkpoint = ev.seq;
@@ -828,7 +804,6 @@ function newFold(): Fold {
         push({
           kind: "notice",
           key,
-          rev,
           message: d.context ? t("transcript.rewound") : t("transcript.rewoundFiles"),
           warn: false,
         });
@@ -837,12 +812,12 @@ function newFold(): Fold {
         const healthy = d.status === "healthy";
         const detail = String(d.detail ?? "");
         const message = !healthy ? t("transcript.env.unhealthy", { detail }) : detail ? t("transcript.env.readyDetail", { detail }) : t("transcript.env.ready");
-        push({ kind: "notice", key, rev, message, warn: !healthy });
+        push({ kind: "notice", key, message, warn: !healthy });
         break;
       }
       case "compaction_update":
         if (d.status === "completed") {
-          push({ kind: "compaction", key, rev, reason: d.reason ?? "", before: d.contextTokens ?? 0, after: d.afterTokens ?? 0, summary: d.summary ?? "" });
+          push({ kind: "compaction", key, reason: d.reason ?? "", before: d.contextTokens ?? 0, after: d.afterTokens ?? 0, summary: d.summary ?? "" });
           if (contextTokens > 0) contextTokens = d.afterTokens ?? 0;
           lastCallContext = 0;
         }
@@ -850,23 +825,23 @@ function newFold(): Fold {
       case "notice":
         // Another session's rewind put back this folder's files (SES-014): said in the
         // window's language; any other notice as given.
-        push({ kind: "notice", key, rev, message: d.rewoundBy ? t("transcript.rewoundBy", { title: String(d.rewoundBy.title ?? "") }) : (d.message ?? ""), warn: true });
+        push({ kind: "notice", key, message: d.rewoundBy ? t("transcript.rewoundBy", { title: String(d.rewoundBy.title ?? "") }) : (d.message ?? ""), warn: true });
         break;
       case "hook_ran": {
         // Hooks that pass stay quiet; one that blocked or failed says so
         // (EXT-005).
         const message = hookMessage(d);
-        if (message) push({ kind: "notice", key, rev, message, warn: true });
+        if (message) push({ kind: "notice", key, message, warn: true });
         break;
       }
       case "model_changed":
         if (d.model) current = { providerId: d.providerId ?? current.providerId, model: d.model };
         models++;
-        push({ kind: "model", key, rev, model: d.model ?? "", providerId: d.providerId ?? "" });
+        push({ kind: "model", key, model: d.model ?? "" });
         break;
       case "effort_changed":
         settings++;
-        push({ kind: "notice", key, rev, message: t("transcript.effort", { effort: String(d.effort) }), warn: false });
+        push({ kind: "notice", key, message: t("transcript.effort", { effort: String(d.effort) }), warn: false });
         break;
       case "config_option_update":
         settings++;
@@ -875,10 +850,10 @@ function newFold(): Fold {
         settings++;
         break;
       case "check_changed":
-        push({ kind: "notice", key, rev, message: t(d.off ? "transcript.check.off" : "transcript.check.on"), warn: false });
+        push({ kind: "notice", key, message: t(d.off ? "transcript.check.off" : "transcript.check.on"), warn: false });
         break;
       case "optimizer_changed":
-        push({ kind: "notice", key, rev, optimizer: d.optimizer ?? "", message: d.name ? t("transcript.optimizer.set", { name: String(d.name) }) : t("transcript.optimizer.off"), warn: false });
+        push({ kind: "notice", key, optimizer: d.optimizer ?? "", message: d.name ? t("transcript.optimizer.set", { name: String(d.name) }) : t("transcript.optimizer.off"), warn: false });
         break;
       case "session_status":
         status = d.status ?? status;
@@ -891,7 +866,7 @@ function newFold(): Fold {
         git = { repo: !!d.repo, branch: d.branch ?? "", head: d.head ?? "", dirty: d.dirty ?? 0, baseCommit: d.baseCommit ?? "" };
         break;
       case "error":
-        push({ kind: "error", key, rev, message: d.message ?? t("transcript.unknownError"), signIn: d.signIn === true || undefined });
+        push({ kind: "error", key, message: d.message ?? t("transcript.unknownError"), signIn: d.signIn === true || undefined });
         break;
     }
   };

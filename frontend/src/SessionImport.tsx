@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { EngineService, type AgentSession, type ProjectInfo, type Profile } from "./api.ts";
-import { canImport, folderName, importResult, matchesImport } from "./sessionimport.ts";
+import { canImport, importResult, matchesImport } from "./sessionimport.ts";
 import { locale, t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { Options } from "./Options.tsx";
+import { basename } from "./paths.ts";
 
 // SessionImport brings an external agent's own sessions here (SES-020): the agent
 // lists them and copies the chosen ones, and each continues as a session here. It
@@ -97,11 +99,7 @@ export default function SessionImport({ profiles, projects, onOpen, onImported, 
                 setRows(null);
               }}
             >
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              <Options of={agents} />
             </select>
           </label>
         )}
@@ -118,10 +116,10 @@ export default function SessionImport({ profiles, projects, onOpen, onImported, 
             <option value="">{t("sessionImport.allFolders")}</option>
             {projects.map((p) => (
               <option key={p.id} value={p.root}>
-                {folderName(p.root)}
+                {basename(p.root)}
               </option>
             ))}
-            {extraFolder && !projects.some((p) => p.root === extraFolder) && <option value={extraFolder}>{folderName(extraFolder)}</option>}
+            {extraFolder && !projects.some((p) => p.root === extraFolder) && <option value={extraFolder}>{basename(extraFolder)}</option>}
           </select>
         </label>
         <button disabled={busy} onClick={chooseFolder}>
@@ -155,7 +153,7 @@ export default function SessionImport({ profiles, projects, onOpen, onImported, 
                   {r.missing && <span className="badge">{t("sessionImport.folderGone")}</span>}
                 </label>
                 <div className="import-detail muted">
-                  <span title={r.folder}>{folderName(r.folder)}</span>
+                  <span title={r.folder}>{basename(r.folder)}</span>
                   {r.updatedAt && !r.updatedAt.startsWith("0001") && ` · ${new Date(r.updatedAt).toLocaleString(locale())}`}
                   {r.sessionId && (
                     <>

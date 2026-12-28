@@ -23,9 +23,6 @@ import (
 // is text from strangers, and the server starts under the same confirmation of
 // its exact command as one typed by hand (MCP-005).
 
-// OfficialMCPRegistry is what Settings offers to fill in.
-const OfficialMCPRegistry = "https://registry.modelcontextprotocol.io"
-
 // RegistryServer is one server of a registry, as a draft for the add-server form.
 type RegistryServer struct {
 	Name        string `json:"name"`
@@ -93,7 +90,6 @@ type registryResponse struct {
 				Transport    struct {
 					Type string `json:"type"`
 				} `json:"transport"`
-				RuntimeArguments []registryArgument `json:"runtimeArguments"`
 				PackageArguments []registryArgument `json:"packageArguments"`
 				Environment      []registryValue    `json:"environmentVariables"`
 			} `json:"packages"`

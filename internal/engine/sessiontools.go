@@ -47,9 +47,7 @@ func (e *Engine) SessionTools(ctx context.Context, sid string) (SessionTools, er
 	if err != nil {
 		return SessionTools{}, err
 	}
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	now, err := e.toolsNow(ctx, ses)
 	if err != nil || r == nil || r.agentTools == nil {
 		return now, err
@@ -172,9 +170,7 @@ func (e *Engine) restartForTrust(ses session.Session, trusted bool) {
 // is idle, otherwise when its turn ends. One that is not running takes everything up at its
 // next start.
 func (e *Engine) restartWhenIdle(sid, why string) {
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r == nil {
 		return
 	}

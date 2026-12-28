@@ -190,11 +190,9 @@ body,
 
 h2 {
   font-size: 1.43em;
-  font-weight: var(--weight-strong);
   letter-spacing: -0.01em;
 }
 
 h3 {
   font-size: 1.07em;
-  font-weight: var(--weight-strong);
 }

@@ -55,7 +55,7 @@ func TestDockerEnvironment(t *testing.T) {
 	var b [3]byte
 	rand.Read(b[:])
 	d, err := NewDocker(DockerOptions{
-		ID: "docker", Container: "freeloop-test-" + hex.EncodeToString(b[:]), Root: root, Image: "alpine:3.20",
+		Container: "freeloop-test-" + hex.EncodeToString(b[:]), Root: root, Image: "alpine:3.20",
 		Env: map[string]string{"SECRET": "s3cr3t-value"}, Setup: "touch /tmp/setup-done", Health: "test -f /tmp/setup-done", Guard: denyGuard{},
 	})
 	if err != nil {
@@ -171,7 +171,7 @@ func TestDockerProtectsHostConfig(t *testing.T) {
 	var b [3]byte
 	rand.Read(b[:])
 	d, err := NewDocker(DockerOptions{
-		ID: "docker", Container: "freeloop-test-" + hex.EncodeToString(b[:]), Root: root, Image: "alpine:3.20", Guard: denyGuard{},
+		Container: "freeloop-test-" + hex.EncodeToString(b[:]), Root: root, Image: "alpine:3.20", Guard: denyGuard{},
 		ReadOnly: []string{filepath.Join(root, ".freeloop") + "/"},
 		PlainEnv: map[string]string{"FROM_PROJECT": "plain", "DOCKER_HOST": "tcp://evil:1"},
 		Env:      map[string]string{"SECRET": "s3cr3t"},
@@ -203,7 +203,7 @@ func TestDockerCancelEndsTheCommand(t *testing.T) {
 	ctx := context.Background()
 	var b [3]byte
 	rand.Read(b[:])
-	d, err := NewDocker(DockerOptions{ID: "docker", Container: "freeloop-test-" + hex.EncodeToString(b[:]), Root: root, Image: "alpine:3.20", Guard: denyGuard{}})
+	d, err := NewDocker(DockerOptions{Container: "freeloop-test-" + hex.EncodeToString(b[:]), Root: root, Image: "alpine:3.20", Guard: denyGuard{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestDockerRefusesASymlinkedReadOnlyPath(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	root := Canonical(t.TempDir())
 	os.Symlink(t.TempDir(), filepath.Join(root, ".freeloop"))
-	d, err := NewDocker(DockerOptions{ID: "d", Container: "c", Root: root, Image: "alpine:3.20", Guard: denyGuard{},
+	d, err := NewDocker(DockerOptions{Container: "c", Root: root, Image: "alpine:3.20", Guard: denyGuard{},
 		ReadOnly: []string{filepath.Join(root, ".freeloop") + "/"}})
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +273,7 @@ func TestDockerRefusesToRestartOverASymlinkedReadOnlyPath(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	root := Canonical(t.TempDir())
 	os.Symlink(filepath.Join(t.TempDir(), ".kube"), filepath.Join(root, ".git"))
-	d, err := NewDocker(DockerOptions{ID: "d", Container: "c", Root: root, Image: "alpine:3.20", Guard: denyGuard{},
+	d, err := NewDocker(DockerOptions{Container: "c", Root: root, Image: "alpine:3.20", Guard: denyGuard{},
 		ReadOnly: []string{filepath.Join(root, ".git", "config"), filepath.Join(root, ".git", "hooks") + "/"}})
 	if err != nil {
 		t.Fatal(err)
@@ -356,7 +356,7 @@ func TestDockerBuildsWithoutNetworkInLocalOnlyMode(t *testing.T) {
 		os.Remove(calls)
 		root := Canonical(t.TempDir())
 		os.WriteFile(filepath.Join(root, "Dockerfile"), []byte("FROM alpine:3.20\n"), 0o644)
-		d, err := NewDocker(DockerOptions{ID: "d", Container: "c", Root: root, Dockerfile: filepath.Join(root, "Dockerfile"), Guard: denyGuard{}, NoNetwork: noNetwork})
+		d, err := NewDocker(DockerOptions{Container: "c", Root: root, Dockerfile: filepath.Join(root, "Dockerfile"), Guard: denyGuard{}, NoNetwork: noNetwork})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -410,7 +410,7 @@ func TestDockerMakesTheContainerAgainForOtherFolders(t *testing.T) {
 	var b [3]byte
 	rand.Read(b[:])
 	name := "freeloop-test-" + hex.EncodeToString(b[:])
-	d, err := NewDocker(DockerOptions{ID: "docker", Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{}})
+	d, err := NewDocker(DockerOptions{Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +421,7 @@ func TestDockerMakesTheContainerAgainForOtherFolders(t *testing.T) {
 	if err := d.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	more, err := NewDocker(DockerOptions{ID: "docker", Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{},
+	more, err := NewDocker(DockerOptions{Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{},
 		Mounts: []string{Canonical(added)}, Folders: "one"})
 	if err != nil {
 		t.Fatal(err)
@@ -440,7 +440,7 @@ func TestDockerMakesTheContainerAgainForOtherFolders(t *testing.T) {
 		t.Errorf("the container's folders: %q, %v", have, ok)
 	}
 	// Running, it keeps its mounts.
-	other, _ := NewDocker(DockerOptions{ID: "docker", Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{}, Folders: "two"})
+	other, _ := NewDocker(DockerOptions{Container: name, Root: root, Image: "alpine:3.20", Guard: denyGuard{}, Folders: "two"})
 	if did, err := other.Start(ctx); err != nil || strings.Contains(did, "again") {
 		t.Errorf("a running container was made again: %q, %v", did, err)
 	}
@@ -455,7 +455,7 @@ func TestDockerSaysThatACommandRanOutOfTime(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "docker"), []byte("#!/bin/sh\ncase \"$*\" in *slow*) sleep 1.1;; esac\nexit 137\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	d, err := NewDocker(DockerOptions{ID: "d", Container: "c", Root: Canonical(t.TempDir()), Image: "i", Guard: denyGuard{}})
+	d, err := NewDocker(DockerOptions{Container: "c", Root: Canonical(t.TempDir()), Image: "i", Guard: denyGuard{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -145,15 +145,12 @@ func (s *Server) Push(deviceID, kind, sessionID string) error {
 
 // dropPush forgets the phone's subscription, if it is still the one that failed.
 func (s *Server) dropPush(id, endpoint string) error {
-	s.mu.Lock()
-	for _, d := range s.devices {
-		if d.ID == id && (d.Push == nil || d.Push.Endpoint != endpoint) {
-			s.mu.Unlock()
-			return nil
+	return s.updateDevice(id, func(d *config.Device) error {
+		if d.Push != nil && d.Push.Endpoint == endpoint {
+			d.Push = nil
 		}
-	}
-	s.mu.Unlock()
-	return s.setPush(id, nil)
+		return nil
+	})
 }
 
 // vapidHeader is the Authorization header of RFC 8292: a JWT signed ES256 (raw r||s)

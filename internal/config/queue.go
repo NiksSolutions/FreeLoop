@@ -1,13 +1,9 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // QueueFile holds the queue of tasks (SES-025). The app writes each task's state into
@@ -61,15 +57,13 @@ type Task struct {
 	ModelOption string `json:"modelOption,omitempty"`
 	Model       string `json:"model,omitempty"`
 	// EffortOption and Effort switch its effort after the model (WFL-012).
-	EffortOption string    `json:"effortOption,omitempty"`
-	Effort       string    `json:"effort,omitempty"`
-	RunID        string    `json:"runId,omitempty"`
-	State        string    `json:"state"`
-	AddedAt      time.Time `json:"addedAt"`
+	EffortOption string `json:"effortOption,omitempty"`
+	Effort       string `json:"effort,omitempty"`
+	RunID        string `json:"runId,omitempty"`
+	State        string `json:"state"`
 	// Set once it started: its session, and what holds it back or went wrong.
-	SessionID string    `json:"sessionId,omitempty"`
-	StartedAt time.Time `json:"startedAt,omitempty"`
-	Note      string    `json:"note,omitempty"`
+	SessionID string `json:"sessionId,omitempty"`
+	Note      string `json:"note,omitempty"`
 	// Starting says the task was saved as running, with the ID its session gets,
 	// before the session was started, and the start is not recorded yet: the app
 	// stopped or the save after it failed. The next check of the queue looks for the
@@ -105,16 +99,9 @@ func (q Queue) RunLimit() int {
 
 // LoadQueue returns the queue, an empty one when the file is missing.
 func LoadQueue(dir string) (Queue, error) {
-	b, err := os.ReadFile(filepath.Join(dir, QueueFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return Queue{Tasks: []Task{}}, nil
-	}
-	if err != nil {
-		return Queue{}, err
-	}
 	var q Queue
-	if err := json.Unmarshal(b, &q); err != nil {
-		return Queue{}, fmt.Errorf("%s: %w", QueueFile, err)
+	if err := loadJSON(dir, QueueFile, &q); err != nil {
+		return Queue{}, err
 	}
 	if q.Tasks == nil {
 		q.Tasks = []Task{}
@@ -123,10 +110,4 @@ func LoadQueue(dir string) (Queue, error) {
 }
 
 // SaveQueue replaces the queue file.
-func SaveQueue(dir string, q Queue) error {
-	b, err := json.MarshalIndent(q, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(dir, QueueFile), b)
-}
+func SaveQueue(dir string, q Queue) error { return saveJSON(dir, QueueFile, q) }

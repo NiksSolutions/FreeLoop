@@ -34,7 +34,6 @@ var workMu sync.Mutex
 type WorkCommitCost struct {
 	SHA         string    `json:"sha"`
 	SessionID   string    `json:"sessionId"`
-	RootID      string    `json:"rootId"`
 	Title       string    `json:"title"`
 	ProjectID   string    `json:"projectId"`
 	ProjectRoot string    `json:"projectRoot"`
@@ -67,7 +66,6 @@ type WorkSpend struct {
 	Model       string  `json:"model"`
 	Committed   bool    `json:"committed"`
 	Cost        float64 `json:"cost"`
-	Tokens      int64   `json:"tokens"`
 }
 
 // LimitValue is what a week's usage of one limit bought: its spend at today's prices
@@ -239,7 +237,6 @@ func (e *Engine) workCost(ctx context.Context, since time.Time) (WorkReport, err
 			spend[k] = s
 		}
 		s.Cost += cost
-		s.Tokens += u.Input + u.Output + u.CacheRead + u.CacheWrite
 	}
 	for root, list := range units {
 		for _, un := range list {
@@ -255,7 +252,7 @@ func (e *Engine) workCost(ctx context.Context, since time.Time) (WorkReport, err
 				if info.Title == "" {
 					info = about(root)
 				}
-				w := WorkCommitCost{SHA: c.SHA, SessionID: c.SessionID, RootID: root, Title: info.Title, ProjectID: c.ProjectID, ProjectRoot: info.ProjectRoot,
+				w := WorkCommitCost{SHA: c.SHA, SessionID: c.SessionID, Title: info.Title, ProjectID: c.ProjectID, ProjectRoot: info.ProjectRoot,
 					HarnessID: info.HarnessID, At: c.UnitTS, Week: weekOf(c.UnitTS), Added: c.Added, Deleted: c.Deleted, Files: c.Files, LandedWith: n}
 				if a != nil {
 					share := 1 / float64(n)

@@ -109,14 +109,6 @@ export const MCP_SUGGESTIONS: McpSuggestion[] = [
   },
 ];
 
-// pinned reports whether a local suggestion runs one exact version, never "latest"
-// or a range: what runs changes only when the app's list does.
-export function pinned(s: McpSuggestion): boolean {
-  if (s.transport !== "stdio") return true;
-  const pkg = (s.args ?? []).find((a) => a.includes("@") && !a.startsWith("-"));
-  return !!pkg && /@\d+\.\d+\.\d+$/.test(pkg);
-}
-
 // added reports whether a server like the suggestion is already set up, by ID, by
 // address or by command, so it is offered only once.
 export function added(s: McpSuggestion, servers: { id: string; url?: string; command?: string; args?: string[] | null }[]): boolean {

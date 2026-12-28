@@ -27,7 +27,6 @@ import (
 
 // LocalOptions configures a local environment.
 type LocalOptions struct {
-	ID   string
 	Root string
 	// Shell runs commands as Shell[0] Shell[1:]... <command>. Default
 	// LoginShell().Login: zsh -lc on a Mac (OQ-019).
@@ -48,7 +47,6 @@ type Local struct {
 	lingerMu  sync.Mutex
 	lingering map[int]ledgerEntry
 
-	id    string
 	root  string
 	shell []string
 	env   map[string]string
@@ -84,12 +82,11 @@ func NewLocal(opts LocalOptions) (*Local, error) {
 	if len(shell) == 0 {
 		shell = LoginShell().Login
 	}
-	l := &Local{id: opts.ID, root: root, shell: shell, env: opts.Env, sandbox: opts.Sandbox, noSSHAgent: opts.NoSSHAgent}
+	l := &Local{root: root, shell: shell, env: opts.Env, sandbox: opts.Sandbox, noSSHAgent: opts.NoSSHAgent}
 	l.fs = &localFS{env: l, guard: opts.Guard}
 	return l, nil
 }
 
-func (l *Local) ID() string     { return l.id }
 func (l *Local) Kind() Kind     { return KindLocal }
 func (l *Local) Root() string   { return l.root }
 func (l *Local) FS() FileSystem { return l.fs }
@@ -181,22 +178,7 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = cwd
-	cmd.Env = l.baseEnv()
-	for k, v := range l.env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	for k, v := range sandboxEnv {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	for k, v := range spec.Env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	for k, v := range requestEnv {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	for k, v := range shellVars {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
+	cmd.Env = l.environ(l.env, sandboxEnv, spec.Env, requestEnv, shellVars)
 	out := &capped{limit: limit}
 	errOut := out
 	if spec.SeparateStderr {
@@ -352,12 +334,18 @@ func inherited(goos string, environ []string) []string {
 	return env
 }
 
-// baseEnv is what a process the environment starts inherits from the app: without
-// SSH_AUTH_SOCK when the environment keeps the SSH agent from them.
-func (l *Local) baseEnv() []string {
+// environ is what a process the environment starts gets: what it inherits from the app,
+// without SSH_AUTH_SOCK when the environment keeps the SSH agent from it, and then each of
+// vars, of which the last to name a variable wins.
+func (l *Local) environ(vars ...map[string]string) []string {
 	env := baseEnv()
 	if l.noSSHAgent {
 		env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SSH_AUTH_SOCK=") })
+	}
+	for _, m := range vars {
+		for k, v := range m {
+			env = append(env, k+"="+v)
+		}
 	}
 	return env
 }
@@ -794,12 +782,13 @@ func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCas
 		return nil, fmt.Errorf("bad regular expression: %w", err)
 	}
 	var out []Match
+	lines := bufio.NewReaderSize(nil, 1024*1024) // each file's in turn
 	err = f.walk(ctx, dir, func(abs, rel string) bool {
 		if include != "" && !MatchGlob(include, rel) && !MatchGlob(include, path.Base(rel)) {
 			return false
 		}
 		if cfg.secrets != nil {
-			if shown := f.env.rel(abs); secretPath(filepath.ToSlash(shown)) {
+			if shown := f.env.rel(abs); SecretPath(filepath.ToSlash(shown)) {
 				*cfg.secrets = append(*cfg.secrets, shown)
 				return false
 			}
@@ -809,12 +798,16 @@ func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCas
 			return false
 		}
 		defer file.Close()
-		sc := bufio.NewScanner(file)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		for n := 1; sc.Scan(); n++ {
+		lines.Reset(file)
+		for n := 1; ; {
+			// One longer than the buffer, as in a minified file, comes in parts.
+			line, more, err := lines.ReadLine()
+			if err != nil {
+				return false
+			}
 			// A file with Windows line endings keeps its \r out of the match, so foo$
 			// finds foo at a line's end, and out of what is shown.
-			line := bytes.TrimSuffix(sc.Bytes(), []byte("\r"))
+			line = bytes.TrimSuffix(line, []byte("\r"))
 			if n == 1 && bytes.IndexByte(line, 0) >= 0 {
 				return false // binary
 			}
@@ -828,8 +821,10 @@ func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCas
 					return true
 				}
 			}
+			if !more {
+				n++
+			}
 		}
-		return false
 	})
 	return out, err
 }

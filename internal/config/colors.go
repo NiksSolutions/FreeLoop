@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // ColorsFileName holds the colors chosen over the app's own (GUI-022). It is
@@ -82,12 +83,7 @@ func LoadColors(dir string) (Colors, []Issue) {
 	dark, more := cleanColors("dark", raw.Dark)
 	c.Light, c.Dark = light, dark
 	issues = append(issues, more...)
-	slices.SortFunc(issues, func(a, b Issue) int {
-		if a.Field < b.Field {
-			return -1
-		}
-		return 1
-	})
+	slices.SortFunc(issues, func(a, b Issue) int { return strings.Compare(a.Field, b.Field) })
 	return c, issues
 }
 

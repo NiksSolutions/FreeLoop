@@ -55,43 +55,36 @@ export function value(s: Sums, m: Metric): number {
 
 export interface Totals extends Sums {
   sessions: number;
-  days: number;
   // The share of input read from the prompt cache, 0 to 1.
   cacheShare: number;
 }
 
-// totals adds up rows; days counts the days with any use.
+// totals adds up rows.
 export function totals(rows: Row[]): Totals {
   const s = empty();
   const sessions = new Set<string>();
-  const days = new Set<string>();
   for (const r of rows) {
     add(s, r);
     sessions.add(r.sessionId);
-    days.add(r.day);
   }
   const prompt = s.input + s.cacheRead + s.cacheWrite;
-  return { ...s, sessions: sessions.size, days: days.size, cacheShare: prompt ? s.cacheRead / prompt : 0 };
+  return { ...s, sessions: sessions.size, cacheShare: prompt ? s.cacheRead / prompt : 0 };
 }
 
 export interface Group extends Sums {
   key: string;
-  sessions: number;
 }
 
 // groupBy adds up rows per key, the largest first by the metric.
 export function groupBy<R extends Row>(rows: R[], key: (r: R) => string, metric: Metric): Group[] {
-  const groups = new Map<string, Group & { ids: Set<string> }>();
+  const groups = new Map<string, Group>();
   for (const r of rows) {
     const k = key(r);
     let g = groups.get(k);
-    if (!g) groups.set(k, (g = { key: k, ...empty(), sessions: 0, ids: new Set() }));
+    if (!g) groups.set(k, (g = { key: k, ...empty() }));
     add(g, r);
-    g.ids.add(r.sessionId);
   }
-  return [...groups.values()]
-    .map(({ ids, ...g }) => ({ ...g, sessions: ids.size }))
-    .sort((a, b) => value(b, metric) - value(a, metric) || tokensOf(b) - tokensOf(a) || a.key.localeCompare(b.key));
+  return [...groups.values()].sort((a, b) => value(b, metric) - value(a, metric) || tokensOf(b) - tokensOf(a) || a.key.localeCompare(b.key));
 }
 
 // runKey is the AFK run a row's session worked on, by its label (WFL-015), or none's
@@ -179,6 +172,11 @@ export function compact(n: number): string {
   const whole = parts.filter((p) => p.type === "integer").reduce((len, p) => len + p.value.length, 0);
   return whole >= 3 ? numberFormat({ notation: "compact", maximumFractionDigits: 0 }).format(n) : short.format(n);
 }
+
+// percent is a share of a whole in the locale's style (12%, 12 %), signedPercent a change
+// with its sign.
+export const percent = (ratio: number) => numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(ratio);
+export const signedPercent = (ratio: number) => numberFormat({ style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" }).format(ratio);
 
 // weekStart returns the Monday on or before day (YYYY-MM-DD), for ranges
 // too long to show a column per day.

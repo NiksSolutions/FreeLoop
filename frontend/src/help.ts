@@ -58,9 +58,6 @@ const TOPICS: { slug: string; title: PlainKey; opens: { label: PlainKey; place: 
   { slug: "troubleshooting", title: "help.topic.troubleshooting", opens: [{ label: "help.open.report", place: "data" }] },
 ];
 
-// The topics' slugs, in reading order.
-export const HELP_SLUGS: readonly string[] = TOPICS.map((x) => x.slug);
-
 // helpTopics is the topics with their titles and buttons in the language in force.
 export function helpTopics(): HelpTopic[] {
   return TOPICS.map((x) => ({ slug: x.slug, title: t(x.title), opens: x.opens.map((o) => ({ label: t(o.label), place: o.place })) }));

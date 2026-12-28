@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -573,12 +574,7 @@ func hostIsPrivate(host string) bool {
 	if err != nil {
 		return false
 	}
-	for _, ip := range ips {
-		if netguard.PrivateAddr(ip) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(ips, netguard.PrivateAddr)
 }
 
 func privateHost(host string) bool {

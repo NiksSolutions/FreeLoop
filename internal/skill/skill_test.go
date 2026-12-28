@@ -55,7 +55,7 @@ func TestDiscoverAndParse(t *testing.T) {
 		t.Errorf("issues = %v", issues)
 	}
 	pdf := list[1]
-	if pdf.Description != "Fill and merge PDF forms." || !slices.Equal(pdf.AllowedTools, []string{"Read", "Bash(python:*)"}) || pdf.Metadata["version"] != "2" {
+	if pdf.Description != "Fill and merge PDF forms." || !slices.Equal(pdf.AllowedTools, []string{"Read", "Bash(python:*)"}) {
 		t.Errorf("pdf-tools = %+v", pdf)
 	}
 	body, err := Body(fs, pdf)

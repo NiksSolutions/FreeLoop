@@ -138,7 +138,7 @@ func collect(t *testing.T, p *Provider, req provider.ChatRequest) provider.Event
 			t.Fatal(ev.Err)
 		}
 	}
-	want := []provider.EventType{provider.EventThinkingDelta, provider.EventTextDelta, provider.EventToolCallStart, provider.EventToolArgsDelta, provider.EventToolArgsDelta, provider.EventDone}
+	want := []provider.EventType{provider.EventThinkingDelta, provider.EventTextDelta, provider.EventDone}
 	if !slices.Equal(types, want) {
 		t.Errorf("events = %v", types)
 	}

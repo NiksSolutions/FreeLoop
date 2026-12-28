@@ -16,12 +16,12 @@ export interface PaletteRegistry {
 export const PaletteContext = createContext<PaletteRegistry | null>(null);
 
 // usePaletteActions offers items while the calling component is mounted.
-// The latest items are read when the palette opens.
-export function usePaletteActions(items: PaletteItem[]) {
+// They are listed when the palette opens, by the latest render's function.
+export function usePaletteActions(items: Source) {
   const registry = useContext(PaletteContext);
   const latest = useRef(items);
   latest.current = items;
-  useEffect(() => registry?.register(() => latest.current), [registry]);
+  useEffect(() => registry?.register(() => latest.current()), [registry]);
 }
 
 // useRegistry is App's side: the registry and a reader of every source.

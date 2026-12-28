@@ -1,10 +1,6 @@
 package engine
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,10 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"path"
 	"path/filepath"
 	goruntime "runtime"
-	"strings"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
@@ -131,6 +127,60 @@ func fetchTool(ctx context.Context, url string) ([]byte, error) {
 	return b, nil
 }
 
+// background is a download the user asked for, one at a time, which quitting the app or
+// the user stops; its state is under mu.
+type background struct {
+	ctx   context.Context
+	close context.CancelFunc
+
+	mu       sync.Mutex
+	fetching context.CancelFunc
+	received int64
+	failed   string
+}
+
+func newBackground() background {
+	ctx, cancel := context.WithCancel(context.Background())
+	return background{ctx: ctx, close: cancel}
+}
+
+// start runs fetch unless it goes on already, and keeps why it failed.
+func (b *background) start(e *Engine, what string, fetch func(context.Context) error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.fetching != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(b.ctx)
+	b.fetching, b.received, b.failed = cancel, 0, ""
+	go e.safely(what, func() {
+		defer cancel()
+		err := fetch(ctx)
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.fetching = nil
+		if err != nil && ctx.Err() == nil {
+			b.failed = err.Error()
+		}
+	})
+}
+
+// got says how much arrived.
+func (b *background) got(n int64) {
+	b.mu.Lock()
+	b.received = n
+	b.mu.Unlock()
+}
+
+// stop stops it; what arrived is thrown away.
+func (b *background) stop() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.fetching != nil {
+		b.fetching()
+	}
+}
+
 // saveFrom saves what url serves to file, checked against size (0 for unknown) and
 // sha as it arrives (environment.SaveDownload); what names the download in errors,
 // and got, when not nil, hears how much arrived. A file that is not the one pinned
@@ -151,64 +201,12 @@ func saveFrom(ctx context.Context, client *http.Client, url, file string, size i
 	return environment.SaveDownload(file, resp.Body, size, sha, got)
 }
 
-// programFromArchive returns the file named program from a .tar.gz, or from a
-// .zip, as Windows builds come (NFR-XPLAT-003).
+// programFromArchive returns the file named program from an archive.
 func programFromArchive(archive []byte, program string) ([]byte, error) {
-	if bytes.HasPrefix(archive, []byte("PK\x03\x04")) {
-		return programFromZip(archive, program)
-	}
-	gz, err := gzip.NewReader(bytes.NewReader(archive))
+	files, err := archiveFiles(archive, []string{program}, program)
 	if err != nil {
 		return nil, err
 	}
-	tr := tar.NewReader(gz)
-	for {
-		h, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("it does not hold %s", program)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if h.Typeflag == tar.TypeReg && path.Base(strings.TrimPrefix(h.Name, "./")) == program {
-			b, err := io.ReadAll(io.LimitReader(tr, maxToolDownload+1))
-			if err != nil {
-				return nil, err
-			}
-			if len(b) > maxToolDownload {
-				return nil, errors.New("it is larger than expected")
-			}
-			return b, nil
-		}
-	}
-}
-
-// programFromZip returns the regular file named program from a zip archive.
-func programFromZip(archive []byte, program string) ([]byte, error) {
-	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
-	if err != nil {
-		return nil, err
-	}
-	for _, f := range zr.File {
-		if !f.Mode().IsRegular() || path.Base(strings.ReplaceAll(f.Name, `\`, "/")) != program {
-			continue
-		}
-		if f.UncompressedSize64 > maxToolDownload {
-			return nil, errors.New("it is larger than expected")
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return nil, err
-		}
-		defer rc.Close()
-		b, err := io.ReadAll(io.LimitReader(rc, maxToolDownload+1))
-		if err != nil {
-			return nil, err
-		}
-		if len(b) > maxToolDownload {
-			return nil, errors.New("it is larger than expected")
-		}
-		return b, nil
-	}
-	return nil, fmt.Errorf("it does not hold %s", program)
+	i := slices.IndexFunc(files, func(f environment.ToolFile) bool { return f.Link == "" })
+	return files[i].Data, nil
 }

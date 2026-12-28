@@ -1,14 +1,10 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // CheckFileName is a project's own check in .freeloop/ (HRN-024).
@@ -76,9 +72,7 @@ func ProjectCheckFingerprint(projectID, root string, c Check) string {
 // ParseCheck reads a .freeloop/check.yaml.
 func ParseCheck(b []byte) (Check, error) {
 	var c Check
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&c); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &c); err != nil {
 		return Check{}, err
 	}
 	c.Command = strings.TrimSpace(c.Command)

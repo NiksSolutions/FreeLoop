@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"strconv"
@@ -136,7 +137,7 @@ func (CredentialManager) Get(ref secrets.Ref) (string, error) {
 		}
 		chunks = append(chunks, b)
 	}
-	return string(join(chunks)), nil
+	return string(bytes.Join(chunks, nil)), nil
 }
 
 // Set writes the parts after the first before the first, which says how many there

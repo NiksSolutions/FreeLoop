@@ -21,7 +21,6 @@ import (
 // through adapter 0.99.1, and in adapter 0.119.2's code, which reads the same). Utilization is a share of one in the windows, and matches
 // what /usage prints as a percentage.
 type sdkRateLimit struct {
-	Status string `json:"status"`
 	// Type is the window that refused the request, when one did.
 	Type           string                    `json:"rateLimitType"`
 	UnifiedWindows map[string]sdkLimitWindow `json:"unifiedWindows"`
@@ -92,13 +91,9 @@ func (s *session) reportLimits(r *sdkRateLimit) {
 	if len(windows) == 0 {
 		return
 	}
-	key, err := json.Marshal(windows)
-	if err != nil {
-		return
-	}
 	s.mu.Lock()
-	same := s.lastLimits == string(key)
-	s.lastLimits = string(key)
+	same := slices.Equal(s.lastLimits, windows)
+	s.lastLimits = windows
 	s.mu.Unlock()
 	if !same {
 		s.p.Emit(event.LimitUpdate, event.LimitData{Source: s.preset.Name, Windows: windows})

@@ -1,6 +1,7 @@
 // What the agent registry's browser shows of each agent (HRN-015). Pure, so
 // agentRegistry.test.ts covers it.
 import { visibleCommand } from "./a11y.ts";
+import { hasWords } from "./search.ts";
 
 export type RegistryRow = {
   name: string;
@@ -46,10 +47,5 @@ export function runs(a: RegistryRow): { line: string; download?: { archive: stri
 
 // matches says whether a row is one a filter's words find, by name or package.
 export function matches(a: RegistryRow & { id: string; description?: string }, words: string): boolean {
-  const hay = [a.id, a.name, a.description, a.package].join(" ").toLowerCase();
-  return words
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((w) => hay.includes(w));
+  return hasWords([a.id, a.name, a.description, a.package].join(" "), words);
 }

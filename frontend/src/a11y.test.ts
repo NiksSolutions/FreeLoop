@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { contrast, editMark, heardChange, kindMark, pickLabel, quietCommand, screenName, scrollMotion, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand, visibleText } from "./a11y.ts";
+import { editMark, heardChange, kindMark, pickLabel, quietCommand, screenName, scrollMotion, tabAfterKey, tabWrap, toolStatusLabel, visibleCommand, visibleText } from "./a11y.ts";
+import { contrast } from "./colors.ts";
 import { setLanguage } from "./i18n.ts";
 import { appCss } from "./appCss.ts";
 
@@ -54,11 +55,6 @@ test("screen names and spoken labels follow the language", () => {
   assert.equal(screenName("onboarding"), "Getting started");
 });
 
-test("contrast follows WCAG's formula", () => {
-  assert.equal(Math.round(contrast("#000000", "#ffffff")), 21);
-  assert.equal(contrast("#777", "#777"), 1);
-});
-
 // NFR-A11Y-002: every colour used for text is AA on every surface, in each
 // theme block of the stylesheet, and an input's outline can be seen (WCAG 1.4.11).
 const css = appCss((url) => readFileSync(url, "utf8"));
@@ -81,7 +77,7 @@ for (const [name, t] of Object.entries(themes())) {
   test(`contrast in the ${name} theme`, () => {
     const low: string[] = [];
     const check = (fg: string, bg: string, min: number) => {
-      const r = contrast(t[fg], t[bg]);
+      const r = contrast(t[fg], t[bg])!;
       if (r < min) low.push(`${fg} on ${bg}: ${r.toFixed(2)}`);
     };
     for (const fg of ["text", "muted", "faint", "link", "ok", "warn", "danger"]) {
@@ -252,7 +248,7 @@ test("glass turns off for reduced transparency and keeps text readable", () => {
     for (const [where, base, s] of [["chrome", "bg-app", share("glass-chrome", "bg-app")], ["reading", "bg", share("glass-read", "bg")], ["floating", "surface", share("glass-surface", "surface")]] as const) {
       const seen = mix(full(t[base]), backdrop, s);
       for (const fg of ["text", "muted"]) {
-        const r = contrast(t[fg], seen);
+        const r = contrast(t[fg], seen)!;
         if (r < 4.5) low.push(`${name}: ${fg} on ${where} glass: ${r.toFixed(2)}`);
       }
     }

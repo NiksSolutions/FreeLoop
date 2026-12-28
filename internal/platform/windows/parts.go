@@ -21,14 +21,6 @@ func split(b []byte) [][]byte {
 	return append(chunks, b)
 }
 
-func join(chunks [][]byte) []byte {
-	var out []byte
-	for _, c := range chunks {
-		out = append(out, c...)
-	}
-	return out
-}
-
 func partName(name string, i int) string { return name + partSuffix + strconv.Itoa(i) }
 
 func isPart(name string) bool { return strings.Contains(name, partSuffix) }

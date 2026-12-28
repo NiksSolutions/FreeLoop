@@ -416,8 +416,8 @@ func TestParallelRunMergeAsksUnlessAllowed(t *testing.T) {
 	var asked string
 	for asked == "" {
 		if time.Now().After(deadline) {
-			runs, _ := e.AFKRuns(ctx)
-			t.Fatalf("no request came: %+v", runs[0])
+			cur, _ := e.ProjectRun(ctx, root)
+			t.Fatalf("no request came: %+v", cur)
 		}
 		e.KickRuns()
 		for _, p := range e.PendingPermissions() {
@@ -525,8 +525,8 @@ func TestParallelRunNumberIsWithinTheQueuesLimit(t *testing.T) {
 			t.Errorf("%d at once: %v", n, err)
 		}
 	}
-	if runs, _ := e.AFKRuns(ctx); len(runs) != 0 {
-		t.Errorf("a refused run was recorded: %+v", runs)
+	if r, _ := e.ProjectRun(ctx, root); r != nil {
+		t.Errorf("a refused run was recorded: %+v", r)
 	}
 	if _, err := e.SetQueue(true, 5); err != nil {
 		t.Fatal(err)
@@ -713,8 +713,8 @@ func noLoopRun(t *testing.T, more string, allow []string) (*Engine, config.AFKRu
 
 func runNow(t *testing.T, e *Engine, id string) config.AFKRun {
 	t.Helper()
-	runs, _ := e.AFKRuns(context.Background())
-	for _, r := range runs {
+	all, _ := e.runs()
+	for _, r := range all.Runs {
 		if r.ID == id {
 			return r
 		}
@@ -963,7 +963,7 @@ func TestParallelRunTakesTheWorkflowsNumber(t *testing.T) {
 		t.Errorf("five at once under a queue of %d: %d at once, the workflow's %d", config.DefaultQueueLimit, plan.AtOnce, plan.AtOnceWorkflow)
 	}
 	// Started with no number, as schedules.go's run and /afk start it.
-	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, WorkflowID: "pair", Allow: afkAllowMerge, StartedBy: "schedule"})
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, WorkflowID: "pair", Allow: afkAllowMerge})
 	if err != nil {
 		t.Fatal(err)
 	}

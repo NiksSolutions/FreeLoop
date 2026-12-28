@@ -1,10 +1,8 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -149,16 +147,9 @@ func (s Schedule) Due(now time.Time) bool {
 
 // LoadSchedules returns the schedules, none when the file is missing.
 func LoadSchedules(dir string) ([]Schedule, error) {
-	b, err := os.ReadFile(filepath.Join(dir, SchedulesFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return []Schedule{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var out []Schedule
-	if err := json.Unmarshal(b, &out); err != nil {
-		return nil, fmt.Errorf("%s: %w", SchedulesFile, err)
+	if err := loadJSON(dir, SchedulesFile, &out); err != nil {
+		return nil, err
 	}
 	if out == nil {
 		out = []Schedule{}
@@ -167,10 +158,4 @@ func LoadSchedules(dir string) ([]Schedule, error) {
 }
 
 // SaveSchedules replaces the schedules file.
-func SaveSchedules(dir string, list []Schedule) error {
-	b, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(dir, SchedulesFile), b)
-}
+func SaveSchedules(dir string, list []Schedule) error { return saveJSON(dir, SchedulesFile, list) }

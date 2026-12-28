@@ -50,23 +50,10 @@ export function RewindIcon() {
   );
 }
 
-// LayoutIcon draws a workspace layout of n panes (GUI-017): one, two side
-// by side, one large and two stacked, or four in a grid.
-export function LayoutIcon({ n }: { n: 1 | 2 | 3 | 4 }) {
-  return (
-    <Icon>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      {n > 1 ? <line x1="12" y1="4" x2="12" y2="20" /> : <></>}
-      {n === 3 ? <line x1="12" y1="12" x2="21" y2="12" /> : <></>}
-      {n === 4 ? <line x1="3" y1="12" x2="21" y2="12" /> : <></>}
-    </Icon>
-  );
-}
-
 // The mark, from the author's website: three circles whose colours mix where they meet.
-export function Logo({ size = 18 }: { size?: number }) {
+export function Logo() {
   return (
-    <svg className="logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <svg className="logo" width={18} height={18} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
       <circle cx="32" cy="23.38" r="16.5" fill="#6dcade" fillOpacity="0.7" />
       <circle cx="22.04" cy="40.62" r="16.5" fill="#7da0ee" fillOpacity="0.7" />
       <circle cx="41.96" cy="40.62" r="16.5" fill="#f3dc80" fillOpacity="0.7" />
@@ -221,8 +208,6 @@ export const BookIcon = () => <Icon>{line("M12 7v14", "M3 18a1 1 0 0 1-1-1V4a1 1
 export const UsageIcon = () => <Icon>{line("M3 3v16a2 2 0 0 0 2 2h16", "M18 17V9", "M13 17V5", "M8 17v-3")}</Icon>;
 export const SendIcon = () => <Icon>{line("m5 12 7-7 7 7", "M12 19V5")}</Icon>;
 export const QueueIcon = () => <Icon>{line("M11 12H3", "M16 6H3", "M16 18H3", "M18 9v6", "M21 12h-6")}</Icon>;
-export const UpIcon = () => <Icon>{line("m18 15-6-6-6 6")}</Icon>;
-export const DownIcon = () => <Icon>{line("m6 9 6 6 6-6")}</Icon>;
 export const AllowedIcon = () => <Icon>{line("M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z", "m9 12 2 2 4-4")}</Icon>;
 export const RuleIcon = () => <Icon>{line("M15 12h-5", "M15 8h-5", "M19 17V5a2 2 0 0 0-2-2H4", "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3")}</Icon>;
 export const PenIcon = () => <Icon>{line("M21.17 6.81a1 1 0 0 0-3.98-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z", "m15 5 4 4")}</Icon>;

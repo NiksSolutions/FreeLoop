@@ -11,7 +11,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -28,7 +30,6 @@ const (
 // Provider is one configured model endpoint.
 type Provider interface {
 	ID() string
-	Type() Type
 	ListModels(ctx context.Context) ([]ModelInfo, error)
 	Capabilities(model string) ModelCaps
 	// Stream sends a request and returns its events. The channel ends with
@@ -160,6 +161,17 @@ func (m Message) ToolCalls() []Part {
 	return out
 }
 
+// Text is the text of m's text parts, joined.
+func (m Message) Text() string {
+	var sb strings.Builder
+	for _, p := range m.Parts {
+		if p.Type == PartText {
+			sb.WriteString(p.Text)
+		}
+	}
+	return sb.String()
+}
+
 // ToolSpec is a tool offered to the model.
 type ToolSpec struct {
 	Name        string         `json:"name"`
@@ -181,6 +193,18 @@ type ChatRequest struct {
 	MaxTokens   int
 	// Effort is low, medium, high, xhigh or max; ignored when unsupported.
 	Effort string
+}
+
+// UpToHigh maps the app's efforts (low to max) onto the low, medium and high every
+// reasoning model of OpenAI's and those behind compatible endpoints take.
+func UpToHigh(effort string) string {
+	switch effort {
+	case "low", "medium", "high":
+		return effort
+	case "xhigh", "max":
+		return "high"
+	}
+	return ""
 }
 
 // StopReason says why a response ended.
@@ -207,10 +231,6 @@ type EventType string
 const (
 	EventTextDelta     EventType = "text_delta"
 	EventThinkingDelta EventType = "thinking_delta"
-	// EventToolCallStart announces a tool call; its arguments follow as
-	// EventToolArgsDelta and are complete only in EventDone's Message.
-	EventToolCallStart EventType = "tool_call_start"
-	EventToolArgsDelta EventType = "tool_args_delta"
 	// EventUsage reports the tokens spent so far, as running totals that replace an
 	// earlier report; a provider that knows them before the end sends it, so a call
 	// cut off still has its tokens (PRV-008). EventDone's Usage is the final count.
@@ -221,17 +241,43 @@ const (
 
 // Event is one streamed item.
 type Event struct {
-	Type       EventType
-	Text       string
-	ToolCallID string
-	ToolName   string
-	// Set on EventDone.
+	Type EventType
+	Text string
+	// Set on EventDone. Tool calls come only here, complete.
 	Message    *Message
 	StopReason StopReason
 	// Usage is the final count on EventDone and the running total on EventUsage.
 	Usage Usage
 	// Set on EventError.
 	Err error
+}
+
+// Reply makes one call and reads it to its end: the EventDone, or why there is none, with
+// the tokens spent by then in Usage either way (PRV-008). on, unless nil, gets the deltas.
+func Reply(ctx context.Context, p Provider, req ChatRequest, on func(Event)) (Event, error) {
+	var spent Usage
+	ch, err := p.Stream(ctx, req)
+	if err != nil {
+		return Event{}, err
+	}
+	for ev := range ch {
+		switch ev.Type {
+		case EventUsage:
+			spent = ev.Usage
+		case EventDone:
+			return ev, nil
+		case EventError:
+			return Event{Usage: spent}, ev.Err
+		case EventTextDelta, EventThinkingDelta:
+			if on != nil {
+				on(ev)
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Event{Usage: spent}, err
+	}
+	return Event{Usage: spent}, errors.New("the provider stream ended without a response")
 }
 
 // CallIDs makes up IDs for the tool calls a model returns without one (PRV-006). The

@@ -1,12 +1,10 @@
 package config
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/url"
 	"os"
@@ -134,9 +132,7 @@ func LoadMCP(dir string) ([]MCPServer, []Issue, error) {
 		return nil, nil, fmt.Errorf("config: %w", err)
 	}
 	var f mcpFile
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &f); err != nil {
 		return nil, []Issue{{File: path, Line: yamlErrorLine(err), Message: err.Error()}}, nil
 	}
 	var out []MCPServer
@@ -170,11 +166,8 @@ func SaveMCP(dir string, servers []MCPServer) error {
 		}
 	}
 	path := filepath.Join(dir, MCPFileName)
-	if err := rewritable(path, func(b []byte) (int, error) {
-		var f mcpFile
-		err := strictDecode(b, &f)
-		return f.Version, err
-	}); err != nil {
+	var f mcpFile
+	if err := rewritable(path, &f, &f.Version); err != nil {
 		return err
 	}
 	b, err := yaml.Marshal(mcpFile{Version: 1, Servers: servers})

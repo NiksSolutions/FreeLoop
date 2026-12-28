@@ -5,7 +5,7 @@ import type { BacklogItem } from "./backlog.ts";
 import type { RunLike } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
-const item = (over: Partial<BacklogItem>): BacklogItem => ({ id: "001-first", title: "First", path: "backlog/issues/001-first.md", state: "ready", type: "afk", waitsOn: [], blocks: [], ...over });
+const item = (over: Partial<BacklogItem>): BacklogItem => ({ id: "001-first", title: "First", path: "backlog/issues/001-first.md", state: "ready", type: "afk", waitsOn: [], ...over });
 const ids = (cards: { id: string }[]) => cards.map((c) => c.id);
 
 // GUI-016, decision 3 and 5: the Board is a scrum board of workflow issues, four columns.

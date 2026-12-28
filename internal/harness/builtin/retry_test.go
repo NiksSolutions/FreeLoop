@@ -26,7 +26,6 @@ type flaky struct {
 }
 
 func (f *flaky) ID() string                                               { return "flaky" }
-func (f *flaky) Type() provider.Type                                      { return provider.TypeScripted }
 func (f *flaky) ListModels(context.Context) ([]provider.ModelInfo, error) { return nil, nil }
 func (f *flaky) Capabilities(string) provider.ModelCaps                   { return provider.ModelCaps{Tools: true} }
 

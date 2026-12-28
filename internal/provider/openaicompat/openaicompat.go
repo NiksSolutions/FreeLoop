@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"regexp"
@@ -108,8 +109,6 @@ type Options struct {
 	BaseURL string
 	APIKey  string
 	Headers map[string]string
-	// HTTPClient is for tests.
-	HTTPClient *http.Client
 }
 
 // Provider talks to one endpoint.
@@ -136,21 +135,12 @@ func New(opts Options) *Provider {
 		base = pr.BaseURL
 	}
 	headers := map[string]string{}
-	for k, v := range pr.Headers {
-		headers[k] = v
-	}
-	for k, v := range opts.Headers {
-		headers[k] = v
-	}
-	client := opts.HTTPClient
-	if client == nil {
-		client = provider.KeyClient()
-	}
-	return &Provider{id: opts.ID, preset: pr, base: base, key: opts.APIKey, headers: headers, client: client}
+	maps.Copy(headers, pr.Headers)
+	maps.Copy(headers, opts.Headers)
+	return &Provider{id: opts.ID, preset: pr, base: base, key: opts.APIKey, headers: headers, client: provider.KeyClient()}
 }
 
-func (p *Provider) ID() string          { return p.id }
-func (p *Provider) Type() provider.Type { return Type }
+func (p *Provider) ID() string { return p.id }
 
 func (p *Provider) Capabilities(model string) provider.ModelCaps {
 	if len(p.preset.ToolsFor) > 0 {
@@ -181,18 +171,6 @@ func (p *Provider) takesEffort(model string) bool {
 		return true
 	}
 	return false
-}
-
-// wireEffort maps the app's efforts (low to max) onto the low, medium and
-// high these endpoints take.
-func wireEffort(e string) string {
-	switch e {
-	case "low", "medium", "high":
-		return e
-	case "xhigh", "max":
-		return "high"
-	}
-	return ""
 }
 
 func (p *Provider) do(ctx context.Context, method, path string, body any) (*http.Response, error) {
@@ -293,7 +271,7 @@ func (p *Provider) ListModels(ctx context.Context) ([]provider.ModelInfo, error)
 // knownModels lists the preset's models for an endpoint that lists none, once a
 // request for one token has shown that the address, the key and the first model work.
 func (p *Provider) knownModels(ctx context.Context) ([]provider.ModelInfo, error) {
-	body := map[string]any{"model": p.preset.Models[0], "messages": []wireMessage{{Role: "user", Content: strPtr("Say OK.")}}}
+	body := map[string]any{"model": p.preset.Models[0], "messages": []wireMessage{{Role: "user", Content: new("Say OK.")}}}
 	if p.preset.OutputLimit > 0 {
 		body["max_completion_tokens"] = 1
 	} else {
@@ -341,8 +319,6 @@ type wireTool struct {
 	} `json:"function"`
 }
 
-func strPtr(s string) *string { return &s }
-
 // ephemeral is the one cache_control Claude takes here, which lasts five minutes.
 var ephemeral = map[string]string{"type": "ephemeral"}
 
@@ -383,7 +359,7 @@ func markMessage(m *wireMessage) bool {
 func toWire(system string, msgs []provider.Message) []wireMessage {
 	out := []wireMessage{}
 	if system != "" {
-		out = append(out, wireMessage{Role: "system", Content: strPtr(system)})
+		out = append(out, wireMessage{Role: "system", Content: new(system)})
 	}
 	for _, m := range msgs {
 		if m.Role == provider.RoleAssistant {
@@ -404,7 +380,7 @@ func toWire(system string, msgs []provider.Message) []wireMessage {
 				}
 			}
 			if text.Len() > 0 || len(w.ToolCalls) == 0 {
-				w.Content = strPtr(text.String())
+				w.Content = new(text.String())
 			}
 			out = append(out, w)
 			continue
@@ -417,7 +393,7 @@ func toWire(system string, msgs []provider.Message) []wireMessage {
 				if part.IsError {
 					content = "Error: " + content
 				}
-				out = append(out, wireMessage{Role: "tool", ToolCallID: part.ToolCallID, Content: strPtr(content)})
+				out = append(out, wireMessage{Role: "tool", ToolCallID: part.ToolCallID, Content: new(content)})
 			case provider.PartText:
 				if text.Len() > 0 {
 					text.WriteString("\n\n")
@@ -437,7 +413,7 @@ func toWire(system string, msgs []provider.Message) []wireMessage {
 			}
 			out = append(out, wireMessage{Role: "user", Content: parts})
 		case text.Len() > 0:
-			out = append(out, wireMessage{Role: "user", Content: strPtr(text.String())})
+			out = append(out, wireMessage{Role: "user", Content: new(text.String())})
 		}
 	}
 	return out
@@ -494,20 +470,15 @@ type callAcc struct {
 }
 
 func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
-	body := map[string]any{
-		"model":    req.Model,
-		"messages": toWire(req.System, req.Messages),
-		"stream":   true,
-	}
+	msgs := toWire(req.System, req.Messages)
+	body := map[string]any{"model": req.Model, "messages": msgs, "stream": true}
 	asksUsage := p.preset.StreamUsage && !p.noStreamUsage.Load()
 	if asksUsage {
 		body["stream_options"] = map[string]any{"include_usage": true}
 	}
 	marks := p.preset.CacheMarks != "" && strings.HasPrefix(req.Model, p.preset.CacheMarks) && !p.noCacheMarks.Load()
 	if marks {
-		msgs := toWire(req.System, req.Messages)
 		markCache(msgs)
-		body["messages"] = msgs
 	}
 	switch {
 	case p.preset.OutputLimit > 0:
@@ -515,7 +486,7 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	case req.MaxTokens > 0:
 		body["max_tokens"] = req.MaxTokens
 	}
-	if e := wireEffort(req.Effort); e != "" && p.takesEffort(req.Model) {
+	if e := provider.UpToHigh(req.Effort); e != "" && p.takesEffort(req.Model) {
 		if p.preset.Effort == "openrouter" {
 			body["reasoning"] = map[string]any{"effort": e}
 		} else {
@@ -546,19 +517,8 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	}
 	turn := p.calls.Response()
 
-	ch := make(chan provider.Event, 64)
-	go func() {
-		defer close(ch)
-		defer provider.RecoverStream(ch)
+	return provider.Events(ctx, func(send func(provider.Event) bool) (provider.Event, error) {
 		defer resp.Body.Close()
-		send := func(ev provider.Event) bool {
-			select {
-			case ch <- ev:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
 		var text, reasoning strings.Builder
 		var calls []*callAcc
 		var usage provider.Usage
@@ -592,8 +552,7 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 				continue // keep-alives and comments from some servers
 			}
 			if c.Error != nil {
-				send(provider.Event{Type: provider.EventError, Err: errors.New(c.Error.Message)})
-				return
+				return provider.Event{}, errors.New(c.Error.Message)
 			}
 			if c.Usage != nil {
 				usage.InputTokens = c.Usage.PromptTokens
@@ -611,14 +570,14 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 			if d.Content != nil && *d.Content != "" {
 				text.WriteString(*d.Content)
 				if !send(provider.Event{Type: provider.EventTextDelta, Text: *d.Content}) {
-					return
+					return provider.Event{}, ctx.Err()
 				}
 			}
 			for _, r := range []*string{d.ReasoningContent, d.Reasoning} {
 				if r != nil && *r != "" {
 					reasoning.WriteString(*r)
 					if !send(provider.Event{Type: provider.EventThinkingDelta, Text: *r}) {
-						return
+						return provider.Event{}, ctx.Err()
 					}
 					break
 				}
@@ -637,36 +596,23 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 				default:
 					acc = newCall(tc.ID)
 				}
-				if acc.name == "" && tc.Function.Name != "" {
-					acc.name = tc.Function.Name
-					if !send(provider.Event{Type: provider.EventToolCallStart, ToolCallID: acc.id, ToolName: acc.name}) {
-						return
-					}
-				}
-				if tc.Function.Arguments != "" {
-					acc.args.WriteString(tc.Function.Arguments)
-					if !send(provider.Event{Type: provider.EventToolArgsDelta, ToolCallID: acc.id, Text: tc.Function.Arguments}) {
-						return
-					}
-				}
+				acc.name = cmp.Or(acc.name, tc.Function.Name)
+				acc.args.WriteString(tc.Function.Arguments)
 			}
 			if ch0.FinishReason != nil && *ch0.FinishReason != "" {
 				finish = *ch0.FinishReason
 			}
 		}
 		if err := sc.Err(); err != nil {
-			send(provider.Event{Type: provider.EventError, Err: err})
-			return
+			return provider.Event{}, err
 		}
 		if ctx.Err() != nil {
-			send(provider.Event{Type: provider.EventError, Err: ctx.Err()})
-			return
+			return provider.Event{}, ctx.Err()
 		}
 		// Servers differ on [DONE] and on finish_reason, but one with neither just
 		// stopped sending.
 		if !sawDone && finish == "" {
-			send(provider.Event{Type: provider.EventError, Err: provider.ErrStreamEnded})
-			return
+			return provider.Event{}, provider.ErrStreamEnded
 		}
 
 		msg := provider.Message{Role: provider.RoleAssistant}
@@ -692,7 +638,6 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 		case finish == "content_filter":
 			stop = provider.StopRefusal
 		}
-		send(provider.Event{Type: provider.EventDone, Message: &msg, StopReason: stop, Usage: usage})
-	}()
-	return ch, nil
+		return provider.Event{Type: provider.EventDone, Message: &msg, StopReason: stop, Usage: usage}, nil
+	}), nil
 }

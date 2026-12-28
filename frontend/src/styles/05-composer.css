@@ -70,6 +70,7 @@
 
 .composer-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 6px;
@@ -348,10 +349,6 @@
 }
 
 /* Model, effort and permissions, beside the message they apply to (PRV-014). */
-.composer-actions {
-  flex-wrap: wrap;
-}
-
 .session-controls {
   display: flex;
   flex-wrap: wrap;

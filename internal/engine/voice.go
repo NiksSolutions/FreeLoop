@@ -22,7 +22,6 @@ import (
 	goruntime "runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
@@ -73,14 +72,8 @@ type voice struct {
 	program string
 	env     map[string]string
 
-	ctx    context.Context
-	cancel context.CancelFunc
-
-	mu       sync.Mutex
-	fetching context.CancelFunc
-	received int64
-	total    int64
-	failed   string
+	background
+	total int64
 	// fake is a scripted download's having happened.
 	fake       bool
 	dictations map[string]*dictation
@@ -94,13 +87,12 @@ type dictation struct {
 }
 
 func newVoice(scripted bool) *voice {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &voice{speech: config.BuiltinSpeech(), scripted: scripted, ctx: ctx, cancel: cancel, dictations: map[string]*dictation{}}
+	return &voice{speech: config.BuiltinSpeech(), scripted: scripted, background: newBackground(), dictations: map[string]*dictation{}}
 }
 
 // close stops the download and every dictation, when the app quits.
 func (v *voice) close() {
-	v.cancel()
+	v.background.close()
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	for id, d := range v.dictations {
@@ -181,40 +173,15 @@ func (e *Engine) InstallVoice() error {
 		return errors.New("local-only mode is on, so Freeloop does not download the speech model; turn it off in Settings, Network, to download it")
 	}
 	v := e.voice
-	ctx, cancel := context.WithCancel(v.ctx)
 	v.mu.Lock()
-	if v.fetching != nil {
-		v.mu.Unlock()
-		cancel()
-		return nil
-	}
-	v.fetching, v.received, v.total, v.failed = cancel, 0, st.Download, ""
+	v.total = st.Download
 	v.mu.Unlock()
-	go e.safely("downloading the speech model", func() {
-		defer cancel()
-		err := e.fetchSpeech(ctx)
-		v.mu.Lock()
-		defer v.mu.Unlock()
-		v.fetching = nil
-		switch {
-		case err == nil && v.scripted:
-			v.fake = true
-		case err == nil, ctx.Err() != nil:
-		default:
-			v.failed = err.Error()
-		}
-	})
+	v.start(e, "downloading the speech model", e.fetchSpeech)
 	return nil
 }
 
 // CancelVoiceInstall stops a download; what arrived is thrown away.
-func (e *Engine) CancelVoiceInstall() {
-	e.voice.mu.Lock()
-	defer e.voice.mu.Unlock()
-	if e.voice.fetching != nil {
-		e.voice.fetching()
-	}
-}
+func (e *Engine) CancelVoiceInstall() { e.voice.stop() }
 
 // RemoveVoice deletes what voice input downloaded.
 func (e *Engine) RemoveVoice() error {
@@ -245,10 +212,11 @@ func (e *Engine) fetchSpeech(ctx context.Context) error {
 				return ctx.Err()
 			case <-time.After(150 * time.Millisecond):
 			}
-			v.mu.Lock()
-			v.received = v.total * i / 4
-			v.mu.Unlock()
+			v.got(v.total * i / 4)
 		}
+		v.mu.Lock()
+		v.fake = true
+		v.mu.Unlock()
 		return nil
 	}
 	program, bundled := e.speechProgram()
@@ -263,7 +231,7 @@ func (e *Engine) fetchSpeech(ctx context.Context) error {
 		if sum := sha256.Sum256(archive); hex.EncodeToString(sum[:]) != asset.SHA256 {
 			return errors.New("the download of whisper.cpp is not the build Freeloop knows, so it was not kept")
 		}
-		files, err := speechFiles(archive, asset.Keep, filepath.Base(program))
+		files, err := archiveFiles(archive, asset.Keep, filepath.Base(program))
 		if err != nil {
 			return fmt.Errorf("unpack whisper.cpp: %w", err)
 		}
@@ -280,20 +248,16 @@ func (e *Engine) fetchSpeech(ctx context.Context) error {
 	v.mu.Lock()
 	base := v.received
 	v.mu.Unlock()
-	err := saveFrom(ctx, http.DefaultClient, sp.Model.URL, e.speechModel(), sp.Model.Size, sp.Model.SHA256, "the speech model", func(n int64) {
-		v.mu.Lock()
-		v.received = base + n
-		v.mu.Unlock()
-	})
+	err := saveFrom(ctx, http.DefaultClient, sp.Model.URL, e.speechModel(), sp.Model.Size, sp.Model.SHA256, "the speech model", func(n int64) { v.got(base + n) })
 	if errors.Is(err, environment.ErrNotPinned) {
 		return errors.New("the download of the speech model is not the file Freeloop knows, so it was not kept")
 	}
 	return err
 }
 
-// speechFiles takes the files keep names out of a whisper.cpp build, a .tar.gz
-// for Linux or a .zip for Windows; program must be among them.
-func speechFiles(archive []byte, keep []string, program string) ([]environment.ToolFile, error) {
+// archiveFiles takes the files keep names out of a .tar.gz, or out of a .zip, as
+// Windows builds come (NFR-XPLAT-003); program must be among them.
+func archiveFiles(archive []byte, keep []string, program string) ([]environment.ToolFile, error) {
 	kept := func(name string) bool {
 		for _, k := range keep {
 			if ok, _ := path.Match(k, name); ok {
@@ -350,6 +314,9 @@ func speechFiles(archive []byte, keep []string, program string) ([]environment.T
 				b, err := io.ReadAll(io.LimitReader(tr, maxToolDownload+1))
 				if err != nil {
 					return nil, err
+				}
+				if len(b) > maxToolDownload {
+					return nil, errors.New("it is larger than expected")
 				}
 				files = append(files, environment.ToolFile{Name: name, Data: b})
 			case tar.TypeSymlink:

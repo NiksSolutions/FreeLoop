@@ -25,7 +25,7 @@ import (
 // The other machine is not trusted, and neither is what runs on it. An approved
 // command there can do anything to that machine, and may replace its tar and its find.
 // So what comes back is data: this file and sshsync.go never run anything it says, and
-// never hand it to a program here. See docs/SECURITY.md.
+// never hand it to a program here.
 
 // KindSSH is a working copy on another machine.
 const KindSSH Kind = "ssh"
@@ -82,7 +82,6 @@ func ValidRemoteDir(dir string) bool {
 
 // SSHOptions configures an SSH environment.
 type SSHOptions struct {
-	ID string
 	// Host is what ssh connects to: a name from ~/.ssh/config, or [user@]host.
 	Host string
 	// RemoteDir holds the session's folder; DefaultRemoteDir when empty.
@@ -112,10 +111,10 @@ type SSHOptions struct {
 	// Ignored returns those of paths the project ignores, which are not brought back.
 	// An error brings nothing back, since what it would have kept out could run here.
 	Ignored func(ctx context.Context, paths []string) ([]string, error)
-	// NoRead reports a path that must not leave this computer: a deny rule covers reading it.
-	NoRead func(rel string) bool
-	// NoWrite reports a path that must not change from over there: a deny rule covers it.
-	NoWrite func(rel string) bool
+	// Denied is asked before a copy decides what crosses, and returns tests for the paths a
+	// deny rule covers: read those that must not leave this computer, write those that must
+	// not change from over there.
+	Denied func() (read, write func(rel string) bool)
 	// ActedOn names files and folders something on this computer acts on, which cross neither
 	// way, on top of the ones here (permission.ActedOnLater).
 	ActedOn []string
@@ -136,10 +135,11 @@ type SSH struct {
 	// mu is held for a whole command, so tools reading paths use published.
 	mu        sync.Mutex
 	published atomic.Pointer[string] // work, once it is known
-	base      string                 // the session's folder over there, absolute
-	work      string
+	work      string                 // the working copy over there, absolute
 	state     string
 	acted     []string // patterns, as PartsMatch reads them
+	// noRead and noWrite are what opts.Denied last answered (askDenied).
+	noRead, noWrite func(rel string) bool
 	synced
 
 	// master is the shared connection's process once seen, with when it started; Close
@@ -169,7 +169,7 @@ func NewSSH(opts SSHOptions) (*SSH, error) {
 	if _, err := os.Stat(sshProgram); err != nil {
 		return nil, fmt.Errorf("the ssh command is not at %s", sshProgram)
 	}
-	host, err := NewLocal(LocalOptions{ID: opts.ID, Root: opts.Root, Guard: opts.Guard})
+	host, err := NewLocal(LocalOptions{Root: opts.Root, Guard: opts.Guard})
 	if err != nil {
 		return nil, err
 	}
@@ -181,11 +181,9 @@ func NewSSH(opts SSHOptions) (*SSH, error) {
 	return &SSH{opts: opts, host: host, synced: newSynced(), acted: slices.Clone(opts.ActedOn)}, nil
 }
 
-func (s *SSH) ID() string     { return s.opts.ID }
 func (s *SSH) Kind() Kind     { return KindSSH }
 func (s *SSH) Root() string   { return s.host.Root() }
 func (s *SSH) FS() FileSystem { return s.host.FS() }
-func (s *SSH) Host() string   { return s.opts.Host }
 
 // Resolve also takes a path of the working copy, as a command's output names them.
 func (s *SSH) Resolve(p string) string {
@@ -394,7 +392,7 @@ func (s *SSH) Start(ctx context.Context) (string, error) {
 	if !strings.HasPrefix(base, "/") || !ValidRemoteDir(base) || path.Base(base) != "freeloop-"+s.opts.SessionID {
 		return "", fmt.Errorf("the other machine named %q as the session's folder, which is not used", base)
 	}
-	s.base, s.work, s.state = base, base+"/work", base+"/state"
+	s.work, s.state = base+"/work", base+"/state"
 	s.published.Store(&s.work)
 	s.newerFlag = "-newer"
 	if lines[0] == "cnewer" {
@@ -408,7 +406,7 @@ func (s *SSH) Start(ctx context.Context) (string, error) {
 	if err := s.clearStale(ctx); err != nil {
 		return strings.Join(did, ", "), fmt.Errorf("tidy the working copy on %s: %w", s.opts.Host, err)
 	}
-	if _, err := s.script(ctx, 30*time.Second, nil, `: > "$1/m0"`, s.state); err != nil {
+	if err := s.script(ctx, 30*time.Second, nil, `: > "$1/m0"`, s.state); err != nil {
 		return strings.Join(did, ", "), err
 	}
 	did = append(did, "brought its working copy up to date")
@@ -420,7 +418,7 @@ func (s *SSH) Start(ctx context.Context) (string, error) {
 		if err != nil || out.ExitCode != 0 {
 			return strings.Join(did, ", "), fmt.Errorf("the setup command failed: %s", lastLines(out.Output, 6))
 		}
-		if _, err := s.script(ctx, 30*time.Second, nil, `: > "$1/setup-done"`, s.state); err != nil {
+		if err := s.script(ctx, 30*time.Second, nil, `: > "$1/setup-done"`, s.state); err != nil {
 			return strings.Join(did, ", "), err
 		}
 		did = append(did, "ran the setup command")
@@ -451,19 +449,19 @@ func (s *SSH) connectError(res ExecResult) error {
 }
 
 // script runs a script over there with no variables of the session.
-func (s *SSH) script(ctx context.Context, timeout time.Duration, stdin []byte, script string, args ...string) (ExecResult, error) {
+func (s *SSH) script(ctx context.Context, timeout time.Duration, stdin []byte, script string, args ...string) error {
 	res, err := s.host.Exec(ctx, ExecSpec{Argv: s.sshArgv(script, args...), Cwd: "/", Timeout: timeout, MaxOutput: 64 << 10, Stdin: stdin, SeparateStderr: true})
 	if err != nil {
-		return res, err
+		return err
 	}
 	s.noteMaster(ctx)
 	if res.TimedOut {
-		return res, errors.New("no answer in time")
+		return errors.New("no answer in time")
 	}
 	if res.ExitCode != 0 {
-		return res, s.connectError(res)
+		return s.connectError(res)
 	}
-	return res, nil
+	return nil
 }
 
 // execScript reads what it must not have on a command line from standard input, one
@@ -664,7 +662,7 @@ func RemoveSSHCopy(ctx context.Context, opts SSHOptions) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.script(ctx, 2*time.Minute, nil, `cd || exit 3; rm -rf -- "$1/freeloop-$2"`, s.opts.remoteDirArg(), s.opts.SessionID)
+	err = s.script(ctx, 2*time.Minute, nil, `cd || exit 3; rm -rf -- "$1/freeloop-$2"`, s.opts.remoteDirArg(), s.opts.SessionID)
 	s.Close(ctx)
 	return err
 }
@@ -692,7 +690,7 @@ func ResolvedSSHHost(ctx context.Context, host, configFile string) (string, erro
 	}
 	var hostname string
 	proxied := false
-	for _, line := range strings.Split(res.Output, "\n") {
+	for line := range strings.SplitSeq(res.Output, "\n") {
 		k, v, _ := strings.Cut(line, " ")
 		switch strings.ToLower(k) {
 		case "hostname":

@@ -396,9 +396,7 @@ func errDuringTurn(command string) error {
 
 // turnRunning says whether a turn is running in the session.
 func (e *Engine) turnRunning(sid string) bool {
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r == nil {
 		return false
 	}

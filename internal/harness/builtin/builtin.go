@@ -40,10 +40,6 @@ const MaxTurns = 100
 // Harness is the built-in harness.
 type Harness struct{}
 
-func (Harness) Info() harness.Info {
-	return harness.Info{ID: ID, Name: "Built-in", Kind: "builtin"}
-}
-
 func (Harness) NewSession(_ context.Context, p harness.Params) (harness.Session, error) {
 	switch {
 	case p.Env == nil, p.Broker == nil, p.Provider == nil, p.Emit == nil:
@@ -289,13 +285,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	if strings.TrimSpace(p.Text) == "/"+CompactCommand && len(p.Resources) == 0 {
 		return s.endTurn(harness.StopEndTurn, s.compact(ctx, "manual"))
 	}
-	// The engine writes a profile's slash command out; a session it does not drive
-	// does so itself.
-	text := p.Expanded
-	if text == "" {
-		text = harness.ExpandCommand(p.Text, s.p.Commands)
-	}
-	parts := []provider.Part{{Type: provider.PartText, Text: text}}
+	parts := []provider.Part{{Type: provider.PartText, Text: cmp.Or(p.Expanded, strings.TrimSpace(p.Text))}}
 	if p.Note != "" {
 		parts = append([]provider.Part{{Type: provider.PartText, Text: p.Note}}, parts...)
 	}
@@ -496,60 +486,37 @@ func (s *session) call(ctx context.Context, prov provider.Provider, req provider
 // repeating it.
 func (s *session) callOnce(ctx context.Context, prov provider.Provider, req provider.ChatRequest) (*provider.Message, provider.StopReason, bool, error) {
 	streamed := false
-	ch, err := prov.Stream(ctx, req)
+	done, err := provider.Reply(ctx, prov, req, func(ev provider.Event) {
+		streamed = true
+		typ := event.AgentMessageChunk
+		if ev.Type == provider.EventThinkingDelta {
+			typ = event.AgentThoughtChunk
+		}
+		s.p.Emit(typ, event.MessageChunk{Content: event.ContentBlock{Type: "text", Text: ev.Text}})
+	})
+	u := done.Usage
+	d := event.UsageData{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+		CacheWriteTokens: u.CacheWriteTokens, Partial: err != nil, ProviderID: prov.ID(), Model: req.Model}
 	if err != nil {
-		return nil, "", false, err
-	}
-	// What the provider reported before the call ended any other way than done
-	// was spent all the same (PRV-008).
-	var reported provider.Usage
-	finished := false
-	defer func() {
-		if finished || reported == (provider.Usage{}) {
-			return
+		// What the provider reported before the call ended any other way than done
+		// was spent all the same (PRV-008).
+		if u != (provider.Usage{}) {
+			s.p.Emit(event.UsageUpdate, d)
 		}
-		u := reported
-		s.p.Emit(event.UsageUpdate, event.UsageData{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
-			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, Partial: true,
-			ProviderID: prov.ID(), Model: req.Model})
-	}()
-	for ev := range ch {
-		switch ev.Type {
-		case provider.EventUsage:
-			reported = ev.Usage
-		case provider.EventTextDelta:
-			streamed = true
-			s.p.Emit(event.AgentMessageChunk, event.MessageChunk{Content: event.ContentBlock{Type: "text", Text: ev.Text}})
-		case provider.EventThinkingDelta:
-			streamed = true
-			s.p.Emit(event.AgentThoughtChunk, event.MessageChunk{Content: event.ContentBlock{Type: "text", Text: ev.Text}})
-		case provider.EventDone:
-			finished = true
-			u := ev.Usage
-			total := u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens
-			s.mu.Lock()
-			s.context, s.contextLen = total, len(req.Messages)
-			window := s.window
-			s.mu.Unlock()
-			s.p.Emit(event.UsageUpdate, event.UsageData{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
-				CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ContextTokens: total, ContextWindow: window,
-				ProviderID: prov.ID(), Model: req.Model})
-			return ev.Message, ev.StopReason, streamed, nil
-		case provider.EventError:
-			return nil, "", streamed, ev.Err
-		}
+		return nil, "", streamed, err
 	}
-	if ctx.Err() != nil {
-		return nil, "", streamed, ctx.Err()
-	}
-	return nil, "", streamed, errors.New("the provider stream ended without a response")
+	d.ContextTokens = u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens
+	s.mu.Lock()
+	s.context, s.contextLen, d.ContextWindow = d.ContextTokens, len(req.Messages), s.window
+	s.mu.Unlock()
+	s.p.Emit(event.UsageUpdate, d)
+	return done.Message, done.StopReason, streamed, nil
 }
 
 func (s *session) toolSpecs(mode permission.Mode) []provider.ToolSpec {
 	var out []provider.ToolSpec
-	skills := s.p.Skills != nil && len(s.p.Skills.Enabled()) > 0
 	for _, t := range s.tools {
-		if t.spec.Name == "load_skill" && !skills {
+		if t.spec.Name == "load_skill" && len(s.p.Skills.Enabled()) == 0 {
 			continue
 		}
 		if (t.spec.Name == "web_fetch" && s.p.Web == nil) || (t.spec.Name == "web_search" && (s.p.Web == nil || !s.p.Web.CanSearch())) {
@@ -565,7 +532,7 @@ func (s *session) toolSpecs(mode permission.Mode) []provider.ToolSpec {
 		if (mode == permission.ModePlan && (t.readOnly || plan)) || (mode != permission.ModePlan && !plan) {
 			spec := t.spec
 			// The profiles a helper may be, as they are now (HRN-023).
-			if spec.Name == "start_helper" && s.p.Subagents != nil {
+			if spec.Name == "start_helper" {
 				spec.Description += harness.HelperProfilesText(s.p.Subagents.Profiles(context.Background()))
 			}
 			out = append(out, spec)
@@ -630,11 +597,9 @@ func (s *session) runTools(ctx context.Context, calls []provider.Part) []provide
 		mode := s.Mode()
 		var wg sync.WaitGroup
 		for k := i; k < j; k++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				results[k] = s.runTool(ctx, calls[k], mode)
-			}()
+			})
 		}
 		wg.Wait()
 		i = j
@@ -849,9 +814,10 @@ func (s *session) systemPrompt(mode permission.Mode) string {
 // folders a tool call touched. One a deny rule refuses to read is left out, as a
 // search leaves it out (audit #35).
 func (s *session) projectInstructions(sb *strings.Builder) {
+	hidden := s.hidden()
 	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
 		// A link that leads out of the project is not followed silently.
-		if !s.env.Contains(name) || s.hidden(name) {
+		if !s.env.Contains(name) || hidden(name) {
 			continue
 		}
 		b, err := s.env.FS().ReadFile(name)
@@ -865,7 +831,7 @@ func (s *session) projectInstructions(sb *strings.Builder) {
 	nested := slices.Clone(s.nested)
 	s.mu.Unlock()
 	for _, file := range nested {
-		if !s.env.Contains(file) || s.hidden(file) {
+		if !s.env.Contains(file) || hidden(file) {
 			continue
 		}
 		b, err := s.env.FS().ReadFile(file)

@@ -37,7 +37,7 @@ func testServer() *sdk.Server {
 				{Role: "user", Content: &sdk.EmbeddedResource{Resource: &sdk.ResourceContents{URI: "notes://style", Text: "Prefer small functions."}}},
 			}}, nil
 		})
-	sdk.AddTool(s, &sdk.Tool{Name: "echo", Description: "Echo text.", Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}},
+	sdk.AddTool(s, &sdk.Tool{Name: "echo", Description: "Echo text."},
 		func(ctx context.Context, req *sdk.CallToolRequest, in echoIn) (*sdk.CallToolResult, echoOut, error) {
 			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: in.Text + " " + os.Getenv("TOKEN")}}}, echoOut{}, nil
 		})
@@ -79,7 +79,7 @@ func TestStdioServer(t *testing.T) {
 		t.Errorf("tools took %s", time.Since(start))
 	}
 	st := m.Status("test")
-	if st.State != Running || len(st.Tools) != 1 || st.Tools[0].Name != "echo" || !st.Tools[0].ReadOnly || st.Protocol == "" {
+	if st.State != Running || len(st.Tools) != 1 || st.Tools[0].Name != "echo" || st.Protocol == "" {
 		t.Fatalf("status = %+v", st)
 	}
 	res, err := m.Call(ctx, "test", "echo", []byte(`{"text":"hi"}`))
@@ -339,8 +339,8 @@ func TestAChangedSecretRestartsTheServer(t *testing.T) {
 	if err := m.Start(ctx, Launch{Config: cfg, Env: map[string]string{"TOKEN": "old-key-0123456789"}}); err != nil {
 		t.Fatal(err)
 	}
-	started := m.Status("test").Started
-	if err := m.Start(ctx, Launch{Config: cfg, Env: map[string]string{"TOKEN": "old-key-0123456789"}}); err != nil || !m.Status("test").Started.Equal(started) {
+	first := m.servers["test"]
+	if err := m.Start(ctx, Launch{Config: cfg, Env: map[string]string{"TOKEN": "old-key-0123456789"}}); err != nil || m.servers["test"] != first {
 		t.Errorf("the same values restarted it: %v", err)
 	}
 	if got := echo(); got != "key old-key-0123456789" {

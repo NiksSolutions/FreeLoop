@@ -200,7 +200,7 @@ func TestSpeechFilesKeepsOnlyTheProgram(t *testing.T) {
 	tw.Close()
 	gz.Close()
 	keep := config.BuiltinSpeech().Programs["linux/amd64"].Keep
-	files, err := speechFiles(tgz.Bytes(), keep, "whisper-cli")
+	files, err := archiveFiles(tgz.Bytes(), keep, "whisper-cli")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,11 +220,11 @@ func TestSpeechFilesKeepsOnlyTheProgram(t *testing.T) {
 		w.Write([]byte(n))
 	}
 	zw.Close()
-	files, err = speechFiles(z.Bytes(), config.BuiltinSpeech().Programs["windows/amd64"].Keep, "whisper-cli.exe")
+	files, err = archiveFiles(z.Bytes(), config.BuiltinSpeech().Programs["windows/amd64"].Keep, "whisper-cli.exe")
 	if err != nil || len(files) != 3 {
 		t.Fatalf("kept %+v, %v", files, err)
 	}
-	if _, err := speechFiles(z.Bytes(), []string{"*.dll"}, "whisper-cli.exe"); err == nil {
+	if _, err := archiveFiles(z.Bytes(), []string{"*.dll"}, "whisper-cli.exe"); err == nil {
 		t.Error("an archive without the program was taken")
 	}
 }

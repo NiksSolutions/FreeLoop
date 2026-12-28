@@ -9,7 +9,6 @@ import (
 	"path"
 	"path/filepath"
 	goruntime "runtime"
-	"sync"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
@@ -37,24 +36,15 @@ type GitStatus struct {
 
 // gitInstall is the app's install of Git for Windows, at most one at a time.
 type gitInstall struct {
-	pin    config.GitForWindows
-	ctx    context.Context
-	cancel context.CancelFunc
-
-	mu         sync.Mutex
-	fetching   context.CancelFunc
+	background
+	pin config.GitForWindows
+	// installing says the installer runs, which nothing stops; fetching stays set.
 	installing bool
-	received   int64
-	failed     string
 }
 
 func newGitInstall() *gitInstall {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &gitInstall{pin: config.BuiltinGitForWindows(), ctx: ctx, cancel: cancel}
+	return &gitInstall{background: newBackground(), pin: config.BuiltinGitForWindows()}
 }
-
-// close stops a download when the app quits.
-func (g *gitInstall) close() { g.cancel() }
 
 // gitOnWindows is whether this system runs commands through Git Bash; a variable
 // for tests.
@@ -73,10 +63,10 @@ func (e *Engine) GitStatus() GitStatus {
 	switch {
 	case !gitOnWindows:
 		st.State = "unneeded"
-	case g.fetching != nil:
-		st.State, st.Received = "downloading", g.received
 	case g.installing:
 		st.State = "installing"
+	case g.fetching != nil:
+		st.State, st.Received = "downloading", g.received
 	case hasGitBash():
 		st.State = "ready"
 	case !known:
@@ -101,26 +91,7 @@ func (e *Engine) InstallGit() error {
 	if netguard.LocalOnly() {
 		return errors.New("local-only mode is on, so Freeloop does not download Git for Windows; turn it off in Settings, Network, to download it, or install it from https://git-scm.com/download/win")
 	}
-	g := e.git
-	ctx, cancel := context.WithCancel(g.ctx)
-	g.mu.Lock()
-	if g.fetching != nil || g.installing {
-		g.mu.Unlock()
-		cancel()
-		return nil
-	}
-	g.fetching, g.received, g.failed = cancel, 0, ""
-	g.mu.Unlock()
-	go e.safely("installing Git for Windows", func() {
-		defer cancel()
-		err := e.fetchGit(ctx)
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		g.fetching, g.installing = nil, false
-		if err != nil && ctx.Err() == nil {
-			g.failed = err.Error()
-		}
-	})
+	e.git.start(e, "installing Git for Windows", e.fetchGit)
 	return nil
 }
 
@@ -128,11 +99,7 @@ func (e *Engine) fetchGit(ctx context.Context) error {
 	g := e.git
 	b := g.pin.Builds[config.AssetKey()]
 	installer := e.appCache("tools", path.Base(b.URL))
-	err := saveFrom(ctx, http.DefaultClient, b.URL, installer, b.Size, b.SHA256, "Git for Windows", func(got int64) {
-		g.mu.Lock()
-		g.received = got
-		g.mu.Unlock()
-	})
+	err := saveFrom(ctx, http.DefaultClient, b.URL, installer, b.Size, b.SHA256, "Git for Windows", g.got)
 	if errors.Is(err, environment.ErrNotPinned) {
 		return errors.New("the download of Git for Windows is not the build Freeloop knows, so it was not kept")
 	}
@@ -140,10 +107,14 @@ func (e *Engine) fetchGit(ctx context.Context) error {
 		return err
 	}
 	defer environment.RemoveFile(installer)
-	g.mu.Lock()
-	g.fetching, g.installing = nil, true
-	g.mu.Unlock()
-	if err := e.runGitInstaller(ctx, installer); err != nil {
+	installs := func(on bool) {
+		g.mu.Lock()
+		g.installing = on
+		g.mu.Unlock()
+	}
+	installs(true)
+	defer installs(false)
+	if err := runGitInstaller(e, ctx, installer); err != nil {
 		return err
 	}
 	environment.LookForShellAgain()
@@ -183,16 +154,12 @@ func gitInstallerArgv(installer, local string) []string {
 	return []string{installer, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL", "/SP-", `/DIR=` + local + `\Programs\Git`}
 }
 
-func (e *Engine) runGitInstaller(ctx context.Context, installer string) error {
-	return runGitInstaller(e, ctx, installer)
-}
-
 // CancelGitInstall stops a download; what arrived is thrown away. An installer
 // already running is left to finish.
 func (e *Engine) CancelGitInstall() {
 	e.git.mu.Lock()
 	defer e.git.mu.Unlock()
-	if e.git.fetching != nil {
+	if e.git.fetching != nil && !e.git.installing {
 		e.git.fetching()
 	}
 }

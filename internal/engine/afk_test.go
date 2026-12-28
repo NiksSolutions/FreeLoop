@@ -74,8 +74,8 @@ func waitRun(t *testing.T, e *Engine, id string) config.AFKRun {
 	deadline := time.Now().Add(runWait)
 	for {
 		e.KickRuns()
-		runs, _ := e.AFKRuns(context.Background())
-		for _, r := range runs {
+		all, _ := e.runs()
+		for _, r := range all.Runs {
 			if r.ID == id && !r.Active() {
 				return r
 			}
@@ -114,7 +114,7 @@ func TestAFKRunDoesTheIssuesInOrder(t *testing.T) {
 	if _, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: []string{"rm -rf *"}}); err == nil {
 		t.Error("a command the plan did not offer was allowed")
 	}
-	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: []string{"git add *", "git commit *"}, StartedBy: "test"})
+	run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: []string{"git add *", "git commit *"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,8 +268,8 @@ func TestAFKRunCapPauseAndUncommitted(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.moveQueue()
-	if runs, _ := e.AFKRuns(ctx); len(runs[0].Steps) > 1 {
-		t.Errorf("a paused run went on: %+v", runs[0].Steps)
+	if cur, _ := e.ProjectRun(ctx, root); len(cur.Steps) > 1 {
+		t.Errorf("a paused run went on: %+v", cur.Steps)
 	}
 	if _, err := e.PauseAFK(ctx, run.ID, false); err != nil {
 		t.Fatal(err)
@@ -306,8 +306,7 @@ func TestAFKRunStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(5 * time.Second); ; {
-		runs, _ := e.AFKRuns(ctx)
-		if len(runs[0].Steps) == 1 {
+		if cur, _ := e.ProjectRun(ctx, root); len(cur.Steps) == 1 {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -321,12 +320,12 @@ func TestAFKRunStop(t *testing.T) {
 	}
 	// The run says why its issue has not started, for the Board.
 	for deadline := time.Now().Add(5 * time.Second); ; {
-		runs, _ := e.AFKRuns(ctx)
-		if runs[0].Steps[0].Waiting == "starting sessions is paused in Settings → Workflows" {
+		cur, _ := e.ProjectRun(ctx, root)
+		if cur.Steps[0].Waiting == "starting sessions is paused in Settings → Workflows" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("waiting = %q", runs[0].Steps[0].Waiting)
+			t.Fatalf("waiting = %q", cur.Steps[0].Waiting)
 		}
 		e.KickRuns()
 		time.Sleep(20 * time.Millisecond)

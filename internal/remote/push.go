@@ -187,19 +187,8 @@ func (s *Server) pushUnsubscribe(w http.ResponseWriter, r *http.Request, d confi
 
 // setPush keeps sub as the phone's only subscription, or drops it when nil.
 func (s *Server) setPush(id string, sub *config.PushSubscription) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	next := append([]config.Device{}, s.devices...)
-	for i := range next {
-		if next[i].ID != id {
-			continue
-		}
-		next[i].Push = sub
-		if err := config.SaveDevices(s.dataDir, next); err != nil {
-			return err
-		}
-		s.devices = next
+	return s.updateDevice(id, func(d *config.Device) error {
+		d.Push = sub
 		return nil
-	}
-	return errors.New("no such phone")
+	})
 }

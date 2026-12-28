@@ -1,5 +1,6 @@
 import type { Subscription } from "./api.ts";
 import { t } from "./i18n.ts";
+import { Options } from "./Options.tsx";
 
 // The subscriptions to edit beside the prices and budgets (PRV-016): a plan paid by the
 // month for an agent that signs in itself. The built-in agent runs on the app's own
@@ -16,11 +17,7 @@ export default function SubscriptionTable({ subscriptions, harnesses, onChange }
           <select aria-label={t("subscriptions.agent")} value={s.agent} onChange={(e) => set(i, { agent: e.target.value })}>
             {/* One whose preset is gone still shows, under its ID. */}
             {!agents.some((a) => a.id === s.agent) && <option value={s.agent}>{s.agent}</option>}
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
+            <Options of={agents} />
           </select>
           <input aria-label={t("subscriptions.name")} value={s.name} placeholder={t("subscriptions.namePlaceholder")} onChange={(e) => set(i, { name: e.target.value })} />
           <input

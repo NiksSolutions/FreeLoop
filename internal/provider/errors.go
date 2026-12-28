@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -85,6 +86,42 @@ func NewHTTPError(resp *http.Response, message string) *HTTPError {
 	return e
 }
 
+// Refused names the cause of a vendor's HTTP failure (PRV-002). msg is what its API said,
+// resp the response, when there is one, for its Retry-After.
+func Refused(vendor string, status int, msg string, resp *http.Response) error {
+	switch {
+	case status == http.StatusUnauthorized:
+		msg = vendor + " rejected the API key (401)"
+	case status == http.StatusForbidden:
+		msg = vendor + " refused access (403): " + msg
+	case status == http.StatusNotFound:
+		msg = "not found (404); check the base URL and model ID"
+	case status == http.StatusTooManyRequests:
+		msg = "rate limited by " + vendor + " (429)"
+	case status >= 500:
+		msg = fmt.Sprintf("%s server error (%d)", vendor, status)
+	}
+	if resp != nil {
+		return NewHTTPError(resp, msg)
+	}
+	return &HTTPError{Status: status, Message: msg}
+}
+
+// StreamError is an error event inside a stream that began fine. Its kind gives it the
+// status the same failure has before a stream, so it is retried alike.
+func StreamError(vendor, kind, msg string) error {
+	has := func(k string) bool { return strings.Contains(kind, k) }
+	switch msg = vendor + ": " + msg; {
+	case has("rate_limit"):
+		return &HTTPError{Status: http.StatusTooManyRequests, Message: msg}
+	case has("overloaded"):
+		return &HTTPError{Status: 529, Message: msg}
+	case has("api_error"), has("server_error"), has("timeout"):
+		return &HTTPError{Status: http.StatusInternalServerError, Message: msg}
+	}
+	return errors.New(msg)
+}
+
 // Retryable reports whether a request that failed with err may succeed
 // when sent again: a timeout, a rate limit or a server error; and how long
 // the server asked to wait, if it did.
@@ -121,17 +158,37 @@ func transient(err error) bool {
 	return strings.Contains(msg, "connection reset by peer") || strings.Contains(msg, "broken pipe")
 }
 
-// RecoverStream, deferred in a stream goroutine after close, turns a panic
-// into an error event: one malformed response from an endpoint, or a bug
-// it hits in an SDK, fails the turn instead of the app.
-func RecoverStream(ch chan<- Event) {
-	r := recover()
-	if r == nil {
-		return
-	}
-	log.Printf("provider: stream panic: %v\n%s", r, debug.Stack())
-	select {
-	case ch <- Event{Type: EventError, Err: fmt.Errorf("the provider sent a response that could not be read (%v)", r)}:
-	default:
-	}
+// Events runs an adapter's stream in a goroutine and returns its channel. produce gives
+// deltas to send, which is false once the caller stopped reading, and returns the
+// EventDone that ends the stream, or why there is none.
+func Events(ctx context.Context, produce func(send func(Event) bool) (Event, error)) <-chan Event {
+	ch := make(chan Event, 64)
+	go func() {
+		defer close(ch)
+		// One malformed response from an endpoint, or a bug it hits in an SDK, fails the
+		// turn instead of the app.
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("provider: stream panic: %v\n%s", r, debug.Stack())
+				select {
+				case ch <- Event{Type: EventError, Err: fmt.Errorf("the provider sent a response that could not be read (%v)", r)}:
+				default:
+				}
+			}
+		}()
+		send := func(ev Event) bool {
+			select {
+			case ch <- ev:
+				return true
+			case <-ctx.Done():
+				return false
+			}
+		}
+		last, err := produce(send)
+		if err != nil {
+			last = Event{Type: EventError, Err: err}
+		}
+		send(last)
+	}()
+	return ch
 }

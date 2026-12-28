@@ -247,7 +247,7 @@ func mergeRisks(ctx context.Context, main environment.Environment, into, branch 
 	if !ok {
 		return []string{"(the changed files could not be listed)"}
 	}
-	for _, name := range strings.Split(names, "\x00") {
+	for name := range strings.SplitSeq(names, "\x00") {
 		if name != "" && actedOnFile(name) {
 			out = append(out, name)
 		}
@@ -264,7 +264,7 @@ func mergeRisks(ctx context.Context, main environment.Environment, into, branch 
 func actedOnFile(name string) bool {
 	names := append([]string{ProjectDir, ".gitattributes", ".gitmodules", "HEAD"}, permission.ActedOnLater...)
 	var parts []string
-	for _, part := range strings.Split(strings.ReplaceAll(name, `\`, "/"), "/") {
+	for part := range strings.SplitSeq(strings.ReplaceAll(name, `\`, "/"), "/") {
 		parts = append(parts, environment.FoldPath(strings.TrimRight(part, ". ")))
 	}
 	return environment.PartsMatch(parts, names)

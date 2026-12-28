@@ -173,7 +173,7 @@ func (e *Engine) runSchedule(ctx context.Context, s *config.Schedule, now time.T
 		// An AFK run, with what the user allowed when setting it up (WFL-005). It
 		// refuses as from the dialog: a run going on, nothing ready, an uncommitted
 		// backlog.
-		_, err := e.StartAFK(ctx, AFKStart{ProjectRoot: s.ProjectRoot, WorkflowID: a.WorkflowID, ProfileID: s.ProfileID, ReviewProfileID: a.ReviewProfileID, Allow: a.Allow, StartedBy: fmt.Sprintf("the schedule %q", s.Name)})
+		_, err := e.StartAFK(ctx, AFKStart{ProjectRoot: s.ProjectRoot, WorkflowID: a.WorkflowID, ProfileID: s.ProfileID, ReviewProfileID: a.ReviewProfileID, Allow: a.Allow})
 		if err != nil {
 			s.LastError = err.Error()
 		}

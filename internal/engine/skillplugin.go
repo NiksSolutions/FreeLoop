@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"path"
 	"path/filepath"
 	"strings"
@@ -78,9 +79,7 @@ func (e *Engine) skillPlugin(sid, harnessID string, containerized bool, project 
 			continue
 		}
 		total += size
-		for p, b := range one {
-			files[p] = b
-		}
+		maps.Copy(files, one)
 		names = append(names, s.Name)
 	}
 	// The hook that lets a token optimizer reach the agent's commands (HRN-019). It

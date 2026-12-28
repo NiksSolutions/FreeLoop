@@ -42,7 +42,6 @@ type Options struct {
 	// ContextLimits are the user's context limits by model (GUI-036), which Ollama
 	// runs those models with.
 	ContextLimits map[string]int
-	HTTPClient    *http.Client
 }
 
 // Provider talks to one Ollama server.
@@ -55,8 +54,6 @@ type Provider struct {
 
 	mu   sync.Mutex
 	caps map[string]provider.ModelCaps
-	// thinks records models that report the thinking capability.
-	thinks map[string]bool
 }
 
 // New returns a provider for opts.
@@ -65,15 +62,10 @@ func New(opts Options) *Provider {
 	if base == "" {
 		base = DefaultBaseURL
 	}
-	client := opts.HTTPClient
-	if client == nil {
-		client = provider.LoadingClient()
-	}
-	return &Provider{id: opts.ID, base: base, client: client, limits: opts.ContextLimits, caps: map[string]provider.ModelCaps{}, thinks: map[string]bool{}}
+	return &Provider{id: opts.ID, base: base, client: provider.LoadingClient(), limits: opts.ContextLimits, caps: map[string]provider.ModelCaps{}}
 }
 
-func (p *Provider) ID() string          { return p.id }
-func (p *Provider) Type() provider.Type { return Type }
+func (p *Provider) ID() string { return p.id }
 
 // Capabilities returns what Describe found, or unknown.
 func (p *Provider) Capabilities(model string) provider.ModelCaps {
@@ -209,7 +201,6 @@ func (p *Provider) Describe(ctx context.Context, model string) (provider.ModelCa
 	}
 	p.mu.Lock()
 	p.caps[model] = c
-	p.thinks[model] = c.Reasoning
 	p.mu.Unlock()
 	return c, nil
 }
@@ -332,11 +323,9 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	if err != nil {
 		return nil, err
 	}
-	p.mu.Lock()
-	if p.thinks[req.Model] {
+	if p.Capabilities(req.Model).Reasoning {
 		body["think"] = true
 	}
-	p.mu.Unlock()
 	if len(req.Tools) > 0 {
 		tools := make([]map[string]any, 0, len(req.Tools))
 		for _, t := range req.Tools {
@@ -362,19 +351,8 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	}
 	turn := p.calls.Response()
 
-	ch := make(chan provider.Event, 64)
-	go func() {
-		defer close(ch)
-		defer provider.RecoverStream(ch)
+	return provider.Events(ctx, func(send func(provider.Event) bool) (provider.Event, error) {
 		defer resp.Body.Close()
-		send := func(ev provider.Event) bool {
-			select {
-			case ch <- ev:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
 		var text, thinking strings.Builder
 		var calls []provider.Part
 		var final chatChunk
@@ -387,23 +365,21 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 			}
 			var c chatChunk
 			if err := json.Unmarshal(line, &c); err != nil {
-				send(provider.Event{Type: provider.EventError, Err: fmt.Errorf("unexpected stream line: %w", err)})
-				return
+				return provider.Event{}, fmt.Errorf("unexpected stream line: %w", err)
 			}
 			if c.Error != "" {
-				send(provider.Event{Type: provider.EventError, Err: errors.New(c.Error)})
-				return
+				return provider.Event{}, errors.New(c.Error)
 			}
 			if c.Message.Thinking != "" {
 				thinking.WriteString(c.Message.Thinking)
 				if !send(provider.Event{Type: provider.EventThinkingDelta, Text: c.Message.Thinking}) {
-					return
+					return provider.Event{}, ctx.Err()
 				}
 			}
 			if c.Message.Content != "" {
 				text.WriteString(c.Message.Content)
 				if !send(provider.Event{Type: provider.EventTextDelta, Text: c.Message.Content}) {
-					return
+					return provider.Event{}, ctx.Err()
 				}
 			}
 			for _, tc := range c.Message.ToolCalls {
@@ -416,9 +392,6 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 					args = json.RawMessage(`{}`)
 				}
 				calls = append(calls, provider.Part{Type: provider.PartToolUse, ToolCallID: id, ToolName: tc.Function.Name, Input: args})
-				if !send(provider.Event{Type: provider.EventToolCallStart, ToolCallID: id, ToolName: tc.Function.Name}) {
-					return
-				}
 			}
 			if c.Done {
 				final = c
@@ -426,16 +399,13 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 			}
 		}
 		if err := sc.Err(); err != nil {
-			send(provider.Event{Type: provider.EventError, Err: err})
-			return
+			return provider.Event{}, err
 		}
 		if ctx.Err() != nil {
-			send(provider.Event{Type: provider.EventError, Err: ctx.Err()})
-			return
+			return provider.Event{}, ctx.Err()
 		}
 		if !final.Done {
-			send(provider.Event{Type: provider.EventError, Err: provider.ErrStreamEnded})
-			return
+			return provider.Event{}, provider.ErrStreamEnded
 		}
 		msg := provider.Message{Role: provider.RoleAssistant}
 		if thinking.Len() > 0 {
@@ -452,8 +422,7 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 		case final.DoneReason == "length":
 			stop = provider.StopMaxTokens
 		}
-		send(provider.Event{Type: provider.EventDone, Message: &msg, StopReason: stop,
-			Usage: provider.Usage{InputTokens: final.PromptEvalCount, OutputTokens: final.EvalCount}})
-	}()
-	return ch, nil
+		return provider.Event{Type: provider.EventDone, Message: &msg, StopReason: stop,
+			Usage: provider.Usage{InputTokens: final.PromptEvalCount, OutputTokens: final.EvalCount}}, nil
+	}), nil
 }

@@ -212,26 +212,12 @@ func cell(s string) string {
 	return s
 }
 
-// RecentBucket is one step of a graph of recent usage (GUI-023).
-type RecentBucket struct {
-	// Start is when it begins, in milliseconds since 1970.
-	Start      int64   `json:"start"`
-	Input      int64   `json:"input"`
-	Output     int64   `json:"output"`
-	CacheRead  int64   `json:"cacheRead"`
-	CacheWrite int64   `json:"cacheWrite"`
-	Calls      int64   `json:"calls"`
-	Cost       float64 `json:"cost"`
-	// Unpriced counts model calls with no price, which the cost leaves out.
-	Unpriced int64 `json:"unpriced"`
-}
-
-// RecentUsageReport is the last hours of usage, with every step present.
+// RecentUsageReport is the last hours of usage (GUI-023).
 type RecentUsageReport struct {
-	Hours       int            `json:"hours"`
-	StepMinutes int            `json:"stepMinutes"`
-	Buckets     []RecentBucket `json:"buckets"`
-	// Rows are the same usage by project, agent and model, for filters and groups.
+	StepMinutes int `json:"stepMinutes"`
+	// Starts are when each step begins, empty ones too, in milliseconds since 1970.
+	Starts []int64 `json:"starts"`
+	// Rows are the usage by step, project, agent and model.
 	Rows []RecentRow `json:"rows"`
 }
 
@@ -268,9 +254,9 @@ func (e *Engine) RecentUsage(ctx context.Context, hours int) (RecentUsageReport,
 	if err != nil {
 		return RecentUsageReport{}, err
 	}
-	out := RecentUsageReport{Hours: hours, StepMinutes: int(step / time.Minute), Buckets: make([]RecentBucket, n), Rows: []RecentRow{}}
-	for i := range out.Buckets {
-		out.Buckets[i].Start = since.Add(time.Duration(i) * step).UnixMilli()
+	out := RecentUsageReport{StepMinutes: int(step / time.Minute), Starts: make([]int64, n), Rows: []RecentRow{}}
+	for i := range out.Starts {
+		out.Starts[i] = since.Add(time.Duration(i) * step).UnixMilli()
 	}
 	prices := config.EffectivePrices(e.Config())
 	for _, u := range rows {
@@ -278,67 +264,32 @@ func (e *Engine) RecentUsage(ctx context.Context, hours int) (RecentUsageReport,
 		if i < 0 || i >= n {
 			continue
 		}
-		b := &out.Buckets[i]
-		b.Input += u.Input
-		b.Output += u.Output
-		b.CacheRead += u.CacheRead
-		b.CacheWrite += u.CacheWrite
-		b.Calls += u.Calls
-		row := RecentRow{Start: b.Start, ProjectID: u.ProjectID, ProjectRoot: u.ProjectRoot, HarnessID: u.HarnessID, ProviderID: u.ProviderID, Model: u.Model,
+		row := RecentRow{Start: out.Starts[i], ProjectID: u.ProjectID, ProjectRoot: u.ProjectRoot, HarnessID: u.HarnessID, ProviderID: u.ProviderID, Model: u.Model,
 			Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Calls: u.Calls}
 		if p, ok := config.FindPriceOn(prices, u.ProviderID, u.Model, u.Start.In(time.Local).Format(time.DateOnly)); ok {
 			row.Cost = p.Cost(u.Input, u.Output, u.CacheRead, u.CacheWrite, u.CacheWrite1h)
-			b.Cost += row.Cost
 		} else {
 			row.Unpriced = u.Calls
-			b.Unpriced += u.Calls
 		}
 		out.Rows = append(out.Rows, row)
 	}
 	return out, nil
 }
 
-// spend books what one of the app's own model calls (a commit message, a skill's test)
+// book records what one of the app's own model calls (a commit message, a skill's test)
 // used, as a usage event in its session or, with none, against the day (PRV-008). A
-// call that is cut off books what the provider had reported by then, marked partial.
-type spend struct {
-	e                *Engine
-	sid, prov, model string
-	reported         provider.Usage
-	finished         bool
-}
-
-func (e *Engine) spending(sid, providerID, model string) *spend {
-	return &spend{e: e, sid: sid, prov: providerID, model: model}
-}
-
-// report takes a running total, which replaces the one before.
-func (s *spend) report(u provider.Usage) { s.reported = u }
-
-// done books the final count.
-func (s *spend) done(u provider.Usage) {
-	s.finished = true
-	s.book(u, false)
-}
-
-// end books the partial count of a call that did not finish; defer it.
-func (s *spend) end() {
-	if !s.finished {
-		s.book(s.reported, true)
-	}
-}
-
-func (s *spend) book(u provider.Usage, partial bool) {
+// call that was cut off books what the provider had reported by then, marked partial.
+func (e *Engine) book(sid, providerID, model string, u provider.Usage, partial bool) {
 	if u.InputTokens+u.OutputTokens+u.CacheReadTokens+u.CacheWriteTokens == 0 {
 		return
 	}
 	d := event.UsageData{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
-		CacheWriteTokens: u.CacheWriteTokens, Partial: partial, ProviderID: s.prov, Model: s.model}
-	if s.sid != "" {
-		s.e.emit(s.sid, event.UsageUpdate, d)
+		CacheWriteTokens: u.CacheWriteTokens, Partial: partial, ProviderID: providerID, Model: model}
+	if sid != "" {
+		e.emit(sid, event.UsageUpdate, d)
 		return
 	}
-	if err := s.e.store.AddSessionlessUsage(context.Background(), time.Now(), d); err != nil {
-		log.Printf("engine: usage of %s: %v", s.model, err)
+	if err := e.store.AddSessionlessUsage(context.Background(), time.Now(), d); err != nil {
+		log.Printf("engine: usage of %s: %v", model, err)
 	}
 }

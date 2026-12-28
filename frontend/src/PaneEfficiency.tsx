@@ -1,13 +1,14 @@
 import { Events } from "@wailsio/runtime";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { efficiency, forecast, type ActivityRow, type EffRow } from "./activity.ts";
-import { compact, weeks as weeksOf } from "./analytics.ts";
+import { untilCounted, efficiency, forecast, type ActivityRow, type EffRow } from "./activity.ts";
+import { signedPercent, compact, weeks as weeksOf } from "./analytics.ts";
 import { EngineService, EVENT_NAME, type UsageRow, type WorkReport } from "./api.ts";
 import { formatCost } from "./cost.ts";
-import { locale, numberFormat, t } from "./i18n.ts";
+import { dayLabel, t } from "./i18n.ts";
 import { EfficiencyFigures, Tile } from "./UsageInsights.tsx";
 import { EFFICIENCY_DAYS, period } from "./usagePane.ts";
 import { commitChange, tokensOf as commitTokens, weekStats } from "./workcost.ts";
+import { sourceName } from "./source.ts";
 
 // The usage pane's efficiency view (GUI-038): what a turn takes over the last 30 days,
 // the figures the usage page's Efficiency tab opens on, then what a commit cost in the
@@ -20,8 +21,7 @@ const TOP = 5;
 // As the usage page reads: the month so far is needed for the projection.
 const FETCH_DAYS = 62;
 const WEEKS = 26;
-const signed = (ratio: number) => numberFormat({ style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" }).format(ratio);
-const weekLabel = (monday: string) => t("work.weekOf", { day: new Date(`${monday}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" }) });
+const weekLabel = (monday: string) => t("work.weekOf", { day: dayLabel(monday) });
 
 export default function PaneEfficiency({ providers, harnesses, onError }: { providers: readonly Named[]; harnesses: readonly Named[]; onError: (err: unknown) => void }) {
   const [usage, setUsage] = useState<(UsageRow & EffRow)[] | null>(null);
@@ -31,32 +31,25 @@ export default function PaneEfficiency({ providers, harnesses, onError }: { prov
   const latest = useRef(0);
   const failed = useEffectEvent((err: unknown) => onError(err));
   useEffect(() => {
-    let live = true;
     let settle: ReturnType<typeof setTimeout> | undefined;
-    let more: ReturnType<typeof setTimeout> | undefined;
+    let stop = () => {};
     const load = () => {
       const ask = ++latest.current;
-      const current = () => live && ask === latest.current;
+      stop();
       EngineService.UsageReport(FETCH_DAYS)
         .then((r) => {
-          if (!current() || !r) return;
+          if (ask !== latest.current || !r) return;
           setUsage((r.rows ?? []) as (UsageRow & EffRow)[]);
           setUntil(r.until);
         })
         .catch(failed);
       // A long history is counted in steps: ask again until none is left.
-      const turns = () =>
-        EngineService.ActivityReport(EFFICIENCY_DAYS)
-          .then((r) => {
-            if (!current() || !r) return;
-            setActivity((r.rows ?? []) as ActivityRow[]);
-            if (r.pending > 0) more = setTimeout(turns, 200);
-          })
-          .catch(failed);
-      turns();
-      EngineService.WorkCost(WEEKS)
-        .then((r) => current() && setWork(r))
-        .catch(failed);
+      const turns = untilCounted(() => EngineService.ActivityReport(EFFICIENCY_DAYS), (r) => setActivity((r.rows ?? []) as ActivityRow[]), failed);
+      const commits = untilCounted(() => EngineService.WorkCost(WEEKS), setWork, failed);
+      stop = () => {
+        turns();
+        commits();
+      };
     };
     load();
     const off = Events.On(EVENT_NAME, ({ data: ev }) => {
@@ -65,17 +58,15 @@ export default function PaneEfficiency({ providers, harnesses, onError }: { prov
       settle = setTimeout(load, SETTLE_MS);
     });
     return () => {
-      live = false;
       clearTimeout(settle);
-      clearTimeout(more);
+      stop();
       off();
     };
   }, []);
 
   const range = <p className="muted">{t("paneEfficiency.range", { days: EFFICIENCY_DAYS })}</p>;
   if (usage === null || !until) return <div className="pane-range pane-efficiency">{range}</div>;
-  const agent = (r: UsageRow) =>
-    r.harnessId && r.harnessId !== "builtin" ? (harnesses.find((h) => h.id === r.harnessId)?.name ?? r.harnessId) : (providers.find((x) => x.id === r.providerId)?.name ?? (r.providerId || t("app.source.unknown")));
+  const agent = (r: UsageRow) => sourceName(r, providers, harnesses);
   // As on the usage page: a row with no tokens holds only turns an agent reported nothing for.
   const counted = usage.filter((r) => r.inputTokens + r.outputTokens + r.cacheReadTokens + r.cacheWriteTokens > 0);
   const p = period(counted, EFFICIENCY_DAYS, until);
@@ -108,7 +99,7 @@ export default function PaneEfficiency({ providers, harnesses, onError }: { prov
           <Tile label={t(priced ? "work.median" : "work.medianTokens")} value={priced ? formatCost(last.median) : compact(last.medianTokens)} note={weekLabel(last.week)} />
         </div>
       )}
-      {change && <p className="muted">{t("work.change", { change: signed(change.ratio), recent: change.recent, earlier: change.earlier })}</p>}
+      {change && <p className="muted">{t("work.change", { change: signedPercent(change.ratio), recent: change.recent, earlier: change.earlier })}</p>}
       {perTurn.length > 0 && (
         <section className="pane-shares" aria-label={t("insights.efficiency.byModel")}>
           <h3>

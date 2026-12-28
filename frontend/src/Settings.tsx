@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ask } from "./ask.ts";
-import { autoSaved, pageTitle, settingsKey, type GeneralPage } from "./settings.ts";
+import { autoSaved, pageTitle, waitingNames, waitingOf, type GeneralPage } from "./settings.ts";
 import { LANGUAGES, list, locale, t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { updateView } from "./update.ts";
@@ -23,6 +23,7 @@ import { groupPending, pendingLabel } from "./pending.ts";
 import { applyPatch, patchOf, type Patch } from "./configSave.ts";
 import { settingsSaver } from "./settingsSaver.ts";
 import { EngineService, type Blocked, type ConfigPreview, type ConfigRestore, type Config, type UpdateInfo, type BuildInfo, type EnvironmentInfo, type Profile, type ProjectInfo, type ProviderInfo, type Style } from "./api.ts";
+import { Options } from "./Options.tsx";
 
 interface Props {
   // Which of the app's pages to show; one form holds them all, so moving between
@@ -158,7 +159,7 @@ const SEARCH_EXAMPLE ="http://localhost:8888/search?format=json&q={query}";
 
 // waitingDraft holds the edits that wait for Save (hooks, prices, budgets, subscriptions, web search)
 // while the user is on another page, so leaving the settings does not drop them.
-let waitingDraft: Pick<Config, "hooks" | "prices" | "budgets" | "subscriptions" | "web"> | null = null;
+let waitingDraft: Partial<Config> | null = null;
 
 export default function Settings({ page, config, providers, harnesses, environments, profiles, projects, onProjectsChanged, onImport, onProviders, colors, onColors, onFonts, styles, onApplyStyle, onChooseStyle, onStylesChanged, onSaved, onError, reportSession }: Props) {
   // A problem report: copied, and shown when asked, before it is pasted anywhere.
@@ -278,7 +279,6 @@ export default function Settings({ page, config, providers, harnesses, environme
 
   // send sends the edits in patch, which from now on are part of the base; if the save
   // fails they are not, and wait to be sent again.
-  const failedNow = useEffectEvent((err: unknown) => onError(err));
   const current = useRef({ form, config });
   current.current = { form, config };
   const send = (patch: Patch | null) => {
@@ -307,7 +307,7 @@ export default function Settings({ page, config, providers, harnesses, environme
     if (typing && formBox.current?.contains(typing) && typing.matches('input:not([type="checkbox"]), textarea')) return;
     send(patchOf(base.current, autoSaved(form, base.current)))
       ?.then(showSaved)
-      .catch(failedNow);
+      .catch(failed);
   });
   useEffect(() => {
     const timer = setTimeout(() => autoSave(), 250);
@@ -317,25 +317,16 @@ export default function Settings({ page, config, providers, harnesses, environme
     () => () => {
       const f = current.current.form;
       const b = base.current;
-      send(patchOf(b, autoSaved(f, b)))?.catch(failedNow);
+      send(patchOf(b, autoSaved(f, b)))?.catch(failed);
       // Leaving for another page keeps what waits for Save, for the app's run.
-      const waiting = { hooks: f.hooks, prices: f.prices, budgets: f.budgets, subscriptions: f.subscriptions, web: f.web };
-      waitingDraft = JSON.stringify(waiting) === JSON.stringify({ hooks: b.hooks, prices: b.prices, budgets: b.budgets, subscriptions: b.subscriptions, web: b.web }) ? null : waiting;
+      const waiting = waitingOf(f);
+      waitingDraft = JSON.stringify(waiting) === JSON.stringify(waitingOf(b)) ? null : waiting;
     },
     [],
   );
-  const saving = base.current;
-  const unsaved = settingsKey(form) !== settingsKey(autoSaved(form, saving));
   // What waits for Save, by name, wherever it is.
-  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  const waitingNames = [
-    !same(form.hooks, saving.hooks) && t("settings.hooks.title"),
-    !same(form.prices, saving.prices) && t("settings.prices.title"),
-    !same(form.budgets, saving.budgets) && t("settings.budgets.title"),
-    !same(form.subscriptions, saving.subscriptions) && t("settings.subscriptions.title"),
-    !same(form.web, saving.web) && t("settings.web.title"),
-  ].filter((x): x is string => !!x);
-  const waiting = t("settings.save.waiting", { count: waitingNames.length || 1, names: list(waitingNames) || t("settings.save.nothing") });
+  const names = waitingNames(form, base.current);
+  const waiting = t("settings.save.waiting", { count: names.length, names: list(names) });
   const allowBypass = async (on: boolean) => {
     if (on) {
       const ok = await ask(t("settings.bypass.ask"));
@@ -350,8 +341,8 @@ export default function Settings({ page, config, providers, harnesses, environme
   const pageForm = (inner: ReactNode) => (
     <form ref={formBox} className="card form" onSubmit={save} onBlur={() => setLeft((n) => n + 1)}>
       {inner}
-      <div className={unsaved ? "row settings-save" : "row"} role="status">
-        {unsaved ? (
+      <div className={names.length > 0 ? "row settings-save" : "row"} role="status">
+        {names.length > 0 ? (
           <>
             <span className="muted">{waiting}</span>
             <button type="submit" className="primary">
@@ -483,11 +474,7 @@ export default function Settings({ page, config, providers, harnesses, environme
             }}
           >
             <option value="">{t("settings.defaults.firstProvider")}</option>
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+            <Options of={providers} />
           </select>
         </label>
         <label>

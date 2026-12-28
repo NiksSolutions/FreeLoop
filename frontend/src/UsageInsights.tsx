@@ -1,14 +1,14 @@
 import { visibleCommand } from "./a11y.ts";
 import { HELD_BY } from "./transcript.ts";
 import { useState } from "react";
-import { decisionStats, duration, heldStats, efficiency, eventCount, forecast, heatLevel, heatmap, perDay, repeatApprovals, sessionStats, timeUnit, toolStats, turnStats, WEEKDAYS, type ActivityRow, type EffRow, type Efficiency, type Forecast } from "./activity.ts";
-import { compact, days, weekStart, weeks } from "./analytics.ts";
+import { decisionStats, duration, heldStats, efficiency, eventCount, forecast, heatLevel, heatmap, perDay, repeatApprovals, sessionStats, timeUnit, toolStats, turnStats, weekdayName, type ActivityRow, type EffRow, type Efficiency, type Forecast } from "./activity.ts";
+import { percent, compact, days, weekStart, weeks } from "./analytics.ts";
 import { EngineService } from "./api.ts";
 import { formatCost } from "./cost.ts";
 import Heatmap from "./Heatmap.tsx";
 import { Short } from "./ShortTable.tsx";
 import UsageChart, { type Series } from "./UsageChart.tsx";
-import { locale, numberFormat, t, type PlainKey } from "./i18n.ts";
+import { dayLabel, t, type PlainKey } from "./i18n.ts";
 
 // The dashboard's tabs beyond tokens (GUI-021). Each chart's numbers are also in
 // a table, and every tab follows the page's range and filters.
@@ -24,8 +24,6 @@ export function Tile({ label, value, note }: { label: string; value: string; not
 }
 
 const ONE: (label: string) => Series[] = (label) => [{ key: "v", label, color: "var(--series-1)" }];
-const month = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
-const percent = (share: number) => numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(share);
 
 const REASONS: Record<string, PlainKey> = {
   end_turn: "insights.reason.endTurn",
@@ -67,7 +65,7 @@ function bucketsOf(rows: ActivityRow[], since: string, until: string) {
     weekly,
     buckets: weekly ? weeks(since, until) : days(since, until),
     bucketed: weekly ? rows.map((r) => ({ ...r, day: weekStart(r.day) })) : rows,
-    bucketLabel: (d: string) => (weekly ? t("insights.weekOfDate", { date: month(d) }) : month(d)),
+    bucketLabel: (d: string) => (weekly ? t("insights.weekOfDate", { date: dayLabel(d) }) : dayLabel(d)),
   };
 }
 
@@ -124,7 +122,7 @@ export function ActivityView({ rows: all, since, until, rangeLabel, onOpenSessio
 
       <div className="usage-card">
         <h3>{t(weekly ? "insights.activity.turnsPerWeek" : "insights.activity.turnsPerDay")}</h3>
-        <UsageChart data={chart} series={ONE(t("insights.turns"))} format={compact} bucketLabel={bucketLabel} axisLabel={month} label={t(weekly ? "insights.activity.turnsPerWeek" : "insights.activity.turnsPerDay")} />
+        <UsageChart data={chart} series={ONE(t("insights.turns"))} format={compact} bucketLabel={bucketLabel} axisLabel={dayLabel} label={t(weekly ? "insights.activity.turnsPerWeek" : "insights.activity.turnsPerDay")} />
         <details className="usage-table-view">
           <summary>{t("insights.asTable")}</summary>
           <table className="usage-table">
@@ -137,7 +135,7 @@ export function ActivityView({ rows: all, since, until, rangeLabel, onOpenSessio
             <tbody>
               {[...chart].reverse().map((d) => (
                 <tr key={d.day}>
-                  <td>{month(d.day)}</td>
+                  <td>{dayLabel(d.day)}</td>
                   <td className="num">{d.total || "–"}</td>
                 </tr>
               ))}
@@ -170,7 +168,7 @@ export function ActivityView({ rows: all, since, until, rangeLabel, onOpenSessio
             <tbody>
               {cellsWithTurns.map((c) => (
                 <tr key={`${c.d}-${c.h}`}>
-                  <td>{WEEKDAYS[c.d]}</td>
+                  <td>{weekdayName(c.d)}</td>
                   <td>{String(c.h).padStart(2, "0")}:00</td>
                   <td className="num">{c.n}</td>
                   <td className="num">{t("insights.activity.scaleOf", { level: heatLevel(c.n, heat.max) })}</td>
@@ -456,7 +454,7 @@ export function ApprovalsView({ rows: all, since, until, rangeLabel, onChanged, 
             series={ONE(t("insights.approvals.waitedSeries"))}
             format={waitLabel}
             bucketLabel={bucketLabel}
-            axisLabel={month}
+            axisLabel={dayLabel}
             label={t(weekly ? "insights.approvals.waitedPerWeekLabel" : "insights.approvals.waitedPerDayLabel")}
           />
           <details className="usage-table-view">
@@ -471,7 +469,7 @@ export function ApprovalsView({ rows: all, since, until, rangeLabel, onChanged, 
               <tbody>
                 {[...waits].reverse().map((d) => (
                   <tr key={d.day}>
-                    <td>{month(d.day)}</td>
+                    <td>{dayLabel(d.day)}</td>
                     <td className="num">{d.total ? waitLabel(d.total) : "–"}</td>
                   </tr>
                 ))}
@@ -529,7 +527,7 @@ export function EfficiencyFigures({ models, pace, today }: { models: Efficiency[
   const tokens = sum((m) => m.tokens);
   const cost = sum((m) => m.cost);
   const saved = sum((m) => m.saved);
-  const monthName = new Date(`${today}T12:00:00`).toLocaleDateString(locale(), { month: "long" });
+  const monthName = dayLabel(today, { month: "long" });
   return (
     <div className="usage-figures">
       <div className="usage-hero">

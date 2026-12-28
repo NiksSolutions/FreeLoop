@@ -1,11 +1,6 @@
 package config
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -92,25 +87,12 @@ type PushSubscription struct {
 
 // LoadDevices reads the paired phones.
 func LoadDevices(dir string) ([]Device, error) {
-	b, err := os.ReadFile(filepath.Join(dir, DevicesFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return []Device{}, nil
-	}
-	if err != nil {
+	d := []Device{}
+	if err := loadJSON(dir, DevicesFile, &d); err != nil {
 		return nil, err
-	}
-	var d []Device
-	if err := json.Unmarshal(b, &d); err != nil {
-		return nil, fmt.Errorf("%s: %w", DevicesFile, err)
 	}
 	return d, nil
 }
 
 // SaveDevices replaces the paired phones; only the user can read the file.
-func SaveDevices(dir string, d []Device) error {
-	b, err := json.MarshalIndent(d, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(dir, DevicesFile), b)
-}
+func SaveDevices(dir string, d []Device) error { return saveJSON(dir, DevicesFile, d) }

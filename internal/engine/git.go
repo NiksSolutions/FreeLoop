@@ -144,7 +144,7 @@ func systemGitFrom(out string) systemGit {
 	var helpers []string
 	autocrlf, other := "", false
 	backend, bundle := "", ""
-	for _, entry := range strings.Split(out, "\x00") {
+	for entry := range strings.SplitSeq(out, "\x00") {
 		key, value, hasValue := strings.Cut(entry, "\n")
 		switch {
 		case entry == "":
@@ -335,17 +335,11 @@ func gitCommandOf(args []string) (opts []string, command string) {
 }
 
 func git(ctx context.Context, env environment.Environment, args ...string) (string, bool) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	res, err := env.Exec(ctx, environment.ExecSpec{
-		Argv:      gitArgvFor(ctx, env, args...),
-		Env:       gitEnvFor(env, nil),
-		MaxOutput: 1 << 20,
-	})
-	if err != nil || res.ExitCode != 0 || res.TimedOut {
+	out, code, answered := gitCode(ctx, env, args...)
+	if !answered || code != 0 {
 		return "", false
 	}
-	return res.Output, true
+	return out, true
 }
 
 // gitState reads branch, HEAD and the number of changed files. In an untrusted
@@ -396,23 +390,24 @@ func whetherRepo(ctx context.Context, env environment.Environment) (repo, known 
 // --local does not read and a command in a container could write. ok is
 // false when git could not answer, which callers treat as a match.
 func repoConfigKeys(ctx context.Context, env environment.Environment, pattern string) (keys []string, ok bool) {
-	scopes := []string{"--local"}
-	if out, _ := git(ctx, env, "config", "--local", "--type=bool", "--get", "extensions.worktreeConfig"); strings.TrimSpace(out) == "true" {
-		scopes = append(scopes, "--worktree")
+	// Listed with the others: a repository without it, nearly every one, is asked once.
+	const worktreeConfig = "extensions.worktreeconfig"
+	read := func(scope string) ([]string, bool) {
+		out, code, answered := gitCode(ctx, env, "config", scope, "--includes", "--name-only", "--get-regexp", pattern+"|^"+worktreeConfig+"$")
+		if !answered || (code != 0 && code != 1) { // 1: nothing matches
+			_, isRepo := git(ctx, env, "rev-parse", "--git-dir")
+			return nil, !isRepo
+		}
+		return strings.Fields(out), true
 	}
-	for _, scope := range scopes {
-		out, code, answered := gitCode(ctx, env, "config", scope, "--includes", "--name-only", "--get-regexp", pattern)
-		switch {
-		case answered && code == 0:
-			keys = append(keys, strings.Fields(out)...)
-		case answered && code == 1: // nothing matches
-		default:
-			if _, isRepo := git(ctx, env, "rev-parse", "--git-dir"); isRepo {
-				return keys, false
-			}
+	keys, ok = read("--local")
+	if slices.Contains(keys, worktreeConfig) {
+		if on, _ := git(ctx, env, "config", "--local", "--type=bool", "--get", worktreeConfig); strings.TrimSpace(on) == "true" {
+			more, read := read("--worktree")
+			keys, ok = append(keys, more...), ok && read
 		}
 	}
-	return keys, true
+	return slices.DeleteFunc(keys, func(k string) bool { return k == worktreeConfig }), ok
 }
 
 // gitCode is git that also returns the exit code; answered is false when
@@ -433,7 +428,7 @@ func gitCode(ctx context.Context, env environment.Environment, args ...string) (
 
 func parseStatus(out string) event.GitStateData {
 	st := event.GitStateData{Repo: true}
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		switch {
 		case strings.HasPrefix(line, "# branch.oid "):
 			if oid := strings.TrimPrefix(line, "# branch.oid "); oid != "(initial)" {
@@ -492,7 +487,7 @@ func newCommits(ctx context.Context, env environment.Environment, old, now strin
 		return nil
 	}
 	var commits []event.CommitInfo
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
 		at, sha, ok := strings.Cut(strings.TrimSpace(line), " ")
 		if !ok {
 			continue
@@ -515,7 +510,7 @@ func newCommits(ctx context.Context, env environment.Environment, old, now strin
 
 // numstat adds up git's --numstat lines; a binary file counts as a file only.
 func numstat(out string) (added, deleted, files int) {
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		f := strings.SplitN(line, "\t", 3)
 		if len(f) != 3 {
 			continue
@@ -533,19 +528,18 @@ func numstat(out string) (added, deleted, files int) {
 
 // committed records a commit the app made for a session, the Diff tab's or an AFK
 // run's, as that session's (GUI-051): before is HEAD before it. When git cannot be
-// read after it, the session's next good read records it (issue 114).
-func (e *Engine) committed(ctx context.Context, sid string, env environment.Environment, before string, trusted bool) {
-	e.mu.Lock()
-	r, running := e.runtimes[sid]
-	e.mu.Unlock()
-	if running {
+// read after it, the session's next good read records it (issue 114). The app commits
+// only in a project the user trusts.
+func (e *Engine) committed(ctx context.Context, sid string, env environment.Environment, before string) {
+	r := e.live(sid)
+	if r != nil {
 		r.gitMu.Lock()
 		defer r.gitMu.Unlock()
 	}
 	if earlier, ok := e.takeUnrecorded(sid); ok {
 		before = earlier // an earlier one is not recorded either
 	}
-	st, ok := gitState(ctx, env, trusted)
+	st, ok := gitState(ctx, env, true)
 	if !ok {
 		e.unrecorded.Store(sid, before)
 		return
@@ -557,14 +551,14 @@ func (e *Engine) committed(ctx context.Context, sid string, env environment.Envi
 	// A running session lists from what it last read, which commits made while git
 	// could not be read follow.
 	from := before
-	if running && r.lastGit.Head != "" {
+	if r != nil && r.lastGit.Head != "" {
 		from = r.lastGit.Head
 	}
-	st.Commits = newCommits(ctx, env, from, st.Head, trusted)
+	st.Commits = newCommits(ctx, env, from, st.Head, true)
 	if len(st.Commits) == 0 && from != before {
-		st.Commits = newCommits(ctx, env, before, st.Head, trusted)
+		st.Commits = newCommits(ctx, env, before, st.Head, true)
 	}
-	if running {
+	if r != nil {
 		st.BaseCommit = r.base
 		r.lastGit = st
 		r.lastGit.Commits, r.lastGit.Cause = nil, ""

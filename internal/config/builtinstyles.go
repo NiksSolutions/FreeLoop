@@ -3,7 +3,6 @@ package config
 import (
 	"maps"
 	"slices"
-	"strings"
 )
 
 // The styles the app ships (GUI-053), listed under Style in Settings → Appearance
@@ -202,11 +201,6 @@ func StylesWithBuiltins(files []Style) []Style {
 		return slices.ContainsFunc(files, func(f Style) bool { return f.ID == b.ID })
 	})
 	out = append(out, files...)
-	slices.SortStableFunc(out, func(a, b Style) int {
-		if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
+	slices.SortStableFunc(out, styleOrder)
 	return out
 }

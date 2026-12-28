@@ -64,12 +64,7 @@ const transcriptIdle = time.Minute
 // session must not hold its file open until quit. The config watch calls it on every
 // poll.
 func (e *Engine) releaseTranscripts(now time.Time) {
-	e.store.ReleaseUnused(now.Add(-transcriptIdle), func(sid string) bool {
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		_, running := e.runtimes[sid]
-		return running
-	})
+	e.store.ReleaseUnused(now.Add(-transcriptIdle), func(sid string) bool { return e.live(sid) != nil })
 }
 
 // forgetRuntimeState lets go of what the engine kept for a session whose runtime
@@ -93,9 +88,7 @@ func (e *Engine) forgetRuntimeState(sid string) {
 // ended: it waits briefly for the turn to let go, since a session shows idle a
 // moment before its runtime does.
 func (e *Engine) stopFinished(sid string) {
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r == nil {
 		return
 	}

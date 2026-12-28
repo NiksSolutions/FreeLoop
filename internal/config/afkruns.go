@@ -1,11 +1,7 @@
 package config
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"time"
 )
@@ -56,7 +52,6 @@ type AFKRun struct {
 	WorkflowID  string `json:"workflowId"`
 	ProjectID   string `json:"projectId"`
 	ProjectRoot string `json:"projectRoot"`
-	Backlog     string `json:"backlog"`
 	// The sessions' profile, the review's, their environment and mode.
 	ProfileID       string `json:"profileId"`
 	ReviewProfileID string `json:"reviewProfileId"`
@@ -66,9 +61,8 @@ type AFKRun struct {
 	Model             string `json:"model,omitempty"`
 	ReviewModelOption string `json:"reviewModelOption,omitempty"`
 	ReviewModel       string `json:"reviewModel,omitempty"`
-	// ModelLabel and ReviewModelLabel name those models for a person (WFL-014).
-	ModelLabel       string `json:"modelLabel,omitempty"`
-	ReviewModelLabel string `json:"reviewModelLabel,omitempty"`
+	// ModelLabel names the issues' model for a person (WFL-014).
+	ModelLabel string `json:"modelLabel,omitempty"`
 	// The efforts they switch to, likewise, when their model takes one (WFL-012).
 	EffortOption       string `json:"effortOption,omitempty"`
 	Effort             string `json:"effort,omitempty"`
@@ -102,8 +96,6 @@ type AFKRun struct {
 	Worktree string    `json:"worktree,omitempty"`
 	Branch   string    `json:"branch,omitempty"`
 	Steps    []AFKStep `json:"steps"`
-	// Started says how: from the Board, the palette, /afk or a schedule.
-	StartedBy string `json:"startedBy,omitempty"`
 	// PlanningSession is the session the run was started from, whose cost up to the
 	// start is the run's planning (WFL-015).
 	PlanningSession string `json:"planningSession,omitempty"`
@@ -332,16 +324,9 @@ func (r AFKRuns) Paused(id string) bool {
 
 // LoadAFKRuns returns the runs; none when the file is missing.
 func LoadAFKRuns(dir string) (AFKRuns, error) {
-	b, err := os.ReadFile(filepath.Join(dir, AFKRunsFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return AFKRuns{Runs: []AFKRun{}}, nil
-	}
-	if err != nil {
-		return AFKRuns{}, err
-	}
 	var r AFKRuns
-	if err := json.Unmarshal(b, &r); err != nil {
-		return AFKRuns{}, fmt.Errorf("%s: %w", AFKRunsFile, err)
+	if err := loadJSON(dir, AFKRunsFile, &r); err != nil {
+		return AFKRuns{}, err
 	}
 	if r.Runs == nil {
 		r.Runs = []AFKRun{}
@@ -350,10 +335,4 @@ func LoadAFKRuns(dir string) (AFKRuns, error) {
 }
 
 // SaveAFKRuns replaces the runs file.
-func SaveAFKRuns(dir string, r AFKRuns) error {
-	b, err := json.MarshalIndent(r, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(dir, AFKRunsFile), b)
-}
+func SaveAFKRuns(dir string, r AFKRuns) error { return saveJSON(dir, AFKRunsFile, r) }

@@ -64,38 +64,6 @@ type bundle struct {
 	git *gitSource
 }
 
-// memFS serves a bundle's files to skill.Parse.
-type memFS map[string][]byte
-
-func (m memFS) ReadFile(p string) ([]byte, error) {
-	if b, ok := m[path.Clean(p)]; ok {
-		return b, nil
-	}
-	return nil, fmt.Errorf("%s: not found", p)
-}
-
-func (m memFS) ReadDir(p string) ([]environment.FileInfo, error) {
-	p = path.Clean(p)
-	seen := map[string]bool{}
-	var out []environment.FileInfo
-	for name := range m {
-		rel := name
-		if p != "." {
-			var ok bool
-			if rel, ok = strings.CutPrefix(name, p+"/"); !ok {
-				continue
-			}
-		}
-		first, rest, dir := strings.Cut(rel, "/")
-		if !seen[first] {
-			seen[first] = true
-			out = append(out, environment.FileInfo{Name: first, Path: path.Join(p, first), IsDir: dir && rest != ""})
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
-}
-
 // ClaudeSkillsDir is where Claude Code keeps the user's skills.
 func (e *Engine) ClaudeSkillsDir() string {
 	return filepath.Join(e.home, ".claude", "skills")
@@ -104,7 +72,7 @@ func (e *Engine) ClaudeSkillsDir() string {
 // readOnlyEnv returns an environment that may read inside root only.
 func readOnlyEnv(root string) (*environment.Local, error) {
 	root = environment.Canonical(root)
-	return environment.NewLocal(environment.LocalOptions{ID: "source", Root: root, Guard: insideGuard{root}})
+	return environment.NewLocal(environment.LocalOptions{Root: root, Guard: insideGuard{root}})
 }
 
 // readSource reads the skills src offers: a skill folder, a folder of
@@ -264,11 +232,7 @@ func group(files map[string][]byte, src string) ([]bundle, error) {
 		for _, b := range fs {
 			size += len(b)
 		}
-		mem := memFS{}
-		for p, b := range fs {
-			mem[path.Join(name, p)] = b
-		}
-		s, err := skill.Parse(mem, name, skill.SourceApp, "")
+		s, err := skill.Parse(fs[skill.FileName], name, skill.SourceApp, "")
 		switch {
 		case err != nil:
 			c.Status, c.Issue = "invalid", err.Error()
@@ -287,7 +251,7 @@ func group(files map[string][]byte, src string) ([]bundle, error) {
 
 // yamlName reads the name field of a frontmatter block.
 func yamlName(front []byte, into *string) bool {
-	for _, line := range strings.Split(string(front), "\n") {
+	for line := range strings.SplitSeq(string(front), "\n") {
 		if v, ok := strings.CutPrefix(line, "name:"); ok {
 			*into = strings.Trim(strings.TrimSpace(v), `"'`)
 			return true

@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { t } from "./i18n.ts";
 import { PICTURE_TYPES, toMarkIcon } from "./markIcon.ts";
-import { assignSlots, defaultLetters, SLOTS, sourceColor, validIcon, validLetters, type Named, type ProviderNamed, type SourceChoices } from "./source.ts";
+import { assignSlots, defaultLetters, SLOTS, sourceColor, validIcon, validLetters, type Named, type SourceChoices } from "./source.ts";
 import SourceMark from "./SourceMark.tsx";
 
 // SourceMarks chooses each provider's and agent's colour, letters and picture (GUI-034),
@@ -9,7 +9,7 @@ import SourceMark from "./SourceMark.tsx";
 
 type Choice = { slot: number; letters: string; icon: string };
 
-export default function SourceMarks({ value, providers, harnesses, onChange }: { value: Record<string, Choice> | null | undefined; providers: readonly ProviderNamed[]; harnesses: readonly Named[]; onChange: (next: Record<string, Choice>) => void }) {
+export default function SourceMarks({ value, providers, harnesses, onChange }: { value: Record<string, Choice> | null | undefined; providers: readonly Named[]; harnesses: readonly Named[]; onChange: (next: Record<string, Choice>) => void }) {
   const list = [...providers, ...harnesses.filter((h) => h.id !== "builtin")];
   const slots = assignSlots(list.map((x) => x.id), value as SourceChoices);
   // A picture arrives a moment after its click: it joins the marks as they are then.
@@ -58,7 +58,7 @@ export default function SourceMarks({ value, providers, harnesses, onChange }: {
           const icon = validIcon(value?.[x.id]?.icon) ? value![x.id].icon! : null;
           return (
             <li key={x.id}>
-              <SourceMark source={{ id: x.id, name: x.name, letters: letters && !bad ? letters : defaultLetters(x.name), slot: slots.get(x.id) ?? 0, icon }} />
+              <SourceMark source={{ name: x.name, letters: letters && !bad ? letters : defaultLetters(x.name), slot: slots.get(x.id) ?? 0, icon }} />
               <span className="source-marks-name">{x.name}</span>
               <span className="source-marks-slots" role="group" aria-label={t("marks.colourFor", { name: x.name })}>
                 {Array.from({ length: SLOTS }, (_, i) => i + 1).map((slot) => (

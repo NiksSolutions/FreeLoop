@@ -61,7 +61,7 @@ func hostSockets() []string {
 func listedSockets(text string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		m := unixLine.FindStringSubmatch(line)
 		if m == nil {
 			continue

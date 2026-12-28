@@ -2,11 +2,11 @@ import { useEffect, useEffectEvent, useState } from "react";
 import UsageOverview from "./UsageOverview.tsx";
 import TokenFigures from "./TokenFigures.tsx";
 import { tabAfterKey } from "./a11y.ts";
-import { heldStats, type ActivityRow as FoldedRow, type EffRow } from "./activity.ts";
+import { untilCounted, heldStats, type ActivityRow as FoldedRow, type EffRow } from "./activity.ts";
 import { heldNote, reportingNotes } from "./reporting.ts";
 import Budgets from "./Budgets.tsx";
 import { EngineService, type ActivityReport, type HarnessInfo, type ProjectInfo, type ProviderInfo, type UsageReport, type UsageRow } from "./api.ts";
-import { byType, change, compact, daily, dailyByType, days, groupBy, OTHER, TOKEN_TYPES, topKeys, totals, value, weekStart, weeks, withoutCacheReads, type Metric, runKey } from "./analytics.ts";
+import { percent, byType, change, compact, daily, dailyByType, days, groupBy, OTHER, TOKEN_TYPES, topKeys, totals, value, weekStart, weeks, withoutCacheReads, type Metric, runKey } from "./analytics.ts";
 import { formatCost } from "./cost.ts";
 import LiveUsage from "./LiveUsage.tsx";
 import UsageChart, { type Series } from "./UsageChart.tsx";
@@ -18,7 +18,9 @@ import { Short } from "./ShortTable.tsx";
 import Subscriptions from "./Subscriptions.tsx";
 import CostSummaryPanel from "./CostSummary.tsx";
 import { costSummary } from "./costsummary.ts";
-import { locale, numberFormat, t, type Key, type PlainKey } from "./i18n.ts";
+import { dayLabel, locale, t, type Key, type PlainKey } from "./i18n.ts";
+import { Options } from "./Options.tsx";
+import { sourceName } from "./source.ts";
 
 // The usage dashboard (GUI-018, PRV-008): tokens and estimated cost over a
 // range, by kind of token, model, agent or project, and the sessions that
@@ -36,7 +38,7 @@ interface Props {
   onOpenSession: (id: string) => void;
   onOpenPrices: () => void;
   // Opens the subscriptions beside the prices (PRV-016).
-  onOpenSubscriptions?: () => void;
+  onOpenSubscriptions: () => void;
   onError: (err: unknown) => void;
   // The settings in force, counted by the engine: a budget just saved shows.
   settingsRevision?: number;
@@ -75,12 +77,7 @@ const MIN_FETCH_DAYS = 62;
 const FILTER_LABELS = { project: "sidebar.groupBy.project", agent: "usagePage.group.agent", model: "usage.model", tag: "sidebar.filter.tag" } as const satisfies Record<string, PlainKey>;
 const FILTER_ALL = { project: "usagePage.all.project", agent: "usagePage.all.agent", model: "usagePage.all.model", tag: "usagePage.all.tag" } as const satisfies Record<string, PlainKey>;
 
-// A share of a whole, in the locale's style: 12%, 12 %.
-const percent = (ratio: number) => numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(ratio);
-
 const SERIES = 5; // colours; a sixth group and beyond fold into Other
-
-const month = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
 
 export default function Usage({ onShowInPane, projects, providers, harnesses, onOpenSession, onOpenPrices, onOpenSubscriptions, onError, settingsRevision }: Props) {
   const [range, setRange] = useState(30);
@@ -125,28 +122,9 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
   }, [range]);
 
   // A long history is counted in steps: ask again until none is left.
-  useEffect(() => {
-    let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const load = () =>
-      EngineService.ActivityReport(range)
-        .then((r) => {
-          if (!live) return;
-          setActivity(r);
-          if (r.pending > 0) timer = setTimeout(load, 200);
-        })
-        .catch(failed);
-    load();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [range, reloads]);
+  useEffect(() => untilCounted(() => EngineService.ActivityReport(range), setActivity, failed), [range, reloads]);
 
-  const agent = (r: Pick<UsageRow, "harnessId" | "providerId">) => {
-    if (r.harnessId && r.harnessId !== "builtin") return harnesses.find((h) => h.id === r.harnessId)?.name ?? r.harnessId;
-    return providers.find((p) => p.id === r.providerId)?.name ?? (r.providerId || t("usagePage.unknownProvider"));
-  };
+  const agent = (r: Pick<UsageRow, "harnessId" | "providerId">) => sourceName(r, providers, harnesses);
   const project = (r: Pick<UsageRow, "projectId" | "projectRoot"> & { sessionId?: string }) => projects.find((p) => p.id === r.projectId)?.name ?? (r.projectRoot ? basename(r.projectRoot) : (r.sessionId === "" ? t("insights.appCalls") : t("usagePage.deletedSessions")));
   const keyOf: Record<Exclude<GroupID, "type">, (r: UsageRow) => string> = {
     model: (r) => r.model || t("recentUsage.modelNotReported", { name: agent(r) }),
@@ -283,11 +261,7 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
           <label className="row">
             <span className="muted">{t("usagePage.groupBy")}</span>
             <select value={group} onChange={(e) => setGroup(e.target.value as GroupID)}>
-              {GROUPS.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {t(g.label)}
-                </option>
-              ))}
+              <Options of={GROUPS} label={(g) => t(g.label)} />
             </select>
           </label>
           <div className="segmented" role="radiogroup" aria-label={t("usagePage.measure")}>
@@ -367,7 +341,7 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
           <div className="usage-body">
             <div className="usage-subscriptions">
               <h3>{t("usagePage.subscriptions")}</h3>
-              <Subscriptions onDeclare={onOpenSubscriptions ?? onOpenPrices} onOpenPrices={onOpenPrices} settingsRevision={settingsRevision} />
+              <Subscriptions onDeclare={onOpenSubscriptions} onOpenPrices={onOpenPrices} settingsRevision={settingsRevision} />
             </div>
             <Limits show="history" onError={onError} />
             <WorkCostView
@@ -421,8 +395,8 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                     data={chart}
                     series={series}
                     format={fmt}
-                    bucketLabel={(d) => (weekly ? t("insights.weekOfDate", { date: month(d) }) : month(d))}
-                    axisLabel={month}
+                    bucketLabel={(d) => (weekly ? t("insights.weekOfDate", { date: dayLabel(d) }) : dayLabel(d))}
+                    axisLabel={dayLabel}
                     label={t(groupOf(group).chart, { title: chartTitle })}
                   />
                   <details className="usage-table-view">
@@ -442,7 +416,7 @@ export default function Usage({ onShowInPane, projects, providers, harnesses, on
                       <tbody>
                         {[...chart].reverse().map((d) => (
                           <tr key={d.day}>
-                            <td>{month(d.day)}</td>
+                            <td>{dayLabel(d.day)}</td>
                             {series.map((s, i) => (
                               <td key={s.key} className="num">
                                 {d.values[i] ? fmt(d.values[i]) : "–"}

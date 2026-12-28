@@ -20,8 +20,6 @@ func TestLocalOnly(t *testing.T) {
 	defer srv.Close()
 
 	SetLocalOnly(true)
-	var told []string
-	OnBlocked(func(b Blocked) { told = append(told, b.Host) })
 	if _, err := http.Get("https://api.example.invalid/v1/models"); err == nil || !strings.Contains(err.Error(), "local-only mode blocks the connection to api.example.invalid") {
 		t.Errorf("err = %v", err)
 	}
@@ -39,8 +37,8 @@ func TestLocalOnly(t *testing.T) {
 		t.Fatalf(".localhost: %v", err)
 	}
 	resp.Body.Close()
-	if a := Attempts(); len(a) != 2 || len(told) != 2 || told[0] != "api.example.invalid" {
-		t.Errorf("attempts = %+v, told = %v", a, told)
+	if a := Attempts(); len(a) != 2 || a[0].Host != "api.example.invalid" {
+		t.Errorf("attempts = %+v", a)
 	}
 	for host, want := range map[string]bool{"localhost": true, "LOCALHOST": true, "ollama.localhost": true, "127.0.0.1": true, "::1": true, "[::1]": true, "10.0.0.1": false, "example.com": false, "localhost.example.com": false} {
 		if Local(host) != want {

@@ -330,8 +330,7 @@ func (s *session) compact(ctx context.Context, reason string) error {
 // currentTurn returns the index of the user message that started the turn
 // in progress, or -1.
 func currentTurn(history []provider.Message) int {
-	for i := len(history) - 1; i >= 0; i-- {
-		m := history[i]
+	for i, m := range slices.Backward(history) {
 		if m.Role == provider.RoleUser && len(m.Parts) > 0 && m.Parts[0].Type != provider.PartToolResult {
 			return i
 		}
@@ -358,33 +357,12 @@ func (s *session) replaceHistory(msgs []provider.Message) {
 // and returns its text, and whether it called a tool. Its tokens are
 // recorded for cost estimates.
 func (s *session) complete(ctx context.Context, prov provider.Provider, req provider.ChatRequest) (string, bool, error) {
-	ch, err := prov.Stream(ctx, req)
+	done, err := provider.Reply(ctx, prov, req, nil)
 	if err != nil {
 		return "", false, err
 	}
-	for ev := range ch {
-		switch ev.Type {
-		case provider.EventDone:
-			u := ev.Usage
-			s.p.Emit(event.UsageUpdate, event.UsageData{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
-				CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ProviderID: prov.ID(), Model: req.Model})
-			var sb strings.Builder
-			called := false
-			if ev.Message != nil {
-				for _, p := range ev.Message.Parts {
-					if p.Type == provider.PartText {
-						sb.WriteString(p.Text)
-					}
-				}
-				called = len(ev.Message.ToolCalls()) > 0
-			}
-			return sb.String(), called, nil
-		case provider.EventError:
-			return "", false, ev.Err
-		}
-	}
-	if ctx.Err() != nil {
-		return "", false, ctx.Err()
-	}
-	return "", false, errors.New("the provider stream ended without a response")
+	u := done.Usage
+	s.p.Emit(event.UsageUpdate, event.UsageData{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ProviderID: prov.ID(), Model: req.Model})
+	return done.Message.Text(), len(done.Message.ToolCalls()) > 0, nil
 }

@@ -569,13 +569,13 @@ func (e *Engine) mergeWaits(id string, s config.AFKStep, q config.Queue, t confi
 // tracked files alone: the others were there for the check too, and merged leaves them be.
 func (e *Engine) commitChecked(ctx context.Context, env environment.Environment, s config.AFKStep, sid string) error {
 	before, _ := git(ctx, env, "rev-parse", "--verify", "--quiet", "HEAD")
-	if _, err := gitOKWaiting(ctx, env, "add", "--update"); err != nil {
+	if err := gitOKWaiting(ctx, env, "add", "--update"); err != nil {
 		return fmt.Errorf("git add: %w", err)
 	}
-	if _, err := gitOKWaiting(ctx, env, "commit", "--quiet", "-m", "Merge "+s.Label()+": what the project's check passed with"); err != nil {
+	if err := gitOKWaiting(ctx, env, "commit", "--quiet", "-m", "Merge "+s.Label()+": what the project's check passed with"); err != nil {
 		return fmt.Errorf("git commit: %w", err)
 	}
-	e.committed(ctx, sid, env, strings.TrimSpace(before), true)
+	e.committed(ctx, sid, env, strings.TrimSpace(before))
 	return nil
 }
 

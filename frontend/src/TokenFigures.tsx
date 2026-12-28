@@ -1,9 +1,7 @@
-import { compact, perCall, value, type Metric, type Totals } from "./analytics.ts";
+import { percent, compact, perCall, value, type Metric, type Totals } from "./analytics.ts";
 import { formatCost } from "./cost.ts";
-import { numberFormat, t } from "./i18n.ts";
+import { t } from "./i18n.ts";
 import { Tile } from "./UsageInsights.tsx";
-
-const percent = (share: number) => numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(share);
 
 // The figures over a range of days, the same on the usage page and in the usage pane
 // (GUI-018, GUI-038), so the two cannot come to disagree.

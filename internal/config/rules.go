@@ -1,10 +1,8 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -56,9 +54,7 @@ func LoadRules(dir string) ([]permission.Rule, []Issue, error) {
 // ErrRulesInvalid when any rule is bad.
 func ParseRules(b []byte, scope permission.Scope, source string) ([]permission.Rule, []Issue, error) {
 	var f rulesFile
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &f); err != nil {
 		return nil, []Issue{{File: source, Line: yamlErrorLine(err), Message: err.Error()}}, ErrRulesInvalid
 	}
 	var out []permission.Rule

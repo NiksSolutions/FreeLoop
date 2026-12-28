@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/FinanceNik/Freeloop/internal/environment"
 )
 
 // Windows opens a file with the program its type is registered to, and many types run
@@ -38,24 +40,11 @@ func absolute(path string) string {
 	return path
 }
 
-// isDir reports a folder, following links. A folder named like a program is still a
-// folder: opening it shows it.
-func isDir(path string) bool {
-	fi, err := os.Stat(path)
-	return err == nil && fi.IsDir()
-}
-
-// isPlainFile reports a regular file, following links.
-func isPlainFile(path string) bool {
-	fi, err := os.Stat(path)
-	return err == nil && fi.Mode().IsRegular()
-}
-
 // EditorArgv is the command that opens a file in Notepad, which only ever shows it.
 // What is not a plain file has its folder shown instead.
 func EditorArgv(path string) []string {
 	path = absolute(path)
-	if !isPlainFile(path) {
+	if !environment.IsFile(path) {
 		return FolderArgv(filepath.Dir(path))
 	}
 	return []string{system32("notepad.exe"), path}
@@ -70,7 +59,7 @@ func PDFArgv(path string) []string {
 	if r, err := filepath.EvalSymlinks(path); err == nil {
 		real = r
 	}
-	if !isPlainFile(path) || strings.ToLower(filepath.Ext(path)) != ".pdf" || strings.ToLower(filepath.Ext(real)) != ".pdf" {
+	if !environment.IsFile(path) || strings.ToLower(filepath.Ext(path)) != ".pdf" || strings.ToLower(filepath.Ext(real)) != ".pdf" {
 		return FolderArgv(filepath.Dir(path))
 	}
 	return shellOpen(path)
@@ -80,7 +69,7 @@ func PDFArgv(path string) []string {
 // the folder that holds it shown.
 func FolderArgv(path string) []string {
 	path = absolute(path)
-	for !isDir(path) {
+	for !environment.IsDir(path) {
 		parent := filepath.Dir(path)
 		if parent == path {
 			break

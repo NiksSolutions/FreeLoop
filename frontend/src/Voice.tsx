@@ -3,6 +3,7 @@ import { EngineService, type Config, type VoiceStatus } from "./api.ts";
 import { settingsSaver } from "./settingsSaver.ts";
 import DictateButton, { size, useVoiceDownload } from "./Dictation.tsx";
 import { LANGUAGES, t } from "./i18n.ts";
+import { Options } from "./Options.tsx";
 
 // The Settings page for voice input (GUI-050): the speech model, which language
 // speech is in, and a place to try it.
@@ -68,11 +69,7 @@ export default function Voice({ config, onError }: Props) {
             <option value="">{t("voice.language.window")}</option>
             <option value="auto">{t("voice.language.auto")}</option>
             {/* Each named in itself, as in the window's language picker. */}
-            {LANGUAGES.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
+            <Options of={LANGUAGES} />
           </select>
           <span className="muted">{t("voice.language.note")}</span>
         </label>

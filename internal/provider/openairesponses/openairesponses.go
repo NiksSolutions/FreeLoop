@@ -39,8 +39,6 @@ type Options struct {
 	BaseURL string
 	APIKey  string
 	Headers map[string]string
-	// HTTPClient is for tests.
-	HTTPClient *http.Client
 }
 
 // Provider talks to one Responses endpoint.
@@ -68,18 +66,14 @@ func New(opts Options) *Provider {
 	for k, v := range opts.Headers {
 		ro = append(ro, option.WithHeader(k, v))
 	}
-	client := opts.HTTPClient
-	if client == nil {
-		client = provider.KeyClient()
-	}
-	ro = append(ro, option.WithHTTPClient(client))
+	ro = append(ro, option.WithHTTPClient(provider.KeyClient()))
 	return &Provider{id: opts.ID, client: sdk.NewClient(ro...)}
 }
 
 // environmentHeaders are the headers the SDK takes from the app's environment.
 func environmentHeaders() []string {
 	out := []string{"OpenAI-Organization", "OpenAI-Project"}
-	for _, line := range strings.Split(os.Getenv("OPENAI_CUSTOM_HEADERS"), "\n") {
+	for line := range strings.SplitSeq(os.Getenv("OPENAI_CUSTOM_HEADERS"), "\n") {
 		if name, _, ok := strings.Cut(line, ":"); ok {
 			out = append(out, strings.TrimSpace(name))
 		}
@@ -87,8 +81,7 @@ func environmentHeaders() []string {
 	return out
 }
 
-func (p *Provider) ID() string          { return p.id }
-func (p *Provider) Type() provider.Type { return Type }
+func (p *Provider) ID() string { return p.id }
 
 // chatModels are the models the Responses API serves for conversation;
 // the list endpoint also returns embedding, audio and image models.
@@ -132,19 +125,6 @@ func (p *Provider) Capabilities(model string) provider.ModelCaps {
 	return c
 }
 
-// effort maps the app's efforts onto the API's: low, medium and high, which
-// every reasoning model takes; xhigh and max become high, as on the
-// OpenAI-compatible path, since most models refuse more.
-func effort(e string) shared.ReasoningEffort {
-	switch e {
-	case "low", "medium", "high":
-		return shared.ReasoningEffort(e)
-	case "xhigh", "max":
-		return shared.ReasoningEffortHigh
-	}
-	return ""
-}
-
 func (p *Provider) params(req provider.ChatRequest) responses.ResponseNewParams {
 	params := responses.ResponseNewParams{
 		Model: req.Model,
@@ -173,10 +153,7 @@ func (p *Provider) params(req provider.ChatRequest) responses.ResponseNewParams 
 		params.ToolChoice = responses.ResponseNewParamsToolChoiceUnion{OfToolChoiceMode: param.NewOpt(responses.ToolChoiceOptionsNone)}
 	}
 	if reasons(req.Model) {
-		params.Reasoning = shared.ReasoningParam{Summary: shared.ReasoningSummaryAuto}
-		if e := effort(req.Effort); e != "" {
-			params.Reasoning.Effort = e
-		}
+		params.Reasoning = shared.ReasoningParam{Summary: shared.ReasoningSummaryAuto, Effort: shared.ReasoningEffort(provider.UpToHigh(req.Effort))}
 		params.Include = []responses.ResponseIncludable{responses.ResponseIncludableReasoningEncryptedContent}
 	}
 	return params
@@ -265,19 +242,8 @@ func toolOutput(part provider.Part) responses.ResponseInputItemUnionParam {
 
 func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
 	stream := p.client.Responses.NewStreaming(ctx, p.params(req))
-	ch := make(chan provider.Event, 64)
-	go func() {
-		defer close(ch)
-		defer provider.RecoverStream(ch)
+	return provider.Events(ctx, func(send func(provider.Event) bool) (provider.Event, error) {
 		defer stream.Close()
-		send := func(ev provider.Event) bool {
-			select {
-			case ch <- ev:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
 		var final *responses.Response
 		for stream.Next() {
 			ev := stream.Current()
@@ -287,46 +253,35 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 				out = provider.Event{Type: provider.EventTextDelta, Text: ev.Delta}
 			case "response.reasoning_summary_text.delta":
 				out = provider.Event{Type: provider.EventThinkingDelta, Text: ev.Delta}
-			case "response.output_item.added":
-				if ev.Item.Type == "function_call" {
-					out = provider.Event{Type: provider.EventToolCallStart, ToolCallID: ev.Item.CallID, ToolName: ev.Item.Name}
-				}
-			case "response.function_call_arguments.delta":
-				out = provider.Event{Type: provider.EventToolArgsDelta, Text: ev.Delta}
 			case "response.completed", "response.incomplete":
 				r := ev.Response
 				final = &r
 			case "response.failed":
 				msg := cmp.Or(ev.Response.Error.Message, "the response failed")
-				send(provider.Event{Type: provider.EventError, Err: streamError(string(ev.Response.Error.Code), msg)})
-				return
+				return provider.Event{}, provider.StreamError("OpenAI", string(ev.Response.Error.Code), msg)
 			case "error":
-				send(provider.Event{Type: provider.EventError, Err: streamError(ev.Code, cmp.Or(ev.Message, ev.Code, "stream error"))})
-				return
+				return provider.Event{}, provider.StreamError("OpenAI", ev.Code, cmp.Or(ev.Message, ev.Code, "stream error"))
 			}
 			if out.Type != "" && !send(out) {
-				return
+				return provider.Event{}, ctx.Err()
 			}
 		}
 		if err := stream.Err(); err != nil {
-			send(provider.Event{Type: provider.EventError, Err: describe(err)})
-			return
+			return provider.Event{}, describe(err)
 		}
 		if final == nil {
-			send(provider.Event{Type: provider.EventError, Err: errors.New("OpenAI: the stream ended without a response")})
-			return
+			return provider.Event{}, errors.New("OpenAI: the stream ended without a response")
 		}
 		msg, stop := fromResponse(*final)
-		send(provider.Event{
+		return provider.Event{
 			Type: provider.EventDone, Message: &msg, StopReason: stop,
 			Usage: provider.Usage{
 				InputTokens:     final.Usage.InputTokens - final.Usage.InputTokensDetails.CachedTokens,
 				OutputTokens:    final.Usage.OutputTokens,
 				CacheReadTokens: final.Usage.InputTokensDetails.CachedTokens,
 			},
-		})
-	}()
-	return ch, nil
+		}, nil
+	}), nil
 }
 
 // fromResponse converts a finished response to a neutral message and why
@@ -398,49 +353,18 @@ func reasoningItem(ri responses.ResponseReasoningItem) json.RawMessage {
 
 // describe turns an API error into a readable one naming the cause (PRV-002).
 func describe(err error) error {
-	var apiErr *sdk.Error
-	if errors.As(err, &apiErr) {
-		// The SDK's own text is the status line alone; what the API said, and its code,
-		// such as context_length_exceeded, are what name the cause.
-		msg := apiErr.Error()
-		if apiErr.Message != "" {
-			msg = fmt.Sprintf("OpenAI refused the request (%d): %s", apiErr.StatusCode, apiErr.Message)
-			if apiErr.Code != "" && !strings.Contains(apiErr.Message, apiErr.Code) {
-				msg += " (" + apiErr.Code + ")"
-			}
-		}
-		switch {
-		case apiErr.StatusCode == http.StatusUnauthorized:
-			msg = "OpenAI rejected the API key (401)"
-		case apiErr.StatusCode == http.StatusForbidden:
-			msg = fmt.Sprintf("OpenAI refused access (403): %s", apiErr.Message)
-		case apiErr.StatusCode == http.StatusNotFound:
-			msg = "not found (404); check the base URL and model ID"
-		case apiErr.StatusCode == http.StatusTooManyRequests:
-			msg = "rate limited by OpenAI (429)"
-		case apiErr.StatusCode >= 500:
-			msg = fmt.Sprintf("OpenAI server error (%d)", apiErr.StatusCode)
-		}
-		if apiErr.Response != nil {
-			return provider.NewHTTPError(apiErr.Response, msg)
-		}
-		return &provider.HTTPError{Status: apiErr.StatusCode, Message: msg}
+	apiErr, ok := errors.AsType[*sdk.Error](err)
+	if !ok {
+		return err
 	}
-	return err
-}
-
-// streamError classifies an error event inside a stream by its code, so
-// the harness retries a rate limit or a server error.
-func streamError(code, msg string) error {
-	status := 0
-	switch {
-	case strings.Contains(code, "rate_limit"):
-		status = http.StatusTooManyRequests
-	case strings.Contains(code, "server_error"), strings.Contains(code, "overloaded"), strings.Contains(code, "timeout"):
-		status = http.StatusInternalServerError
+	// The SDK's own text is the status line alone; what the API said, and its code,
+	// such as context_length_exceeded, are what name the cause.
+	msg := cmp.Or(apiErr.Message, apiErr.Error())
+	if apiErr.Message != "" && apiErr.StatusCode != http.StatusForbidden {
+		msg = fmt.Sprintf("OpenAI refused the request (%d): %s", apiErr.StatusCode, apiErr.Message)
+		if apiErr.Code != "" && !strings.Contains(apiErr.Message, apiErr.Code) {
+			msg += " (" + apiErr.Code + ")"
+		}
 	}
-	if status == 0 {
-		return fmt.Errorf("OpenAI: %s", msg)
-	}
-	return &provider.HTTPError{Status: status, Message: "OpenAI: " + msg}
+	return provider.Refused("OpenAI", apiErr.StatusCode, msg, apiErr.Response)
 }

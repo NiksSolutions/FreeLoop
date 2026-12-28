@@ -40,7 +40,6 @@ export interface PhoneSession {
   title: string;
   status: string;
   projectName: string;
-  updated: string;
 }
 
 export interface PhoneRequest {

@@ -26,7 +26,6 @@ type bigContext struct {
 }
 
 func (b *bigContext) ID() string                                               { return "big" }
-func (b *bigContext) Type() provider.Type                                      { return provider.TypeScripted }
 func (b *bigContext) ListModels(context.Context) ([]provider.ModelInfo, error) { return nil, nil }
 func (b *bigContext) Capabilities(string) provider.ModelCaps                   { return provider.ModelCaps{Tools: true} }
 
@@ -119,7 +118,6 @@ type growing struct {
 }
 
 func (g *growing) ID() string                                               { return "grow" }
-func (g *growing) Type() provider.Type                                      { return provider.TypeScripted }
 func (g *growing) ListModels(context.Context) ([]provider.ModelInfo, error) { return nil, nil }
 func (g *growing) Capabilities(string) provider.ModelCaps                   { return provider.ModelCaps{Tools: true} }
 

@@ -88,16 +88,16 @@ func TestFoldActivityInStepsCountsWhatOneFoldCounts(t *testing.T) {
 		}
 		return out
 	}
-	want := sum(foldActivity(events, 0))
+	want := sum(foldActivity(events, 0, 0))
 	for cut := int64(1); cut < int64(len(events)); cut++ {
-		first := foldActivity(events[:cut], 0)
+		first := foldActivity(events[:cut], 0, 0)
 		from := 0
 		for i, ev := range events[:cut] {
 			if ev.Type == event.TurnStarted {
 				from = i
 			}
 		}
-		got := sum(first, foldActivityFrom(events[from:], 0, cut))
+		got := sum(first, foldActivity(events[from:], 0, cut))
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("cut after seq %d: %v, want %v", cut, got, want)
 		}
@@ -240,7 +240,7 @@ func TestSmallQuestionsDoNotReadWholeTranscripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls int64
-	for _, b := range rep.Buckets {
+	for _, b := range rep.Rows {
 		calls += b.Calls
 	}
 	if calls != 1 {
@@ -321,10 +321,6 @@ func TestSmallQuestionsDoNotReadWholeTranscripts(t *testing.T) {
 		t.Errorf("the run's cost: %+v", rc)
 	}
 	w.check(t, "the Board")
-	if b, err := e.Backlog(ctx, root, ""); err != nil || b.RunCost == nil || b.RunCost.Total != 6 {
-		t.Errorf("the backlog: %+v, %v", b.RunCost, err)
-	}
-	w.check(t, "a backlog")
 	if d, err := e.IssueDetail(ctx, root, "", "001-store"); err != nil || d.Cost == nil || d.Cost.Cost != 4 || len(d.Sessions) != 2 {
 		t.Errorf("the issue's panel: %+v, %v", d.Cost, err)
 	}

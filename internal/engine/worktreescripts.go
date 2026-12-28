@@ -255,11 +255,7 @@ func (e *Engine) scriptsFor(ctx context.Context, ses session.Session) config.Wor
 // variables and secrets, and where they are.
 func (e *Engine) scriptEnv(ses session.Session) map[string]string {
 	vars := map[string]string{}
-	envID := ses.EnvironmentID
-	if envID == "" {
-		envID = DefaultEnvironmentID
-	}
-	if c, err := e.usableEnvironment(envID); err == nil {
+	if c, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil {
 		if v, err := e.resolveEnv(c); err == nil {
 			vars = v
 		}
@@ -316,7 +312,7 @@ func (e *Engine) runSetup(ctx context.Context, ses session.Session, scripts conf
 			return fail(err)
 		}
 		for _, c := range scripts.Copy {
-			n, err := copyTree(src, dst, path.Clean(c), 0)
+			n, err := copyTree(src, dst, path.Clean(c))
 			switch {
 			case errors.Is(err, errMissing):
 				d.Missing = append(d.Missing, c)
@@ -435,11 +431,7 @@ func (e *Engine) containerStarted(ctx context.Context, sid string) bool {
 // out of the container. For the same reason they do not run on the Mac in a
 // worktree a container has had, should its environment have changed since.
 func (e *Engine) scriptHost(ctx context.Context, ses session.Session) (environment.Environment, func(), error) {
-	envID := ses.EnvironmentID
-	if envID == "" {
-		envID = DefaultEnvironmentID
-	}
-	cfg, err := e.usableEnvironment(envID)
+	cfg, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -557,8 +549,8 @@ const maxCopied = 2000
 // the checkout is left out: a repository can hold one that names any file of
 // the user's, and a copy would hand it to the agent without the prompt a read
 // outside the project takes.
-func copyTree(src, dst *environment.Local, rel string, n int) (int, error) {
-	return copyDepth(src, dst, rel, n, 0)
+func copyTree(src, dst *environment.Local, rel string) (int, error) {
+	return copyDepth(src, dst, rel, 0, 0)
 }
 
 const maxDepth = 12

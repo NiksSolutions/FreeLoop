@@ -24,7 +24,6 @@ type byPrompt struct {
 }
 
 func (b *byPrompt) ID() string                                               { return "byprompt" }
-func (b *byPrompt) Type() provider.Type                                      { return provider.TypeScripted }
 func (b *byPrompt) ListModels(context.Context) ([]provider.ModelInfo, error) { return nil, nil }
 func (b *byPrompt) Capabilities(string) provider.ModelCaps {
 	return provider.ModelCaps{Source: provider.CapsStatic, Tools: true}

@@ -2,8 +2,6 @@ package engine
 
 import (
 	"context"
-	"slices"
-	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/netguard"
@@ -44,11 +42,10 @@ func (e *Engine) RemoteState() RemoteState {
 
 // PhoneSession is a session as the phone lists it.
 type PhoneSession struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Status      string    `json:"status"`
-	ProjectName string    `json:"projectName"`
-	Updated     time.Time `json:"updated"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Status      string `json:"status"`
+	ProjectName string `json:"projectName"`
 }
 
 // PhoneRequest is a pending request as the phone shows it, with the options it may
@@ -91,9 +88,8 @@ func (e *Engine) PhoneSummary(ctx context.Context) (PhoneSummary, error) {
 		if s.Status == session.StatusArchived || !phoneVisible(s) {
 			continue
 		}
-		out.Sessions = append(out.Sessions, PhoneSession{ID: s.ID, Title: s.Title, Status: string(s.Status), ProjectName: names[s.ProjectID], Updated: s.UpdatedAt})
+		out.Sessions = append(out.Sessions, PhoneSession{ID: s.ID, Title: s.Title, Status: string(s.Status), ProjectName: names[s.ProjectID]})
 	}
-	slices.SortStableFunc(out.Sessions, func(a, b PhoneSession) int { return b.Updated.Compare(a.Updated) })
 	items, err := e.Attention(ctx)
 	if err != nil {
 		return PhoneSummary{}, err

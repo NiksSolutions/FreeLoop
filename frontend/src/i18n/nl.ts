@@ -54,7 +54,6 @@ export const nl = translationOf<typeof en>()({
   "settings.nav.waiting": { one: ", {count} wacht", other: ", {count} wachten" },
 
   "settings.save.waiting": { one: "{names} wacht op Opslaan.", other: "{names} wachten op Opslaan." },
-  "settings.save.nothing": "Niets",
   "settings.save.auto": "Wijzigingen worden vanzelf opgeslagen.",
 
   "settings.appearance.title": "Thema en tekstgrootte",
@@ -1218,7 +1217,6 @@ export const nl = translationOf<typeof en>()({
   "panel.rule.allow": "toestaan",
   "panel.rule.deny": "weigeren",
   "panel.rules.listed.session": "deze sessie",
-  "panel.rules.listed.global": "alle sessies",
   "panel.rules.pending": "wacht op goedkeuring in Instellingen",
   "panel.rules.remove": "Regel {rule} verwijderen",
   "panel.rules.effect": "Effect",
@@ -1731,7 +1729,6 @@ export const nl = translationOf<typeof en>()({
   "usagePage.col.shareOfCost": "Aandeel van de kosten",
   "usagePage.showOnly": "Alleen dit tonen, op elk tabblad",
   "usagePage.topSessions": "Sessies met het meeste gebruik",
-  "usagePage.unknownProvider": "Onbekende aanbieder",
   "usagePage.deletedSessions": "Verwijderde sessies",
 
   "chart.noUse": "Geen gebruik",
@@ -2136,14 +2133,12 @@ export const nl = translationOf<typeof en>()({
   "sendBack.hint": "Dit komt in het bestand van het issue, dat daarmee weer open is, en de run laat het nog eens door een agent doen.",
   "sendBack.send": "Terugsturen",
   "board.noBacklogs": "Nog geen project heeft een backlog.",
-  "board.backlog": "Backlog",
   "board.backlogOf": "Backlog van {project}",
   "board.backlogCounts": "{open} open, {ready} AFK-gereed",
   "board.notCommitted": "niet gecommit",
   "board.afkStep": "AFK-run: {step}",
   "board.openSession": "Bijbehorende sessie openen",
   "board.openMerge": "Merge openen",
-  "board.noIssues": "Nog geen issues",
   "board.archiveTitle":
     "Verwijdert afgeronde issues, en PRD's waarvan alle issues klaar zijn, in een eigen commit uit het project. De Git-geschiedenis bewaart ze.",
   "board.archive": "Afgeronde archiveren ({count})",
@@ -2156,14 +2151,10 @@ export const nl = translationOf<typeof en>()({
   "board.since.yesterday": "gisteren",
   "board.since.days": "{days} dagen geleden",
 
-  "backlog.state.ready": "Gereed",
-  "backlog.state.blocked": "Geblokkeerd",
-  "backlog.state.done": "Klaar",
   "backlog.type.afk": "AFK",
   "backlog.type.human": "Mens",
   "backlog.cycle": "wacht via andere op zichzelf",
   "backlog.after": "na {issues}",
-  "backlog.then": "daarna {issues}",
   "backlog.unreadable": "niet leesbaar: {problem}",
 
   "attention.requests": { one: "{count} verzoek wacht in {sessions}", other: "{count} verzoeken wachten in {sessions}" },

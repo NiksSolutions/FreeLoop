@@ -251,12 +251,6 @@ func eventText(ev event.Event) (string, string) {
 // sets and args update the session row in the same transaction (they may
 // be empty). Callers hold t.mu.
 func (s *Store) index(ctx context.Context, t *transcript, sid string, ev event.Event, sets string, args []any) {
-	ctx = context.WithoutCancel(ctx)
-	if !t.search.loaded {
-		if err := s.catchUp(ctx, t, sid); err != nil {
-			log.Printf("store: search index %s: %v", sid, err)
-		}
-	}
 	var b batch
 	done := int64(-1)
 	if t.search.loaded && t.search.seen == ev.Seq-1 {
@@ -265,7 +259,7 @@ func (s *Store) index(ctx context.Context, t *transcript, sid string, ev event.E
 	if b.empty() && (done < 0 || chunk(ev.Type)) && sets == "" {
 		return
 	}
-	if err := s.writeIndex(ctx, sid, b, done, sets, args); err != nil {
+	if err := s.writeIndex(context.WithoutCancel(ctx), sid, b, done, sets, args); err != nil {
 		// The indexer moved past events whose rows were not written; the
 		// next append catches up from indexed_seq, which did not move.
 		t.search.loaded = false
@@ -341,13 +335,12 @@ func (s *Store) writeIndex(ctx context.Context, sid string, b batch, done int64,
 	return tx.Commit()
 }
 
-// catchUp indexes the part of a session's transcript the index is missing
-// and leaves the indexer ready for the next event. Callers hold t.mu.
-func (s *Store) catchUp(ctx context.Context, t *transcript, sid string) error {
-	// The indexer is built in place: it holds a strings.Builder, which
-	// must not be copied once written to.
-	t.search = indexer{}
-	x := &t.search
+// catchUp indexes the part of a session's transcript the index is missing and leaves x
+// ready for the next event. t is the session's open transcript, whose lock the caller
+// holds, or nil: nothing streams into a file that is not open, so a message it ends in
+// the middle of (the app quit mid-reply) is complete and indexed too.
+func (s *Store) catchUp(ctx context.Context, x *indexer, t *transcript, sid string) error {
+	*x = indexer{}
 	var from int64
 	var provider, model string
 	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq, profile_id, harness_id FROM sessions WHERE id = ?`, sid).Scan(&from, &provider, &model, &x.copied, &x.profileID, &x.harnessID); err != nil {
@@ -355,8 +348,8 @@ func (s *Store) catchUp(ctx context.Context, t *transcript, sid string) error {
 	}
 	x.usage = NewUsageReader(provider, model, x.copied)
 	x.seen = from
-	if from < t.lastSeq {
-		events, err := readEvents(t.path, from)
+	if t == nil || from < t.lastSeq {
+		events, err := readEvents(filepath.Join(s.sessionDir(sid), "events.jsonl"), from)
 		if err != nil {
 			return err
 		}
@@ -370,10 +363,16 @@ func (s *Store) catchUp(ctx context.Context, t *transcript, sid string) error {
 			b.add(r)
 			done = d
 		}
-		// An update that failed left indexed_seq behind what it was to record.
-		sets, args := replaySets(events)
-		if err := s.writeIndex(ctx, sid, b, done, sets, args); err != nil {
-			return err
+		if t == nil && x.kind != "" {
+			b.rows = append(b.rows, row{seq: x.start, kind: x.kind, body: x.buf.String()})
+			done = x.seen
+		}
+		if len(events) > 0 {
+			// An update that failed left indexed_seq behind what it was to record.
+			sets, args := replaySets(events)
+			if err := s.writeIndex(ctx, sid, b, done, sets, args); err != nil {
+				return err
+			}
 		}
 	}
 	x.loaded = true
@@ -420,14 +419,14 @@ func (s *Store) IndexAll(ctx context.Context) error {
 			s.mu.Unlock()
 			t.mu.Lock()
 			if !t.search.loaded {
-				err = s.catchUp(ctx, t, id)
+				err = s.catchUp(ctx, &t.search, t, id)
 			}
 			t.mu.Unlock()
 		} else {
 			ch := make(chan struct{})
 			s.indexing[id] = ch
 			s.mu.Unlock()
-			err = s.catchUpFile(ctx, id)
+			err = s.catchUp(ctx, &indexer{}, nil, id)
 			s.mu.Lock()
 			delete(s.indexing, id)
 			close(ch)
@@ -438,40 +437,6 @@ func (s *Store) IndexAll(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// catchUpFile indexes the rest of a session's transcript that is not open.
-// Nothing streams into it, so a message it ends in the middle of (the app
-// quit mid-reply) is complete and indexed too.
-func (s *Store) catchUpFile(ctx context.Context, sid string) error {
-	var x indexer
-	var from int64
-	var provider, model string
-	if err := s.db.QueryRowContext(ctx, `SELECT indexed_seq, provider_id, model, copied_seq, profile_id, harness_id FROM sessions WHERE id = ?`, sid).Scan(&from, &provider, &model, &x.copied, &x.profileID, &x.harnessID); err != nil {
-		return err
-	}
-	events, err := readEvents(filepath.Join(s.sessionDir(sid), "events.jsonl"), from)
-	if err != nil || len(events) == 0 {
-		return err
-	}
-	x.usage = NewUsageReader(provider, model, x.copied)
-	if from == 0 {
-		x.usage.FromStart(events)
-	}
-	x.seen = from
-	var b batch
-	done := from
-	for _, ev := range events {
-		r, d := x.feed(ev)
-		b.add(r)
-		done = d
-	}
-	if x.kind != "" {
-		b.rows = append(b.rows, row{seq: x.start, kind: x.kind, body: x.buf.String()})
-		done = x.seen
-	}
-	sets, args := replaySets(events)
-	return s.writeIndex(ctx, sid, b, done, sets, args)
 }
 
 // Search finds sessions' text matching query, best first, at most
@@ -532,7 +497,7 @@ func matchExpr(q string) string {
 			}
 			continue
 		}
-		for _, w := range strings.Fields(part) {
+		for w := range strings.FieldsSeq(part) {
 			if t := tokens(w); t != "" {
 				terms = append(terms, `"`+t+`"`)
 			}
@@ -613,7 +578,6 @@ type UsageRow struct {
 	ProjectRoot string   `json:"projectRoot"`
 	HarnessID   string   `json:"harnessId"`
 	ProfileID   string   `json:"profileId"`
-	ParentID    string   `json:"parentId"`
 	Tags        []string `json:"tags"`
 	Deleted     bool     `json:"deleted"`
 }
@@ -625,7 +589,7 @@ func (s *Store) UsageRowsSince(ctx context.Context, since string) ([]UsageRow, e
 		`SELECT u.day, u.provider_id, u.model, sum(u.input), sum(u.output), sum(u.cache_read), sum(u.cache_write), sum(u.cache_write_1h), sum(u.calls),
 		        sum(u.turn_totals), sum(u.unreported),
 		        u.session_id, coalesce(s.title, ''), coalesce(s.project_id, ''), coalesce(s.project_root, ''),
-		        u.harness_id, u.profile_id, coalesce(s.parent_id, ''), coalesce(s.tags, ''), (s.id IS NULL AND u.session_id <> '')
+		        u.harness_id, u.profile_id, coalesce(s.tags, ''), (s.id IS NULL AND u.session_id <> '')
 		 FROM usage u LEFT JOIN sessions s ON s.id = u.session_id
 		 WHERE u.day >= ?
 		 GROUP BY u.day, u.session_id, u.provider_id, u.model
@@ -640,7 +604,7 @@ func (s *Store) UsageRowsSince(ctx context.Context, since string) ([]UsageRow, e
 		var tags string
 		if err := rows.Scan(&r.Day, &r.ProviderID, &r.Model, &r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.CacheWrite1hTokens, &r.Calls,
 			&r.TurnTotals, &r.Unreported,
-			&r.SessionID, &r.Title, &r.ProjectID, &r.ProjectRoot, &r.HarnessID, &r.ProfileID, &r.ParentID, &tags, &r.Deleted); err != nil {
+			&r.SessionID, &r.Title, &r.ProjectID, &r.ProjectRoot, &r.HarnessID, &r.ProfileID, &tags, &r.Deleted); err != nil {
 			return nil, err
 		}
 		r.Tags = strings.Fields(tags)
@@ -687,24 +651,15 @@ func (s *Store) SessionsUsage(ctx context.Context, sids []string) (map[string][]
 // rows hold every call stamped up to that moment and none after it. A run's planning is
 // this as the run begins (WFL-015).
 func (s *Store) SessionUsageNow(ctx context.Context, sid string) ([]config.DayUsage, time.Time, error) {
-	t, err := s.transcript(ctx, sid)
+	t, err := s.lockTranscript(ctx, sid)
 	if err != nil {
 		return nil, time.Time{}, err
-	}
-	t.mu.Lock()
-	for t.closed {
-		// Released between the lookup and the lock.
-		t.mu.Unlock()
-		if t, err = s.transcript(ctx, sid); err != nil {
-			return nil, time.Time{}, err
-		}
-		t.mu.Lock()
 	}
 	defer t.mu.Unlock()
 	// The index is behind when it was not read since the file opened, or an append
 	// missed it; it catches up from indexed_seq.
 	if !t.search.loaded || t.search.seen < t.lastSeq {
-		if err := s.catchUp(ctx, t, sid); err != nil {
+		if err := s.catchUp(ctx, &t.search, t, sid); err != nil {
 			return nil, time.Time{}, fmt.Errorf("store: usage of %s: %w", sid, err)
 		}
 	}

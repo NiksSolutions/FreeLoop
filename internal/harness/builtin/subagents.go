@@ -52,14 +52,7 @@ func configureSubagents() *tool {
 			}),
 		},
 		kind: permission.KindOther, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Model, Mode, Reason string }
-			if err := decode(input, &in); err != nil {
-				return nil, err
-			}
-			if s.p.Subagents == nil {
-				return nil, errors.New("subagents are not available in this session")
-			}
+		prepare: typed(func(s *session, in struct{ Model, Mode, Reason string }) (*call, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), subagentChoicesWait)
 			defer cancel()
 			choices, err := s.p.Subagents.Choices(ctx)
@@ -85,7 +78,7 @@ func configureSubagents() *tool {
 					return result{text: fmt.Sprintf("The user chose: the subagents you start from now on run on %s in %s mode.", modelName(m), c.Mode)}, nil
 				},
 			}, nil
-		},
+		}),
 	}
 }
 

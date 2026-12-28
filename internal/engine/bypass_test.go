@@ -99,7 +99,7 @@ func TestTurningBypassOffEndsIt(t *testing.T) {
 	}
 }
 
-// SEC-001, SECURITY.md row 11: bypass is not available in an untrusted project,
+// SEC-001: bypass is not available in an untrusted project,
 // so taking the trust back takes bypass with it.
 func TestRevokingTrustEndsBypass(t *testing.T) {
 	t.Parallel()

@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
-	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -123,20 +123,42 @@ func (e *Engine) SetProjectProfile(ctx context.Context, projectID, profileID str
 	return e.store.UpdateProject(ctx, p)
 }
 
-// commandsOf returns a profile's slash commands as the engine writes them out for
-// the agent and as the session advertises them, marked as the profile's.
-func commandsOf(p config.Profile) ([]harness.Command, event.AvailableCommandsData) {
-	cmds := []harness.Command{}
+// expandCommand returns text with a slash command of commands written out: "/name rest"
+// is the command's prompt, with the rest after it. Text that names none of them is
+// returned as it is, an agent's own command among them.
+func expandCommand(text string, commands []config.Command) string {
+	text = strings.TrimSpace(text)
+	name, args := text, ""
+	if i := strings.IndexFunc(text, unicode.IsSpace); i >= 0 {
+		name, args = text[:i], text[i:]
+	}
+	name, ok := strings.CutPrefix(name, "/")
+	if !ok {
+		return text
+	}
+	for _, c := range commands {
+		if c.Name == name {
+			if args = strings.TrimSpace(args); args != "" {
+				return c.Prompt + "\n\n" + args
+			}
+			return c.Prompt
+		}
+	}
+	return text
+}
+
+// commandsOf returns a profile's slash commands as the session advertises them, marked
+// as the profile's.
+func commandsOf(p config.Profile) event.AvailableCommandsData {
 	data := event.AvailableCommandsData{AvailableCommands: []event.AvailableCommand{}}
 	if p.Harness == "" || p.Harness == builtin.ID {
 		// The built-in harness's own command (HRN-013).
 		data.AvailableCommands = append(data.AvailableCommands, event.AvailableCommand{Name: builtin.CompactCommand, Description: "Summarise the conversation so far to free up context"})
 	}
 	for _, c := range p.Commands {
-		cmds = append(cmds, harness.Command{Name: c.Name, Description: c.Description, Prompt: c.Prompt})
 		data.AvailableCommands = append(data.AvailableCommands, event.AvailableCommand{Name: c.Name, Description: c.Description, Profile: true})
 	}
-	return cmds, data
+	return data
 }
 
 // withAgentCommands is a session's command list: the profile's and the built-in

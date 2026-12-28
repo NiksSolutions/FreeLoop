@@ -457,9 +457,7 @@ func (e *Engine) checkForSession(ctx context.Context, ses session.Session, o con
 	if !e.optimizerApproved(o) {
 		return notApprovedReason(o)
 	}
-	e.mu.Lock()
-	r := e.runtimes[ses.ID]
-	e.mu.Unlock()
+	r := e.live(ses.ID)
 	if r != nil && r.optimizer != nil {
 		return r.optimizer.probe(ctx, o, true).reason
 	}
@@ -696,9 +694,7 @@ func (e *Engine) RefuseForAgent(ctx context.Context, sid, call, command string) 
 // agent runs in dir. "" leaves the command as it is, and so does anything that goes
 // wrong.
 func (e *Engine) RewriteForAgent(ctx context.Context, sid, command, dir string) (string, error) {
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r == nil || r.optimizer == nil || !r.optimizer.agent {
 		return "", nil
 	}
@@ -733,7 +729,8 @@ func (s *sessionOptimizer) probe(ctx context.Context, o config.Optimizer, fresh 
 
 // fail stops asking a program that did not answer for a while, so one that hangs
 // costs its time limit once a minute and not on every command.
-func (s *sessionOptimizer) fail(o config.Optimizer, why string) {
+func (s *sessionOptimizer) fail(o config.Optimizer) {
+	const why = "it did not answer in time."
 	s.mu.Lock()
 	if s.probes == nil {
 		s.probes = map[string]optimizerProbe{}
@@ -804,7 +801,7 @@ func (s *sessionOptimizer) Rewrite(ctx context.Context, command string, raw bool
 	if err != nil {
 		// A stopped turn is not the program's failing.
 		if ctx.Err() == nil {
-			s.fail(o, "it did not answer in time.")
+			s.fail(o)
 		}
 		return harness.Rewrite{Command: command}
 	}
@@ -906,7 +903,7 @@ func validRewrite(original, rewritten string, o config.Optimizer) bool {
 			return false
 		}
 		kept := strings.Fields(before[i])[1:]
-		for _, w := range strings.Fields(rest) {
+		for w := range strings.FieldsSeq(rest) {
 			if !slices.Contains(kept, w) && !newWord.MatchString(w) {
 				return false
 			}

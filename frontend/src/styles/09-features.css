@@ -383,7 +383,7 @@
 .session-child {
   flex-direction: row;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   font-size: calc(12rem / 14);
 }
 
@@ -649,10 +649,6 @@
     width: 100%;
     margin-right: 0;
   }
-}
-
-.usage-tabs {
-  flex-wrap: wrap;
 }
 
 .usage-more {

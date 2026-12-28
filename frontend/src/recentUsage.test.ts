@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { recentChart, recentSeries, recentTotals, type RecentBucket, bucketsOf, filterRecent, groupedChart, NO_RECENT_FILTERS, recentKeys, formatTokens, recentOptions, shortTime, stepLabel, timeLabel } from "./recentUsage.ts";
+import { recentChart, recentSeries, recentTotals, type RecentBucket, bucketsOf, filterRecent, groupedChart, NO_RECENT_FILTERS, recentKeys, recentOptions, shortTime, stepLabel, timeLabel } from "./recentUsage.ts";
 import { setLanguage } from "./i18n.ts";
+import { compact as formatTokens } from "./analytics.ts";
 
 const b = (start: number, over: Partial<RecentBucket> = {}): RecentBucket => ({ start, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, cost: 0, unpriced: 0, ...over });
 

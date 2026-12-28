@@ -189,6 +189,10 @@ func (s *Stderr) Take(all bool) ([]byte, error) {
 		return nil, fmt.Errorf("config: %w", err)
 	}
 	size := fi.Size()
+	if size == 0 {
+		s.taken = 0
+		return nil, nil // emptying it again would write its time to disk at every take
+	}
 	if size < s.taken {
 		s.taken = 0
 	}

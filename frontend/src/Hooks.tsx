@@ -4,6 +4,7 @@ import { tNodes } from "./i18nNodes.tsx";
 import { ask } from "./ask.ts";
 import { EngineService, type Config, type Hook, type PendingCommand } from "./api.ts";
 import { approveAllQuestion, EVENTS, groupPending, pendingLabel } from "./pending.ts";
+import { Options } from "./Options.tsx";
 
 // The global hooks in Settings (EXT-005). Profiles carry their own in their
 // YAML; a trusted project's are in .freeloop/hooks.yaml.
@@ -95,11 +96,7 @@ export function HookTable({ hooks, onChange }: { hooks: Hook[]; onChange: (h: Ho
               <tr key={i}>
                 <td>
                   <select aria-label={t("hooks.when")} value={h.event} onChange={(e) => set(i, { event: e.target.value, match: e.target.value === "session_start" ? "" : h.match })}>
-                    {EVENTS.map((ev) => (
-                      <option key={ev.id} value={ev.id}>
-                        {t(ev.label)}
-                      </option>
-                    ))}
+                    <Options of={EVENTS} label={(ev) => t(ev.label)} />
                   </select>
                 </td>
                 <td>

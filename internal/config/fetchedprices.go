@@ -40,13 +40,7 @@ func LoadFetchedPrices(dir string) FetchedPrices {
 }
 
 // SaveFetchedPrices keeps them.
-func SaveFetchedPrices(dir string, f FetchedPrices) error {
-	b, err := json.MarshalIndent(f, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(dir, FetchedPricesFile), b)
-}
+func SaveFetchedPrices(dir string, f FetchedPrices) error { return saveJSON(dir, FetchedPricesFile, f) }
 
 type priceList struct {
 	asOf   string

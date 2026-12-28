@@ -2,6 +2,7 @@ package environment
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
@@ -17,6 +18,9 @@ import (
 // them, so an accent after one is still its letter's. On a case-sensitive volume,
 // or one that keeps those code points, this errs towards refusing.
 func FoldPath(p string) string {
+	if !strings.ContainsFunc(p, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		return strings.ToLower(p) // the same for ASCII, without the tables
+	}
 	p = strings.Map(func(r rune) rune {
 		if hfsIgnorable(r) {
 			return -1

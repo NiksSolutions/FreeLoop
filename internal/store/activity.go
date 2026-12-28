@@ -62,35 +62,19 @@ func (s *Store) ActivityStale(ctx context.Context) ([]StaleSession, error) {
 	return out, rows.Err()
 }
 
-// ReplaceActivity sets a session's counts, folded up to seq.
-func (s *Store) ReplaceActivity(ctx context.Context, sid string, seq int64, counts []ActivityCount) error {
+// SaveActivity records a session's counts, folded up to seq: added to what is there, or in
+// place of it when whole.
+func (s *Store) SaveActivity(ctx context.Context, sid string, seq int64, counts []ActivityCount, whole bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM activity WHERE session_id = ?`, sid); err != nil {
-		return err
-	}
-	for _, c := range counts {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO activity (day, hour, session_id, kind, name, count, failures, millis) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			c.Day, c.Hour, sid, c.Kind, c.Name, c.Count, c.Failures, c.Millis); err != nil {
-			return fmt.Errorf("store: activity: %w", err)
+	if whole {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM activity WHERE session_id = ?`, sid); err != nil {
+			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE sessions SET activity_seq = ? WHERE id = ?`, seq, sid); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-// AddActivity adds counts to a session's, which were folded up to seq now.
-func (s *Store) AddActivity(ctx context.Context, sid string, seq int64, counts []ActivityCount) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	for _, c := range counts {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO activity (day, hour, session_id, kind, name, count, failures, millis) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (day, hour, session_id, kind, name) DO UPDATE SET count = count + excluded.count, failures = failures + excluded.failures, millis = millis + excluded.millis`,

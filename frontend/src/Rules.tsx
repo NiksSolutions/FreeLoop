@@ -6,6 +6,7 @@ import RuleCall, { AllowsMCPNote, MCPToolInput, StarNote, useMCPServers } from "
 import { ANY_MCP, newRule } from "./rules.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { Options } from "./Options.tsx";
 
 interface Props {
   // The session whose session-scoped rules to show, if any.
@@ -168,28 +169,16 @@ function PolicyCheckForm({ session, projects, version }: { session: Session | nu
       <h3>{t("rules.check.title")}</h3>
       <div className="row">
         <select aria-label={t("rules.check.where")} value={at} onChange={(e) => setInput({ ...input, where: e.target.value })}>
-          {where.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.label}
-            </option>
-          ))}
+          <Options of={where} label={(w) => w.label} />
         </select>
         <select aria-label={t("rules.check.mode")} value={input.mode} onChange={(e) => setInput({ ...input, mode: e.target.value })}>
           <option value="">{at.startsWith("session:") ? t("rules.check.itsMode") : t("rules.check.defaultMode")}</option>
-          {MODES.map((m) => (
-            <option key={m.id} value={m.id}>
-              {modeName(m.id)}
-            </option>
-          ))}
+          <Options of={MODES} label={(m) => modeName(m.id)} />
         </select>
       </div>
       <div className="row">
         <select aria-label={t("rules.check.action")} value={input.tool} onChange={(e) => setInput({ ...input, tool: e.target.value })}>
-          {CHECK_TOOLS.map((c) => (
-            <option key={c.id} value={c.id}>
-              {t(c.label)}
-            </option>
-          ))}
+          <Options of={CHECK_TOOLS} label={(c) => t(c.label)} />
         </select>
         {input.tool === "mcp" ? (
           <MCPToolInput servers={servers} tool={ANY_MCP} label={t("rules.check.mcp")} placeholder={tool.placeholder} value={input.what} onChange={(what) => setInput({ ...input, what })} />
@@ -262,11 +251,7 @@ function Overview({ session, projects, version }: { session: Session | null; pro
       <h3>{t("rules.overview.title")}</h3>
       {where.length > 1 && (
         <select aria-label={t("rules.overview.for")} value={shown} onChange={(e) => setAt(e.target.value)}>
-          {where.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.label}
-            </option>
-          ))}
+          <Options of={where} label={(w) => w.label} />
         </select>
       )}
       {o.rulesUnreadable && <p className="error-text">{t("rules.unreadable", { error: o.rulesUnreadable })}</p>}

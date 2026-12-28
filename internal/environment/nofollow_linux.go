@@ -39,7 +39,7 @@ func openWalking(path string, flag int) (*os.File, error) {
 		return nil, &os.PathError{Op: "open", Path: "/", Err: err}
 	}
 	defer func() { unix.Close(fd) }()
-	for _, name := range strings.Split(strings.Trim(dir, "/"), "/") {
+	for name := range strings.SplitSeq(strings.Trim(dir, "/"), "/") {
 		if name == "" {
 			continue
 		}

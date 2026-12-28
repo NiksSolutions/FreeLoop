@@ -95,3 +95,9 @@ const HIT_LABEL: Record<string, PlainKey> = {
 export function hitLabel(kind: string): string {
   return Object.hasOwn(HIT_LABEL, kind) ? t(HIT_LABEL[kind]) : kind;
 }
+
+// hasWords says whether a text holds every word of a query, whatever the case.
+export function hasWords(text: string, query: string): boolean {
+  const hay = text.toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => hay.includes(word));
+}

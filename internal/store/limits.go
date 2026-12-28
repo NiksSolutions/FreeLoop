@@ -24,7 +24,8 @@ const limitsTable = `CREATE TABLE IF NOT EXISTS limit_reports (
 	resets_at  INTEGER NOT NULL,
 	status     TEXT NOT NULL,
 	PRIMARY KEY (session_id, seq, window_id)
-)`
+);
+CREATE INDEX IF NOT EXISTS limit_reports_run ON limit_reports (source, window_id, resets_at, ts)`
 
 func addLimitsTable(db *sql.DB) error {
 	if _, err := db.Exec(limitsTable); err != nil {

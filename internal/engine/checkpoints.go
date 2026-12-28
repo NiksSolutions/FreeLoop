@@ -101,7 +101,7 @@ var snapshotHook func(ctx context.Context, store string)
 // snapshot commits the folder's current state and returns the commit.
 func (e *Engine) snapshot(ctx context.Context, host *environment.Local, sid, message string) (string, error) {
 	if !environment.IsDir(e.checkpointStore(sid)) {
-		if _, err := gitRun(ctx, host, 30*time.Second, "init", "-q", "--bare", e.checkpointStore(sid)); err != nil {
+		if _, err := gitRun(ctx, host, "init", "-q", "--bare", e.checkpointStore(sid)); err != nil {
 			return "", err
 		}
 	}
@@ -136,14 +136,11 @@ func (e *Engine) stageFolder(ctx context.Context, host *environment.Local, sid s
 	// starts git in it to see whether it changed, under that repository's own
 	// config, which can run programs and which a container can write. A
 	// snapshot never held its files anyway, only the commit it stood at.
-	if err := e.dropNested(ctx, host, sid); err != nil {
-		return err
-	}
 	// The project's .claude/ is never written (a hard rule) and .freeloop/
 	// holds the user's own settings and deny rules: snapshots leave both out,
 	// so a rewind never changes them. Files attached to messages, which can be
 	// hundreds of megabytes, stay out too.
-	if _, err := e.shadowGit(ctx, host, sid, checkpointTimeout, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".claude", ProjectDir, attachDir); err != nil {
+	if err := e.dropFromIndex(ctx, host, sid, ".claude", ProjectDir, attachDir); err != nil {
 		return err
 	}
 	if snapshotHook != nil {
@@ -154,7 +151,7 @@ func (e *Engine) stageFolder(ctx context.Context, host *environment.Local, sid s
 	if _, err := e.shadowGitWith(ctx, host, sid, checkpointTimeout, gitPatterns, append([]string{"add", "-A", "--", "."}, e.snapshotExclusions(ctx, host, sid)...)...); err != nil {
 		return err
 	}
-	return e.dropNested(ctx, host, sid)
+	return e.dropFromIndex(ctx, host, sid)
 }
 
 // clearLocks removes the lock files git leaves in the store when a snapshot is cut
@@ -178,8 +175,9 @@ func (e *Engine) clearLocks(ctx context.Context, host *environment.Local, sid st
 	}
 }
 
-// dropNested takes the nested repositories out of the store's index.
-func (e *Engine) dropNested(ctx context.Context, host *environment.Local, sid string) error {
+// dropFromIndex takes the nested repositories, and what is in folders of the project's
+// top folder, out of the store's index.
+func (e *Engine) dropFromIndex(ctx context.Context, host *environment.Local, sid string, folders ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, checkpointTimeout)
 	defer cancel()
 	store := "--git-dir=" + e.checkpointStore(sid)
@@ -193,15 +191,15 @@ func (e *Engine) dropNested(ctx context.Context, host *environment.Local, sid st
 	if res.ExitCode != 0 {
 		return fmt.Errorf("git ls-files: %s", strings.TrimSpace(res.Output))
 	}
-	var nested []string
-	for _, entry := range strings.Split(res.Output, "\x00") {
-		if mode, rest, ok := strings.Cut(entry, " "); ok && mode == "160000" {
-			if _, p, ok := strings.Cut(rest, "\t"); ok {
-				nested = append(nested, p)
-			}
+	var drop []string
+	for entry := range strings.SplitSeq(res.Output, "\x00") {
+		_, p, _ := strings.Cut(entry, "\t")
+		top, _, _ := strings.Cut(p, "/")
+		if strings.HasPrefix(entry, "160000 ") || slices.Contains(folders, top) {
+			drop = append(drop, p)
 		}
 	}
-	for chunk := range slices.Chunk(nested, 200) {
+	for chunk := range slices.Chunk(drop, 200) {
 		if _, err := e.shadowGit(ctx, host, sid, 30*time.Second, append([]string{"update-index", "--force-remove", "--"}, chunk...)...); err != nil {
 			return err
 		}

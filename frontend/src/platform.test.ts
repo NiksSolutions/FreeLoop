@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { ariaKeys, chord, detectOS, fileManager, folderPlaceholder, forPlatform, keyLabel, primaryKey, primaryOnly, secretStore, inFileManager, setPlatform, showInFiles, systemName, terminalClipboard } from "./platform.ts";
+import { ariaKeys, chord, detectOS, folderPlaceholder, forPlatform, keyLabel, primaryKey, primaryOnly, secretStore, inFileManager, setPlatform, showInFiles, systemName, terminalClipboard } from "./platform.ts";
 import { approvalHint, approvalShortcut, bindingOf, bindingProblem, comboOf, defaultKey, pressed, setBindings } from "./shortcuts.ts";
 import { isSettingsShortcut, textSizeAfter } from "./settings.ts";
 import { setLanguage } from "./i18n.ts";
@@ -43,7 +43,6 @@ test("on a Mac the primary key is ⌘ and shortcuts are written with signs", () 
   assert.equal(chord("Backspace", true), "⌘⇧⌫");
   assert.equal(ariaKeys("Meta+K"), "Meta+K");
   assert.equal(ariaKeys("Ctrl+Shift+ArrowLeft"), "Control+Shift+ArrowLeft");
-  assert.equal(fileManager(), "Finder");
   assert.equal(showInFiles(), "Show in Finder");
   assert.equal(secretStore(), "the macOS Keychain");
   assert.equal(systemName(), "macOS");

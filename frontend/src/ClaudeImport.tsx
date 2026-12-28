@@ -9,7 +9,6 @@ import { t, type PlainKey } from "./i18n.ts";
 // with where it goes. Nothing is written back to Claude Code's files.
 
 interface Props {
-  onDone?: () => void;
   onError: (err: unknown) => void;
 }
 
@@ -26,7 +25,7 @@ function statusName(status: string): string {
   return key ? t(key) : status;
 }
 
-export default function ClaudeImport({ onDone, onError }: Props) {
+export default function ClaudeImport({ onError }: Props) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [skills, setSkills] = useState<{ dir: string; cands: SkillCandidate[] } | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -67,7 +66,6 @@ export default function ClaudeImport({ onDone, onError }: Props) {
       const done = names.length > 0 && skills ? ((await EngineService.InstallSkills(skills.dir, seen)) ?? []) : [];
       setResult({ items: n, skills: done.length });
       load();
-      onDone?.();
     } catch (err) {
       onError(err);
     } finally {

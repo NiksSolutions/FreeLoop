@@ -1,5 +1,6 @@
 // Rules of the session import (SES-020), apart from its view.
 import { t } from "./i18n.ts";
+import { hasWords } from "./search.ts";
 
 export interface ImportRow {
   id: string;
@@ -16,17 +17,7 @@ export function canImport(row: ImportRow): boolean {
 
 // matchesImport finds rows by words of their title or folder.
 export function matchesImport(row: ImportRow, query: string): boolean {
-  const hay = `${row.title} ${row.folder}`.toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((word) => hay.includes(word));
-}
-
-// folderName is the last part of a path, for a list that has little room.
-export function folderName(folder: string): string {
-  return folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
+  return hasWords(`${row.title} ${row.folder}`, query);
 }
 
 // importResult says how an import went, in one line.

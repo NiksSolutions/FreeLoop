@@ -64,10 +64,7 @@ func (e *Engine) AddTask(t config.Task) (config.Queue, error) {
 		return config.Queue{}, err
 	}
 	t.ID = fmt.Sprintf("task_%d", time.Now().UnixNano())
-	t.State, t.AddedAt, t.SessionID, t.Note = config.TaskWaiting, time.Now().UTC(), "", ""
-	if strings.TrimSpace(t.Title) == "" {
-		t.Title = firstLine(t.Prompt, 60)
-	}
+	t.State, t.SessionID, t.Note = config.TaskWaiting, "", ""
 	mark, err := e.grantMark(t.ProjectRoot, t.Mode, t.Allow)
 	if err != nil {
 		return config.Queue{}, err
@@ -75,28 +72,6 @@ func (e *Engine) AddTask(t config.Task) (config.Queue, error) {
 	t.Approved = mark
 	return e.changeQueue(func(q *config.Queue) error {
 		q.Tasks = append(q.Tasks, t)
-		return nil
-	})
-}
-
-func firstLine(s string, n int) string {
-	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
-	if len(s) > n {
-		s = s[:n] + "…"
-	}
-	return s
-}
-
-// MoveTask moves a waiting task by by places among the tasks.
-func (e *Engine) MoveTask(id string, by int) (config.Queue, error) {
-	return e.changeQueue(func(q *config.Queue) error {
-		i := slices.IndexFunc(q.Tasks, func(t config.Task) bool { return t.ID == id })
-		if i < 0 {
-			return errors.New("no such task")
-		}
-		j := min(max(i+by, 0), len(q.Tasks)-1)
-		t := q.Tasks[i]
-		q.Tasks = slices.Insert(slices.Delete(q.Tasks, i, i+1), j, t)
 		return nil
 	})
 }
@@ -132,9 +107,8 @@ func (e *Engine) SetQueue(paused bool, limit int) (config.Queue, error) {
 func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 	e.queueRun.Lock()
 	defer e.queueRun.Unlock()
-	changed := false
 	var start, unsent []config.Task
-	q, err := e.changeQueue(func(q *config.Queue) error {
+	_, err := e.changeQueue(func(q *config.Queue) error {
 		running := 0
 		// Read under queueMu: a run is saved before its tasks are made, so a task here
 		// that names none of them is of none.
@@ -149,7 +123,7 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 					stops[t.ID] = stop
 					continue
 				}
-				t.State, t.Note, changed = config.TaskRunning, "", true
+				t.State, t.Note = config.TaskRunning, ""
 			}
 			if t.State != config.TaskRunning {
 				continue
@@ -158,12 +132,12 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 				_, err := e.store.GetSession(ctx, t.SessionID)
 				switch {
 				case err == nil:
-					t.Starting, changed = false, true
+					t.Starting = false
 				case errors.Is(err, store.ErrNotFound) && t.GoOn:
-					t.State, t.Starting, t.Note, changed = config.TaskFailed, false, "its session is gone", true
+					t.State, t.Starting, t.Note = config.TaskFailed, false, "its session is gone"
 					continue
 				case errors.Is(err, store.ErrNotFound):
-					t.State, t.Starting, t.SessionID, t.StartedAt, changed = config.TaskWaiting, false, "", time.Time{}, true
+					t.State, t.Starting, t.SessionID = config.TaskWaiting, false, ""
 					continue
 				default:
 					// Not known yet: it holds its place and is looked at again.
@@ -172,11 +146,11 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 				}
 			}
 			if state := e.taskState(ctx, t.SessionID); state != t.State {
-				t.State, changed = state, true
+				t.State = state
 				continue
 			}
 			if e.neverPrompted(ctx, t.SessionID) {
-				t.State, t.StartedAt, changed = config.TaskWaiting, time.Time{}, true
+				t.State = config.TaskWaiting
 				continue
 			}
 			running++
@@ -188,10 +162,9 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			if t.SessionID != "" && !t.GoOn {
 				unsent = append(unsent, t)
 			}
-			changed = true
 			return true
 		})
-		if q.Paused {
+		if q.Paused || !slices.ContainsFunc(q.Tasks, func(t config.Task) bool { return t.State == config.TaskWaiting }) {
 			return nil
 		}
 		held := e.agentsAtLimit(ctx, now)
@@ -215,13 +188,13 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			// A paused run starts none of its tasks; the queue goes on with the others,
 			// and with these, in their order, once it is resumed (WFL-005).
 			if t.RunID != "" && (runsErr != nil || runs.Paused(t.RunID)) {
-				if runsErr == nil && t.Note != runPausedNote {
-					t.Note, changed = runPausedNote, true
+				if runsErr == nil {
+					t.Note = runPausedNote
 				}
 				continue
 			}
 			if t.Note == runPausedNote {
-				t.Note, changed = "", true
+				t.Note = ""
 			}
 			agent, limit := e.taskAgent(ctx, *t), ""
 			if h, ok := held[agent]; ok {
@@ -241,9 +214,7 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 					}
 				}
 				// Said also while there is no room for it, and no longer than it holds.
-				if t.Note != limit {
-					t.Note, changed = limit, true
-				}
+				t.Note = limit
 				if limit != "" {
 					continue
 				}
@@ -257,12 +228,10 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 				note = spendUnread
 			}
 			if note = cmp.Or(note, limit); note != "" {
-				if t.Note != note {
-					t.Note, changed = note, true
-				}
+				t.Note = note
 				continue
 			}
-			t.State, t.Starting, t.SessionID, t.StartedAt, t.Note, changed = config.TaskRunning, true, cmp.Or(t.SessionID, session.NewID(time.Now())), now.UTC(), "", true
+			t.State, t.Starting, t.SessionID, t.Note = config.TaskRunning, true, cmp.Or(t.SessionID, session.NewID(time.Now())), ""
 			start = append(start, *t)
 			running++
 		}
@@ -272,9 +241,6 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 		// Nothing starts that was not saved as starting.
 		log.Printf("engine: queue: %v", err)
 		return
-	}
-	if changed {
-		e.notifyQueue(q)
 	}
 	for _, t := range unsent {
 		e.stoppedBeforeStart(t.SessionID, queued{text: t.Prompt}, errRunEnded.Error())
@@ -294,7 +260,7 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			failed[t.ID] = err
 		}
 	}
-	q, err = e.changeQueue(func(q *config.Queue) error {
+	_, err = e.changeQueue(func(q *config.Queue) error {
 		// A task of an AFK run that ended meanwhile was stopped, not failed.
 		q.Tasks = slices.DeleteFunc(q.Tasks, func(t config.Task) bool { return errors.Is(failed[t.ID], errRunEnded) })
 		for i := range q.Tasks {
@@ -313,15 +279,6 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 	if err != nil {
 		// The tasks stay saved as starting: the next pass finds their sessions.
 		log.Printf("engine: queue: recording %d started tasks: %v", len(start), err)
-		return
-	}
-	e.notifyQueue(q)
-}
-
-// notifyQueue tells the interface that the queue changed.
-func (e *Engine) notifyQueue(q config.Queue) {
-	if e.onQueue != nil {
-		e.onQueue()
 	}
 }
 
@@ -459,7 +416,7 @@ func (p LimitPeriod) holds(now time.Time) bool {
 // limit and when it resets (GUI-028). The one resetting last wins.
 func (e *Engine) agentsAtLimit(ctx context.Context, now time.Time) map[string]limitHold {
 	out := map[string]limitHold{}
-	periods, err := e.limitPeriods(ctx)
+	periods, err := e.limitPeriods(ctx, now)
 	if err != nil {
 		return out
 	}

@@ -107,10 +107,8 @@ func (e *Engine) ViewPDF(ctx context.Context, sid, rel string) (PDFFile, error) 
 // sessionEnv is the environment a session's files are read through: its
 // runtime's, or a local one on its folder.
 func (e *Engine) sessionEnv(ctx context.Context, sid string) (environment.Environment, error) {
-	e.mu.Lock()
-	r, ok := e.runtimes[sid]
-	e.mu.Unlock()
-	if ok {
+	r := e.live(sid)
+	if r != nil {
 		return r.env, nil
 	}
 	ses, err := e.store.GetSession(ctx, sid)

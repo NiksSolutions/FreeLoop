@@ -2,16 +2,19 @@ import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { ask } from "./ask.ts";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
-import { EngineService, modeName, STARTING_MODES, type Command, type HarnessInfo, type Issue, type OptimizerStatus, type Profile, type ProviderInfo, type WorkflowInfo } from "./api.ts";
-import { patchOf } from "./configSave.ts";
+import { EngineService, modeName, STARTING_MODES, type Command, type Config, type HarnessInfo, type Issue, type OptimizerStatus, type Profile, type ProviderInfo, type WorkflowInfo } from "./api.ts";
 import { settingsSaver } from "./settingsSaver.ts";
 import { OPTIMIZER_OFF } from "./optimizers.ts";
 import AgentRegistry from "./AgentRegistry.tsx";
+import { Options } from "./Options.tsx";
+import { SaveRow } from "./SaveRow.tsx";
 
 // Profiles (HRN-003): one YAML file each in profiles/. The form covers the
 // common fields and slash commands; rules are edited in the file.
 
 interface Props {
+  // Which profile a stuck session is offered to continue on, per agent.
+  fallbacks: Config["fallbacks"];
   profiles: Profile[];
   harnesses: HarnessInfo[];
   providers: ProviderInfo[];
@@ -19,7 +22,8 @@ interface Props {
   onError: (err: unknown) => void;
 }
 
-const TOOLS = ["read_file", "list_dir", "glob", "grep", "write_file", "edit_file", "shell"];
+// Every tool a profile may go without: one that is not here would go with the first unticked.
+const TOOLS = ["read_file", "list_dir", "glob", "grep", "write_file", "edit_file", "shell", "web_fetch", "web_search", "ask_user", "todo_write", "task"];
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 // names is a comma-separated field's entries.
@@ -57,7 +61,7 @@ function blank(): Profile {
   };
 }
 
-export default function Profiles({ profiles, harnesses, providers, onChanged, onError }: Props) {
+export default function Profiles({ fallbacks, profiles, harnesses, providers, onChanged, onError }: Props) {
   // Token optimizers to choose from (HRN-019).
   const [optimizers, setOptimizers] = useState<OptimizerStatus[]>([]);
   const failed = useEffectEvent((err: unknown) => onError(err));
@@ -208,11 +212,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
           <label>
             {t("profiles.harness")}
             <select value={form.harness || "builtin"} onChange={(e) => set("harness", e.target.value)}>
-              {harnesses.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
+              <Options of={harnesses} />
             </select>
           </label>
           {!(harnesses.find((h) => h.id === (form.harness || "builtin"))?.usesProvider ?? true) && (
@@ -229,11 +229,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
               {t("settings.defaults.provider")}
               <select value={form.provider} onChange={(e) => set("provider", e.target.value)}>
                 <option value="">{t("profiles.perSession")}</option>
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                <Options of={providers} />
               </select>
             </label>
             <label>
@@ -247,11 +243,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
                 onChange={(e) => set("fallback", e.target.value ? { provider: e.target.value, model: form.fallback?.model ?? "" } : null)}
               >
                 <option value="">{t("profiles.none")}</option>
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                <Options of={providers} />
               </select>
             </label>
             {form.fallback && (
@@ -266,11 +258,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
               {t("profiles.mode")}
               <select value={form.mode} onChange={(e) => set("mode", e.target.value)}>
                 <option value="">{t("profiles.modeFromEnvironment")}</option>
-                {STARTING_MODES.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {modeName(m.id)}
-                  </option>
-                ))}
+                <Options of={STARTING_MODES} label={(m) => modeName(m.id)} />
               </select>
             </label>
             <label>
@@ -287,11 +275,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
               <select value={form.optimizer} onChange={(e) => set("optimizer", e.target.value)}>
                 <option value="">{t("profiles.fromSettings")}</option>
                 <option value={OPTIMIZER_OFF}>{t("profiles.off")}</option>
-                {optimizers.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.needsApproval ? t("profiles.notApproved", { name: o.name }) : o.path ? o.name : t("profiles.notInstalled", { name: o.name })}
-                  </option>
-                ))}
+                <Options of={optimizers} label={(o) => o.needsApproval ? t("profiles.notApproved", { name: o.name }) : o.path ? o.name : t("profiles.notInstalled", { name: o.name })} />
                 {form.optimizer && form.optimizer !== OPTIMIZER_OFF && !optimizers.some((o) => o.id === form.optimizer) && <option value={form.optimizer}>{form.optimizer}</option>}
               </select>
             </label>
@@ -300,11 +284,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
               <select value={form.workflow} onChange={(e) => set("workflow", e.target.value)}>
                 <option value="">{t("profiles.fromSettings")}</option>
                 <option value={OPTIMIZER_OFF}>{t("profiles.off")}</option>
-                {workflows.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
+                <Options of={workflows} />
                 {form.workflow && form.workflow !== OPTIMIZER_OFF && !workflows.some((w) => w.id === form.workflow) && <option value={form.workflow}>{form.workflow}</option>}
               </select>
             </label>
@@ -395,14 +375,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
               </ul>
             </div>
           )}
-          <div className="row">
-            <button type="submit" className="primary" disabled={busy}>
-              {t("common.save")}
-            </button>
-            <button type="button" onClick={() => setForm(null)}>
-              {t("common.cancel")}
-            </button>
-          </div>
+          <SaveRow busy={busy} onCancel={() => setForm(null)} />
         </form>
       </section>
     );
@@ -415,7 +388,7 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
       <p className="muted">
         {tNodes("profiles.intro", { folder: <code>{"profiles/"}</code> })}
       </p>
-      <FallbackCard profiles={profiles} harnesses={harnesses} onError={onError} />
+      <FallbackCard fallbacks={fallbacks} profiles={profiles} harnesses={harnesses} onError={onError} />
       <div className="card">
         <h3>{t("profiles.ownAgent.title")}</h3>
         <p className="muted">
@@ -558,21 +531,8 @@ export default function Profiles({ profiles, harnesses, providers, onChanged, on
 
 // FallbackCard sets, per agent, the profile a stuck session is offered to continue on
 // (HRN-020). A profile's own onLimit continues without asking; this only offers.
-function FallbackCard({ profiles, harnesses, onError }: { profiles: Profile[]; harnesses: HarnessInfo[]; onError: (err: unknown) => void }) {
-  const [fallbacks, setFallbacks] = useState<Record<string, string> | null>(null);
-  const failed = useEffectEvent((err: unknown) => onError(err));
-  useEffect(() => {
-    EngineService.Config()
-      .then((c) => setFallbacks(Object.fromEntries(Object.entries(c.fallbacks ?? {}).filter((e): e is [string, string] => !!e[1]))))
-      .catch(failed);
-  }, []);
-  if (fallbacks === null) return null;
-  const save = (agent: string, profileId: string) => {
-    const next = { ...fallbacks, [agent]: profileId };
-    if (!profileId) delete next[agent];
-    setFallbacks(next);
-    settingsSaver.change(patchOf({ fallbacks }, { fallbacks: next }))?.catch(onError);
-  };
+function FallbackCard({ fallbacks, profiles, harnesses, onError }: { fallbacks: Config["fallbacks"]; profiles: Profile[]; harnesses: HarnessInfo[]; onError: (err: unknown) => void }) {
+  const save = (agent: string, profileId: string) => settingsSaver.change({ fallbacks: { [agent]: profileId || null } }).catch(onError);
   return (
     <div className="card">
       <h3>{t("profiles.stuck.title")}</h3>
@@ -584,13 +544,9 @@ function FallbackCard({ profiles, harnesses, onError }: { profiles: Profile[]; h
           <div key={h.id}>
             <dt>{h.name}</dt>
             <dd>
-              <select aria-label={t("profiles.stuck.label", { name: h.name })} value={fallbacks[h.id] ?? ""} onChange={(e) => save(h.id, e.target.value)}>
+              <select aria-label={t("profiles.stuck.label", { name: h.name })} value={fallbacks?.[h.id] ?? ""} onChange={(e) => save(h.id, e.target.value)}>
                 <option value="">{t("profiles.stuck.ask")}</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                <Options of={profiles} />
               </select>
             </dd>
           </div>

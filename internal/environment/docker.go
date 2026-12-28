@@ -22,7 +22,6 @@ const KindDocker Kind = "docker"
 
 // DockerOptions configures a Docker environment.
 type DockerOptions struct {
-	ID string
 	// Container names the session's container; it is created on Start
 	// unless it exists.
 	Container string
@@ -82,16 +81,23 @@ func remake(state, have, want string) bool {
 	return state != "" && state != "running" && have != want
 }
 
-// folders is the label naming the folders the container was made with, "" for none.
-func (d *Docker) folders(ctx context.Context) string {
-	res, err := d.host.Exec(ctx, ExecSpec{Argv: d.cli("inspect", "-f", `{{index .Config.Labels "`+foldersLabel+`"}}`, d.opts.Container), Timeout: 20 * time.Second})
-	if err != nil || res.ExitCode != 0 {
-		return ""
+// inspect is the status of the container name (running, exited, created, or "" when it
+// does not exist) and the label naming the folders it was made with, "" for none.
+func inspect(ctx context.Context, docker, name string) (state, folders string) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, docker, "inspect", "-f", `{{.State.Status}} {{index .Config.Labels "`+foldersLabel+`"}}`, name)
+	cmd.Env = baseEnv()
+	noWindow(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", ""
 	}
-	if v := strings.TrimSpace(res.Output); v != "<no value>" {
-		return v
+	state, folders, _ = strings.Cut(strings.TrimSpace(string(out)), " ")
+	if folders == "<no value>" {
+		folders = ""
 	}
-	return ""
+	return state, folders
 }
 
 // ContainerFolders says whether the container name exists and which folders label
@@ -101,17 +107,8 @@ func ContainerFolders(ctx context.Context, name string) (folders string, exists 
 	if err != nil {
 		return "", false
 	}
-	cmd := exec.CommandContext(ctx, docker, "inspect", "-f", `{{index .Config.Labels "`+foldersLabel+`"}}`, name)
-	cmd.Env = baseEnv()
-	noWindow(cmd)
-	out, err := cmd.Output()
-	if err != nil {
-		return "", false
-	}
-	if v := strings.TrimSpace(string(out)); v != "<no value>" {
-		return v, true
-	}
-	return "", true
+	state, folders := inspect(ctx, docker, name)
+	return folders, state != ""
 }
 
 // Docker runs commands and agents in a container and reads and writes the
@@ -196,20 +193,18 @@ func NewDocker(opts DockerOptions) (*Docker, error) {
 	if err != nil {
 		return nil, err
 	}
-	host, err := NewLocal(LocalOptions{ID: opts.ID, Root: opts.Root, Guard: opts.Guard})
+	host, err := NewLocal(LocalOptions{Root: opts.Root, Guard: opts.Guard})
 	if err != nil {
 		return nil, err
 	}
 	return &Docker{opts: opts, docker: docker, host: host}, nil
 }
 
-func (d *Docker) ID() string                  { return d.opts.ID }
 func (d *Docker) Kind() Kind                  { return KindDocker }
 func (d *Docker) Root() string                { return d.host.Root() }
 func (d *Docker) Resolve(p string) string     { return d.host.Resolve(p) }
 func (d *Docker) Contains(p string) bool      { return d.host.Contains(p) }
 func (d *Docker) FS() FileSystem              { return d.host.FS() }
-func (d *Docker) Container() string           { return d.opts.Container }
 func (d *Docker) cli(args ...string) []string { return append([]string{d.docker}, args...) }
 
 // Inside is where a mounted path of this computer is in the container.
@@ -232,25 +227,15 @@ func lastLines(s string, n int) string {
 	return strings.Join(lines, " | ")
 }
 
-// State is the container's status: running, exited, created, or "" when
-// it does not exist.
-func (d *Docker) State(ctx context.Context) string {
-	res, err := d.host.Exec(ctx, ExecSpec{Argv: d.cli("inspect", "-f", "{{.State.Status}}", d.opts.Container), Timeout: 20 * time.Second})
-	if err != nil || res.ExitCode != 0 {
-		return ""
-	}
-	return strings.TrimSpace(res.Output)
-}
-
 // Start creates the container on first use (building the image when it
 // comes from a Dockerfile, then running the setup command), starts it when
 // it is stopped, and runs the health check. It returns what it did, for
 // the transcript.
 func (d *Docker) Start(ctx context.Context) (string, error) {
 	var did []string
-	state := d.State(ctx)
+	state, have := inspect(ctx, d.docker, d.opts.Container)
 	// The folders it needs changed since the container was made (ENV-011).
-	if remake(state, d.folders(ctx), d.opts.Folders) {
+	if remake(state, have, d.opts.Folders) {
 		if err := d.Remove(ctx); err != nil {
 			return "", err
 		}
@@ -442,7 +427,7 @@ func symlinkOnPath(p string, bases []string) string {
 			continue
 		}
 		cur := base
-		for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		for part := range strings.SplitSeq(rel, string(filepath.Separator)) {
 			cur = filepath.Join(cur, part)
 			if fi, err := os.Lstat(cur); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 				return cur

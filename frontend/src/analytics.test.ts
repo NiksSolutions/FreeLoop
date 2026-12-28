@@ -31,16 +31,15 @@ test("totals add tokens, priced cost, sessions and the cache share", () => {
   assert.equal(t.cost, 1.5);
   assert.equal(t.unpricedTokens, 15);
   assert.equal(t.sessions, 2);
-  assert.equal(t.days, 2);
   assert.equal(t.cacheShare, 300 / 430);
   assert.equal(totals([]).cacheShare, 0);
 });
 
 test("groups, the largest first by the metric", () => {
   const byTokens = groupBy(rows, (r) => r.model, "tokens");
-  assert.deepEqual(byTokens.map((g) => [g.key, g.input + g.output + g.cacheRead, g.sessions]), [
-    ["big", 480, 1],
-    ["small", 15, 1],
+  assert.deepEqual(byTokens.map((g) => [g.key, g.input + g.output + g.cacheRead]), [
+    ["big", 480],
+    ["small", 15],
   ]);
   const byCost = groupBy(rows, (r) => r.sessionId, "cost");
   assert.equal(byCost[0].key, "s1");
@@ -56,16 +55,16 @@ test("rows group by their AFK run", () => {
   ];
   const groups = groupBy(ofRuns, (r) => runKey(r, "Not in a run"), "tokens");
   assert.deepEqual(
-    groups.map((g) => [g.key, g.input, g.sessions]),
+    groups.map((g) => [g.key, g.input]),
     [
-      ["freeloop · 2026-11-10 14:05", 30, 2],
-      ["Not in a run", 5, 1],
+      ["freeloop · 2026-11-10 14:05", 30],
+      ["Not in a run", 5],
     ],
   );
 });
 
 test("top keys keep room for Other", () => {
-  const g = (k: string) => ({ key: k, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, cost: 0, unpricedTokens: 0, sessions: 0 });
+  const g = (k: string) => ({ key: k, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, cost: 0, unpricedTokens: 0 });
   assert.deepEqual(topKeys(["a", "b"].map(g), 5), ["a", "b"]);
   assert.deepEqual(topKeys(["a", "b", "c", "d", "e", "f"].map(g), 5), ["a", "b", "c", "d"]);
 });

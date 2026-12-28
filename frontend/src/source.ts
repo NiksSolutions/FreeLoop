@@ -10,8 +10,6 @@ export const SLOTS = 8;
 // An agent's preset may name its own letters (config.HarnessPreset.Letters), so agents
 // whose names start alike, such as Codex CLI and Copilot CLI, do not share CC.
 export type Named = { id: string; name: string; letters?: string };
-// A provider as the engine lists it: its type and preset say whose it is.
-export type ProviderNamed = Named & { type?: string; preset?: string };
 type Runs = { harnessId?: string | null; providerId?: string | null };
 
 export interface SourceChoice {
@@ -23,7 +21,6 @@ export interface SourceChoice {
 export type SourceChoices = Record<string, SourceChoice> | null | undefined;
 
 export interface Source {
-  id: string;
   name: string;
   letters: string;
   // 1 to SLOTS; 0 is the neutral colour, for what no longer exists.
@@ -99,7 +96,7 @@ export function assignSlots(ids: readonly string[], choices: SourceChoices): Map
 // its ID, since its name is gone with it. A list that has not arrived yet says nothing of
 // the kind: the agents take a moment, each being looked for through the login shell, and a
 // session must not look deleted until they have.
-export function sourceIndex(providers: readonly ProviderNamed[], harnesses: readonly Named[], sessions: readonly Runs[], choices: SourceChoices): (r: Runs) => Source {
+export function sourceIndex(providers: readonly Named[], harnesses: readonly Named[], sessions: readonly Runs[], choices: SourceChoices): (r: Runs) => Source {
   const known = [...providers.map((p) => p.id), ...harnesses.filter((h) => h.id !== "builtin").map((h) => h.id)];
   const waiting = sessions.filter((r) => (external(r) ? harnesses.length === 0 : providers.length === 0)).map(sourceId);
   const slots = assignSlots([...known, ...waiting], choices);
@@ -110,7 +107,7 @@ export function sourceIndex(providers: readonly ProviderNamed[], harnesses: read
     const own = external(r) ? harnesses.find((h) => h.id === r.harnessId)?.letters : undefined;
     const letters = chosen && validLetters(chosen) ? chosen : own && validLetters(own) ? own : "";
     const icon = validIcon(choices?.[id]?.icon) ? choices![id]!.icon! : null;
-    return { id, name, letters: letters || defaultLetters(name), slot: slots.get(id) ?? 0, icon };
+    return { name, letters: letters || defaultLetters(name), slot: slots.get(id) ?? 0, icon };
   };
 }
 

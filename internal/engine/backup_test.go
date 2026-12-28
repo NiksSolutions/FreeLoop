@@ -13,6 +13,15 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 )
 
+// ImportConfig restores the backup at path as it is, with no preview of it.
+func (e *Engine) ImportConfig(_ context.Context, path string) (ConfigRestore, error) {
+	b, err := e.readBundle(path)
+	if err != nil {
+		return ConfigRestore{}, err
+	}
+	return e.restoreBundle(b)
+}
+
 // SET-005: restoring a backup on a fresh install recreates the providers,
 // asking for the keys the Keychain does not have, and the profiles; the
 // backup holds no secret.

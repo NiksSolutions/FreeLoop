@@ -24,7 +24,6 @@ type tooLong struct {
 }
 
 func (p *tooLong) ID() string                                               { return "long" }
-func (p *tooLong) Type() provider.Type                                      { return provider.TypeScripted }
 func (p *tooLong) ListModels(context.Context) ([]provider.ModelInfo, error) { return nil, nil }
 func (p *tooLong) Capabilities(string) provider.ModelCaps                   { return provider.ModelCaps{Tools: true} }
 

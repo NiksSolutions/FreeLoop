@@ -1,11 +1,12 @@
 import { Events } from "@wailsio/runtime";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { compact, dailyByType, days, groupBy, TOKEN_TYPES, tokensOf, topKeys, type Row, type TokenType } from "./analytics.ts";
+import { percent, compact, dailyByType, days, groupBy, TOKEN_TYPES, tokensOf, topKeys, type Row, type TokenType } from "./analytics.ts";
 import { EngineService, EVENT_NAME, type UsageRow } from "./api.ts";
 import TokenFigures from "./TokenFigures.tsx";
 import UsageChart, { type Series } from "./UsageChart.tsx";
 import { PANE_RANGES, period } from "./usagePane.ts";
-import { locale, numberFormat, t, type PlainKey } from "./i18n.ts";
+import { dayLabel, t, type PlainKey } from "./i18n.ts";
+import { sourceName } from "./source.ts";
 
 // The usage pane's views over days (GUI-038): the token figures with a chart per day, or
 // what each model and each provider or agent used. Cache reads count, as on the usage
@@ -14,7 +15,6 @@ import { locale, numberFormat, t, type PlainKey } from "./i18n.ts";
 type Named = { id: string; name: string };
 const SETTLE_MS = 2000;
 const TOP = 5;
-const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" });
 const TYPE_LABEL: Record<TokenType, PlainKey> = {
   input: "recentUsage.input",
   output: "recentUsage.output",
@@ -86,13 +86,12 @@ export default function PaneRange({ view, providers, harnesses, onError }: { vie
             </li>
           ))}
         </ul>
-        <UsageChart fill data={chart} series={series} format={compact} bucketLabel={day} label={t("paneRange.chart", { days: range })} />
+        <UsageChart fill data={chart} series={series} format={compact} bucketLabel={dayLabel} label={t("paneRange.chart", { days: range })} />
       </div>
     );
   }
 
-  const agent = (r: UsageRow) =>
-    r.harnessId && r.harnessId !== "builtin" ? (harnesses.find((h) => h.id === r.harnessId)?.name ?? r.harnessId) : (providers.find((x) => x.id === r.providerId)?.name ?? (r.providerId || t("app.source.unknown")));
+  const agent = (r: UsageRow) => sourceName(r, providers, harnesses);
   const total = tokensOf(p.now);
   const shares = (title: string, key: (r: Row & UsageRow) => string) => {
     const groups = groupBy(p.rows, key, "tokens");
@@ -115,7 +114,7 @@ export default function PaneRange({ view, providers, harnesses, onError }: { vie
                 <span style={{ width: `${(g.tokens / most) * 100}%`, background: g.color }} />
               </span>
               <span className="pane-share-value">
-                {compact(g.tokens)} <span className="muted">{total ? numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(g.tokens / total) : ""}</span>
+                {compact(g.tokens)} <span className="muted">{total ? percent(g.tokens / total) : ""}</span>
               </span>
             </li>
           ))}

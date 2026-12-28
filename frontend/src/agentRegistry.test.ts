@@ -24,7 +24,7 @@ test("the confirmation names exactly what runs", () => {
   });
 });
 
-// SECURITY.md row 23: the variables an entry sets are part of what runs, and adding the
+// HRN-015: the variables an entry sets are part of what runs, and adding the
 // agent saves them. They were shown nowhere (review of 2026-12-23).
 test("the confirmation names the variables an agent is started with", () => {
   const a = { ...row, how: "npx", package: "auggie@1.0.0", args: ["--acp", "a b"], env: { AUGMENT_DISABLE_AUTO_UPDATE: "1", NODE_OPTIONS: "--require ./x.js", EMPTY: "" } };

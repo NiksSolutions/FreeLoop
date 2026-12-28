@@ -47,7 +47,7 @@ func describe(osRelease, kernel, cpuinfo, meminfo, arch string) string {
 // osReleaseName is PRETTY_NAME of an os-release file, falling back to NAME and VERSION.
 func osReleaseName(text string) string {
 	vals := map[string]string{}
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
 			continue
@@ -74,7 +74,7 @@ var implementers = map[string]string{
 // the architecture with the core's implementer and part numbers, which say what chip it is.
 func cpuModel(cpuinfo, arch string) string {
 	var impl, part string
-	for _, line := range strings.Split(cpuinfo, "\n") {
+	for line := range strings.SplitSeq(cpuinfo, "\n") {
 		k, v, ok := strings.Cut(line, ":")
 		if !ok {
 			continue
@@ -107,7 +107,7 @@ func cpuModel(cpuinfo, arch string) string {
 // memoryGB is the memory in MemTotal, in whole gigabytes, rounded to the nearest: the
 // kernel reports a little less than is installed.
 func memoryGB(meminfo string) uint64 {
-	for _, line := range strings.Split(meminfo, "\n") {
+	for line := range strings.SplitSeq(meminfo, "\n") {
 		if rest, ok := strings.CutPrefix(line, "MemTotal:"); ok {
 			f := strings.Fields(rest)
 			if len(f) == 0 {

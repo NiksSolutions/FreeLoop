@@ -1,10 +1,8 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -262,34 +260,17 @@ func profilesDir(dir string) string { return filepath.Join(dir, ProfilesDir) }
 // problems are skipped and reported with the line of the field at fault.
 // tools are the tool names a profile may list.
 func LoadProfiles(dir string, tools []string) ([]Profile, []Issue, error) {
-	entries, err := os.ReadDir(profilesDir(dir))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil
-	}
+	var out []Profile
+	issues, err := eachYAML(profilesDir(dir), func(id string, b []byte) *Issue {
+		p, issue := ParseProfile(id, b, tools)
+		if issue == nil {
+			p.Source = filepath.Join(profilesDir(dir), id+".yaml")
+			out = append(out, p)
+		}
+		return issue
+	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("config: %w", err)
-	}
-	var out []Profile
-	var issues []Issue
-	for _, de := range entries {
-		id, ok := strings.CutSuffix(de.Name(), ".yaml")
-		if !ok || de.IsDir() {
-			continue
-		}
-		path := filepath.Join(profilesDir(dir), de.Name())
-		b, err := os.ReadFile(path)
-		if err != nil {
-			issues = append(issues, Issue{File: path, Message: err.Error()})
-			continue
-		}
-		p, issue := ParseProfile(id, b, tools)
-		if issue != nil {
-			issue.File = path
-			issues = append(issues, *issue)
-			continue
-		}
-		p.Source = path
-		out = append(out, p)
 	}
 	slices.SortFunc(out, func(a, b Profile) int { return strings.Compare(a.ID, b.ID) })
 	return out, issues, nil
@@ -299,9 +280,7 @@ func LoadProfiles(dir string, tools []string) ([]Profile, []Issue, error) {
 // tool names are errors, so a misspelling does not silently do nothing.
 func ParseProfile(id string, b []byte, tools []string) (Profile, *Issue) {
 	var p Profile
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&p); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &p); err != nil {
 		return p, &Issue{Line: yamlErrorLine(err), Message: yamlMessage(err)}
 	}
 	p.ID = id
@@ -320,8 +299,7 @@ func ParseProfile(id string, b []byte, tools []string) (Profile, *Issue) {
 	}
 	if err != nil {
 		is := &Issue{Message: err.Error()}
-		var fe fieldError
-		if errors.As(err, &fe) {
+		if fe, ok := errors.AsType[fieldError](err); ok {
 			is.Field, is.Message = fe.field, fe.msg
 			is.Line = fieldLine(b, fe.field)
 		}
@@ -389,14 +367,7 @@ func SaveProfile(dir string, p Profile) error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(profilesDir(dir), 0o700); err != nil {
-		return fmt.Errorf("config: %w", err)
-	}
-	b, err := yaml.Marshal(p)
-	if err != nil {
-		return err
-	}
-	return writeAtomic(filepath.Join(profilesDir(dir), p.ID+".yaml"), b)
+	return saveYAML(profilesDir(dir), p.ID, p)
 }
 
 // DeleteProfile removes profiles/<id>.yaml.

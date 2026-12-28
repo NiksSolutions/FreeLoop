@@ -94,7 +94,7 @@ func TestStreamOpenAIShape(t *testing.T) {
 
 	p := New(Options{ID: "or", Preset: "openrouter", BaseURL: srv.URL + "/v1", APIKey: "k"})
 	types, done := collect(t, p, req)
-	want := "text_delta,text_delta,tool_call_start,tool_args_delta,tool_args_delta,tool_call_start,tool_args_delta,done"
+	want := "text_delta,text_delta,done"
 	if got := join(types); got != want {
 		t.Errorf("events = %s\nwant      %s", got, want)
 	}

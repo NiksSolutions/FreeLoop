@@ -6,6 +6,8 @@ import { commandOutcome, defaultAllow } from "./afk.ts";
 import { EngineService, modeName, STARTING_MODES, type AFKPlan, type Defaults, type HarnessInfo, type Profile, type ProjectInfo, type ProviderInfo, type Schedule, type ScheduleInfo } from "./api.ts";
 import { describe, REPEATS, weekdays, when } from "./schedules.ts";
 import { t } from "./i18n.ts";
+import { Options } from "./Options.tsx";
+import { SaveRow } from "./SaveRow.tsx";
 
 // Schedules lists scheduled and recurring sessions (SES-012) and edits
 // them. Each run is a new session tagged "scheduled", or goes on in the last
@@ -228,11 +230,7 @@ export default function Schedules({ projects, profiles, providers, harnesses, de
             <label>
               {t("schedules.form.repeat")}
               <select value={form.repeat} onChange={(e) => setForm({ ...form, repeat: e.target.value })}>
-                {REPEATS.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {t(r.name)}
-                  </option>
-                ))}
+                <Options of={REPEATS} label={(r) => t(r.name)} />
               </select>
             </label>
             {form.repeat === "weekly" && (
@@ -256,22 +254,14 @@ export default function Schedules({ projects, profiles, providers, harnesses, de
             <label>
               {t("schedules.form.profile")}
               <select value={form.profileId} onChange={(e) => setForm({ ...form, profileId: e.target.value })}>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                <Options of={profiles} />
               </select>
             </label>
             {usesProvider && !afk && (
               <label>
                 {t("schedules.form.provider")}
                 <select value={form.providerId} onChange={(e) => setForm({ ...form, providerId: e.target.value, model: "" })}>
-                  {providers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  <Options of={providers} />
                 </select>
               </label>
             )}
@@ -284,25 +274,14 @@ export default function Schedules({ projects, profiles, providers, harnesses, de
             <label hidden={afk}>
               {t("schedules.form.mode")}
               <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })}>
-                {STARTING_MODES.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {modeName(m.id)}
-                  </option>
-                ))}
+                <Options of={STARTING_MODES} label={(m) => modeName(m.id)} />
               </select>
             </label>
           </div>
           <label className="row">
             <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> {t("schedules.on")}
           </label>
-          <div className="row">
-            <button type="submit" className="primary">
-              {t("common.save")}
-            </button>
-            <button type="button" onClick={() => setForm(null)}>
-              {t("common.cancel")}
-            </button>
-          </div>
+          <SaveRow onCancel={() => setForm(null)} />
         </form>
       )}
     </section>

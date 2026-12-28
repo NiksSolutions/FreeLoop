@@ -4,6 +4,7 @@ import { stageAction } from "./workflows.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import ModelSets from "./ModelSets.tsx";
+import { Options } from "./Options.tsx";
 
 // The Settings page for workflows (WFL-001, WFL-003): what each one's stages do,
 // the skills it uses and what its AFK run will want allowed. Listing them runs
@@ -118,11 +119,7 @@ export default function Workflows({ config, version, onSaved, onError }: Props) 
           {t("workflows.forNewSessions")}
           <select value={config.defaults.workflow ?? ""} onChange={(e) => setDefault(e.target.value)}>
             <option value="">{t("workflows.off")}</option>
-            {(list ?? []).map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.needsApproval ? t("composer.workflow.notApproved", { name: w.name }) : w.name}
-              </option>
-            ))}
+            <Options of={list ?? []} label={(w) => w.needsApproval ? t("composer.workflow.notApproved", { name: w.name }) : w.name} />
           </select>
           <span className="muted">{t("workflows.forNewSessionsHint")}</span>
         </label>
@@ -153,11 +150,7 @@ export default function Workflows({ config, version, onSaved, onError }: Props) 
               {t("workflows.modelSet")}
               <select value={w.modelSet ?? ""} onChange={(e) => setModelSet(w, e.target.value)}>
                 <option value="">{t("workflows.modelSet.none")}</option>
-                {(config.modelSets ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
+                <Options of={config.modelSets ?? []} />
               </select>
               <span className="muted">{t("workflows.modelSet.hint")}</span>
             </label>

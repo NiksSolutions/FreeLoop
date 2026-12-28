@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -91,19 +92,16 @@ func LoadStyles(dir string) ([]Style, []Issue) {
 		out = append(out, s)
 		issues = append(issues, more...)
 	}
-	slices.SortFunc(out, func(a, b Style) int {
-		if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
+	slices.SortFunc(out, styleOrder)
 	slices.SortStableFunc(issues, func(a, b Issue) int {
-		if c := strings.Compare(a.File, b.File); c != 0 {
-			return c
-		}
-		return strings.Compare(a.Field, b.Field)
+		return cmp.Or(strings.Compare(a.File, b.File), strings.Compare(a.Field, b.Field))
 	})
 	return out, issues
+}
+
+// styleOrder orders styles by name, in either case, then by ID.
+func styleOrder(a, b Style) int {
+	return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
 }
 
 // cleanStyle drops what fails the checks and reports it, without a file.

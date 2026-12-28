@@ -23,8 +23,7 @@ type pacedProvider struct {
 	sent  map[string]time.Time
 }
 
-func (p *pacedProvider) ID() string          { return "paced" }
-func (p *pacedProvider) Type() provider.Type { return "scripted" }
+func (p *pacedProvider) ID() string { return "paced" }
 func (p *pacedProvider) Capabilities(string) provider.ModelCaps {
 	return provider.ModelCaps{Tools: true}
 }

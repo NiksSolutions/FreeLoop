@@ -2,7 +2,6 @@ package builtin
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -29,11 +28,7 @@ func webFetch() *tool {
 			InputSchema: schema([]string{"url"}, map[string]any{"url": str("The page's full http or https address.")}),
 		},
 		kind: permission.KindFetch,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ URL string }
-			if err := decode(input, &in, "url"); err != nil {
-				return nil, err
-			}
+		prepare: typed(func(s *session, in struct{ URL string }) (*call, error) {
 			if s.p.Web == nil {
 				return nil, errors.New("web tools are not available in this session")
 			}
@@ -55,7 +50,7 @@ func webFetch() *tool {
 				}
 				return result{text: sb.String()}, nil
 			}}, nil
-		},
+		}, "url"),
 	}
 }
 
@@ -67,11 +62,7 @@ func webSearch() *tool {
 			InputSchema: schema([]string{"query"}, map[string]any{"query": str("What to search for.")}),
 		},
 		kind: permission.KindFetch,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct{ Query string }
-			if err := decode(input, &in, "query"); err != nil {
-				return nil, err
-			}
+		prepare: typed(func(s *session, in struct{ Query string }) (*call, error) {
 			if s.p.Web == nil || !s.p.Web.CanSearch() {
 				return nil, errors.New("no search endpoint is configured")
 			}
@@ -91,7 +82,7 @@ func webSearch() *tool {
 				}
 				return result{text: strings.TrimSpace(sb.String())}, nil
 			}}, nil
-		},
+		}, "query"),
 	}
 }
 
@@ -113,13 +104,9 @@ func todoWrite() *tool {
 		},
 		// It changes nothing outside the session's own transcript.
 		kind: permission.KindThink, readOnly: true,
-		prepare: func(s *session, input json.RawMessage) (*call, error) {
-			var in struct {
-				Items []struct{ Content, Status string }
-			}
-			if err := decode(input, &in); err != nil {
-				return nil, err
-			}
+		prepare: typed(func(s *session, in struct {
+			Items []struct{ Content, Status string }
+		}) (*call, error) {
 			if len(in.Items) > maxTodos {
 				return nil, fmt.Errorf("a to-do list takes at most %d items", maxTodos)
 			}
@@ -142,6 +129,6 @@ func todoWrite() *tool {
 				s.p.Emit(event.Plan, map[string]any{"entries": entries})
 				return result{text: "The list is updated."}, nil
 			}}, nil
-		},
+		}),
 	}
 }

@@ -498,7 +498,7 @@ func (e *Engine) saveProbe(providerID, model string, tools bool) {
 	if e.providers.probes[providerID] == nil {
 		e.providers.probes[providerID] = map[string]config.ProbeResult{}
 	}
-	e.providers.probes[providerID][model] = config.ProbeResult{Tools: tools, ProbedAt: time.Now().UTC()}
+	e.providers.probes[providerID][model] = config.ProbeResult{Tools: tools}
 	snapshot := e.providers.probes
 	e.mu.Unlock()
 	if err := config.SaveProbes(e.dataDir, snapshot); err != nil {
@@ -585,9 +585,7 @@ func (e *Engine) updateModel(providerID, model string, change func(*config.Model
 		return fmt.Errorf("no provider %q", providerID)
 	}
 	models := map[string]config.ModelSettings{}
-	for k, v := range cfgs[i].Models {
-		models[k] = v
-	}
+	maps.Copy(models, cfgs[i].Models)
 	s := models[model]
 	change(&s)
 	if s.IsZero() {

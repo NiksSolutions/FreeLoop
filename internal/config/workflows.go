@@ -1,23 +1,18 @@
 package config
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 
 	"github.com/FinanceNik/Freeloop/internal/permission"
 )
@@ -349,9 +344,7 @@ func (w Workflow) Fingerprint() string {
 // ParseWorkflow reads a workflow file's contents.
 func ParseWorkflow(id string, b []byte) (Workflow, error) {
 	var w Workflow
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&w); err != nil && !errors.Is(err, io.EOF) {
+	if err := strictDecode(b, &w); err != nil {
 		return Workflow{}, err
 	}
 	w.ID = id
@@ -362,31 +355,21 @@ func ParseWorkflow(id string, b []byte) (Workflow, error) {
 // sorted by ID. Files with problems are skipped and reported.
 func LoadWorkflows(dir string) ([]Workflow, []Issue) {
 	out := BuiltinWorkflows()
-	var issues []Issue
 	wdir := filepath.Join(dir, WorkflowsDir)
-	entries, err := os.ReadDir(wdir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		issues = append(issues, Issue{File: wdir, Message: err.Error()})
-	}
-	for _, de := range entries {
-		id, ok := strings.CutSuffix(de.Name(), ".yaml")
-		if !ok || de.IsDir() || strings.HasPrefix(de.Name(), ".") {
-			continue
-		}
-		p := filepath.Join(wdir, de.Name())
-		b, err := os.ReadFile(p)
-		if err != nil {
-			issues = append(issues, Issue{File: p, Message: err.Error()})
-			continue
+	issues, err := eachYAML(wdir, func(id string, b []byte) *Issue {
+		if strings.HasPrefix(id, ".") {
+			return nil
 		}
 		w, err := ParseWorkflow(id, b)
 		if err != nil {
-			issues = append(issues, Issue{File: p, Message: err.Error()})
-			continue
+			return &Issue{Message: err.Error()}
 		}
-		w.Source = filepath.Join(WorkflowsDir, de.Name())
-		out = slices.DeleteFunc(out, func(x Workflow) bool { return x.ID == id })
-		out = append(out, w)
+		w.Source = filepath.Join(WorkflowsDir, id+".yaml")
+		out = append(slices.DeleteFunc(out, func(x Workflow) bool { return x.ID == id }), w)
+		return nil
+	})
+	if err != nil {
+		issues = []Issue{{File: wdir, Message: err.Error()}}
 	}
 	slices.SortFunc(out, func(a, b Workflow) int { return strings.Compare(a.ID, b.ID) })
 	return out, issues

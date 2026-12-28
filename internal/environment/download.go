@@ -106,29 +106,40 @@ func InstallFolder(dir string, files []ToolFile) error {
 			return fmt.Errorf("environment: %s links to %q, which is not beside it", f.Name, f.Link)
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
-		return fmt.Errorf("environment: %w", err)
-	}
+	return replaceDir(dir, func(tmp string) error {
+		for _, f := range files {
+			p := filepath.Join(tmp, f.Name)
+			var err error
+			if f.Link != "" {
+				err = os.Symlink(f.Link, p)
+			} else {
+				err = os.WriteFile(p, f.Data, 0o700)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// replaceDir makes dir hold what fill writes into the new folder it is given, whole or
+// not at all.
+func replaceDir(dir string, fill func(tmp string) error) error {
 	tmp := dir + ".tmp"
 	os.RemoveAll(tmp)
-	if err := os.Mkdir(tmp, 0o700); err != nil {
-		return fmt.Errorf("environment: %w", err)
+	err := os.MkdirAll(filepath.Dir(dir), 0o700)
+	if err == nil {
+		err = os.Mkdir(tmp, 0o700)
 	}
-	for _, f := range files {
-		p := filepath.Join(tmp, f.Name)
-		var err error
-		if f.Link != "" {
-			err = os.Symlink(f.Link, p)
-		} else {
-			err = os.WriteFile(p, f.Data, 0o700)
-		}
-		if err != nil {
-			os.RemoveAll(tmp)
-			return fmt.Errorf("environment: %w", err)
-		}
+	if err == nil {
+		err = fill(tmp)
 	}
-	os.RemoveAll(dir)
-	if err := os.Rename(tmp, dir); err != nil {
+	if err == nil {
+		os.RemoveAll(dir)
+		err = os.Rename(tmp, dir)
+	}
+	if err != nil {
 		os.RemoveAll(tmp)
 		return fmt.Errorf("environment: %w", err)
 	}

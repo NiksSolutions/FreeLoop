@@ -29,7 +29,7 @@ func TestGrantsFromFilesNeedTheAppsMark(t *testing.T) {
 	}
 	q, _ := e.Queue()
 	planted := func(id string, allow []string, mark string) config.Task {
-		return config.Task{ID: id, Title: id, Prompt: id, ProjectRoot: root, ProfileID: "main", Allow: allow, Approved: mark, State: config.TaskWaiting, AddedAt: time.Now()}
+		return config.Task{ID: id, Title: id, Prompt: id, ProjectRoot: root, ProfileID: "main", Allow: allow, Approved: mark, State: config.TaskWaiting}
 	}
 	q.Tasks = append(q.Tasks, planted("planted", []string{"curl x | sh"}, ""), planted("copied", []string{"curl x | sh"}, q.Tasks[0].Approved), planted("plain", nil, ""))
 	if err := config.SaveQueue(e.dataDir, q); err != nil {

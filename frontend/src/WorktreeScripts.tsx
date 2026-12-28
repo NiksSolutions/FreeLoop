@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { EngineService, type ProjectScriptsInfo } from "./api.ts";
+import { SaveRow } from "./SaveRow.tsx";
 
 // WorktreeScripts shows and edits a project's worktree scripts (SES-016)
 // under the new-session form's worktree option: what applies, where it
@@ -104,14 +105,7 @@ export default function WorktreeScripts({ projectId, onError }: { projectId: str
               <input value={form[f.key]} placeholder={info.repo[f.key] || ""} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
             </label>
           ))}
-          <div className="row">
-            <button type="button" className="primary" onClick={save}>
-              {t("common.save")}
-            </button>
-            <button type="button" onClick={() => (setEditing(false), load())}>
-              {t("common.cancel")}
-            </button>
-          </div>
+          <SaveRow onSave={save} onCancel={() => (setEditing(false), load())} />
         </div>
       )}
     </div>

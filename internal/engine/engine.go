@@ -120,9 +120,8 @@ type Engine struct {
 	stuck stuckWatch
 	// helpers follows the sessions that sessions started to work for them (HRN-023).
 	helpers helperWatch
-	// queueMu guards queue.json (SES-025); onQueue tells the interface it changed.
+	// queueMu guards queue.json (SES-025).
 	queueMu sync.Mutex
-	onQueue func()
 	// queueRun lets one pass of the queue run at a time, so a task saved as starting
 	// is not being started by another. queueSave saves the queue when set (a test's
 	// way to make a save fail; under queueMu), and taskStarting is called before a
@@ -266,11 +265,11 @@ type Engine struct {
 	// by server (callbackPort); portsMu guards them.
 	portsMu       sync.Mutex
 	callbackPorts map[string]int
-	// updates runs one background update check at a time; updateErr is
+	// checkingUpdate lets one background update check run at a time; updateErr is
 	// the last one's failure; releaseAPI replaces GitHub in tests.
-	updates    onceReset
-	updateErr  string
-	releaseAPI string
+	checkingUpdate atomic.Bool
+	updateErr      string
+	releaseAPI     string
 	// pricesMu lets one update of the list prices run at a time (PRV-018); priceList
 	// replaces the public list in tests.
 	pricesMu  sync.Mutex
@@ -898,10 +897,8 @@ func (e *Engine) remember(secret string) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	for _, k := range e.known {
-		if k == secret {
-			return
-		}
+	if slices.Contains(e.known, secret) {
+		return
 	}
 	e.known = append(e.known, secret)
 	e.knownForms = append(e.knownForms, encodedForms(secret)...)
@@ -1240,7 +1237,7 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 	}
 	// The profile's slash commands, as an ACP agent advertises its own
 	// (GUI-004).
-	if _, cmds := commandsOf(prof); len(cmds.AvailableCommands) > 0 {
+	if cmds := commandsOf(prof); len(cmds.AvailableCommands) > 0 {
 		data, _ = json.Marshal(cmds)
 		if ev, err = e.store.Append(ctx, ses.ID, event.AvailableCommandsUpdate, data); err != nil {
 			return session.Session{}, err

@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { EngineService, type Config, type OptimizerCheck, type OptimizerStatus } from "./api.ts";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
+import { Options } from "./Options.tsx";
 
 // The Settings page for token optimizers (HRN-019): which are installed, and
 // what new sessions use. Listing them runs nothing, since another program can
@@ -79,11 +80,7 @@ export default function Optimizers({ config, version, onSaved, onError }: Props)
           {t("optimizers.forNew")}
           <select value={chosen} onChange={(e) => setDefault(e.target.value)}>
             <option value="">{t("optimizers.off")}</option>
-            {(list ?? []).map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.needsApproval ? t("optimizers.option.notApproved", { name: o.name }) : o.path ? o.name : t("optimizers.option.notInstalled", { name: o.name })}
-              </option>
-            ))}
+            <Options of={list ?? []} label={(o) => o.needsApproval ? t("optimizers.option.notApproved", { name: o.name }) : o.path ? o.name : t("optimizers.option.notInstalled", { name: o.name })} />
             {chosen && list && !list.some((o) => o.id === chosen) && <option value={chosen}>{t("optimizers.option.unknown", { name: chosen })}</option>}
           </select>
           <span className="muted">{t("optimizers.profileNote")}</span>

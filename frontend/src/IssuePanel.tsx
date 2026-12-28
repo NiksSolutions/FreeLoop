@@ -39,9 +39,9 @@ export default function IssuePanel({
   onClose: () => void;
   onOpen: (sessionId: string) => void;
   onChanged: () => void;
-  onWorkOn?: (issue: IssueDetail) => void;
+  onWorkOn: (issue: IssueDetail) => void;
   // Deletes the issue once the user says yes, and says whether it did.
-  onRemove?: (issue: IssueDetail) => Promise<boolean>;
+  onRemove: (issue: IssueDetail) => Promise<boolean>;
   onError: (err: unknown) => void;
 }) {
   const [detail, setDetail] = useState<IssueDetail | null>(null);
@@ -140,7 +140,7 @@ export default function IssuePanel({
           ) : (
             <>
               <div className="row issue-panel-actions" role="group" aria-label={t("board.detail.actions")}>
-                {!done && onWorkOn && (
+                {!done && (
                   <button className="primary" disabled={locked} title={t("board.detail.workOnTitle")} onClick={() => onWorkOn(detail)}>
                     {t("board.detail.workOn")}
                   </button>
@@ -151,7 +151,7 @@ export default function IssuePanel({
                 <button disabled={locked} onClick={() => setEditing(detail)}>
                   {t("board.detail.edit")}
                 </button>
-                {!done && onRemove && (
+                {!done && (
                   <button disabled={locked} onClick={() => onRemove(detail).then((gone) => gone && onClose())}>
                     {t("board.remove")}
                   </button>

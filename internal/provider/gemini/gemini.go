@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"iter"
 	"net/http"
 	"slices"
@@ -36,8 +35,6 @@ type Options struct {
 	BaseURL string
 	APIKey  string
 	Headers map[string]string
-	// HTTPClient is for tests.
-	HTTPClient *http.Client
 }
 
 // Provider talks to one Gemini endpoint.
@@ -64,18 +61,14 @@ func New(opts Options) *Provider {
 	cc := &genai.ClientConfig{
 		APIKey:      opts.APIKey,
 		Backend:     genai.BackendGeminiAPI,
-		HTTPClient:  opts.HTTPClient,
+		HTTPClient:  provider.KeyClient(),
 		HTTPOptions: genai.HTTPOptions{BaseURL: opts.BaseURL, Headers: hdr},
-	}
-	if cc.HTTPClient == nil {
-		cc.HTTPClient = provider.KeyClient()
 	}
 	p.client, p.err = genai.NewClient(context.Background(), cc)
 	return p
 }
 
-func (p *Provider) ID() string          { return p.id }
-func (p *Provider) Type() provider.Type { return Type }
+func (p *Provider) ID() string { return p.id }
 
 func (p *Provider) ListModels(ctx context.Context) ([]provider.ModelInfo, error) {
 	if p.err != nil {
@@ -263,26 +256,7 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 		return nil, p.err
 	}
 	seq := p.client.Models.GenerateContentStream(ctx, req.Model, toContents(req.Messages), p.config(req))
-	ch := make(chan provider.Event, 64)
-	go func() {
-		defer close(ch)
-		defer provider.RecoverStream(ch)
-		send := func(ev provider.Event) bool {
-			select {
-			case ch <- ev:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
-		done, err := p.run(seq, send)
-		if err != nil {
-			send(provider.Event{Type: provider.EventError, Err: err})
-			return
-		}
-		send(done)
-	}()
-	return ch, nil
+	return provider.Events(ctx, func(send func(provider.Event) bool) (provider.Event, error) { return p.run(seq, send) }), nil
 }
 
 // run streams the chunks of seq as deltas and returns the whole message.
@@ -348,10 +322,6 @@ func (p *Provider) run(seq iter.Seq2[*genai.GenerateContentResponse, error], sen
 				if fc.Args == nil {
 					args = []byte("{}")
 				}
-				if !send(provider.Event{Type: provider.EventToolCallStart, ToolCallID: id, ToolName: fc.Name}) ||
-					!send(provider.Event{Type: provider.EventToolArgsDelta, Text: string(args)}) {
-					return provider.Event{}, errors.New("cancelled")
-				}
 				tp := provider.Part{Type: provider.PartToolUse, ToolCallID: id, ToolName: fc.Name, Input: args}
 				if len(part.ThoughtSignature) > 0 {
 					tp.Opaque, tp.Provider = opaque(part.ThoughtSignature), Type
@@ -394,16 +364,12 @@ func describe(err error) error {
 	}
 	msg := apiErr.Message
 	switch {
-	case apiErr.Code == http.StatusBadRequest && strings.Contains(apiErr.Message, "API key"):
+	case apiErr.Code == http.StatusBadRequest && strings.Contains(msg, "API key"):
 		msg = "Google rejected the API key (400)"
-	case apiErr.Code == http.StatusUnauthorized || apiErr.Code == http.StatusForbidden:
-		msg = fmt.Sprintf("Google refused access (%d): %s", apiErr.Code, apiErr.Message)
-	case apiErr.Code == http.StatusNotFound:
-		msg = "not found (404); check the base URL and model ID"
-	case apiErr.Code == http.StatusTooManyRequests:
-		msg = "rate limited by Google (429)"
-	case apiErr.Code >= 500:
-		msg = fmt.Sprintf("Google server error (%d)", apiErr.Code)
+	case apiErr.Code == http.StatusUnauthorized:
+		msg = "Google refused access (401): " + msg
+	default:
+		return provider.Refused("Google", apiErr.Code, msg, nil)
 	}
 	return &provider.HTTPError{Status: apiErr.Code, Message: msg}
 }

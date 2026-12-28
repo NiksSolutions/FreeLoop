@@ -33,9 +33,7 @@ func (e *Engine) ListProjects(ctx context.Context) ([]ProjectInfo, error) {
 
 // localEnv opens a local environment at root for the app's own reads.
 func (e *Engine) localEnv(root string, vars map[string]string) (*environment.Local, error) {
-	return environment.NewLocal(environment.LocalOptions{
-		ID: "local", Root: root, Env: vars, Guard: e.broker.Policy().Guard(root),
-	})
+	return environment.NewLocal(environment.LocalOptions{Root: root, Env: vars, Guard: e.broker.Policy().Guard(root)})
 }
 
 // AddProject returns the project at root, creating it on first use with

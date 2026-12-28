@@ -102,7 +102,7 @@ func goroutineSnapshot() (string, int) {
 	}
 	total := 0
 	var lines []string
-	for _, block := range strings.Split(raw.String(), "\n\n") {
+	for block := range strings.SplitSeq(raw.String(), "\n\n") {
 		block = strings.TrimSpace(block)
 		if head, rest, ok := strings.Cut(block, "\n"); ok && strings.HasPrefix(head, "goroutine profile: total ") {
 			total, _ = strconv.Atoi(strings.TrimPrefix(head, "goroutine profile: total "))
@@ -115,10 +115,10 @@ func goroutineSnapshot() (string, int) {
 		head, calls, _ := strings.Cut(block, "\n")
 		count, _, _ := strings.Cut(head, " @ ")
 		lines = append(lines, count+" ×")
-		for _, call := range strings.Split(calls, "\n") {
+		for call := range strings.SplitSeq(calls, "\n") {
 			// By tabs, since a folder's name can hold spaces.
 			var fields []string
-			for _, f := range strings.Split(strings.TrimPrefix(call, "#"), "\t") {
+			for f := range strings.SplitSeq(strings.TrimPrefix(call, "#"), "\t") {
 				if f = strings.TrimSpace(f); f != "" {
 					fields = append(fields, f)
 				}

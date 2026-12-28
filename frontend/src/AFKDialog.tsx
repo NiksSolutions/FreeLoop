@@ -9,6 +9,7 @@ import ModelSelect from "./ModelSelect.tsx";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { useModalFocus } from "./useModalFocus.ts";
+import { Options } from "./Options.tsx";
 
 // Starting an AFK run (WFL-005): what it would do first, where, on which profiles,
 // and the commands it will want, which the user can allow for the run's sessions up
@@ -19,7 +20,6 @@ interface Props {
   root: string;
   workflowId?: string;
   profiles: Profile[];
-  startedBy: string;
   // The session it is started from, whose cost so far is the run's planning (WFL-015).
   fromSession?: string;
   onClose: () => void;
@@ -27,7 +27,7 @@ interface Props {
   onError: (err: unknown) => void;
 }
 
-export default function AFKDialog({ root, workflowId, profiles, startedBy, fromSession, onClose, onStarted, onError }: Props) {
+export default function AFKDialog({ root, workflowId, profiles, fromSession, onClose, onStarted, onError }: Props) {
   const [plan, setPlan] = useState<AFKPlan | null>(null);
   const [allow, setAllow] = useState<string[]>([]);
   const [profileId, setProfileId] = useState("");
@@ -92,7 +92,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
     if (!plan || !several) return;
     setBusy(true);
     // With every issue ticked the run is told none, so it is not said to be of a choice.
-    EngineService.StartAFK({ issues: ticked.length === issues.length ? [] : issues.filter((i) => ticked.includes(i.id)).map((i) => i.id), atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow: allow.filter((c) => offered.some((o) => o.command === c)), extra, check, startedBy, fromSession: fromSession ?? "" })
+    EngineService.StartAFK({ issues: ticked.length === issues.length ? [] : issues.filter((i) => ticked.includes(i.id)).map((i) => i.id), atOnce: several, projectRoot: plan.projectRoot, workflowId: plan.workflowId, profileId, reviewProfileId: reviewId, model, reviewModel, effort, reviewEffort, allow: allow.filter((c) => offered.some((o) => o.command === c)), extra, check, fromSession: fromSession ?? "" })
       .then(onStarted)
       .catch(onError)
       .finally(() => setBusy(false));
@@ -183,11 +183,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
                     setModel(setIssues);
                   }}
                 >
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  <Options of={profiles} />
                 </select>
               </label>
               <ModelPicker
@@ -215,11 +211,7 @@ export default function AFKDialog({ root, workflowId, profiles, startedBy, fromS
                       setReviewModel(setReviews);
                     }}
                   >
-                    {profiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
+                    <Options of={profiles} />
                   </select>
                   <span className="muted">{t("afk.dialog.reviewHint")}</span>
                 </label>

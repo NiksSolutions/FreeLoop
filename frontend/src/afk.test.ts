@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atOnceOf, checkRounds, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, issueStep, planProblem, runCostLine, runLine, stepLabel, stepWaits, waitingStep } from "./afk.ts";
+import { atOnceOf, checkRounds, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, planProblem, runCostLine, runLine, stepLabel, stepWaits, waitingStep } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a run offers to allow what would ask, never what is denied", () => {
@@ -32,8 +32,6 @@ test("a run says why its issue has not started", () => {
   const run = { state: "running", steps: [{ issue: "001-store", title: "Store", state: "working", waiting }] };
   assert.equal(runLine(run), `AFK run going on: 0 of 1 issue done · 001-store waiting to start: ${waiting}`);
   assert.equal(waitingStep(run)?.issue, "001-store");
-  assert.equal(issueStep(run, "001-store")?.state, "working");
-  assert.equal(issueStep(run, "002-search"), undefined);
   // A session that began and stopped at a limit waits to go on, as a review or a merge does.
   for (const step of [{ state: "working", sessionId: "ses_1" }, { state: "reviewing", sessionId: "ses_1", reviewId: "ses_2" }, { state: "merging", mergeId: "ses_3" }]) {
     const going = { ...run, steps: [{ ...run.steps[0], ...step }] };

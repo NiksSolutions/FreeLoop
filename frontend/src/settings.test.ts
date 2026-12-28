@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setLanguage, t } from "./i18n.ts";
-import { MAX_FONT_SIZE, MIN_FONT_SIZE, SETTINGS_GROUPS, pageTitle, inSettings, isGeneral, settingsStart, isSettingsShortcut, textSizeAfter, autoSaved, settingsKey } from "./settings.ts";
+import { MAX_FONT_SIZE, MIN_FONT_SIZE, SETTINGS_GROUPS, pageTitle, inSettings, isGeneral, settingsStart, isSettingsShortcut, textSizeAfter, autoSaved } from "./settings.ts";
 import { setPlatform } from "./platform.ts";
 
 setPlatform("MacIntel");
@@ -55,12 +55,6 @@ test("the General page saves by itself, but not hooks, prices, budgets, subscrip
   assert.deepEqual(next.budgets, [10]);
   assert.deepEqual(next.subscriptions, [200]);
   assert.deepEqual(next.web, { searchURL: "a" });
-});
-
-test("approvals are not an edit of the settings", () => {
-  const a = { permissions: { allowBypass: true }, commandApprovals: ["x"] };
-  assert.equal(settingsKey(a), settingsKey({ ...a, commandApprovals: ["x", "y"] }));
-  assert.notEqual(settingsKey(a), settingsKey({ ...a, permissions: { allowBypass: false } }));
 });
 
 test("the settings open on the page last shown, or Appearance", () => {

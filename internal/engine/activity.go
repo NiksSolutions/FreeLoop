@@ -58,16 +58,10 @@ type activityKey struct {
 	kind, name string
 }
 
-// foldActivity counts one transcript. Events up to copiedSeq were counted in the
-// session a fork came from (SES-009).
-func foldActivity(events []event.Event, copiedSeq int64) []store.ActivityCount {
-	return foldActivityFrom(events, copiedSeq, 0)
-}
-
-// foldActivityFrom is foldActivity for events that start before what is new: events up
-// to countedSeq were counted already, and are read only for what they say about a turn
-// or a tool call that goes on after them.
-func foldActivityFrom(events []event.Event, copiedSeq, countedSeq int64) []store.ActivityCount {
+// foldActivity counts one transcript. Events up to copiedSeq were counted in the session
+// a fork came from (SES-009). Those up to countedSeq were counted already, and are read
+// only for what they say about a turn or a tool call that goes on after them.
+func foldActivity(events []event.Event, copiedSeq, countedSeq int64) []store.ActivityCount {
 	counts := map[activityKey]*store.ActivityCount{}
 	var cur int64
 	bump := func(at time.Time, kind, name string, count, failures, millis int64) {
@@ -318,20 +312,16 @@ func (e *Engine) foldActivityOf(ctx context.Context, st store.StaleSession) erro
 			return false
 		})
 	}
+	counted := st.ActivitySeq
 	if from == 0 {
-		evs, err := e.store.Events(ctx, st.ID, 0)
-		if err != nil {
-			return err
-		}
-		evs = upTo(evs, st.LastSeq)
-		return e.store.ReplaceActivity(ctx, st.ID, st.LastSeq, foldActivity(evs, st.CopiedSeq))
+		counted = 0
 	}
 	evs, err := e.store.Events(ctx, st.ID, from)
 	if err != nil {
 		return err
 	}
 	evs = upTo(evs, st.LastSeq)
-	return e.store.AddActivity(ctx, st.ID, st.LastSeq, foldActivityFrom(evs, st.CopiedSeq, st.ActivitySeq))
+	return e.store.SaveActivity(ctx, st.ID, st.LastSeq, foldActivity(evs, st.CopiedSeq, counted), from == 0)
 }
 
 // upTo is the events with seq up to last. What follows is chunks the row does not

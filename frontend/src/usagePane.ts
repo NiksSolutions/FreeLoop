@@ -10,7 +10,6 @@ export const PANE_VIEWS = [
   { id: "models", label: "usagePane.view.models" },
   { id: "efficiency", label: "usagePane.view.efficiency" },
 ] as const satisfies readonly { id: string; label: PlainKey }[];
-export type PaneView = (typeof PANE_VIEWS)[number]["id"];
 
 export const PANE_RANGES = [7, 30] as const;
 // The efficiency view's days: the usage page's default range, so the two agree.

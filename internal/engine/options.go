@@ -111,9 +111,7 @@ func (e *Engine) SessionOptions(ctx context.Context, sid string) (SessionOptions
 	if ses.HarnessID == builtin.ID {
 		return SessionOptionsReport{Options: e.builtinOptions(ctx, ses)}, nil
 	}
-	e.mu.Lock()
-	r := e.runtimes[sid]
-	e.mu.Unlock()
+	r := e.live(sid)
 	if r != nil {
 		return e.agentOptions(ses, r), nil
 	}
@@ -197,9 +195,7 @@ func (e *Engine) setEffort(ctx context.Context, ses session.Session, effort stri
 	if prof, err := e.profileFor(e.sessionProject(ctx, ses), ses.ProfileID); err == nil && sessionEffort(ses, prof) == effort {
 		return nil
 	}
-	e.mu.Lock()
-	r := e.runtimes[ses.ID]
-	e.mu.Unlock()
+	r := e.live(ses.ID)
 	if r != nil {
 		if s, ok := r.hs.(harness.EffortSetter); ok {
 			s.SetEffort(effort)

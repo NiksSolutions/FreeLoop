@@ -15,8 +15,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,7 +41,7 @@ type Options struct {
 	// and while the session's lock is held, so calls for one session arrive in
 	// seq order. It must not block.
 	OnAppend func(event.Event)
-	// SyncInterval is how often dirty transcripts are fsynced. Default 200 ms.
+	// SyncInterval is how long an appended event waits for the fsync at most. Default 200 ms.
 	SyncInterval time.Duration
 	// Now is the clock; tests replace it. Default time.Now.
 	Now func() time.Time
@@ -77,6 +79,9 @@ type Store struct {
 	// observer is set by a test: see ObserveReads.
 	observer atomic.Pointer[func(string, int64, int)]
 
+	// unsynced holds a value while an appended event may wait for its fsync.
+	unsynced chan struct{}
+
 	stop    chan struct{}
 	done    chan struct{}
 	cancel  context.CancelFunc // stops the background indexing
@@ -107,6 +112,7 @@ func Open(opts Options) (*Store, error) {
 		redact:   opts.Redact,
 		files:    map[string]*transcript{},
 		indexing: map[string]chan struct{}{},
+		unsynced: make(chan struct{}, 1),
 		stop:     make(chan struct{}),
 		done:     make(chan struct{}),
 	}
@@ -131,13 +137,11 @@ func Open(opts Options) (*Store, error) {
 	}
 	go s.syncLoop(interval)
 	s.cancel = cancel
-	s.indexed.Add(1)
-	go func() {
-		defer s.indexed.Done()
-		s.backfillMeta(ctx)
+	s.indexed.Go(func() {
 		s.backupDB(ctx)
 		s.IndexAll(ctx)
-	}()
+		s.checkSearch(ctx)
+	})
 	return s, nil
 }
 
@@ -261,15 +265,7 @@ func (s *Store) CreateSession(ctx context.Context, tmpl session.Session) (sessio
 // as a folder name.
 func newIDShaped(id string) bool {
 	rest, ok := strings.CutPrefix(id, "ses_")
-	if !ok || len(rest) != 26 {
-		return false
-	}
-	for _, c := range rest {
-		if !strings.ContainsRune("0123456789abcdefghjkmnpqrstvwxyz", c) {
-			return false
-		}
-	}
-	return true
+	return ok && len(rest) == 26 && strings.Trim(rest, "0123456789abcdefghjkmnpqrstvwxyz") == ""
 }
 
 // ListSessions returns all sessions, most recently updated first.
@@ -300,6 +296,16 @@ func (s *Store) GetSession(ctx context.Context, id string) (session.Session, err
 		return session.Session{}, ErrNotFound
 	}
 	return ses, err
+}
+
+// exists returns ErrNotFound for an unknown session, without reading its whole row.
+func (s *Store) exists(ctx context.Context, sid string) error {
+	var one int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE id = ?`, sid).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // Append assigns the next seq to an event, writes it to the session's
@@ -352,19 +358,9 @@ func (s *Store) appendAt(ctx context.Context, sid string, typ event.Type, data j
 	if s.redact != nil {
 		data = s.redact(data)
 	}
-	t, err := s.transcript(ctx, sid)
+	t, err := s.lockTranscript(ctx, sid)
 	if err != nil {
 		return event.Event{}, err
-	}
-
-	t.mu.Lock()
-	for t.closed {
-		// Released between the lookup and the lock.
-		t.mu.Unlock()
-		if t, err = s.transcript(ctx, sid); err != nil {
-			return event.Event{}, err
-		}
-		t.mu.Lock()
 	}
 	defer t.mu.Unlock()
 	if ts.IsZero() {
@@ -378,9 +374,16 @@ func (s *Store) appendAt(ctx context.Context, sid string, typ event.Type, data j
 			panic("store: an event does not match schemas/events.json (EXT-002): " + err.Error())
 		}
 	}
+	// Before the event is in the file, so that only what the index misses is read back.
+	if !t.search.loaded {
+		if err := s.catchUp(context.WithoutCancel(ctx), &t.search, t, sid); err != nil {
+			log.Printf("store: search index %s: %v", sid, err)
+		}
+	}
 	if err := t.write(ev); err != nil {
 		return event.Event{}, err
 	}
+	s.syncSoon()
 	// Streaming chunks skip the index: last_seq is repaired from the
 	// transcript on open, and the UI follows chunks live.
 	if !chunk(typ) {
@@ -530,7 +533,7 @@ func (s *Store) Events(ctx context.Context, sid string, afterSeq int64) ([]event
 // limit of 0 or less means all of them. It starts reading near afterSeq and does not
 // hold up the session's appends.
 func (s *Store) EventsLimit(ctx context.Context, sid string, afterSeq int64, limit int) ([]event.Event, error) {
-	if _, err := s.GetSession(ctx, sid); err != nil {
+	if err := s.exists(ctx, sid); err != nil {
 		return nil, err
 	}
 	s.noteRead(sid, afterSeq, limit)
@@ -543,7 +546,7 @@ func (s *Store) EventsLimit(ctx context.Context, sid string, afterSeq int64, lim
 
 // TailEvents returns a session's last n events, in order.
 func (s *Store) TailEvents(ctx context.Context, sid string, n int) ([]event.Event, error) {
-	if _, err := s.GetSession(ctx, sid); err != nil {
+	if err := s.exists(ctx, sid); err != nil {
 		return nil, err
 	}
 	t, err := s.transcript(ctx, sid)
@@ -595,6 +598,22 @@ func (s *Store) transcript(ctx context.Context, sid string) (*transcript, error)
 	return t, nil
 }
 
+// lockTranscript is transcript with its lock held.
+func (s *Store) lockTranscript(ctx context.Context, sid string) (*transcript, error) {
+	for {
+		t, err := s.transcript(ctx, sid)
+		if err != nil {
+			return nil, err
+		}
+		t.mu.Lock()
+		if !t.closed {
+			return t, nil
+		}
+		// Released between the lookup and the lock.
+		t.mu.Unlock()
+	}
+}
+
 func (s *Store) openFile(ctx context.Context, sid string) (*transcript, error) {
 	ses, err := s.GetSession(ctx, sid)
 	if err != nil {
@@ -642,23 +661,35 @@ func (s *Store) sessionDir(sid string) string {
 	return filepath.Join(s.dir, "sessions", sid)
 }
 
+// syncSoon has the sync loop fsync what was appended.
+func (s *Store) syncSoon() {
+	select {
+	case s.unsynced <- struct{}{}:
+	default:
+	}
+}
+
+// syncLoop fsyncs appended events in one go an interval after the first of them, and
+// sleeps while there are none, so an idle app does not wake for it. Close syncs the rest.
 func (s *Store) syncLoop(interval time.Duration) {
 	defer close(s.done)
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
 	for {
 		select {
 		case <-s.stop:
 			return
-		case <-tick.C:
-			s.mu.Lock()
-			open := make([]*transcript, 0, len(s.files))
-			for _, t := range s.files {
-				open = append(open, t)
-			}
-			s.mu.Unlock()
-			for _, t := range open {
-				t.syncIfDirty()
+		case <-s.unsynced:
+		}
+		select {
+		case <-s.stop:
+			return
+		case <-time.After(interval):
+		}
+		s.mu.Lock()
+		open := slices.Collect(maps.Values(s.files))
+		s.mu.Unlock()
+		for _, t := range open {
+			if !t.syncIfDirty() {
+				s.syncSoon()
 			}
 		}
 	}
@@ -920,7 +951,7 @@ func migrate(db *sql.DB) error {
 // DeleteSession removes a session's transcript folder and its database row
 // (SES-005).
 func (s *Store) DeleteSession(ctx context.Context, sid string) error {
-	if _, err := s.GetSession(ctx, sid); err != nil {
+	if err := s.exists(ctx, sid); err != nil {
 		return err
 	}
 	s.mu.Lock()

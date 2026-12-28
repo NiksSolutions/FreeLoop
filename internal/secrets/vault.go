@@ -54,23 +54,23 @@ type vaultFile struct {
 
 func (v *Vault) ref() Ref { return Ref{Service: v.service, Account: VaultAccount} }
 
-// read returns what is in the vault item; found is false when there is no such item.
-func (v *Vault) read() (values map[string][]byte, found bool, err error) {
+// read returns what is in the vault item: nothing when there is no such item.
+func (v *Vault) read() (map[string][]byte, error) {
 	raw, err := v.base.Get(v.ref())
 	if errors.Is(err, ErrNotFound) {
-		return map[string][]byte{}, false, nil
+		return map[string][]byte{}, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("secrets: read the vault: %w", err)
+		return nil, fmt.Errorf("secrets: read the vault: %w", err)
 	}
 	var f vaultFile
 	if err := json.Unmarshal([]byte(raw), &f); err != nil {
-		return nil, true, fmt.Errorf("secrets: the vault %s cannot be read, and is left as it is: %w", v.ref(), err)
+		return nil, fmt.Errorf("secrets: the vault %s cannot be read, and is left as it is: %w", v.ref(), err)
 	}
 	if f.Secrets == nil {
 		f.Secrets = map[string][]byte{}
 	}
-	return f.Secrets, true, nil
+	return f.Secrets, nil
 }
 
 func (v *Vault) write(values map[string][]byte) error {
@@ -86,7 +86,7 @@ func (v *Vault) load() error {
 	if v.loaded {
 		return nil
 	}
-	values, _, err := v.read()
+	values, err := v.read()
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (v *Vault) moveIn(accounts []string, values map[string][]byte, failed map[s
 			return fmt.Errorf("secrets: write the vault: %w", err)
 		}
 		// Back from the store, not from memory, before anything is removed.
-		back, _, err := v.read()
+		back, err := v.read()
 		if err != nil {
 			return err
 		}
@@ -173,7 +173,7 @@ func (v *Vault) change(edit func(map[string][]byte) error) error {
 	if err := v.load(); err != nil {
 		return err
 	}
-	values, _, err := v.read()
+	values, err := v.read()
 	if err != nil {
 		return err
 	}

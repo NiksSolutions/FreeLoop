@@ -5,6 +5,7 @@ import { useState, type RefObject } from "react";
 import { describeFilter, isEmpty, LAST_USED_CHOICES, NO_FILTER, sameFilter, saveFilter, type SavedFilter, type SessionFilter } from "./filters.ts";
 import { FilterIcon } from "./icons.tsx";
 import { t, type PlainKey } from "./i18n.ts";
+import { Options } from "./Options.tsx";
 
 export type GroupBy = "project" | "date";
 
@@ -138,11 +139,7 @@ export default function SidebarFilters({
           {agents.length > 1 && (
             <select value={agentFilter} onChange={(e) => setAgentFilter(e.target.value)} aria-label={t("sidebar.filter.agent")}>
               <option value="">{t("sidebar.filter.anyAgent")}</option>
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              <Options of={agents} />
             </select>
           )}
           <select value={lastUsedFilter} onChange={(e) => setLastUsedFilter(e.target.value)} aria-label={t("sidebar.filter.lastUsed")}>
