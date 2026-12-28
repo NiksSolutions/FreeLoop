@@ -1,6 +1,6 @@
 ---
 title: "External agents: a command that never started reads as a success, and Stop can hang"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -18,3 +18,6 @@ From the review of 2026-12-23, at 5d890ad (HRN-005), the first three reproduced 
 - Stop ends the turn within `cancelWait` of an agent that reads nothing.
 - The request for a file write shows the change, on the desktop and on the phone; a diff in the first `tool_call` shows.
 - Tests for each, with the reference agent where it can.
+
+## Done
+All five. Also fixed, being the same: an edit an agent shows only with its request, as Gemini CLI does, asked with a path alone in the attention view and in the phone's list.

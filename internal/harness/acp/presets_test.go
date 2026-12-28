@@ -312,6 +312,17 @@ func TestPresetScenarios(t *testing.T) {
 			}) {
 				t.Errorf("allowed: the agent acted without asking: %+v", asked)
 			}
+			// An edit is asked about with what it writes, in the request itself: the phone's
+			// list and the attention view have nothing else (issue 146).
+			for _, r := range asked {
+				if r.Kind != permission.KindEdit {
+					continue
+				}
+				t.Logf("an edit's request: %.300s", r.Input)
+				if !strings.Contains(string(r.Input), `made\n`) {
+					t.Errorf("allowed: the request for an edit does not say what it writes: %.300s", r.Input)
+				}
+			}
 			for _, hidden := range h.Preset.HideText {
 				if strings.Contains(says, hidden) {
 					t.Errorf("the conversation shows %q", hidden)

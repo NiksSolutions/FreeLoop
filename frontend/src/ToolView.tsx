@@ -203,7 +203,8 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
               </details>
             </>
           ) : (
-            <pre className="tool-input">{JSON.stringify(item.input, null, 2)}</pre>
+            // An agent need not say what a call was given; then there is no box for it.
+            item.input != null && <pre className="tool-input">{JSON.stringify(item.input, null, 2)}</pre>
           )}
           {item.content
             // An external agent sends the plan again as text: once is enough.

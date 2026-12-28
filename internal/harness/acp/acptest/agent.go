@@ -6,7 +6,9 @@
 // sends just that request, with the numbers as given, and says the answer.
 // "WATCH <command>" starts a terminal, says the first output it reads while
 // the command runs, and waits for the command to end; "BG <command>" starts
-// a terminal and ends the turn, leaving the command running. A line "FAIL <error>"
+// a terminal and ends the turn, leaving the command running. "EXEC <words>", a JSON list,
+// runs a program itself and "KILL <command>" ends a command once it has printed something;
+// both say how the client says it ended, asked both ways, and its output. A line "FAIL <error>"
 // anywhere in the prompt says the message of that JSON-RPC error and fails with it, as
 // Claude Code does at a limit of its account.
 package acptest
@@ -64,6 +66,10 @@ const ModelVar = "FREELOOP_ACP_TEST_MODEL"
 // prompt containing "plan by myself" first switches it to plan by itself.
 const ModeOptionVar = "FREELOOP_ACP_TEST_MODE_OPTION"
 
+// DeafVar, set to 1, makes the agent read nothing more once it has a session: what the
+// client sends then stays in the pipe, and a client that sends more waits.
+const DeafVar = "FREELOOP_ACP_TEST_DEAF"
+
 // FoldersVar set to 1 makes the agent declare that it takes additional directories
 // (ENV-011). Declared or not, a prompt "folders" says "folders: <those it was given>".
 const FoldersVar = "FREELOOP_ACP_TEST_FOLDERS"
@@ -110,20 +116,25 @@ func Serve() bool {
 	// NewAgentSideConnection returns; nothing is read until a.conn is set. A handler
 	// that ran first found it nil, and the agent crashed now and then on CI.
 	ready := make(chan struct{})
-	a.conn = sdk.NewAgentSideConnection(a, os.Stdout, gated{os.Stdin, ready})
+	a.conn = sdk.NewAgentSideConnection(a, os.Stdout, gated{os.Stdin, ready, &a.deaf})
 	close(ready)
 	<-a.conn.Done()
 	return true
 }
 
-// gated reads r once ready is closed.
+// gated reads r once ready is closed, and no more once deaf is set.
 type gated struct {
 	r     io.Reader
 	ready chan struct{}
+	deaf  *atomic.Bool
 }
 
 func (g gated) Read(p []byte) (int, error) {
 	<-g.ready
+	// Asleep, not blocked: with nothing else running, Go would end the agent as deadlocked.
+	for g.deaf.Load() {
+		time.Sleep(time.Minute)
+	}
 	return g.r.Read(p)
 }
 
@@ -153,6 +164,8 @@ type agent struct {
 	cwd string
 	// dirs are the additional directories session/new or session/load named.
 	dirs []string
+	// deaf is set when it reads nothing more, with DeafVar.
+	deaf atomic.Bool
 }
 
 // PromptHook, when a test program sets it before Serve, takes a prompt first: it
@@ -256,6 +269,7 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 	a.servers = r.McpServers
 	a.cwd = r.Cwd
 	a.dirs = r.AdditionalDirectories
+	a.deaf.Store(os.Getenv(DeafVar) == "1")
 	res := sdk.NewSessionResponse{SessionId: "s1"}
 	if os.Getenv(ModelVar) == "1" {
 		json.Unmarshal([]byte(agentModel), &res.ConfigOptions)
@@ -406,6 +420,17 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	}
 	if strings.HasPrefix(text, "RUN ") {
 		return a.run(ctx, r.SessionId, text, say)
+	}
+	if words, ok := strings.CutPrefix(text, "EXEC "); ok {
+		var argv []string
+		if err := json.Unmarshal([]byte(words), &argv); err != nil || len(argv) == 0 {
+			say("not a list of words: " + words)
+			return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+		}
+		return a.exec(ctx, r.SessionId, argv, false, say)
+	}
+	if command, ok := strings.CutPrefix(text, "KILL "); ok {
+		return a.exec(ctx, r.SessionId, []string{"sh", "-c", command}, true, say)
 	}
 	if strings.HasPrefix(text, "WATCH ") {
 		return a.watch(ctx, r.SessionId, strings.TrimPrefix(text, "WATCH "), say)
@@ -702,6 +727,40 @@ func (a *agent) run(ctx context.Context, sid sdk.SessionId, text string, say fun
 		say(fmt.Sprintf("output: %d bytes, truncated %t", len(out.Output), out.Truncated))
 	}
 	return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+}
+
+// exec runs argv through a client terminal, ending it once it has printed something when
+// kill is set, and says how terminal/wait_for_exit and terminal/output say it ended, as
+// they came, and what it printed.
+func (a *agent) exec(ctx context.Context, sid sdk.SessionId, argv []string, kill bool, say func(string)) (sdk.PromptResponse, error) {
+	end := sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}
+	t, err := a.conn.CreateTerminal(ctx, sdk.CreateTerminalRequest{SessionId: sid, Command: argv[0], Args: argv[1:]})
+	if err != nil {
+		say("terminal failed: " + err.Error())
+		return end, nil
+	}
+	if kill {
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			if out, err := a.conn.TerminalOutput(ctx, sdk.TerminalOutputRequest{SessionId: sid, TerminalId: t.TerminalId}); err != nil || out.Output != "" {
+				break
+			}
+		}
+		a.conn.KillTerminal(ctx, sdk.KillTerminalRequest{SessionId: sid, TerminalId: t.TerminalId})
+	}
+	ended, err := a.conn.WaitForTerminalExit(ctx, sdk.WaitForTerminalExitRequest{SessionId: sid, TerminalId: t.TerminalId})
+	if err != nil {
+		say("wait failed: " + err.Error())
+		return end, nil
+	}
+	out, err := a.conn.TerminalOutput(ctx, sdk.TerminalOutputRequest{SessionId: sid, TerminalId: t.TerminalId})
+	if err != nil {
+		say("output failed: " + err.Error())
+		return end, nil
+	}
+	waited, _ := json.Marshal(ended)
+	read, _ := json.Marshal(out.ExitStatus)
+	say(fmt.Sprintf("ended %s %s: %s", waited, read, out.Output))
+	return end, nil
 }
 
 // watch runs "WATCH <command>": it polls the terminal until it has output, says that

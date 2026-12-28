@@ -786,10 +786,17 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 			}
 		}
 	case <-ctx.Done():
-		s.conn.Cancel(context.Background(), sdk.CancelNotification{SessionId: s.id})
+		// Written beside the wait: an agent that no longer reads what it is sent holds the
+		// write up for good. The turn is over once the cancel went out as well, or it could
+		// come late and stop the next one.
+		ended := make(chan answer, 1)
+		go func() {
+			s.conn.Cancel(context.Background(), sdk.CancelNotification{SessionId: s.id})
+			ended <- <-done
+		}()
 		s.stopTerminals(turn)
 		select {
-		case a = <-done:
+		case a = <-ended:
 		case <-time.After(cancelWait):
 			// The agent goes on working under a turn the user believes is over,
 			// spending and asking. End it; the next message starts it again with the
@@ -1067,7 +1074,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	for _, o := range r.Options {
 		options = append(options, permission.Option{ID: string(o.OptionId), Name: o.Name, Kind: string(o.Kind)})
 	}
-	input, _ := json.Marshal(r.ToolCall.RawInput)
+	input := proposed(r.ToolCall)
 	// A command a token optimizer rewrote is judged and shown as the model wrote it:
 	// that is what the user decides about and what rules name. Without this the
 	// agent would ask about every rewrite, read-only ones included.
@@ -1240,19 +1247,12 @@ func (s *session) duringTurn(ctx context.Context) (context.Context, context.Canc
 }
 
 // ask sends a file or terminal request the agent did not ask permission
-// for to the broker, so no side effect bypasses it.
-func (s *session) ask(ctx context.Context, kind permission.Kind, title, path, command string, contained permission.Containment) error {
+// for to the broker, so no side effect bypasses it. req says what it is.
+func (s *session) ask(ctx context.Context, req permission.Request) error {
 	ctx, done := s.duringTurn(ctx)
 	defer done()
-	var paths []string
-	if path != "" {
-		paths = []string{path}
-	}
-	tool := toolName(string(kind))
-	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, permission.Request{
-		SessionID: s.p.SessionID, ToolCallID: fmt.Sprintf("acp-%d", time.Now().UnixNano()), Tool: tool, Kind: kind,
-		Title: title, Paths: paths, Command: command, Contained: contained,
-	})
+	req.SessionID, req.ToolCallID, req.Tool = s.p.SessionID, fmt.Sprintf("acp-%d", time.Now().UnixNano()), toolName(string(req.Kind))
+	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, req)
 	if d.Outcome != permission.Allowed {
 		msg := "permission denied"
 		if d.Reason != "" {
@@ -1341,7 +1341,7 @@ func (s *session) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (
 	}
 	path := s.env.Resolve(r.Path)
 	if !s.covered([]permission.Kind{permission.KindRead, permission.KindEdit}, path, "", false) {
-		if err := s.ask(ctx, permission.KindRead, "Read "+filepath.Base(path), path, "", ""); err != nil {
+		if err := s.ask(ctx, permission.Request{Kind: permission.KindRead, Title: "Read " + filepath.Base(path), Paths: []string{path}}); err != nil {
 			return sdk.ReadTextFileResponse{}, err
 		}
 	}
@@ -1381,11 +1381,75 @@ func (s *session) WriteTextFile(ctx context.Context, r sdk.WriteTextFileRequest)
 	}
 	path := s.env.Resolve(r.Path)
 	if !s.covered([]permission.Kind{permission.KindEdit, permission.KindDelete, permission.KindMove}, path, "", true) {
-		if err := s.ask(ctx, permission.KindEdit, "Write "+filepath.Base(path), path, "", ""); err != nil {
+		input, _ := json.Marshal(editOf(path, s.textNow(path), r.Content))
+		if err := s.ask(ctx, permission.Request{Kind: permission.KindEdit, Title: "Write " + filepath.Base(path), Paths: []string{path}, Input: input}); err != nil {
 			return sdk.WriteTextFileResponse{}, err
 		}
 	}
 	return sdk.WriteTextFileResponse{}, s.env.FS().WriteFile(path, []byte(r.Content))
+}
+
+// fileEdit is a change to a file as a request's input says it, in the words of the built-in
+// agent's edit_file: the window shows the change by them (GUI-006) and a hook reads them.
+type fileEdit struct {
+	Path string `json:"path"`
+	Old  string `json:"old_string"`
+	New  string `json:"new_string"`
+}
+
+func editOf(path, before, after string) fileEdit {
+	before, after = harness.ShortDiff(before, after)
+	return fileEdit{path, before, after}
+}
+
+// proposed is what an agent's request says the call does: its input or, from an agent that
+// gives none, as Gemini CLI of an edit, the changes its content shows.
+func proposed(c sdk.ToolCallUpdate) json.RawMessage {
+	said := c.RawInput
+	if in, ok := said.(map[string]any); said == nil || ok && len(in) == 0 {
+		var edits []fileEdit
+		for _, part := range c.Content {
+			if d := part.Diff; d != nil {
+				before := ""
+				if d.OldText != nil {
+					before = *d.OldText
+				}
+				edits = append(edits, editOf(d.Path, before, d.NewText))
+			}
+		}
+		switch len(edits) {
+		case 0:
+		case 1:
+			said = edits[0]
+		default:
+			said = map[string]any{"edits": edits}
+		}
+	}
+	b, _ := json.Marshal(said)
+	return b
+}
+
+// textNow is what a file in the session's folders holds, to show what a write changes in it;
+// "" when it is not there. One whose name says it holds secrets is not read for that: the
+// request is kept in the transcript.
+func (s *session) textNow(path string) string {
+	folders := []string{s.env.Root()}
+	if s.p.Folders != nil {
+		for _, f := range s.p.Folders() {
+			folders = append(folders, f.Path)
+		}
+	}
+	for _, folder := range folders {
+		if !environment.LexicallyWithin(folder, path) {
+			continue
+		}
+		if rel, err := filepath.Rel(folder, path); err != nil || environment.SecretPath(filepath.ToSlash(rel)) {
+			return ""
+		}
+		b, _ := s.env.FS().ReadFile(path)
+		return string(b)
+	}
+	return ""
 }
 
 // maxTerminalOutput caps the output a terminal keeps, whatever outputByteLimit the
@@ -1489,7 +1553,7 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 		}
 	}
 	if !s.covered([]permission.Kind{permission.KindExecute}, "", line, true) {
-		if err := s.ask(ctx, permission.KindExecute, "Run "+line, "", line, contained); err != nil {
+		if err := s.ask(ctx, permission.Request{Kind: permission.KindExecute, Title: "Run " + line, Command: line, Contained: contained}); err != nil {
 			return sdk.CreateTerminalResponse{}, err
 		}
 	}
@@ -1534,11 +1598,35 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 	s.mu.Unlock()
 	go func() {
 		defer close(t.done)
+		defer t.sayWhy()
 		defer recovered(sdk.ClientMethodTerminalCreate, &t.err)
 		t.res, t.err = s.env.Exec(tctx, spec)
 	}()
 	return sdk.CreateTerminalResponse{TerminalId: id}, nil
 }
+
+// sayWhy adds to a command's output what the agent cannot see in it: why the command did
+// not start, or that the app ended it at the time limit.
+func (t *terminal) sayWhy() {
+	why := ""
+	switch {
+	case t.killed():
+	case t.res.TimedOut:
+		why = fmt.Sprintf("Freeloop ended this command after %d minutes, the longest one may take.", int(environment.MaxTimeout.Minutes()))
+	case t.err != nil:
+		why = t.err.Error()
+	}
+	if why == "" {
+		return
+	}
+	if before, _ := t.out.text(); before != "" && !strings.HasSuffix(before, "\n") {
+		why = "\n" + why
+	}
+	t.out.Write([]byte(why + "\n"))
+}
+
+// killed says the agent, a stop or the session's end ended the command.
+func (t *terminal) killed() bool { return errors.Is(t.err, context.Canceled) }
 
 // stopTerminals ends the commands started in a turn that was stopped. They stay
 // listed, so the agent can still read what they printed and release them.
@@ -1562,9 +1650,24 @@ func (s *session) terminal(id string) (*terminal, error) {
 	return t, nil
 }
 
-func exitStatus(t *terminal) *sdk.TerminalExitStatus {
-	code := t.res.ExitCode
-	return &sdk.TerminalExitStatus{ExitCode: &code}
+// notStarted is the exit code of a command that could not start, as a shell has it for one
+// it does not find.
+const notStarted = 127
+
+// exitStatus is how a command that is over ended, as the protocol has it: its code or, for
+// one that was killed, its signal and no code (issue 146).
+func (t *terminal) exitStatus() sdk.TerminalExitStatus {
+	code, signal := t.res.ExitCode, t.res.Signal
+	switch {
+	case t.killed(), t.res.TimedOut:
+		signal = "SIGKILL"
+	case t.err != nil:
+		code, signal = notStarted, ""
+	}
+	if signal != "" {
+		return sdk.TerminalExitStatus{Signal: &signal}
+	}
+	return sdk.TerminalExitStatus{ExitCode: &code}
 }
 
 func (s *session) TerminalOutput(_ context.Context, r sdk.TerminalOutputRequest) (sdk.TerminalOutputResponse, error) {
@@ -1575,7 +1678,8 @@ func (s *session) TerminalOutput(_ context.Context, r sdk.TerminalOutputRequest)
 	var status *sdk.TerminalExitStatus
 	select {
 	case <-t.done:
-		status = exitStatus(t)
+		ended := t.exitStatus()
+		status = &ended
 	default:
 	}
 	output, truncated := t.out.text()
@@ -1592,8 +1696,8 @@ func (s *session) WaitForTerminalExit(ctx context.Context, r sdk.WaitForTerminal
 	case <-ctx.Done():
 		return sdk.WaitForTerminalExitResponse{}, ctx.Err()
 	}
-	code := t.res.ExitCode
-	return sdk.WaitForTerminalExitResponse{ExitCode: &code}, nil
+	ended := t.exitStatus()
+	return sdk.WaitForTerminalExitResponse{ExitCode: ended.ExitCode, Signal: ended.Signal}, nil
 }
 
 func (s *session) KillTerminal(_ context.Context, r sdk.KillTerminalRequest) (sdk.KillTerminalResponse, error) {

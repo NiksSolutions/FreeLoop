@@ -3887,6 +3887,19 @@ await step("a request with no tool call shows in its session", async () => {
   withText(".panel-tabs [role=tab]", "Approvals")?.click();
   const listed = await until("the panel's Approvals tab", () => document.querySelector("aside.panel")?.textContent.includes("make deploy-asked"), 10000).catch(() => false);
   check("the panel's Approvals tab lists it among the answered", !!listed, document.querySelector("aside.panel")?.textContent.slice(0, 160));
+  // Issue 146: an external agent's edits show their change, a file it writes through the
+  // app by its request and one it only shows in its call's first report.
+  const change = async (name) => {
+    const call = all(".tool-title", pane).find((el) => el.textContent.includes(name)).closest("details");
+    for (let d = call; d; d = d.parentElement.closest("details")) d.open = true;
+    await until(`the change of ${name}`, () => call.querySelector(".diff"), 3000).catch(() => null);
+    return [...call.querySelectorAll(".diff .add, .diff .del")].map((el) => el.textContent.trim()).join("; ");
+  };
+  const written = await change("written.txt");
+  check("a file an agent writes through the app shows what it changes", written === "- as it was; + as written", written);
+  const reported = await change("reported.txt");
+  check("an edit shows the change its call was first reported with", reported === "- before it; + after it", reported);
+  check("a call that gives no input has no empty box", ![...pane.querySelectorAll(".tool pre")].some((el) => !el.textContent.trim()));
 });
 
 // A link an agent wrote opens in the browser when middle-clicked, as a click opens it,

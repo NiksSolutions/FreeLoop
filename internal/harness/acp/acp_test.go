@@ -908,6 +908,37 @@ func TestATerminalsOutputKeepsTheEnd(t *testing.T) {
 	}
 }
 
+// HRN-005, issue 146: an agent is told how its command ended as the protocol has it: a
+// code, or for one that was killed its signal and no code (-1 is no code the protocol
+// allows). One that could not start is no success: its error is its output, and its code
+// the one a shell gives for it.
+func TestAnAgentIsToldHowItsCommandEnded(t *testing.T) {
+	s, rec := refAgent(t, "", func(l *environment.Local) environment.Environment { return faulty{l} })
+	for _, c := range []struct {
+		name, prompt, ended, output string
+		unix                        bool
+	}{
+		{name: "by itself", prompt: `EXEC ["sh","-c","echo no; exit 3"]`, ended: `{"exitCode":3}`, output: "no\n"},
+		{name: "well", prompt: `EXEC ["sh","-c","exit 0"]`, ended: `{"exitCode":0}`},
+		{name: "not started", prompt: `EXEC ["no-such-test-runner","--all"]`, ended: `{"exitCode":127}`, output: "no-such-test-runner"},
+		{name: "killed by the agent", prompt: "KILL echo ready; sleep 30", ended: `{"signal":"SIGKILL"}`, output: "ready\n"},
+		// Windows has no signals: there the shell gives a code.
+		{name: "killed by another", prompt: `EXEC ["sh","-c","echo bye; kill -TERM $$"]`, ended: `{"signal":"SIGTERM"}`, output: "bye\n", unix: true},
+		{name: "at the time limit", prompt: `EXEC ["sh","-c","echo TOO LONG"]`, ended: `{"signal":"SIGKILL"}`, output: "10 minutes"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.unix && runtime.GOOS == "windows" {
+				t.Skip("no signals here")
+			}
+			prompt(t, s, c.prompt)
+			got := said(rec)
+			if !strings.HasPrefix(got, "ended "+c.ended+" "+c.ended+": ") || !strings.Contains(got, c.output) {
+				t.Errorf("the agent was told %q, want %s both ways and %q", got, c.ended, c.output)
+			}
+		})
+	}
+}
+
 // HRN-005: a turn that ends cancelled stops every terminal the agent started in it,
 // so Stop does not leave an approved command running; one started in an earlier turn,
 // which an agent may read in a later one, runs on.
@@ -964,7 +995,8 @@ func TestStopEndsTheTurnsTerminals(t *testing.T) {
 }
 
 // faulty is a project environment with a bug: it panics resolving a path that ends in
-// panic.txt and running a command that says PANIC.
+// panic.txt and running a command that says PANIC. One that says TOO LONG is ended as at
+// the time limit.
 type faulty struct{ *environment.Local }
 
 func (f faulty) Resolve(path string) string {
@@ -978,7 +1010,11 @@ func (f faulty) Exec(ctx context.Context, spec environment.ExecSpec) (environmen
 	if strings.Contains(strings.Join(spec.Argv, " "), "PANIC") {
 		panic("a bug in Exec")
 	}
-	return f.Local.Exec(ctx, spec)
+	res, err := f.Local.Exec(ctx, spec)
+	if strings.Contains(strings.Join(spec.Argv, " "), "TOO LONG") {
+		res.TimedOut, res.ExitCode = true, -1
+	}
+	return res, err
 }
 
 // lockedBuffer is a log the handlers' goroutines can write while the test reads it.
@@ -1015,8 +1051,8 @@ func TestAPanicInAHandlerIsAnError(t *testing.T) {
 	if l := logged.String(); !strings.Contains(l, "fs/read_text_file") || !strings.Contains(l, "a bug in Resolve") || !strings.Contains(l, "acp_test.go") {
 		t.Errorf("logged %q", l)
 	}
-	prompt(t, s, "RUN - echo PANIC")
-	if got := said(rec); !strings.HasPrefix(got, "output: 0 bytes") {
+	prompt(t, s, `EXEC ["echo","PANIC"]`)
+	if got := said(rec); !strings.HasPrefix(got, `ended {"exitCode":127}`) || !strings.Contains(got, "the client failed on terminal/create") {
 		t.Errorf("the agent was told %q", got)
 	}
 	if l := logged.String(); !strings.Contains(l, "a bug in Exec") {

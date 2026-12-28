@@ -250,7 +250,7 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	// The command ended well, and something it left running holds its output open.
 	case waitErr == nil, errors.Is(waitErr, exec.ErrWaitDelay):
 	case errors.As(waitErr, &exitErr):
-		res.ExitCode = exitErr.ExitCode()
+		res.ExitCode, res.Signal = exitErr.ExitCode(), signalOf(exitErr.ProcessState)
 	default:
 		return res, waitErr
 	}

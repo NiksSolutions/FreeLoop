@@ -605,7 +605,8 @@ function newFold(): Fold {
           toolKind: d.kind ?? "other",
           status: d.status ?? "pending",
           input: d.rawInput,
-          content: [] as ToolContent[],
+          // An agent may show an edit's change here and say no more of it (issue 146).
+          content: (Array.isArray(d.content) ? d.content : []) as ToolContent[],
         };
         // A call reported after its permission was asked joins the request's card, where
         // it stands and with what was asked and answered: no second item, and no card
@@ -615,7 +616,7 @@ function newFold(): Fold {
         // reaches and that takes the approval keys (issue 107).
         const asked = tools.get(d.toolCallId)?.item;
         if (asked && (asked.asked || awaitingDecision(asked))) {
-          replaceTool({ ...item, key: asked.key, permission: asked.permission });
+          replaceTool({ ...item, key: asked.key, permission: asked.permission, input: item.input ?? asked.input, content: item.content.length > 0 ? item.content : asked.content });
           touchTool(d);
           break;
         }

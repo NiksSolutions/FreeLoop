@@ -122,6 +122,9 @@ func killProcessGroup(cmd *exec.Cmd) {
 	cmd.Process.Kill()
 }
 
+// signalOf is always empty: Windows has no signals.
+func signalOf(*os.ProcessState) string { return "" }
+
 // groupAlive reports whether any process of the group led by pid still runs.
 func groupAlive(pid int) bool {
 	g, ok := groupOf(pid)

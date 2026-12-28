@@ -177,6 +177,20 @@ asked=$("$APP" new "$DATA/projects/asked" -title "Check asked" -provider demo -m
 seq=$(($(wc -l < "$FREELOOP_HOME/sessions/$asked/events.jsonl") + 1))
 printf '{"v":1,"seq":'$seq',"ts":"2026-01-01T00:00:00Z","sid":"%s","type":"permission_requested","data":{"requestId":"perm_1_1","sessionId":"%s","toolCallId":"acp-1","tool":"shell","kind":"execute","title":"Run make deploy-asked","command":"make deploy-asked","options":[{"optionId":"allow_once","name":"Allow once","kind":"allow_once"},{"optionId":"reject_once","name":"Deny","kind":"reject_once"}],"createdAt":"2026-01-01T00:00:00Z"}}\n' "$asked" "$asked" >> "$FREELOOP_HOME/sessions/$asked/events.jsonl"
 printf '{"v":1,"seq":'$((seq + 1))',"ts":"2026-01-01T00:00:01Z","sid":"%s","type":"permission_decided","data":{"requestId":"perm_1_1","toolCallId":"acp-1","outcome":"denied","actor":"user"}}\n' "$asked" >> "$FREELOOP_HOME/sessions/$asked/events.jsonl"
+# And two edits an external agent asked for: a file it wrote through the app, and one whose
+# change is only in its call's first report, as Gemini CLI gives it (issue 146).
+seq=$((seq + 1))
+while read -r kind data; do
+  seq=$((seq + 1))
+  printf '{"v":1,"seq":%s,"ts":"2026-01-01T00:00:02Z","sid":"%s","type":"%s","data":%s}\n' "$seq" "$asked" "$kind" "$data"
+done >> "$FREELOOP_HOME/sessions/$asked/events.jsonl" <<'JSON'
+permission_requested {"requestId":"perm_1_2","toolCallId":"acp-2","tool":"edit_file","kind":"edit","title":"Write written.txt","input":{"path":"/p/written.txt","old_string":"as it was\nkept\n","new_string":"as written\nkept\n"},"paths":["/p/written.txt"],"options":[]}
+permission_decided {"requestId":"perm_1_2","toolCallId":"acp-2","outcome":"allowed","actor":"user"}
+tool_call {"toolCallId":"g1","tool":"edit_file","title":"Edit reported.txt","kind":"edit","status":"pending","content":[{"type":"diff","path":"/p/reported.txt","oldText":"before it\n","newText":"after it\n"}]}
+permission_requested {"requestId":"perm_1_3","toolCallId":"g1","tool":"edit_file","kind":"edit","title":"Edit reported.txt","input":null,"paths":["/p/reported.txt"],"options":[]}
+permission_decided {"requestId":"perm_1_3","toolCallId":"g1","outcome":"allowed","actor":"user"}
+tool_call_update {"toolCallId":"g1","status":"completed"}
+JSON
 
 # A session whose agent wrote a link, which a middle click or a drop loaded in the app's
 # own view before 1.0.2 (issue 119). Nothing listens at its address, so a load fails the

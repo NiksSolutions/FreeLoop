@@ -95,9 +95,12 @@ func (s ExecSpec) timeout() time.Duration {
 
 // ExecResult is a finished command.
 type ExecResult struct {
-	Output    string // stdout and stderr interleaved, unless SeparateStderr
-	Stderr    string
-	ExitCode  int
+	Output   string // stdout and stderr interleaved, unless SeparateStderr
+	Stderr   string
+	ExitCode int
+	// Signal is what ended a command that was killed, such as SIGKILL; its ExitCode is
+	// then -1. It is empty on Windows, which has no signals.
+	Signal    string
 	TimedOut  bool
 	Truncated bool
 	Duration  time.Duration

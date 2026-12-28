@@ -3,8 +3,11 @@
 package environment
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // setProcessGroup starts the command in its own process group so that
@@ -17,6 +20,14 @@ func killProcessGroup(cmd *exec.Cmd) {
 	if cmd.Process != nil {
 		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
+}
+
+// signalOf names the signal that ended a process, or is empty when it ended by itself.
+func signalOf(state *os.ProcessState) string {
+	if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		return unix.SignalName(status.Signal())
+	}
+	return ""
 }
 
 // joinGroup finishes putting a command started with setProcessGroup in its group.

@@ -72,12 +72,19 @@ test("a request in the phone's conversation shows what the summary's does", () =
   // A plan and a form are answered on the computer, as the engine says of the summary's.
   assert.equal(of({ kind: "switch_mode" })?.onLaptop, true);
   assert.equal(of({ kind: "other", form: { server: "s", message: "m" } })?.onLaptop, true);
-  // An agent that gives its edit as a diff and no input.
-  const diff = of({ kind: "edit" }, { content: [{ type: "diff", path: "a", oldText: "1", newText: "2" }] });
-  assert.deepEqual(asks(diff!).change, [
+  // An agent that gives its edit as a diff and no input, in an update or as it reports the
+  // call; and a file it writes through the app, which no call was reported for (issue 146).
+  const change = [
     { sign: "-", text: "1" },
     { sign: "+", text: "2" },
-  ]);
+  ];
+  const content = [{ type: "diff", path: "a", oldText: "1", newText: "2" }];
+  assert.deepEqual(asks(of({ kind: "edit" }, { content })!).change, change);
+  const first = (...events: object[]) =>
+    requestOf(viewOf(apply(emptyTranscript, events.map((e, i) => ({ v: 1, seq: i + 1, ...e })) as unknown as TranscriptEvent[]).transcript).items[0] as Extract<Item, { kind: "tool" }>);
+  const asked = { type: "permission_requested", data: { requestId: "r", toolCallId: "t", tool: "edit_file", kind: "edit", title: "Write a", options: [] } };
+  assert.deepEqual(asks(first({ type: "tool_call", data: { toolCallId: "t", title: "Edit a", kind: "edit", status: "pending", content } }, asked)!).change, change);
+  assert.deepEqual(asks(first({ ...asked, data: { ...asked.data, input: { path: "a", old_string: "1", new_string: "2" } } })!).change, change);
 });
 
 test("a pairing link carries its code", () => {

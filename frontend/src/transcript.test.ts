@@ -1018,6 +1018,28 @@ test("a tool call reported after its request joins the request's card", () => {
   assert.equal(twice.items.length, 2);
 });
 
+// Issue 146: Gemini CLI shows an edit's change in its first report of the call and says no
+// more of it, so the card asked about a path alone.
+test("the change in a tool call's first report shows, until an update brings another", () => {
+  const change = { type: "diff", path: "/p/a.go", oldText: "one", newText: "two" };
+  const call = at(1, "tool_call", { toolCallId: "g1", title: "Edit a.go", kind: "edit", status: "pending", content: [change] });
+  const asked = at(2, "permission_requested", { requestId: "r1", toolCallId: "g1", kind: "edit", title: "Edit a.go", options: askOptions });
+  const done = at(4, "tool_call_update", { toolCallId: "g1", status: "completed" });
+  const waiting = buildView([call, asked]).items[0] as any;
+  assert.deepEqual([waiting.content, awaitingDecision(waiting)], [[change], true]);
+  // It counts as a changed file once the edit is done, not before.
+  assert.deepEqual(panelData(buildView([call, asked])).changes, []);
+  assert.deepEqual(panelData(buildView([call, asked, done])).changes, [{ path: "/p/a.go", edits: 1, lastToolCallId: "g1" }]);
+  const written = { ...change, newText: "two, as written" };
+  assert.deepEqual((buildView([call, at(4, "tool_call_update", { toolCallId: "g1", status: "completed", content: [written] })]).items[0] as any).content, [written]);
+
+  // Asked before it is reported, what the request showed stays when the report says less.
+  const input = { path: "/p/a.go", old_string: "one", new_string: "two" };
+  const early = at(1, "permission_requested", { requestId: "r1", toolCallId: "g1", kind: "edit", title: "Edit a.go", input, options: askOptions });
+  const joined = buildView([early, at(2, "tool_call", { toolCallId: "g1", title: "Edit a.go", kind: "edit" })]).items[0] as any;
+  assert.deepEqual([joined.input, joined.content, awaitingDecision(joined)], [input, [], true]);
+});
+
 // Issue 107: the first item stayed waiting for good, since the answer went to the
 // second: a dead card, first in its pane, that took the approval keys.
 test("a tool call reported again while its request waits leaves no dead waiting card", () => {

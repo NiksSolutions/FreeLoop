@@ -515,6 +515,58 @@ func TestUsageAfterALoad(t *testing.T) {
 	}
 }
 
+// HRN-005, issue 146: Stop ends the turn of an agent that no longer reads what it is sent.
+// The message itself still waits in the pipe then, and the cancel behind it.
+func TestStopEndsTheTurnOfAnAgentThatReadsNothing(t *testing.T) {
+	old := cancelWait
+	cancelWait = 300 * time.Millisecond
+	defer func() { cancelWait = old }()
+	home := t.TempDir()
+	root := filepath.Join(home, "repo")
+	os.MkdirAll(root, 0o755)
+	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root), Shell: []string{"sh", "-c"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &recorder{}
+	broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
+	exe, _ := os.Executable()
+	h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: map[string]string{acptest.EnvVar: "1", acptest.DeafVar: "1"}}}
+	hs, err := h.NewSession(context.Background(), harness.Params{SessionID: "ses", Env: env, Broker: broker, Mode: permission.ModeAsk, Emit: rec.emit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := hs.(*session)
+	defer s.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	type ended struct {
+		stop harness.StopReason
+		err  error
+	}
+	done := make(chan ended, 1)
+	go func() {
+		stop, err := s.Prompt(ctx, harness.Prompt{Text: strings.Repeat("more than the pipe holds\n", 1<<16)})
+		done <- ended{stop, err}
+	}()
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	select {
+	case e := <-done:
+		if e.stop != harness.StopCancelled || !errors.Is(e.err, harness.ErrAgentExited) {
+			t.Errorf("the turn ended %s, %v", e.stop, e.err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Stop did not end the turn")
+	}
+	select {
+	case <-s.conn.Done():
+	case <-time.After(5 * time.Second):
+		t.Error("the agent is still running")
+	}
+}
+
 // A turn the agent did not end after a cancel is ended by stopping the agent: it
 // would go on working under a turn recorded as over. The transcript says the agent
 // was stopped, and a request arriving late is refused, not shown.
