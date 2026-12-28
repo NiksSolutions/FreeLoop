@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/permission"
 )
 
 // Notices (GUI-008) are what the app tells the user about while it is in
@@ -58,11 +59,17 @@ func (e *Engine) noticeFor(ctx context.Context, ev event.Event) (Notice, bool) {
 	var kind, body, reason, check string
 	switch ev.Type {
 	case event.PermissionRequested:
-		var d struct{ Title, Command string }
+		var d struct {
+			Title, Command string
+			Subagent       *permission.Subagent
+		}
 		json.Unmarshal(ev.Data, &d)
 		kind, body = "approval", d.Title
 		if d.Command != "" {
 			body = d.Command
+		}
+		if d.Subagent != nil {
+			body = d.Subagent.Name + ": " + body
 		}
 	case event.Error:
 		var d event.ErrorData
@@ -101,7 +108,9 @@ func (e *Engine) noticeFor(ctx context.Context, ev event.Event) (Notice, bool) {
 		return Notice{}, false
 	}
 	ses, err := e.store.GetSession(ctx, ev.SID)
-	if err != nil {
+	// What a subagent asks, the session it works for asks too (HRN-025), and how it ends is
+	// for its agent.
+	if err != nil || ses.Subagent {
 		return Notice{}, false
 	}
 	if p, err := e.store.GetProject(ctx, ses.ProjectID); err == nil && p.Muted {

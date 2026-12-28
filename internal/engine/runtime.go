@@ -109,6 +109,9 @@ type runtime struct {
 	turnBase  string
 	turnBegan time.Time
 	round     int
+	// unchecked says no check looked at the last turn that was not stopped, since a subagent
+	// of the agent's own was at work (HRN-025); guarded by mu.
+	unchecked bool
 	// asked says an AFK run asked for the check (startCheck), so that it and those of its
 	// rounds run whatever changed; written under mu, by the turn running.
 	asked  bool
@@ -249,6 +252,10 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 		}
 		return nil, err
 	}
+	if ses.Subagent {
+		e.startLocks.Delete(sid)
+		return nil, errSubagent
+	}
 	// Whatever dropBypass missed, nothing starts in a mode that does not hold.
 	if permission.Mode(ses.Mode).Unattended() {
 		if why := e.unattendedRefusal(ses); why != nil {
@@ -355,7 +362,7 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 		}
 		e.mu.Unlock()
 	}()
-	if why := e.runHooks(ctx, r, config.HookSessionStart, []string{""}, map[string]any{
+	if why := e.runHooks(ctx, r, sid, config.HookSessionStart, []string{""}, map[string]any{
 		"harness": ses.HarnessID, "providerId": ses.ProviderID, "model": ses.Model, "profileId": ses.ProfileID, "mode": ses.Mode,
 	}).Block; why != "" {
 		return nil, fmt.Errorf("a session_start hook stopped the session: %s", why)
@@ -426,7 +433,7 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 				return
 			}
 			e.emit(sid, typ, data)
-			if e.toolHooks(r, typ, data) || typ == event.TurnEnded {
+			if e.toolHooks(r, sid, typ, data) || typ == event.TurnEnded {
 				e.refreshGitLater(r)
 			}
 		},
@@ -466,6 +473,13 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 		r.agentTools.denies = e.passedOn(ses, preset)
 		params.ExternalID = ses.ExternalID
 		params.Recap = func() string { return recapOf(ses, events) }
+		// The subagents its agent starts by itself (HRN-025).
+		params.OwnSubagents = ownSubagents{e: e, r: r}
+		params.MessageWaits = func() bool {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return len(r.queue) > 0
+		}
 		if why := e.signInWarning(preset); why != "" {
 			e.emit(sid, event.Notice, event.NoticeData{Message: why})
 		}
@@ -737,10 +751,11 @@ func (e *Engine) enqueue(ctx context.Context, sid string, q queued) (PromptResul
 }
 
 // startFailed records a session that could not start, as an error in it, and returns
-// err. An unknown session has nowhere to record it, and a start ended or refused because
-// the session was archived or the app quits leaves the session as it was.
+// err. An unknown session has nowhere to record it. A start ended or refused because the
+// session was archived or the app quits, or refused since only a subagent is shown there,
+// leaves the session as it was.
 func (e *Engine) startFailed(sid string, err error) error {
-	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errEnded) || errors.Is(err, errClosing) || e.isClosing() {
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errEnded) || errors.Is(err, errSubagent) || errors.Is(err, errClosing) || e.isClosing() {
 		return err
 	}
 	e.emit(sid, event.Error, event.ErrorData{Message: err.Error(), SignIn: errors.Is(err, harness.ErrSignIn) && e.canSignIn(sid)})
@@ -964,11 +979,18 @@ func (e *Engine) release(r *runtime) {
 }
 
 // Cancel stops a session's running turn and drops its queued prompts; the
-// user asked for it.
+// user asked for it. In a subagent's session it stops the subagent alone (HRN-025), and
+// says so when its agent cannot do that.
 func (e *Engine) Cancel(sid string) error {
+	if o := e.helpers.own(sid); o != nil {
+		return o.stop("You stopped this subagent.")
+	}
 	why := "You stopped the turn."
-	if e.checking(sid) {
+	switch {
+	case e.checking(sid):
 		why = "You stopped the check."
+	case !e.turnRunning(sid) && e.subagentsWork(sid):
+		why = "You stopped the subagents of this session."
 	}
 	e.stopTurn(sid, why)
 	return nil
@@ -977,10 +999,15 @@ func (e *Engine) Cancel(sid string) error {
 // stopTurn cancels a session's running turn and drops its queued prompts,
 // saying in the transcript why, since an agent reports every stop the same
 // way, and how many queued prompts were not sent. A turn stopped before its agent
-// had the prompt says it after the prompt.
+// had the prompt says it after the prompt. The turn stops its subagents; those an agent
+// has at work after one are stopped here (HRN-025).
 func (e *Engine) stopTurn(sid, why string) {
 	r := e.live(sid)
 	if r == nil {
+		return
+	}
+	if !e.turnRunning(sid) && e.stopSubagents(sid, why) > 0 {
+		e.emit(sid, event.Notice, event.NoticeData{Message: why})
 		return
 	}
 	r.mu.Lock()
@@ -1011,6 +1038,9 @@ func (e *Engine) SetMode(ctx context.Context, sid, mode string) error {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
 		return err
+	}
+	if ses.Subagent {
+		return errSubagent
 	}
 	now := permission.Mode(ses.Mode)
 	if m.Unattended() {
@@ -1187,9 +1217,12 @@ func (e *Engine) forwardPlanFeedback(asked *permission.Request, req DecideReques
 	if d, ok := r.hs.(harness.ReasonDropper); !ok || !d.DropsReasons() {
 		return
 	}
-	sid := asked.SessionID
+	sid, whose := asked.SessionID, ""
+	if asked.Subagent != nil {
+		whose = fmt.Sprintf(" of the subagent %q", asked.Subagent.Name)
+	}
 	go e.safely("sending feedback on a plan", func() {
-		if _, err := e.Prompt(context.Background(), sid, "My feedback on the plan:\n\n"+note); err != nil {
+		if _, err := e.Prompt(context.Background(), sid, "My feedback on the plan"+whose+":\n\n"+note); err != nil {
 			log.Printf("engine: plan feedback for %s: %s", sid, e.redactText(err.Error()))
 		}
 	})
@@ -1220,40 +1253,70 @@ func (e *Engine) recover(ctx context.Context) {
 		return
 	}
 	for _, ses := range list {
-		tail, err := e.readTail(ctx, ses.ID)
-		if err != nil {
-			log.Printf("engine: recover %s: %v", ses.ID, err)
-			continue
+		e.closeCutOff(ctx, ses)
+	}
+	// Left are the subagents of agents' own that were at work after a turn (HRN-025).
+	if list, err = e.store.SubagentsAtWork(ctx); err != nil {
+		log.Printf("engine: recover: %v", err)
+	}
+	for _, ses := range list {
+		e.closeCutOff(ctx, ses)
+	}
+}
+
+// closeCutOff closes out one session, if the app left it mid-turn, and before that the
+// subagents its agent started by itself: no others are looked at, as there can be thousands
+// (HRN-025).
+func (e *Engine) closeCutOff(ctx context.Context, ses session.Session) {
+	tail, err := e.readTail(ctx, ses.ID)
+	if err == nil && !busy(ses.Status) && !tail.inTurn && !tail.busy {
+		return
+	}
+	if err == nil && !ses.Subagent {
+		for _, c := range e.subagentsOf(ctx, ses.ID) {
+			if c.Subagent {
+				e.closeCutOff(ctx, c)
+			}
 		}
-		if !busy(ses.Status) && !tail.inTurn && !tail.busy {
-			continue
-		}
-		for id, call := range tail.open {
-			e.emit(ses.ID, event.PermissionDecided, permission.Decision{
-				RequestID: id, ToolCallID: call, Outcome: permission.Cancelled, Actor: permission.ActorUser, Reason: "the app quit",
-			})
-		}
-		// A call the app was stopped in the middle of, as by a kill, would show as
-		// running for ever: it ends failed, saying why.
-		for _, call := range tail.running {
-			e.emit(ses.ID, event.ToolCallUpdate, map[string]any{
-				"toolCallId": call, "status": "failed",
-				"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "Freeloop stopped before it finished."}}},
-			})
-		}
-		if tail.inTurn {
-			e.emit(ses.ID, event.TurnEnded, event.TurnEndedData{StopReason: string(harness.StopCancelled)})
-		}
-		// The turn had ended and its check had not (HRN-024).
-		if tail.checking {
-			e.emit(ses.ID, event.TurnCheck, event.TurnCheckData{Status: event.CheckInterrupted, Command: tail.check})
-		}
-		// An archived session stays archived.
-		status := session.StatusIdle
-		if ses.Status == session.StatusArchived {
-			status = session.StatusArchived
-		}
-		e.emit(ses.ID, event.SessionStatus, event.SessionStatusData{Status: string(status)})
+		// The card of a subagent's run is closed with it.
+		tail, err = e.readTail(ctx, ses.ID)
+	}
+	if err != nil {
+		log.Printf("engine: recover %s: %v", ses.ID, err)
+		return
+	}
+	for id, call := range tail.open {
+		e.emit(ses.ID, event.PermissionDecided, permission.Decision{
+			RequestID: id, ToolCallID: call, Outcome: permission.Cancelled, Actor: permission.ActorUser, Reason: "the app quit",
+		})
+	}
+	for _, call := range tail.running {
+		e.emit(ses.ID, event.ToolCallUpdate, cutOff(call))
+	}
+	if tail.inTurn {
+		e.emit(ses.ID, event.TurnEnded, event.TurnEndedData{StopReason: string(harness.StopCancelled)})
+	}
+	// The turn had ended and its check had not (HRN-024).
+	if tail.checking {
+		e.emit(ses.ID, event.TurnCheck, event.TurnCheckData{Status: event.CheckInterrupted, Command: tail.check})
+	}
+	// An archived session stays archived.
+	status := session.StatusIdle
+	if ses.Status == session.StatusArchived {
+		status = session.StatusArchived
+	}
+	e.emit(ses.ID, event.SessionStatus, event.SessionStatusData{Status: string(status)})
+	if ses.Subagent {
+		e.closeSubagent(ses, tail.card)
+	}
+}
+
+// cutOff ends a call the app was stopped in the middle of, as by a kill, which would show
+// as running for ever: it failed, and says why after what else it holds.
+func cutOff(call string, holds ...any) map[string]any {
+	return map[string]any{
+		"toolCallId": call, "status": "failed",
+		"content": append(holds, map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "Freeloop stopped before it finished."}}),
 	}
 }
 
@@ -1266,7 +1329,8 @@ func busy(s session.Status) bool {
 // it is still open, which of its permission requests are undecided (requestId to
 // toolCallId), which of its tool calls never finished, oldest first, whether the
 // last status recorded is busy, or was lost after the turn ended, and whether the check
-// after it was still to come or running, with its command once it had begun.
+// after it was still to come or running, with its command once it had begun. card is the
+// call that stands for the open turn of a subagent (HRN-025).
 type transcriptTail struct {
 	inTurn   bool
 	busy     bool
@@ -1274,6 +1338,7 @@ type transcriptTail struct {
 	running  []string
 	checking bool
 	check    string
+	card     *event.CallRef
 }
 
 // readTail reads a transcript from its end only as far as the answer needs: back to
@@ -1328,7 +1393,9 @@ func (e *Engine) readTail(ctx context.Context, sid string) (transcriptTail, erro
 				running = append(running, d.ToolCallID)
 			}
 		case event.TurnStarted:
-			tail.inTurn = true
+			var started event.TurnStartedData
+			json.Unmarshal(ev.Data, &started)
+			tail.inTurn, tail.card = true, started.Card
 			// Read from the end, the calls came newest first.
 			slices.Reverse(running)
 			tail.running = running

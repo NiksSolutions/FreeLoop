@@ -273,10 +273,10 @@ func (e *Engine) rewindPreview(ctx context.Context, ses session.Session, since t
 	p := RewindPreview{Others: []event.SessionRef{}}
 	sharing := e.sharingFolder(ctx, ses)
 	for _, o := range sharing {
-		if p.Busy == "" && e.turnRunning(o.ID) {
+		if p.Busy == "" && e.atWork(o.ID) {
 			p.Busy = o.Title
 		}
-		if e.changedFilesSince(ctx, o.ID, since) {
+		if e.changedFilesAny(ctx, o.ID, since) {
 			p.Others = append(p.Others, event.SessionRef{SessionID: o.ID, Title: o.Title})
 		}
 	}
@@ -398,6 +398,10 @@ func (e *Engine) Rewind(ctx context.Context, sid string, seq int64) error {
 		r.mu.Unlock()
 		return errStopped
 	}
+	if e.subagentsWork(sid) {
+		r.mu.Unlock()
+		return errors.New("a subagent of this session is at work: rewind when it is done, or stop it")
+	}
 	r.busy, r.done = true, make(chan struct{})
 	r.mu.Unlock()
 	defer e.release(r)
@@ -407,7 +411,7 @@ func (e *Engine) Rewind(ctx context.Context, sid string, seq int64) error {
 	}
 	// A turn may have begun in the folder while the snapshot was taken.
 	for _, o := range sharing {
-		if e.turnRunning(o.ID) {
+		if e.atWork(o.ID) {
 			return errSharedTurn(o.Title)
 		}
 	}

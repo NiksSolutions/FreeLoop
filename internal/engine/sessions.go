@@ -174,11 +174,15 @@ func (e *Engine) ArchiveSession(ctx context.Context, sid string, archived bool) 
 	if err != nil {
 		return err
 	}
+	if ses.Subagent {
+		return errSubagentGoes
+	}
 	status := session.StatusIdle
 	if archived {
-		// Its subagents go with it, first, since they share its folder.
+		// Its subagents go with it, first, since they share its folder. Those its agent
+		// started by itself have nothing to stop or show without it (HRN-025).
 		for _, c := range e.subagentsOf(ctx, sid) {
-			if c.Status != session.StatusArchived {
+			if c.Status != session.StatusArchived && !c.Subagent {
 				e.stopRuntime(c.ID)
 				e.closeTerminals(c.ID)
 				e.emit(c.ID, event.SessionStatus, event.SessionStatusData{Status: string(session.StatusArchived)})
@@ -216,13 +220,27 @@ func (e *Engine) DeleteSession(ctx context.Context, sid string) error {
 	if err != nil {
 		return err
 	}
+	if ses.Subagent {
+		return errSubagentGoes
+	}
 	// Its subagents go with it, first, since they share its folder.
 	for _, c := range e.subagentsOf(ctx, sid) {
+		if c.Subagent {
+			continue
+		}
 		if err := e.DeleteSession(ctx, c.ID); err != nil {
 			log.Printf("engine: delete subagent %s of session %s: %v", c.ID, sid, err)
 		}
 	}
 	e.stopRuntime(sid)
+	// Those its agent started by itself after it, since it wrote their transcripts.
+	for _, c := range e.subagentsOf(ctx, sid) {
+		if c.Subagent {
+			if err := e.dropSession(ctx, c.ID); err != nil {
+				log.Printf("engine: delete subagent %s of session %s: %v", c.ID, sid, err)
+			}
+		}
+	}
 	e.closeTerminals(sid)
 	e.removeSessionData(ses)
 	e.mu.Lock()
@@ -247,6 +265,11 @@ func (e *Engine) DeleteSession(ctx context.Context, sid string) error {
 	}
 	// stopRuntime waited for the session's git refreshes; an event a
 	// late one emits for a deleted session is dropped by the store.
+	return e.dropSession(ctx, sid)
+}
+
+// dropSession removes a session's transcript and rows, and what the engine keeps for it.
+func (e *Engine) dropSession(ctx context.Context, sid string) error {
 	e.mu.Lock()
 	delete(e.streams, sid)
 	e.mu.Unlock()
@@ -258,6 +281,10 @@ func (e *Engine) DeleteSession(ctx context.Context, sid string) error {
 	}
 	// After the store's delete, so no event of the session's makes them again.
 	e.forgetRuntimeState(sid)
+	e.helpers.mu.Lock()
+	delete(e.helpers.of, sid)
+	delete(e.helpers.not, sid)
+	e.helpers.mu.Unlock()
 	return nil
 }
 

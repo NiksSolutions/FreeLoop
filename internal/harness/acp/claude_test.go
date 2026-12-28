@@ -247,7 +247,7 @@ func standInAnthropic(t *testing.T, name string, actions ...map[string]any) http
 		}
 		tools, _ := req["tools"].([]any)
 		hasTool := slices.ContainsFunc(tools, func(x any) bool { m, _ := x.(map[string]any); return action != nil && m["name"] == action["name"] })
-		call := fmt.Sprintf("toolu_%d", done+1)
+		call := fmt.Sprintf("toolu_%d", time.Now().UnixNano()) // no other's, a subagent's neither
 		model, _ := req["model"].(string)
 		block := map[string]any{"type": "text", "text": "done"}
 		delta := map[string]any{"type": "text_delta", "text": "done"}

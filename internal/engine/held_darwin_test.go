@@ -103,8 +103,8 @@ func TestWhatHoldsARunningSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if listed(ext.ID) != HeldOutside || ext.HeldBy != HeldOutside {
-		t.Errorf("an external agent's session is made as %q and listed as %q", ext.HeldBy, listed(ext.ID))
+	if one, err := e.GetSession(ctx, ext.ID); listed(ext.ID) != HeldOutside || ext.HeldBy != HeldOutside || err != nil || one.HeldBy != HeldOutside {
+		t.Errorf("an external agent's session is made as %q, listed as %q and read as %q, %v", ext.HeldBy, listed(ext.ID), one.HeldBy, err)
 	}
 	if _, err := e.Prompt(ctx, ext.ID, "READ "+notes); err != nil {
 		t.Fatal(err)

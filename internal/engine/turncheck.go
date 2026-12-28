@@ -40,6 +40,8 @@ import (
 // helper's turn would judge what another is in the middle of. Theirs run none, and neither
 // does a turn of the parent's that ends while one works. Each is reported to the parent,
 // and the turn that takes the report is compared with the files as a check last saw them.
+// So is the turn after one that ended, for a message that waited, while a subagent the
+// agent started by itself worked on (HRN-025).
 //
 // The command is the user's, set in the app, or a trusted project's own in
 // .freeloop/check.yaml, which runs only as the user approved it: trusting the project
@@ -273,8 +275,11 @@ func (e *Engine) holdForCheck(r *runtime, typ event.Type, data any) (any, bool) 
 		if typ != event.TurnEnded || d.StopReason == string(harness.StopCancelled) || d.StopReason == string(harness.StopError) {
 			return data, false
 		}
-		c := e.checkOf(context.Background(), r.sid)
-		if c.Empty() || e.helpersWorking(context.Background(), r.sid) {
+		c, works := e.checkOf(context.Background(), r.sid), e.subagentsWork(r.sid)
+		r.mu.Lock()
+		r.unchecked = works
+		r.mu.Unlock()
+		if c.Empty() || works || e.helpersWorking(context.Background(), r.sid) {
 			return data, false
 		}
 		r.mu.Lock()
@@ -309,9 +314,13 @@ func (e *Engine) checking(sid string) bool {
 // the check runs again also when it changes nothing. One that reports helpers, or that the
 // user begins with a helper's work not checked yet, which the agent may ask for within it,
 // is compared with the files as a check last saw them: the helpers' changes are in its own
-// checkpoint already. So is one that goes on after a limit, for what the turn before it did.
+// checkpoint already. So is one that goes on after a limit, for what the turn before it did,
+// and one that takes over a subagent of its agent's at work.
 func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 	base, began := r.turnBase, r.turnBegan
+	r.mu.Lock()
+	unchecked := r.unchecked || e.subagentsWork(r.sid)
+	r.mu.Unlock()
 	switch {
 	case !q.fromApp():
 		r.round = 0
@@ -322,7 +331,7 @@ func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
 		r.round = q.round
 	}
 	again := q.via == CheckVia || q.note != ""
-	if q.check || !again && (q.via == HelpersVia || q.via == LimitVia || e.helpedSinceCheck(ctx, r.sid)) {
+	if q.check || !again && (q.via == HelpersVia || q.via == LimitVia || unchecked || e.helpedSinceCheck(ctx, r.sid)) {
 		base, began = e.lastChecked(ctx, r.sid)
 		again = true
 	}
@@ -371,7 +380,8 @@ func (e *Engine) helpedSinceCheck(ctx context.Context, sid string) bool {
 	}
 	helped := false
 	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
-		helped = ev.Type == event.Helper
+		var d event.HelperData
+		helped = ev.Type == event.Helper && json.Unmarshal(ev.Data, &d) == nil && !d.Own
 		return helped || ev.Type == event.TurnCheck
 	})
 	return err == nil && helped
@@ -598,7 +608,7 @@ func (e *Engine) runCheck(ctx context.Context, r *runtime, c config.Check) event
 // turnChangedFiles reports whether files changed in the turn that just ended: the folder
 // against the checkpoint taken before it, which sees what a shell command changed too, and
 // the folder as it is now, as a tree of the checkpoint store. Without a checkpoint, whether
-// a call of the session's or of a helper's ran that may have changed any.
+// a call of the session's, of a subagent's or of a helper's ran that may have changed any.
 func (e *Engine) turnChangedFiles(ctx context.Context, r *runtime) (changed bool, tree string) {
 	if r.turnBase != "" && !r.noCheckpoints {
 		look, cancel := context.WithTimeout(ctx, checkpointTimeout+time.Minute)
@@ -609,8 +619,8 @@ func (e *Engine) turnChangedFiles(ctx context.Context, r *runtime) (changed bool
 		}
 		log.Printf("engine: what the turn of %s changed: %v", r.sid, err)
 	}
-	return e.changedFilesSince(ctx, r.sid, r.turnBegan) || slices.ContainsFunc(e.helpersOf(ctx, r.sid), func(h harness.Helper) bool {
-		return e.changedFilesSince(ctx, h.SessionID, r.turnBegan)
+	return e.changedFilesAny(ctx, r.sid, r.turnBegan) || slices.ContainsFunc(e.helpersOf(ctx, r.sid), func(h harness.Helper) bool {
+		return e.changedFilesAny(ctx, h.SessionID, r.turnBegan)
 	}), ""
 }
 

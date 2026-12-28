@@ -792,6 +792,7 @@ func (e *Engine) write(sid string, typ event.Type, data any) {
 // event cannot be got back. The transcript's own events cannot carry this, so it
 // goes where the app shows problems with its files.
 func (e *Engine) storageFailed(sid string, err error) {
+	sid = e.worksFor(sid)
 	e.mu.Lock()
 	if e.storageStopped == nil {
 		e.storageStopped = map[string]bool{}
@@ -813,6 +814,7 @@ func (e *Engine) storageFailed(sid string, err error) {
 
 // storageRecovered clears the problem once this session's events save again.
 func (e *Engine) storageRecovered(sid string) {
+	sid = e.worksFor(sid)
 	e.mu.Lock()
 	delete(e.storageStopped, sid)
 	done := len(e.storageStopped) == 0
@@ -1012,15 +1014,25 @@ func redactCut(data, secret []byte) []byte {
 	return data
 }
 
-// ListSessions returns all sessions, most recently updated first.
+// ListSessions returns the sessions, most recently updated first, and before them the
+// subagents at work that agents started by themselves (HRN-025). Those at rest, of which
+// there can be thousands, are read one by one, by GetSession.
 func (e *Engine) ListSessions(ctx context.Context) ([]session.Session, error) {
+	at, err := e.store.SubagentsAtWork(ctx)
+	if err != nil {
+		return nil, err
+	}
 	list, err := e.store.ListSessions(ctx)
-	return e.withHeld(list), err
+	return e.withHeld(append(at, list...)), err
 }
 
-// GetSession returns one session.
+// GetSession returns one session, as ListSessions does.
 func (e *Engine) GetSession(ctx context.Context, sid string) (session.Session, error) {
-	return e.store.GetSession(ctx, sid)
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return ses, err
+	}
+	return e.withHeld([]session.Session{ses})[0], nil
 }
 
 // CreateSessionRequest is the input of CreateSession.

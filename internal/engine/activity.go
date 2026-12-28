@@ -183,6 +183,10 @@ func foldActivity(events []event.Event, copiedSeq, countedSeq int64) []store.Act
 			if t := tools[d.ToolCallID]; t != nil && d.Outcome != permission.Allowed {
 				t.notRun = true
 			}
+			// The session a subagent works for has it too, and counts it (HRN-025).
+			if d.Subagent != nil && d.Subagent.SessionID == ev.SID {
+				continue
+			}
 			var millis int64
 			if a, ok := asks[d.RequestID]; ok {
 				millis = ev.TS.Sub(a.at).Milliseconds()

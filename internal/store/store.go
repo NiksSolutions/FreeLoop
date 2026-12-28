@@ -250,10 +250,10 @@ func (s *Store) CreateSession(ctx context.Context, tmpl session.Session) (sessio
 		return session.Session{}, fmt.Errorf("store: %w", err)
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, worktree, worktree_branch, parent_id, optimizer, effort, port_base, workflow, last_seq, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+		`INSERT INTO sessions (id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, subagent, optimizer, effort, port_base, workflow, last_seq, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		ses.ID, ses.Title, ses.Status, ses.HarnessID, ses.ProjectID, ses.ProjectRoot, ses.EnvironmentID, ses.BaseCommit, ses.Branch,
-		ses.ProviderID, ses.Model, ses.Mode, ses.ProfileID, ses.Worktree, ses.WorktreeBranch, ses.ParentID, ses.Optimizer, ses.Effort, ses.PortBase, ses.Workflow, now.UnixMilli(), now.UnixMilli())
+		ses.ProviderID, ses.Model, ses.Mode, ses.ProfileID, ses.ExternalID, ses.Worktree, ses.WorktreeBranch, ses.ParentID, ses.Subagent, ses.Optimizer, ses.Effort, ses.PortBase, ses.Workflow, now.UnixMilli(), now.UnixMilli())
 	if err != nil {
 		return session.Session{}, fmt.Errorf("store: insert session: %w", err)
 	}
@@ -268,10 +268,22 @@ func newIDShaped(id string) bool {
 	return ok && len(rest) == 26 && strings.Trim(rest, "0123456789abcdefghjkmnpqrstvwxyz") == ""
 }
 
-// ListSessions returns all sessions, most recently updated first.
+// ListSessions returns the sessions, most recently updated first, without those that show a
+// subagent an agent started by itself (HRN-025): there can be thousands of these, and each
+// counts with the session it works for. SubagentsAtWork, Children and Subagent return them.
 func (s *Store) ListSessions(ctx context.Context) ([]session.Session, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+sessionColumns+` FROM sessions ORDER BY updated_at DESC, id DESC`)
+	return s.sessions(ctx, `WHERE subagent = 0 ORDER BY updated_at DESC, id DESC`)
+}
+
+// SubagentsAtWork returns the sessions of agents' own subagents (HRN-025) that are not at
+// rest, most recently updated first.
+func (s *Store) SubagentsAtWork(ctx context.Context) ([]session.Session, error) {
+	return s.sessions(ctx, `WHERE subagent = 1 AND status <> ? ORDER BY updated_at DESC, id DESC`, session.StatusIdle)
+}
+
+// sessions returns the sessions a query's end selects, in its order.
+func (s *Store) sessions(ctx context.Context, which string, args ...any) ([]session.Session, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+sessionColumns+` FROM sessions `+which, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: list sessions: %w", err)
 	}
@@ -296,6 +308,24 @@ func (s *Store) GetSession(ctx context.Context, id string) (session.Session, err
 		return session.Session{}, ErrNotFound
 	}
 	return ses, err
+}
+
+// Children returns the sessions that work for session parent, most recently updated first.
+func (s *Store) Children(ctx context.Context, parent string) ([]session.Session, error) {
+	return s.sessions(ctx, `WHERE parent_id = ? ORDER BY updated_at DESC, id DESC`, parent)
+}
+
+// Subagent returns the session that shows the subagent the agent of session parent knows as
+// externalID (HRN-025), or ErrNotFound.
+func (s *Store) Subagent(ctx context.Context, parent, externalID string) (session.Session, error) {
+	list, err := s.sessions(ctx, `WHERE parent_id = ? AND external_id = ? AND subagent = 1 ORDER BY id LIMIT 1`, parent, externalID)
+	if err != nil {
+		return session.Session{}, err
+	}
+	if len(list) == 0 {
+		return session.Session{}, ErrNotFound
+	}
+	return list[0], nil
 }
 
 // exists returns ErrNotFound for an unknown session, without reading its whole row.
@@ -695,7 +725,7 @@ func (s *Store) syncLoop(interval time.Duration) {
 	}
 }
 
-const sessionColumns = `id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders, check_off`
+const sessionColumns = `id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders, check_off, subagent`
 
 type scanner interface{ Scan(...any) error }
 
@@ -704,7 +734,7 @@ func scanSession(r scanner) (session.Session, error) {
 	var created, updated int64
 	var tags, folders string
 	if err := r.Scan(&ses.ID, &ses.Title, &ses.Status, &ses.HarnessID, &ses.ProjectID, &ses.ProjectRoot, &ses.EnvironmentID,
-		&ses.BaseCommit, &ses.Branch, &ses.ProviderID, &ses.Model, &ses.Mode, &ses.ProfileID, &ses.ExternalID, &ses.Worktree, &ses.WorktreeBranch, &ses.ParentID, &tags, &ses.Optimizer, &ses.Effort, &ses.PortBase, &ses.LastSeq, &created, &updated, &ses.ImportedFrom, &ses.Workflow, &folders, &ses.CheckOff); err != nil {
+		&ses.BaseCommit, &ses.Branch, &ses.ProviderID, &ses.Model, &ses.Mode, &ses.ProfileID, &ses.ExternalID, &ses.Worktree, &ses.WorktreeBranch, &ses.ParentID, &tags, &ses.Optimizer, &ses.Effort, &ses.PortBase, &ses.LastSeq, &created, &updated, &ses.ImportedFrom, &ses.Workflow, &folders, &ses.CheckOff, &ses.Subagent); err != nil {
 		return session.Session{}, err
 	}
 	ses.Tags = strings.Fields(tags)
@@ -853,6 +883,8 @@ var addedColumns = []struct{ table, column, definition string }{
 	{"sessions", "check_off", "INTEGER NOT NULL DEFAULT 0"},
 	// The project's check set in the app (HRN-024), as JSON; '' for none.
 	{"projects", "turn_check", "TEXT NOT NULL DEFAULT ''"},
+	// A session that shows a subagent an agent started by itself (HRN-025).
+	{"sessions", "subagent", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // encodeFolders is a session's added folders as the row keeps them: a JSON list, or

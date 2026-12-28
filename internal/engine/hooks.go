@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -118,8 +119,9 @@ func warnOnce(format string, args ...any) {
 // (permission.Request.Names): a hook that matches any of them runs, and reads the first.
 // Block is the reason the first blocking one gave; Failed says which ran but did not
 // answer (timed out, could not start, was killed, was stopped or exited other than 0 and
-// 2), which only a guard's caller acts on. payload is added to the JSON the hooks read.
-func (e *Engine) runHooks(ctx context.Context, r *runtime, ev string, tools []string, payload map[string]any) (res permission.HookResult) {
+// 2), which only a guard's caller acts on. payload is added to the JSON the hooks read. in is
+// the session whose transcript shows the call: r's, or that of a subagent of its agent's.
+func (e *Engine) runHooks(ctx context.Context, r *runtime, in, ev string, tools []string, payload map[string]any) (res permission.HookResult) {
 	all, lookup := e.hooksOf(ctx, r)
 	if lookup != nil {
 		// Said as a hook that did not answer, which a guard's caller turns into a question.
@@ -135,13 +137,13 @@ func (e *Engine) runHooks(ctx context.Context, r *runtime, ev string, tools []st
 	if len(hooks) == 0 {
 		return permission.HookResult{}
 	}
-	in := map[string]any{"event": ev, "sessionId": r.sid, "cwd": r.env.Root()}
+	input := map[string]any{"event": ev, "sessionId": r.sid, "cwd": r.env.Root()}
 	tool := tools[0]
 	if tool != "" {
-		in["tool"] = tool
+		input["tool"] = tool
 	}
-	maps.Copy(in, payload)
-	stdin, err := json.Marshal(in)
+	maps.Copy(input, payload)
+	stdin, err := json.Marshal(input)
 	if err != nil {
 		log.Printf("engine: hook input: %v", err)
 		return permission.HookResult{Failed: fmt.Sprintf("the %s hooks could not be given the call: %v", ev, err)}
@@ -169,7 +171,7 @@ func (e *Engine) runHooks(ctx context.Context, r *runtime, ev string, tools []st
 		}
 		// A timed-out hook is killed; its exit code says nothing.
 		d.Blocked = err == nil && !res.TimedOut && res.ExitCode == 2
-		e.emit(r.sid, event.HookRan, d)
+		e.emit(in, event.HookRan, d)
 		if d.Stopped {
 			return permission.HookResult{Failed: hookFailure(h, d, timeout)}
 		}
@@ -245,7 +247,11 @@ func (h engineHooks) request(ctx context.Context, ev string, pc permission.Conte
 		warnOnce("engine: a request of %s, which has no running session, ran no hooks", req.SessionID)
 		return permission.HookResult{Failed: "the session is not running, so its hooks could not be run"}
 	}
-	return h.e.runHooks(ctx, r, ev, req.Names(), map[string]any{
+	in := req.SessionID
+	if req.Subagent != nil {
+		in = cmp.Or(req.Subagent.SessionID, in)
+	}
+	return h.e.runHooks(ctx, r, in, ev, req.Names(), map[string]any{
 		"toolCallId": req.ToolCallID, "kind": req.Kind, "title": req.Title,
 		"input": req.Input, "paths": req.Paths, "command": req.Command, "mode": pc.Mode,
 	})
@@ -262,8 +268,9 @@ func (h engineHooks) PermissionRequest(ctx context.Context, pc permission.Contex
 // toolHooks follows a session's tool calls and runs post_tool_use hooks
 // when one finishes, before the harness goes on, so a formatter's changes
 // are in place for the next step. It reports a call that ran and may have changed the
-// checkout: one of a kind that only reads leaves that to the turn's end.
-func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) (mayChange bool) {
+// checkout: one of a kind that only reads leaves that to the turn's end. in is the session
+// whose transcript has the call, as for runHooks.
+func (e *Engine) toolHooks(r *runtime, in string, typ event.Type, data any) (mayChange bool) {
 	if typ != event.ToolCall && typ != event.ToolCallUpdate {
 		return false
 	}
@@ -281,22 +288,23 @@ func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) (mayChange bool
 	if json.Unmarshal(b, &d) != nil || d.ToolCallID == "" {
 		return false
 	}
+	key := in + "\x00" + d.ToolCallID
 	r.callsMu.Lock()
 	if typ == event.ToolCall {
 		if r.calls == nil {
 			r.calls = map[string]hookCall{}
 		}
-		r.calls[d.ToolCallID] = d.hookCall
+		r.calls[key] = d.hookCall
 		r.callsMu.Unlock()
 		return false
 	}
-	call, ok := r.calls[d.ToolCallID]
+	call, ok := r.calls[key]
 	if ok && d.Status == "in_progress" {
 		call.started = true
-		r.calls[d.ToolCallID] = call
+		r.calls[key] = call
 	}
 	if ok && (d.Status == "completed" || d.Status == "failed") {
-		delete(r.calls, d.ToolCallID)
+		delete(r.calls, key)
 	}
 	r.callsMu.Unlock()
 	// A call that failed before it started was denied or refused: it never
@@ -305,13 +313,13 @@ func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) (mayChange bool
 	if !ok || !(d.Status == "completed" || (d.Status == "failed" && call.started)) {
 		return mayChange
 	}
-	// The turn's context, so Stop also stops the hook.
+	// The turn's context, so Stop also stops the hook. An agent works between turns too.
+	ctx := context.Background()
 	r.mu.Lock()
-	ctx := r.turn
-	r.mu.Unlock()
-	if ctx == nil {
-		ctx = context.Background()
+	if r.busy && r.turn != nil {
+		ctx = r.turn
 	}
+	r.mu.Unlock()
 	var out []string
 	var paths []string
 	for _, c := range d.Content {
@@ -323,13 +331,13 @@ func (e *Engine) toolHooks(r *runtime, typ event.Type, data any) (mayChange bool
 		}
 	}
 	names := permission.Request{Tool: call.Tool, MCPTool: call.MCPTool}.Names()
-	if why := e.runHooks(ctx, r, config.HookPostToolUse, names, map[string]any{
+	if why := e.runHooks(ctx, r, in, config.HookPostToolUse, names, map[string]any{
 		"toolCallId": d.ToolCallID, "kind": call.Kind, "title": call.Title, "input": call.RawInput,
 		"status": d.Status, "output": capText(strings.Join(out, "\n")), "paths": paths,
 	}).Block; why != "" {
 		// The call already ran; a blocking post_tool_use hook can only say
 		// so.
-		e.emit(r.sid, event.Notice, event.NoticeData{Message: "A post_tool_use hook objected to " + call.Title + ": " + why})
+		e.emit(in, event.Notice, event.NoticeData{Message: "A post_tool_use hook objected to " + call.Title + ": " + why})
 	}
 	return mayChange
 }

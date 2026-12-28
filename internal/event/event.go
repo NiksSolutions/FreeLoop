@@ -152,9 +152,13 @@ func AttachmentURI(name string) string { return "attachment:" + name }
 type MessageChunk struct {
 	Content ContentBlock `json:"content"`
 	// Via says where a user's message was sent from when not this computer's
-	// window: "phone:<device>" (GUI-052), or for what the app sent it.
+	// window: "phone:<device>" (GUI-052), or for what the app sent it. ViaAgent is no
+	// message of the user's.
 	Via string `json:"via,omitempty"`
 }
+
+// ViaAgent marks what an agent told a subagent of its own (HRN-025).
+const ViaAgent = "agent"
 
 // SessionStatusData is the payload of session_status.
 type SessionStatusData struct {
@@ -270,6 +274,22 @@ type CommitInfo struct {
 type CurrentModeData struct {
 	CurrentModeID string `json:"currentModeId"`
 }
+
+// TurnStartedData is the payload of turn_started.
+type TurnStartedData struct {
+	// Card is the call that stands for this run where it was started, for a subagent an
+	// agent started by itself (HRN-025).
+	Card *CallRef `json:"card,omitempty"`
+}
+
+// CallRef is a tool call in a session's transcript.
+type CallRef struct {
+	SessionID  string `json:"sessionId"`
+	ToolCallID string `json:"toolCallId"`
+}
+
+// SubagentCard begins the ID of a call that stands for a subagent's run (HRN-025).
+const SubagentCard = "subagent-"
 
 // TurnEndedData is the payload of turn_ended.
 type TurnEndedData struct {
@@ -404,6 +424,9 @@ type HelperData struct {
 	// Told says the session was given this state: a wait returned it, or the app
 	// reported it as a turn of the session's own.
 	Told bool `json:"told,omitempty"`
+	// Own says it is a subagent the session's agent started by itself (HRN-025), which
+	// answers it without the app.
+	Own bool `json:"own,omitempty"`
 }
 
 // StuckDismissedData is the payload of stuck_dismissed: the user put away what the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -147,19 +148,14 @@ func (e *Engine) nextSubagent(parent session.Session) (c harness.SubagentChoice,
 	return c, chosen
 }
 
-// subagentsOf lists the sessions session sid's task tool started.
+// subagentsOf lists the sessions that work for session sid: its helpers and reviews, and
+// those of its agent's own subagents (HRN-025).
 func (e *Engine) subagentsOf(ctx context.Context, sid string) []session.Session {
-	list, err := e.store.ListSessions(ctx)
+	list, err := e.store.Children(ctx, sid)
 	if err != nil {
-		return nil
+		log.Printf("engine: what works for %s: %v", sid, err)
 	}
-	var out []session.Session
-	for _, s := range list {
-		if s.ParentID == sid {
-			out = append(out, s)
-		}
-	}
-	return out
+	return list
 }
 
 // lastReply is the subagent's final answer: the text of the last message

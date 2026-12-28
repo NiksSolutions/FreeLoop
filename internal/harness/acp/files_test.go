@@ -174,7 +174,7 @@ func TestARequestsDiffIsShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	broker := permission.NewBroker(policy, func(string, event.Type, any) {})
-	s := &session{p: harness.Params{SessionID: "x", Broker: broker, Emit: func(event.Type, any) {}}, env: env, mode: permission.ModeAsk, calling: map[string]callSaid{}}
+	s := &session{p: harness.Params{SessionID: "x", Broker: broker, Emit: func(event.Type, any) {}}, env: env, mode: permission.ModeAsk}
 	diff := func(path string, before *string, after string) sdk.ToolCallContent {
 		return sdk.ToolCallContent{Diff: &sdk.ToolCallContentDiff{Path: path, OldText: before, NewText: after}}
 	}

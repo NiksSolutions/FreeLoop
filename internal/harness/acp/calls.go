@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
 
@@ -39,12 +40,17 @@ const (
 	maxSeenCalls = 4096
 )
 
-// sdkMessageFilter is the messages asked for. A filter goes by type only, so text
+// sdkMessageFilter is the messages asked for. A filter goes by type and subtype only, so text
 // deltas come along, and are dropped unread: a handler that took long would overflow
 // the connection's queue.
 func sdkMessageFilter() []map[string]any {
-	return []map[string]any{{"type": "stream_event"}, {"type": "assistant"}, {"type": "result"}, {"type": "rate_limit_event"}}
+	return []map[string]any{{"type": "stream_event"}, {"type": "assistant"}, {"type": "result"}, {"type": "rate_limit_event"},
+		{"type": "system", "subtype": stateChanged}}
 }
+
+// stateChanged is Claude Code's word on whether it works or rests, which it does only once it
+// has taken up what its subagents answered (subagents.go).
+const stateChanged = "session_state_changed"
 
 type sdkUsage struct {
 	Input      *int64 `json:"input_tokens"`
@@ -81,6 +87,8 @@ type sdkModelMessage struct {
 
 type sdkMessage struct {
 	Type    string          `json:"type"`
+	Subtype string          `json:"subtype"`
+	State   string          `json:"state"`
 	Parent  *string         `json:"parent_tool_use_id"`
 	Message sdkModelMessage `json:"message"`
 	Event   struct {
@@ -138,6 +146,7 @@ func (s *session) HandleExtensionMethod(_ context.Context, method string, params
 		return nil, sdk.NewMethodNotFound(method)
 	}
 	s.mu.Lock()
+	s.heard = time.Now()
 	loading := s.loading
 	s.mu.Unlock()
 	if loading || s.browsing {
@@ -148,6 +157,12 @@ func (s *session) HandleExtensionMethod(_ context.Context, method string, params
 	}
 	// One that cannot be read is skipped: usage is not worth ending a session for.
 	if json.Unmarshal(params, &p) == nil {
+		if p.Message.Subtype == stateChanged {
+			s.mu.Lock()
+			s.states, s.atRest = true, p.Message.State == "idle"
+			s.mu.Unlock()
+			s.moved()
+		}
 		s.countCall(p.Message)
 		s.reportLimits(p.Message.RateLimit)
 	}

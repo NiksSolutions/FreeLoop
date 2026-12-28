@@ -171,6 +171,17 @@ type Request struct {
 	// for permission: an MCP server's elicitation (MCP-008). It is always
 	// put to the user; no rule, mode or hook answers it.
 	Form *Form `json:"form,omitempty"`
+	// Subagent is the subagent of the agent's own that asks, when one does (HRN-025). Its
+	// session shows the request and the answer as well. SessionID stays the session its
+	// agent works in, whose rules, mode and folders hold.
+	Subagent *Subagent `json:"subagent,omitempty"`
+}
+
+// Subagent names a subagent an agent started by itself, and the session that shows it, which
+// is "" when none could be made.
+type Subagent struct {
+	SessionID string `json:"sessionId"`
+	Name      string `json:"name"`
 }
 
 // Containment is how a command is held in the sandbox.
@@ -206,6 +217,10 @@ type Context struct {
 	// is and with Root's floor; rules written relative stay relative to Root. Left nil,
 	// the broker asks its FolderSource.
 	Folders []string
+	// Waits, when set, is told that a request waits for the user, and then that it no
+	// longer does, and records what the session does now, which the broker leaves to it:
+	// an external agent may ask between its turns, and through a subagent of its own.
+	Waits func(waits bool)
 }
 
 // folders are the session's folders, Root first.
@@ -280,6 +295,8 @@ type Decision struct {
 	// Via says where the user decided when not in this computer's window:
 	// "phone:<device>" (GUI-052). The actor is the user all the same.
 	Via string `json:"via,omitempty"`
+	// Subagent is the request's.
+	Subagent *Subagent `json:"subagent,omitempty"`
 }
 
 // Emitter records an event in a session's transcript.
@@ -297,6 +314,11 @@ type Broker struct {
 	mu      sync.Mutex
 	next    int
 	pending map[string]*pending
+
+	// waiting counts the requests that wait for the user, by session. The lock is held
+	// as a session's status is recorded, so that the last one recorded is the last there is.
+	waitingMu sync.Mutex
+	waiting   map[string]int
 }
 
 type pending struct {
@@ -419,9 +441,18 @@ func (b *Broker) Request(ctx context.Context, pc Context, req Request) Decision 
 		req.NoRule = noRule(req, pc.Root)
 		d = b.ask(ctx, pc, req)
 	}
-	d.RequestID, d.ToolCallID = req.ID, req.ToolCallID
-	b.emit(req.SessionID, event.PermissionDecided, d)
+	d.RequestID, d.ToolCallID, d.Subagent = req.ID, req.ToolCallID, req.Subagent
+	b.record(req, event.PermissionDecided, d)
 	return d
+}
+
+// record puts what happened to req in the transcript of its session, and in that of the
+// subagent that asks.
+func (b *Broker) record(req Request, typ event.Type, data any) {
+	b.emit(req.SessionID, typ, data)
+	if req.Subagent != nil && req.Subagent.SessionID != "" {
+		b.emit(req.Subagent.SessionID, typ, data)
+	}
 }
 
 // DenyRules are the deny rules in force for a session, for an agent that is told them as it
@@ -673,9 +704,13 @@ func (b *Broker) ask(ctx context.Context, pc Context, req Request) Decision {
 		b.mu.Unlock()
 	}()
 
-	b.emit(req.SessionID, event.PermissionRequested, req)
-	b.emit(req.SessionID, event.SessionStatus, event.SessionStatusData{Status: "waiting_permission"})
-	defer b.emit(req.SessionID, event.SessionStatus, event.SessionStatusData{Status: "running"})
+	b.record(req, event.PermissionRequested, req)
+	waits := pc.Waits
+	if waits == nil {
+		waits = func(waits bool) { b.waits(req.SessionID, waits) }
+	}
+	waits(true)
+	defer waits(false)
 
 	select {
 	case d := <-p.answer:
@@ -686,6 +721,27 @@ func (b *Broker) ask(ctx context.Context, pc Context, req Request) Decision {
 		b.cancel(p, Decision{Outcome: Cancelled, Actor: ActorUser, Reason: "the turn was cancelled"})
 		return <-p.answer
 	}
+}
+
+// waits records that a session waits for the user and, once none of its requests does any
+// more, that it goes on.
+func (b *Broker) waits(sid string, waits bool) {
+	b.waitingMu.Lock()
+	defer b.waitingMu.Unlock()
+	if b.waiting == nil {
+		b.waiting = map[string]int{}
+	}
+	if waits {
+		b.waiting[sid]++
+	} else {
+		b.waiting[sid]--
+	}
+	status := "waiting_permission"
+	if b.waiting[sid] == 0 {
+		delete(b.waiting, sid)
+		status = "running"
+	}
+	b.emit(sid, event.SessionStatus, event.SessionStatusData{Status: status})
 }
 
 // cancel ends p as cancelled, unless an answer has ended it or is saving its rule.

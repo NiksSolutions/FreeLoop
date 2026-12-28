@@ -86,6 +86,12 @@ type Params struct {
 	// Subagents runs the task tool's child agents (HRN-014); nil offers no
 	// task tool, as for a subagent itself.
 	Subagents Subagents
+	// OwnSubagents shows the subagents an external agent starts by itself (HRN-025);
+	// nil has the agent say nothing of them, as while it is only read from.
+	OwnSubagents OwnSubagents
+	// MessageWaits says that a message waits for the turn to end. A turn that goes on
+	// only for the agent's own subagents ends for it (HRN-025); nil for none, ever.
+	MessageWaits func() bool
 	// Web backs the web_fetch and web_search tools (HRN-017); nil offers
 	// neither.
 	Web WebSource
@@ -478,6 +484,27 @@ type SubagentResult struct {
 	Text      string
 	Model     string
 	Mode      permission.Mode
+}
+
+// OwnSubagents makes the sessions that show what an external agent's own subagents do
+// (HRN-025): the agent starts them, the app only watches.
+type OwnSubagents interface {
+	// Open returns the session that shows the subagent the agent knows as id, made at the
+	// first call. name is what it is called now.
+	Open(id, name string) (OwnSubagent, error)
+}
+
+// OwnSubagent is the session that shows one subagent of an external agent's own.
+type OwnSubagent interface {
+	SessionID() string
+	// Emit records an event in its transcript.
+	Emit(typ event.Type, data any)
+}
+
+// SubagentStopper is implemented by sessions on an agent whose own subagents can be
+// stopped one by one (HRN-025). id is the agent's; the error says why one cannot be.
+type SubagentStopper interface {
+	StopSubagent(id string) error
 }
 
 // Fallback is the model a call goes to when the session's model keeps

@@ -63,10 +63,10 @@ func TestApprovalCoversOnlyItsKind(t *testing.T) {
 		ToolCall: sdk.ToolCallUpdate{ToolCallId: "t2", Kind: sdk.PatchSet(edit), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: file}})},
 		Options:  allow,
 	})
-	if !s.covered([]permission.Kind{permission.KindEdit}, env.Resolve(file), "", true) {
+	if !s.covered(&s.conversation, []permission.Kind{permission.KindEdit}, env.Resolve(file), "", true) {
 		t.Fatal("the edit's approval does not cover its write")
 	}
-	if s.covered([]permission.Kind{permission.KindEdit}, env.Resolve(file), "", true) {
+	if s.covered(&s.conversation, []permission.Kind{permission.KindEdit}, env.Resolve(file), "", true) {
 		t.Error("the edit's approval covered a second write")
 	}
 }

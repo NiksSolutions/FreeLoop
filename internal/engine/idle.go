@@ -32,8 +32,12 @@ func (e *Engine) stopIdle(now time.Time) {
 }
 
 // holdsWork says whether something other than a turn keeps a session's runtime:
-// an approval waiting for the user, or a terminal still open.
+// an approval waiting for the user, a terminal still open, or a subagent its agent has at
+// work after the turn (HRN-025).
 func (e *Engine) holdsWork(sid string) bool {
+	if e.subagentsWork(sid) {
+		return true
+	}
 	for _, r := range e.broker.Pending() {
 		if r.SessionID == sid {
 			return true

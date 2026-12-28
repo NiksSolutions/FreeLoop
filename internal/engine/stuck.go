@@ -88,6 +88,10 @@ func (e *Engine) observe(ev event.Event) {
 	default:
 		return // most events: a turn's chunks
 	}
+	// A subagent is its agent's to get going again, and its run no tool (HRN-025).
+	if e.helpers.own(ev.SID) != nil || strings.HasPrefix(d.ToolCallID, event.SubagentCard) {
+		return
+	}
 	w := &e.stuck
 	w.mu.Lock()
 	s := w.state(ev.SID)

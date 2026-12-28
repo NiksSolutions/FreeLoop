@@ -382,6 +382,12 @@ An external agent gets the tools from `internal/helpermcp`, the app's own MCP se
 
 Starting one is a broker request on the parent's session that the engine makes, whatever the harness: tool `helper:<profile>`, kind `other`. A rule names it that way: `allow helper:codex` lets the session's agent start helpers on the profile `codex` unasked, `deny helper:*` refuses every helper, in bypass too. "Allow always" saves the first for the helper's profile. Plan mode does not refuse it. The broker runs a session's hooks before allowing anything and fails closed for a session whose agent is not running, so a test that calls the service directly starts the parent's agent first (`askingLeadSession` in `helpers_test.go`).
 
+## An agent's own subagents (HRN-025)
+
+They are not helpers: the agent starts and steers them, and the app shows them (`internal/engine/ownsubagents.go`, `internal/harness/acp/subagents.go`). Going through all sessions passes theirs (`Session.Subagent`) by, and that is most often right, as what they do counts with the session they work for: a request, a notice, the queue, a worktree. `Children`, `Subagent` and `SubagentsAtWork` in the store return them.
+
+What an agent sends about them, and in which order, is best told by a script for the reference agent: `acptest.Script(steps...)` makes a prompt it takes these steps on, with `Starts`, `Says`, `Ends` and the like for what Claude Code sends. The part of ACP is unstable, so a newer adapter can change it: `make verify-agents` has Claude Code and Codex each start one (`TestAgentsReportTheirSubagents`).
+
 ## A project's check (HRN-024)
 
 A trusted project brings its check in `.freeloop/check.yaml`, a file of its own, so that a change to its worktree scripts does not hold the check back or the other way round:

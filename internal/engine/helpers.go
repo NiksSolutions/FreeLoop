@@ -57,6 +57,9 @@ type helperTrack struct {
 	// sent counts the follow-ups sent whose turns have not begun: a turn that ends
 	// with one still to come leaves the helper working.
 	sent int
+	// own is set for a subagent the session's agent started by itself (HRN-025), which
+	// only the list of helpers has in common with one.
+	own *ownSubagent
 }
 
 type helperOut struct {
@@ -82,12 +85,19 @@ func (w *helperWatch) set(sid, state string) bool {
 		return false
 	}
 	t.state, t.told = state, false
-	w.out = append(w.out, helperOut{parent: t.parent, data: event.HelperData{SessionID: sid, Name: t.name, State: state}})
+	w.record(sid)
 	if w.wake != nil {
 		close(w.wake)
 		w.wake = nil
 	}
 	return true
+}
+
+// record has the state a followed helper is in recorded in its parent's transcript.
+// Called with w.mu held.
+func (w *helperWatch) record(sid string) {
+	t := w.of[sid]
+	w.out = append(w.out, helperOut{parent: t.parent, data: event.HelperData{SessionID: sid, Name: t.name, State: t.state, Told: t.told, Own: t.own != nil}})
 }
 
 // markTold records that the parent was given a settled helper's state, once. It
@@ -99,7 +109,7 @@ func (w *helperWatch) markTold(sid string) bool {
 		return false
 	}
 	t.told = true
-	w.out = append(w.out, helperOut{parent: t.parent, data: event.HelperData{SessionID: sid, Name: t.name, State: t.state, Told: true}})
+	w.record(sid)
 	return true
 }
 
@@ -108,7 +118,7 @@ func (w *helperWatch) hasHelpers(sid string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, t := range w.of {
-		if t.parent == sid {
+		if t.parent == sid && t.own == nil {
 			return true
 		}
 	}
@@ -196,7 +206,7 @@ func (e *Engine) observeHelper(ev event.Event) {
 	}
 	w.mu.Lock()
 	t, known := w.of[ev.SID]
-	none := w.not[ev.SID]
+	none, own := w.not[ev.SID], known && t.own != nil
 	settled := false
 	if known {
 		switch {
@@ -218,7 +228,7 @@ func (e *Engine) observeHelper(ev event.Event) {
 	switch {
 	case known:
 		e.sendHelperEvents()
-		if settled {
+		if settled && !own {
 			parent := t.parent
 			e.goSafely("reporting helpers", func() { e.reportHelpers(context.Background(), parent) })
 		}
@@ -276,14 +286,14 @@ func endedAs(stop string) string {
 }
 
 // isHelper reports a session another started to work for it; a review is a child
-// too, and none.
+// too, and none, nor is a subagent the agent started by itself (HRN-025).
 func isHelper(ses session.Session) bool {
-	return ses.ParentID != "" && !slices.Contains(ses.Tags, ReviewTag)
+	return ses.ParentID != "" && !ses.Subagent && !slices.Contains(ses.Tags, ReviewTag)
 }
 
 // helperName is a helper's name: its title without what marks it a helper.
 func helperName(ses session.Session) string {
-	return strings.TrimPrefix(strings.TrimPrefix(ses.Title, HelperTitle), "Subagent: ")
+	return strings.TrimPrefix(strings.TrimPrefix(ses.Title, HelperTitle), SubagentTitle)
 }
 
 // helperStateStored reads a helper's state from what is saved, for one not followed.
@@ -1058,9 +1068,12 @@ func (e *Engine) helpersWorking(ctx context.Context, sid string) bool {
 
 // helpersPending reports a helper of session sid that is not done with: one that works
 // or waits for the user, or one whose state the session was not told yet, which a
-// report turn is about to bring it (HRN-023). A queued task or an AFK issue is not
-// done while it has one.
+// report turn is about to bring it (HRN-023), or a subagent its agent has at work after
+// the turn (HRN-025). A queued task or an AFK issue is not done while it has one.
 func (e *Engine) helpersPending(ctx context.Context, sid string) bool {
+	if e.subagentsWork(sid) {
+		return true
+	}
 	if !e.helpers.hasHelpers(sid) {
 		return false
 	}

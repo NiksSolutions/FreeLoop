@@ -47,6 +47,9 @@ func (e *Engine) SwitchProfile(ctx context.Context, sid, profileID string) (sess
 	if err != nil {
 		return session.Session{}, err
 	}
+	if src.Subagent {
+		return session.Session{}, errSubagent
+	}
 	r := e.live(sid)
 	if r != nil {
 		r.mu.Lock()

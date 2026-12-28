@@ -149,6 +149,8 @@ func (e *Engine) RemoveFolder(ctx context.Context, sid, path string) ([]string, 
 func (e *Engine) foldersRefusal(ses session.Session) string {
 	env, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
 	switch {
+	case ses.Subagent:
+		return "This session only shows what a subagent does, which has the folders of the session it works for; add the folder there."
 	case err != nil:
 		return "This session's environment cannot be read, so it takes no other folder: " + err.Error()
 	case isSSH(env):

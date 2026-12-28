@@ -22,17 +22,18 @@ type callSaid struct {
 
 // noteCall keeps what an update says about its call, and puts the file the call is about
 // in its title the way the app names files (fileTitle). An agent may name the file only in
-// a call's first update and retitle the call in a later one. meta is the update's _meta.
-func (s *session) noteCall(t event.Type, m, meta map[string]any) callSaid {
+// a call's first update and retitle the call in a later one. in is the conversation the call
+// was made in, and meta the update's _meta.
+func (s *session) noteCall(in *conversation, t event.Type, m, meta map[string]any) callSaid {
 	if s.env == nil {
 		return callSaid{}
 	}
 	id, _ := m["toolCallId"].(string)
 	s.mu.Lock()
-	if s.calling == nil {
-		s.calling = map[string]callSaid{}
+	if in.calling == nil {
+		in.calling = map[string]callSaid{}
 	}
-	c, known := s.calling[id]
+	c, known := in.calling[id]
 	if t == event.ToolCall {
 		// A new call, whatever an earlier one of the same ID said.
 		c, known = callSaid{}, true
@@ -57,10 +58,10 @@ func (s *session) noteCall(t event.Type, m, meta map[string]any) callSaid {
 		c.tool = titledTool(c.title, s.preset.MCPTitle, s.p.MCPServers)
 	}
 	if status, _ := m["status"].(string); status == "completed" || status == "failed" {
-		delete(s.calling, id)
+		delete(in.calling, id)
 	} else if known || c.execute || len(c.paths) > 0 || c.tool.said {
 		// Not for an update that only retitles a call that ended.
-		s.calling[id] = c
+		in.calling[id] = c
 	}
 	s.mu.Unlock()
 	if c.tool.goose.delegates {

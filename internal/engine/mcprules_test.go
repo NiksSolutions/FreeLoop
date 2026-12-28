@@ -119,8 +119,8 @@ func TestAGuardHookSeesAnAgentsMCPTool(t *testing.T) {
 	r.mu.Lock()
 	r.turn = ctx // the last one ended, and its hooks with it
 	r.mu.Unlock()
-	e.toolHooks(r, event.ToolCall, map[string]any{"toolCallId": "c1", "tool": "acp:other", "mcpTool": "mcp__github__list_issues", "kind": "other", "title": "list_issues"})
-	e.toolHooks(r, event.ToolCallUpdate, map[string]any{"toolCallId": "c1", "status": "completed"})
+	e.toolHooks(r, r.sid, event.ToolCall, map[string]any{"toolCallId": "c1", "tool": "acp:other", "mcpTool": "mcp__github__list_issues", "kind": "other", "title": "list_issues"})
+	e.toolHooks(r, r.sid, event.ToolCallUpdate, map[string]any{"toolCallId": "c1", "status": "completed"})
 	var got map[string]any
 	if b, _ := os.ReadFile(after); json.Unmarshal(b, &got) != nil || got["tool"] != "mcp__github__list_issues" {
 		t.Errorf("the hook after the call read %v", got)

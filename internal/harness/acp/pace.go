@@ -23,8 +23,9 @@ import (
 // notification before it are done, and taking an update can last as long as the user's hook
 // on the call it ends. So those handlers only put an update in line, and the app takes it in
 // a goroutine of its own (inTurn). What has to know all that was said before it waits for
-// that itself (settled): an answer of the agent's (agentConn), and a question that does not
-// say which tool it is about, since only the update before it may (SEC-002).
+// that itself (settled): an answer of the agent's (agentConn), a question that does not
+// say which tool it is about, since only the update before it may (SEC-002), and whatever a
+// subagent asks for, which an update has to have introduced (HRN-025).
 
 const (
 	// paceLines and paceAhead keep what is in line under (paceAhead+1)*(paceLines+1).
@@ -164,8 +165,45 @@ func (c pacedClient) HandleExtensionMethod(ctx context.Context, method string, p
 func (c pacedClient) RequestPermission(ctx context.Context, r sdk.RequestPermissionRequest) (sdk.RequestPermissionResponse, error) {
 	if meta, input := callOf(r.ToolCall); markedTool(meta, input) == (calledTool{}) {
 		c.pace.settled(ctx)
+	} else {
+		c.introduced(ctx, r.SessionId)
 	}
 	return c.guarded.RequestPermission(ctx, r)
+}
+
+// introduced has a request that may be a subagent's wait for what was said before.
+func (c pacedClient) introduced(ctx context.Context, id sdk.SessionId) {
+	if c.s.p.OwnSubagents == nil {
+		return
+	}
+	c.s.mu.Lock()
+	own := id == c.s.id
+	c.s.mu.Unlock()
+	if !own {
+		c.pace.settled(ctx)
+	}
+}
+
+func (c pacedClient) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (sdk.ReadTextFileResponse, error) {
+	c.introduced(ctx, r.SessionId)
+	return c.guarded.ReadTextFile(ctx, r)
+}
+
+func (c pacedClient) WriteTextFile(ctx context.Context, r sdk.WriteTextFileRequest) (sdk.WriteTextFileResponse, error) {
+	c.introduced(ctx, r.SessionId)
+	return c.guarded.WriteTextFile(ctx, r)
+}
+
+func (c pacedClient) CreateTerminal(ctx context.Context, r sdk.CreateTerminalRequest) (sdk.CreateTerminalResponse, error) {
+	c.introduced(ctx, r.SessionId)
+	return c.guarded.CreateTerminal(ctx, r)
+}
+
+func (c pacedClient) CreateElicitation(ctx context.Context, r sdk.CreateElicitationRequest) (sdk.CreateElicitationResponse, error) {
+	if r.Form != nil && r.Form.Session != nil {
+		c.introduced(ctx, r.Form.Session.SessionId)
+	}
+	return c.guarded.CreateElicitation(ctx, r)
 }
 
 // agentConn is the connection to an agent. An answer that what the agent said before it bears

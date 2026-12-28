@@ -57,6 +57,9 @@ type Session struct {
 	// ParentID is the session whose task tool started this one, for a
 	// subagent (HRN-014).
 	ParentID string `json:"parentId"`
+	// Subagent says that the agent of the session ParentID started this one by itself
+	// (HRN-025): it shows what the subagent does, and no agent of its own runs in it.
+	Subagent bool `json:"subagent"`
 	// Tags are the user's labels for the session (SES-013), set by
 	// tags_changed events.
 	Tags []string `json:"tags"`

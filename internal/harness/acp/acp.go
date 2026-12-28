@@ -92,20 +92,14 @@ type session struct {
 	// browsing marks a process started only to list, copy or read the agent's
 	// sessions: it may not ask for anything or touch anything.
 	browsing bool
-	// questionCall is the agent's last call carrying questions, which its form
-	// answers (HRN-021); forms is how many have no such call.
-	questionCall string
-	forms        int
+	// conversation is the agent's own; its subagents have theirs (subagents.go).
+	conversation
+	// forms is how many of the agent's forms came with no call they answer.
+	forms int
 	// calls follows the agent's model calls (calls.go).
 	calls callLedger
-	// calling is what each running tool call said about itself, by its ID (titles.go).
-	calling map[string]callSaid
 	// subagents are the folders goose's subagents work in (goose.go).
 	subagents gooseFolders
-	// approved holds what the user or a rule just allowed for a permission
-	// request, so the agent's own fs/terminal request for the same thing
-	// does not ask twice.
-	approved approval
 	// lastLimits is the limits last reported, so only a change is recorded.
 	lastLimits []event.LimitWindow
 	// owedRecap is what the next prompt starts with: the conversation so far, for
@@ -127,6 +121,23 @@ type session struct {
 	// silentSubagents says goose's own settings may have its subagents run on an agent that
 	// asks nobody. It is found out before each message (goose.go).
 	silentSubagents atomic.Bool
+
+	// children are the agent's own subagents, by the agent's IDs (subagents.go), and messages
+	// those between them that were taken.
+	children map[sdk.SessionId]*subagent
+	messages map[string]bool
+	// change wakes the turn that waits for one of them or for the agent.
+	change chan struct{}
+	// busy says a turn runs, and ran that a subagent worked in it. saying is held as a status
+	// is recorded.
+	busy, ran bool
+	saying    sync.Mutex
+	// states says the agent tells whether it rests, atRest what it told last, and heard when
+	// anything was heard of it.
+	states, atRest bool
+	heard          time.Time
+	// closing says the app ends the agent, and gone that it is there no more.
+	closing, gone bool
 }
 
 type approval struct {
@@ -160,7 +171,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			return nil, err
 		}
 	}
-	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, filesDir: h.FilesDir, env: p.Env, mode: mode, terms: map[string]*terminal{}}
+	s := &session{p: p, preset: h.Preset, pathFirst: h.PathFirst, startDir: h.StartDir, filesDir: h.FilesDir, env: p.Env, mode: mode, terms: map[string]*terminal{}, change: make(chan struct{}, 1)}
 	ctx, cancel := context.WithTimeout(ctx, StartTimeout)
 	defer cancel()
 	own := s.readOwnRules(ctx)
@@ -201,8 +212,8 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			s.owedRecap = p.Recap()
 		}
 	}
-	s.id = ns.SessionId
 	s.mu.Lock()
+	s.id = ns.SessionId
 	if s.notLoaded == s.id {
 		s.notLoaded = ""
 	}
@@ -229,16 +240,25 @@ func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.Initia
 	s.proc = proc
 	pace := newPaced(proc.Stdout())
 	s.conn = &agentConn{sdk.NewClientSideConnection(pacedClient{guarded{s}, pace}, proc.Stdin(), pace), pace}
+	// Forms (HRN-021): an agent's questions to the user, Claude Code's AskUserQuestion
+	// among them, which its adapter leaves off for a client without them.
+	can := sdk.ClientCapabilities{Fs: sdk.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: true}, Terminal: true,
+		Elicitation: &sdk.ElicitationCapabilities{Form: &sdk.ElicitationFormCapabilities{}}}
+	if s.p.OwnSubagents != nil {
+		can.Subagents = &sdk.SubagentCapabilities{}
+	}
 	init, err := s.conn.Initialize(ctx, sdk.InitializeRequest{
-		ProtocolVersion: sdk.ProtocolVersionNumber,
-		// Forms (HRN-021): an agent's questions to the user, Claude Code's AskUserQuestion
-		// among them, which its adapter leaves off for a client without them.
-		ClientCapabilities: sdk.ClientCapabilities{Fs: sdk.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: true}, Terminal: true,
-			Elicitation: &sdk.ElicitationCapabilities{Form: &sdk.ElicitationFormCapabilities{}}},
+		ProtocolVersion: sdk.ProtocolVersionNumber, ClientCapabilities: can,
 		ClientInfo: &sdk.Implementation{Name: "freeloop", Version: "0.1"},
 	})
 	if err != nil {
 		return init, s.startFailed("initialize", err)
+	}
+	if s.p.OwnSubagents != nil {
+		go func() {
+			<-s.conn.Done()
+			s.agentGone()
+		}()
 	}
 	s.caps = init.AgentCapabilities
 	if init.AgentInfo != nil {
@@ -405,15 +425,18 @@ func (s *session) load(ctx context.Context, id string) string {
 		s.loading = false
 		if err != nil || silent != "" {
 			s.notLoaded = sdk.SessionId(id)
+			for _, sub := range s.children {
+				sub.dropped = true
+			}
 		}
 		s.mu.Unlock()
 		if err == nil && silent != "" {
 			return fmt.Sprintf("the earlier one is on %s, where it asks nobody about what it does", silent)
 		}
 		if err == nil {
-			s.id = sdk.SessionId(id)
 			// The agent's first result holds the loaded session's earlier turns (calls.go).
 			s.mu.Lock()
+			s.id = sdk.SessionId(id)
 			s.calls.carried = true
 			s.subagents.earlier = true
 			s.mu.Unlock()
@@ -689,11 +712,15 @@ func (s *session) SetMode(m permission.Mode) {
 
 func (s *session) Close() error {
 	s.mu.Lock()
+	s.closing = true
 	for _, t := range s.terms {
 		t.cancel()
 	}
 	s.mu.Unlock()
 	s.proc.Kill()
+	if s.conn != nil {
+		s.agentGone()
+	}
 	return nil
 }
 
@@ -715,16 +742,18 @@ func (s *session) exited() error {
 	return harness.ErrAgentExited
 }
 
-// Prompt sends one user turn. Cancelling ctx sends session/cancel and waits
-// briefly for the agent to end the turn, as the protocol asks.
+// Prompt sends one user turn, which lasts until the agent has answered it and the subagents
+// it started are done (hold). Cancelling ctx sends session/cancel and waits briefly for the
+// agent to end the turn, as the protocol asks (halt).
 func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopReason, error) {
 	s.mu.Lock()
 	s.turn = ctx
 	s.turns++
 	turn := s.turns
+	s.ran, s.atRest = s.subagentWorks(), false
 	s.mu.Unlock()
 	s.p.Emit(event.TurnStarted, struct{}{})
-	s.p.Emit(event.SessionStatus, event.SessionStatusData{Status: "running"})
+	s.works(true, "")
 	s.p.Emit(event.UserMessageChunk, event.MessageChunk{Content: event.ContentBlock{Type: "text", Text: p.Text}, Via: p.Via})
 	blocks := []sdk.ContentBlock{sdk.TextBlock(p.ModelText())}
 	if p.Note != "" {
@@ -760,7 +789,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	if err != nil {
 		s.p.Emit(event.Error, event.ErrorData{Message: err.Error()})
 		s.p.Emit(event.TurnEnded, event.TurnEndedData{StopReason: string(harness.StopError)})
-		s.p.Emit(event.SessionStatus, event.SessionStatusData{Status: "idle"})
+		s.works(false, "idle")
 		return harness.StopError, err
 	}
 	if recap := s.takeRecap(); recap != "" {
@@ -769,19 +798,23 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	if s.agent == "goose" {
 		s.noteSubagents(ctx)
 	}
-	type answer struct {
-		res sdk.PromptResponse
-		err error
-	}
 	done := make(chan answer, 1)
 	go func() {
 		res, err := s.conn.Prompt(context.Background(), sdk.PromptRequest{SessionId: s.id, Prompt: blocks})
 		done <- answer{res, err}
 	}()
 	var a answer
-	answered := true
+	said := false
+	sayError := func() {
+		said = true
+		s.reportRefusal(a.err)
+		a.err = s.explain(a.err)
+		s.p.Emit(event.Error, event.ErrorData{Message: a.err.Error(), SignIn: errors.Is(a.err, harness.ErrSignIn) && len(s.preset.SignIn) > 0})
+	}
+	waits := (<-chan answer)(done)
 	select {
 	case a = <-done:
+		waits = nil
 		// A prompt written to an agent that has just exited fails on the closed pipe
 		// before the connection says the agent is gone: that is the agent exiting
 		// too, and the engine starts it again for the next message (NFR-REL-002).
@@ -793,27 +826,28 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 			}
 		}
 	case <-ctx.Done():
-		// Written beside the wait: an agent that no longer reads what it is sent holds the
-		// write up for good. The turn is over once the cancel went out as well, or it could
-		// come late and stop the next one.
-		ended := make(chan answer, 1)
-		go func() {
-			s.conn.Cancel(context.Background(), sdk.CancelNotification{SessionId: s.id})
-			ended <- <-done
-		}()
-		s.stopTerminals(turn)
-		select {
-		case a = <-ended:
-		case <-time.After(cancelWait):
-			// The agent goes on working under a turn the user believes is over,
-			// spending and asking. End it; the next message starts it again with the
-			// session's history (the engine drops a session whose agent exited).
-			s.proc.Kill()
-			a.res.StopReason = sdk.StopReasonCancelled
-			answered = false
-		}
 	case <-s.conn.Done():
+		waits = nil
 		a.err = s.exited()
+	}
+	// The agent's answer is there. What it put in the background may go on.
+	if waits == nil && ctx.Err() == nil && !errors.Is(a.err, harness.ErrAgentExited) && s.goesOn(a.err != nil) {
+		if a.err != nil {
+			sayError()
+		}
+		s.hold(ctx, a.err != nil)
+		select {
+		case <-s.conn.Done():
+			a.err, said = s.exited(), false
+		default:
+		}
+	}
+	answered := true
+	if ctx.Err() != nil && !errors.Is(a.err, harness.ErrAgentExited) && (waits != nil || s.goesOn(a.err != nil)) {
+		a, answered = s.halt(turn, waits, a)
+	}
+	if !answered || errors.Is(a.err, harness.ErrAgentExited) {
+		s.agentGone()
 	}
 	if ctx.Err() != nil {
 		s.stopTerminals(turn)
@@ -827,9 +861,9 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	stop := harness.StopReason(a.res.StopReason)
 	if a.err != nil {
 		stop = harness.StopError
-		s.reportRefusal(a.err)
-		a.err = s.explain(a.err)
-		s.p.Emit(event.Error, event.ErrorData{Message: a.err.Error(), SignIn: errors.Is(a.err, harness.ErrSignIn) && len(s.preset.SignIn) > 0})
+		if !said {
+			sayError()
+		}
 	} else if ctx.Err() != nil {
 		stop = harness.StopCancelled
 	}
@@ -845,7 +879,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	if a.err != nil {
 		status = "error"
 	}
-	s.p.Emit(event.SessionStatus, event.SessionStatusData{Status: status})
+	s.works(false, status)
 	return stop, a.err
 }
 
@@ -854,10 +888,22 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 // shape than the usage_update the app records, and variants newer than the
 // schema are left out, and the context usage goes to the meter (GUI-036).
 func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) error {
+	c := s.talk(n.SessionId)
 	s.mu.Lock()
+	s.heard = time.Now()
 	loading, replay := s.loading || s.notLoaded != "" && n.SessionId == s.notLoaded, s.replay
+	over := c.sub != nil && (c.sub.dropped || s.gone)
 	s.mu.Unlock()
-	if loading || s.browsing && replay == nil {
+	switch u := n.Update; {
+	case s.browsing && replay == nil:
+		return nil
+	case u.SubagentUpdate != nil:
+		s.subagentUpdate(n.SessionId, *u.SubagentUpdate, loading)
+		return nil
+	case loading, over:
+		return nil
+	case u.SessionMessage != nil:
+		s.sessionMessage(n.SessionId, *u.SessionMessage)
 		return nil
 	}
 	b, err := json.Marshal(n.Update)
@@ -884,7 +930,7 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 			// Codex reports an MCP tool's call as a command, which it is not.
 			m["kind"] = string(permission.KindOther)
 		}
-		call = s.noteCall(t, m, meta)
+		call = s.noteCall(c, t, m, meta)
 	}
 	if t == event.AgentMessageChunk && len(s.preset.HideText) > 0 {
 		if c, ok := m["content"].(map[string]any); ok {
@@ -903,6 +949,10 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 	}
 	s.showOriginal(m)
 	switch {
+	case c.sub != nil && s.passesOver(c.sub, t, m):
+		return nil
+	case t == event.ConfigOptionUpdate && c.sub != nil:
+		// The model and mode the agent gave its subagent, for its session to show.
 	case t == event.ConfigOptionUpdate:
 		s.takeSettings(m["configOptions"])
 		s.modeSettingChanged(m["configOptions"])
@@ -925,7 +975,7 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 			if _, ok := in["questions"].([]any); ok {
 				id, _ := m["toolCallId"].(string)
 				s.mu.Lock()
-				s.questionCall = id
+				c.questionCall = id
 				s.mu.Unlock()
 			}
 		}
@@ -939,7 +989,7 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 		// SDK already names every update by its variant; this does not lean on that.
 		return nil
 	}
-	s.p.Emit(t, m)
+	s.emitTo(c, t, m)
 	return nil
 }
 
@@ -997,7 +1047,7 @@ func nameTool(m map[string]any, tool calledTool) {
 // tool's request with its server in _meta.claudeCode.mcpServer, and Codex asks about
 // an MCP tool call it reported earlier, titled mcp.<server>.<tool>, in a request it
 // marks is_mcp_tool_approval. Agents that mark neither are asked as for any tool.
-func (s *session) ownTool(r sdk.RequestPermissionRequest, meta map[string]any, input any) (string, bool) {
+func (s *session) ownTool(c *conversation, r sdk.RequestPermissionRequest, meta map[string]any, input any) (string, bool) {
 	if !slices.ContainsFunc(s.p.MCPServers, func(m harness.MCPServerSpec) bool { return m.Own && m.Name == harness.HelperServer }) {
 		return "", false
 	}
@@ -1012,7 +1062,7 @@ func (s *session) ownTool(r sdk.RequestPermissionRequest, meta map[string]any, i
 	}
 	if mcpApproval(r) {
 		s.mu.Lock()
-		title := s.calling[string(r.ToolCall.ToolCallId)].title
+		title := c.calling[string(r.ToolCall.ToolCallId)].title
 		s.mu.Unlock()
 		if title == "" {
 			title, _ = r.ToolCall.Title.Value()
@@ -1040,7 +1090,8 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	if s.browsing {
 		return sdk.RequestPermissionResponse{Outcome: sdk.NewRequestPermissionOutcomeCancelled()}, nil
 	}
-	ctx, done := s.duringTurn(ctx)
+	c := s.talk(r.SessionId)
+	ctx, done := s.duringTurn(ctx, c)
 	defer done()
 	meta, in := callOf(r.ToolCall)
 	asked, titled := r.ToolCall.Title.Value()
@@ -1049,7 +1100,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 		kind = permission.Kind(k)
 	}
 	s.mu.Lock()
-	call := s.calling[string(r.ToolCall.ToolCallId)]
+	call := c.calling[string(r.ToolCall.ToolCallId)]
 	s.mu.Unlock()
 	tool := markedTool(meta, in)
 	if tool == (calledTool{}) {
@@ -1117,7 +1168,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	// The agent runs this call itself and names what it touches only if it chooses to:
 	// a read that names nothing is not taken to stay in the project (External).
 	req := permission.Request{
-		SessionID: s.p.SessionID, ToolCallID: string(r.ToolCall.ToolCallId), Tool: toolName(string(kind)), Kind: kind,
+		ToolCallID: string(r.ToolCall.ToolCallId), Tool: toolName(string(kind)), Kind: kind,
 		Title: title, Input: input, Paths: paths, Command: judged, Options: options, RewrittenReadOnly: readOnly, External: true,
 		// Its name lets a deny rule or a guard hook for an MCP tool hold (SEC-002).
 		MCPTool: tool.mcp, ToolUnsaid: !tool.said && (kind == permission.KindOther || tool.goose.script || tool.goose == passedOn),
@@ -1126,11 +1177,11 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	// A call of the app's own helper tools reaches only the engine, which asks for
 	// what it does itself (HRN-023): the agent's question is judged as a think call,
 	// which a deny rule for the tool still refuses.
-	if tool, ok := s.ownTool(r, meta, in); ok {
+	if tool, ok := s.ownTool(c, r, meta, in); ok {
 		req.Tool, req.Kind, req.Paths, req.Command, req.External = "mcp__"+harness.HelperServer+"__"+tool, permission.KindThink, nil, "", false
 		req.MCPTool, req.ToolUnsaid = "", false
 	}
-	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, req)
+	d := s.request(ctx, c, req)
 	pick := func(kinds ...sdk.PermissionOptionKind) (sdk.RequestPermissionResponse, error) {
 		if d.OptionID != "" {
 			chosen := sdk.PermissionOptionId(d.OptionID)
@@ -1171,11 +1222,11 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	switch d.Outcome {
 	case permission.Allowed:
 		s.mu.Lock()
-		s.approved = approval{kind: kind, paths: paths, command: command, until: time.Now().Add(2 * time.Minute), byUser: d.Actor == permission.ActorUser, option: d.OptionID}
+		c.approved = approval{kind: kind, paths: paths, command: command, until: time.Now().Add(2 * time.Minute), byUser: d.Actor == permission.ActorUser, option: d.OptionID}
 		s.mu.Unlock()
 		if via != "" {
 			// The agent's own updates only ever name the command the model wrote.
-			s.p.Emit(event.ToolCallUpdate, map[string]any{"toolCallId": string(r.ToolCall.ToolCallId), "via": via})
+			s.emitTo(c, event.ToolCallUpdate, map[string]any{"toolCallId": string(r.ToolCall.ToolCallId), "via": via})
 		}
 		return pick(sdk.PermissionOptionKindAllowOnce, sdk.PermissionOptionKindAllowAlways)
 	case permission.Denied:
@@ -1216,17 +1267,17 @@ func agentCommand(raw any) string {
 // action, so a read allowed by policy never lets a write through; spend
 // uses it up, so an edit's approval covers the one write it was for and a
 // command's the one run.
-func (s *session) covered(kinds []permission.Kind, path, command string, spend bool) bool {
+func (s *session) covered(c *conversation, kinds []permission.Kind, path, command string, spend bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	a := s.approved
+	a := c.approved
 	if time.Now().After(a.until) || !slices.Contains(kinds, a.kind) {
 		return false
 	}
 	if command != "" {
 		ok := a.command != "" && sameCommand(a.command, command)
 		if ok && spend {
-			s.approved.command = ""
+			c.approved.command = ""
 		}
 		return ok
 	}
@@ -1234,7 +1285,7 @@ func (s *session) covered(kinds []permission.Kind, path, command string, spend b
 		return false
 	}
 	if spend {
-		s.approved.paths = slices.DeleteFunc(slices.Clone(a.paths), func(p string) bool { return p == path })
+		c.approved.paths = slices.DeleteFunc(slices.Clone(a.paths), func(p string) bool { return p == path })
 	}
 	return true
 }
@@ -1250,12 +1301,16 @@ func sameCommand(a, b string) bool {
 	return norm(a) == norm(b)
 }
 
-// duringTurn ties a request from the agent to the turn it came in. The context the
+// duringTurn ties a request from the agent to the turn it came in, and a subagent's to what
+// the subagent does, which may go on into the next turn. The context the
 // connection gives it outlives the turn, so without this stopping a turn leaves its
 // approval waiting, and a later Allow still answers the agent.
-func (s *session) duringTurn(ctx context.Context) (context.Context, context.CancelFunc) {
+func (s *session) duringTurn(ctx context.Context, c *conversation) (context.Context, context.CancelFunc) {
 	s.mu.Lock()
 	turn := s.turn
+	if c.sub != nil && c.sub.run != nil {
+		turn = c.sub.run
+	}
 	s.mu.Unlock()
 	if turn == nil {
 		return ctx, func() {}
@@ -1270,11 +1325,11 @@ func (s *session) duringTurn(ctx context.Context) (context.Context, context.Canc
 
 // ask sends a file or terminal request the agent did not ask permission
 // for to the broker, so no side effect bypasses it. req says what it is.
-func (s *session) ask(ctx context.Context, req permission.Request) error {
-	ctx, done := s.duringTurn(ctx)
+func (s *session) ask(ctx context.Context, c *conversation, req permission.Request) error {
+	ctx, done := s.duringTurn(ctx, c)
 	defer done()
-	req.SessionID, req.ToolCallID, req.Tool = s.p.SessionID, fmt.Sprintf("acp-%d", time.Now().UnixNano()), toolName(string(req.Kind))
-	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, req)
+	req.ToolCallID, req.Tool = fmt.Sprintf("acp-%d", time.Now().UnixNano()), toolName(string(req.Kind))
+	d := s.request(ctx, c, req)
 	if d.Outcome != permission.Allowed {
 		msg := "permission denied"
 		if d.Reason != "" {
@@ -1366,9 +1421,9 @@ func (s *session) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (
 	if s.browsing {
 		return sdk.ReadTextFileResponse{}, errBrowsing
 	}
-	path := s.env.Resolve(r.Path)
-	if !s.covered([]permission.Kind{permission.KindRead, permission.KindEdit}, path, "", false) {
-		if err := s.ask(ctx, permission.Request{Kind: permission.KindRead, Title: "Read " + filepath.Base(path), Paths: []string{path}}); err != nil {
+	path, c := s.env.Resolve(r.Path), s.talk(r.SessionId)
+	if !s.covered(c, []permission.Kind{permission.KindRead, permission.KindEdit}, path, "", false) {
+		if err := s.ask(ctx, c, permission.Request{Kind: permission.KindRead, Title: "Read " + filepath.Base(path), Paths: []string{path}}); err != nil {
 			return sdk.ReadTextFileResponse{}, err
 		}
 	}
@@ -1405,10 +1460,10 @@ func (s *session) WriteTextFile(ctx context.Context, r sdk.WriteTextFileRequest)
 	if s.browsing {
 		return sdk.WriteTextFileResponse{}, errBrowsing
 	}
-	path := s.env.Resolve(r.Path)
-	if !s.covered([]permission.Kind{permission.KindEdit, permission.KindDelete, permission.KindMove}, path, "", true) {
+	path, c := s.env.Resolve(r.Path), s.talk(r.SessionId)
+	if !s.covered(c, []permission.Kind{permission.KindEdit, permission.KindDelete, permission.KindMove}, path, "", true) {
 		input, _ := json.Marshal(editOf(path, s.textNow(path), r.Content))
-		if err := s.ask(ctx, permission.Request{Kind: permission.KindEdit, Title: "Write " + filepath.Base(path), Paths: []string{path}, Input: input}); err != nil {
+		if err := s.ask(ctx, c, permission.Request{Kind: permission.KindEdit, Title: "Write " + filepath.Base(path), Paths: []string{path}, Input: input}); err != nil {
 			return sdk.WriteTextFileResponse{}, err
 		}
 	}
@@ -1486,8 +1541,10 @@ const maxTerminalOutput = 1 << 20
 type terminal struct {
 	cancel context.CancelFunc
 	done   chan struct{}
-	// turn is the turn it was started in; 0 between turns.
+	// turn is the turn it was started in; 0 between turns. sub is the subagent that started
+	// it, nil for the agent.
 	turn int
+	sub  *subagent
 	out  *termOutput
 	res  environment.ExecResult
 	err  error
@@ -1578,8 +1635,9 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 			contained, readOnly = permission.ContainedReadOnly, true
 		}
 	}
-	if !s.covered([]permission.Kind{permission.KindExecute}, "", line, true) {
-		if err := s.ask(ctx, permission.Request{Kind: permission.KindExecute, Title: "Run " + line, Command: line, Contained: contained}); err != nil {
+	c := s.talk(r.SessionId)
+	if !s.covered(c, []permission.Kind{permission.KindExecute}, "", line, true) {
+		if err := s.ask(ctx, c, permission.Request{Kind: permission.KindExecute, Title: "Run " + line, Command: line, Contained: contained}); err != nil {
 			return sdk.CreateTerminalResponse{}, err
 		}
 	}
@@ -1605,12 +1663,13 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 	spec.ReadOnly = readOnly
 	// A command outlives the request and may outlive the turn: an agent can start a
 	// dev server in one turn and read it in the next. A turn that is stopped stops the
-	// commands started in it (stopTerminals), and one started after the stop does not
-	// run; the check and the record are under one lock, so none slips between them.
+	// commands started in it (stopTerminals), as a subagent that is stopped does its own
+	// (halts), and one started after the stop does not run; the check and the record are
+	// under one lock, so none slips between them.
 	tctx, cancel := context.WithCancel(context.Background())
-	t := &terminal{cancel: cancel, done: make(chan struct{}), out: out}
+	t := &terminal{cancel: cancel, done: make(chan struct{}), out: out, sub: c.sub}
 	s.mu.Lock()
-	if s.turn != nil && s.turn.Err() != nil {
+	if s.turn != nil && s.turn.Err() != nil || c.sub != nil && c.sub.run != nil && c.sub.run.Err() != nil {
 		s.mu.Unlock()
 		cancel()
 		return sdk.CreateTerminalResponse{}, errors.New("the turn was stopped")
@@ -1879,7 +1938,11 @@ func (s *session) CreateElicitation(ctx context.Context, r sdk.CreateElicitation
 	if s.browsing || r.Form == nil {
 		return formCancelled, nil
 	}
-	ctx, done := s.duringTurn(ctx)
+	c := &s.conversation
+	if in := r.Form.Session; in != nil {
+		c = s.talk(in.SessionId)
+	}
+	ctx, done := s.duringTurn(ctx, c)
 	defer done()
 	form, err := json.Marshal(r.Form.RequestedSchema)
 	if err != nil {
@@ -1890,7 +1953,7 @@ func (s *session) CreateElicitation(ctx context.Context, r sdk.CreateElicitation
 	var id string
 	for wait := time.Now().Add(questionCallWait); ; {
 		s.mu.Lock()
-		id, s.questionCall = s.questionCall, ""
+		id, c.questionCall = c.questionCall, ""
 		if id == "" && !time.Now().Before(wait) {
 			s.forms++
 			id = fmt.Sprintf("form-%d", s.forms)
@@ -1907,11 +1970,11 @@ func (s *session) CreateElicitation(ctx context.Context, r sdk.CreateElicitation
 	}
 	if strings.HasPrefix(id, "form-") {
 		// Nothing of the agent's to show it on: a card of its own.
-		s.p.Emit(event.ToolCall, map[string]any{"toolCallId": id, "title": r.Form.Message, "kind": "other", "status": "pending", "tool": "acp:question"})
-		defer s.p.Emit(event.ToolCallUpdate, map[string]any{"toolCallId": id, "status": "completed"})
+		s.emitTo(c, event.ToolCall, map[string]any{"toolCallId": id, "title": r.Form.Message, "kind": "other", "status": "pending", "tool": "acp:question"})
+		defer s.emitTo(c, event.ToolCallUpdate, map[string]any{"toolCallId": id, "status": "completed"})
 	}
-	d := s.p.Broker.Request(ctx, permission.Context{Mode: s.Mode(), Root: s.env.Root()}, permission.Request{
-		SessionID: s.p.SessionID, ToolCallID: id, Tool: "acp:question", Kind: permission.KindOther,
+	d := s.request(ctx, c, permission.Request{
+		ToolCallID: id, Tool: "acp:question", Kind: permission.KindOther,
 		Title: r.Form.Message, Options: permission.FormOptions,
 		Form: &permission.Form{Server: s.preset.Name, Message: r.Form.Message, Schema: form},
 	})

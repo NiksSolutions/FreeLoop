@@ -36,6 +36,9 @@ func (e *Engine) ForkSession(ctx context.Context, sid string, seq int64) (ForkRe
 	if err != nil {
 		return ForkResult{}, err
 	}
+	if src.Subagent {
+		return ForkResult{}, errSubagent
+	}
 	events, err := e.store.Events(ctx, sid, 0)
 	if err != nil {
 		return ForkResult{}, err

@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
-	"github.com/FinanceNik/Freeloop/internal/session"
 )
 
 // QuitCheck is what quitting the app now would interrupt (GUI-027).
@@ -32,11 +31,8 @@ func (e *Engine) CheckQuit(ctx context.Context) QuitCheck {
 		return c
 	}
 	for _, s := range list {
-		switch s.Status {
-		case session.StatusRunning, session.StatusQueued, session.StatusWaitingPermission:
-			if e.live(s.ID) != nil {
-				c.Working++
-			}
+		if e.live(s.ID) != nil && (busy(s.Status) || e.subagentsWork(s.ID)) {
+			c.Working++
 		}
 	}
 	return c

@@ -10,7 +10,7 @@
 // runs a program itself and "KILL <command>" ends a command once it has printed something;
 // both say how the client says it ended, asked both ways, and its output. A line "FAIL <error>"
 // anywhere in the prompt says the message of that JSON-RPC error and fails with it, as
-// Claude Code does at a limit of its account.
+// Claude Code does at a limit of its account. On a prompt that Script makes it does as that says.
 package acptest
 
 import (
@@ -20,6 +20,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -40,7 +41,7 @@ const AuthVar = "FREELOOP_ACP_TEST_AUTH"
 
 // LoadVar, set to 1, makes the agent support session/load: it replays one
 // message (which a client must not record again) and says "loaded: <id>"
-// on the next prompt.
+// on the next prompt. Set to "fails", it replays and then refuses.
 const LoadVar = "FREELOOP_ACP_TEST_LOAD"
 
 // HistoryVar is how many tool calls the agent replays first on session/load, as one
@@ -141,8 +142,10 @@ func (g gated) Read(p []byte) (int, error) {
 // agent is a reference ACP agent: it edits notes.txt after asking, and
 // runs a command without asking when the prompt says "terminal".
 type agent struct {
-	// forms says the client takes forms (HRN-021).
-	forms  bool
+	// forms says the client takes forms (HRN-021), and subagents that it is told of the
+	// agent's own subagents (HRN-025).
+	forms, subagents bool
+
 	conn   *sdk.AgentSideConnection
 	mcp    []string
 	loaded string
@@ -152,8 +155,9 @@ type agent struct {
 	// beside it as an administrator's (SEC-015).
 	plugin  string
 	managed any
-	// callTokens is set when session/new asked for the SDK's own messages.
-	callTokens bool
+	// callTokens is set when session/new asked for the SDK's own messages, and states when
+	// it asked for its word on whether it works too.
+	callTokens, states bool
 	// mode is the mode setting's value, with ModeOptionVar.
 	mode string
 	// asked counts the questions for its subagents' provider, with SubagentProviderVar.
@@ -166,6 +170,10 @@ type agent struct {
 	dirs []string
 	// deaf is set when it reads nothing more, with DeafVar.
 	deaf atomic.Bool
+	// scripted says a script tells what it sends, and cancels are the sessions it was told
+	// to stop, for one.
+	scripted atomic.Bool
+	cancels  cancels
 }
 
 // PromptHook, when a test program sets it before Serve, takes a prompt first: it
@@ -178,6 +186,15 @@ var PromptHook func(ctx context.Context, conn *sdk.AgentSideConnection, sid sdk.
 // asksForCalls reports a request's _meta.claudeCode.emitRawSDKMessages.
 func asksForCalls(meta sdk.Meta) bool {
 	return claudeCode(meta)["emitRawSDKMessages"] != nil
+}
+
+// asksForStates reports that the messages asked for hold session_state_changed.
+func asksForStates(meta sdk.Meta) bool {
+	filter, _ := claudeCode(meta)["emitRawSDKMessages"].([]any)
+	return slices.ContainsFunc(filter, func(f any) bool {
+		of, _ := f.(map[string]any)
+		return of["type"] == "system" && of["subtype"] == "session_state_changed"
+	})
 }
 
 // claudeCode is a request's _meta.claudeCode.
@@ -244,6 +261,7 @@ func pluginOf(meta sdk.Meta) string {
 
 func (a *agent) Initialize(_ context.Context, r sdk.InitializeRequest) (sdk.InitializeResponse, error) {
 	a.forms = r.ClientCapabilities.Elicitation != nil && r.ClientCapabilities.Elicitation.Form != nil
+	a.subagents = r.ClientCapabilities.Subagents != nil
 	var sessions sdk.SessionCapabilities
 	if os.Getenv(ImportVar) == "1" {
 		sessions = sdk.SessionCapabilities{List: &sdk.SessionListCapabilities{}, Fork: &sdk.SessionForkCapabilities{}}
@@ -260,7 +278,7 @@ func (a *agent) Initialize(_ context.Context, r sdk.InitializeRequest) (sdk.Init
 		info = &sdk.Implementation{Name: "goose", Version: "1"}
 	}
 	return sdk.InitializeResponse{ProtocolVersion: sdk.ProtocolVersionNumber, AuthMethods: methods, AgentInfo: info,
-		AgentCapabilities: sdk.AgentCapabilities{LoadSession: os.Getenv(LoadVar) == "1" || os.Getenv(ImportVar) == "1", SessionCapabilities: sessions, McpCapabilities: sdk.McpCapabilities{Http: true},
+		AgentCapabilities: sdk.AgentCapabilities{LoadSession: slices.Contains([]string{"1", "fails"}, os.Getenv(LoadVar)) || os.Getenv(ImportVar) == "1", SessionCapabilities: sessions, McpCapabilities: sdk.McpCapabilities{Http: true},
 			PromptCapabilities: sdk.PromptCapabilities{Image: os.Getenv(ImageVar) == "1"}}}, nil
 }
 
@@ -269,7 +287,7 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 		return sdk.NewSessionResponse{}, sdk.NewAuthRequired(nil)
 	}
 	a.plugin, a.managed = pluginOf(r.Meta), optionsOf(r.Meta)["managedSettings"]
-	a.callTokens = asksForCalls(r.Meta)
+	a.callTokens, a.states = asksForCalls(r.Meta), asksForStates(r.Meta)
 	a.mcp = serversOf(r.McpServers)
 	a.servers = r.McpServers
 	a.cwd = r.Cwd
@@ -352,6 +370,9 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		started, _ := os.Getwd()
 		say("started in " + started + "; project " + a.cwd)
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+	}
+	if steps, ok := strings.CutPrefix(text, "SCRIPT "); ok {
+		return a.script(r.SessionId, steps)
 	}
 	if a.loaded != "" {
 		say("loaded: " + a.loaded)
@@ -481,7 +502,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 			say("terminal: " + strings.TrimSpace(out.Output))
 		}
 	}
-	if a.callTokens {
+	if a.callTokens && !a.scripted.Load() {
 		a.sendCalls(ctx, r.SessionId)
 	}
 	if os.Getenv(ModelVar) == "1" && strings.Contains(text, "silent") {
@@ -491,7 +512,6 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn, Usage: &sdk.Usage{InputTokens: in, OutputTokens: out, TotalTokens: in + out}}, nil
 }
 
-func (a *agent) Cancel(context.Context, sdk.CancelNotification) error { return nil }
 func (a *agent) SetSessionMode(ctx context.Context, r sdk.SetSessionModeRequest) (sdk.SetSessionModeResponse, error) {
 	if os.Getenv(ModeOptionVar) == "1" {
 		return sdk.SetSessionModeResponse{}, sdk.NewMethodNotFound("session/set_mode")
@@ -568,6 +588,7 @@ func serversOf(servers []sdk.McpServer) []string {
 
 func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.LoadSessionResponse, error) {
 	a.loaded = string(r.SessionId)
+	a.states = asksForStates(r.Meta)
 	a.plugin, a.managed = pluginOf(r.Meta), optionsOf(r.Meta)["managedSettings"]
 	a.mcp = serversOf(r.McpServers)
 	a.dirs = r.AdditionalDirectories
@@ -581,7 +602,14 @@ func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.
 		fmt.Fprintf(&burst, `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":%q,"update":{"sessionUpdate":"tool_call","toolCallId":"old-%d","title":"Earlier call","rawInput":{"command":%q}}}}`+"\n", r.SessionId, i, strings.Repeat("x", 500))
 	}
 	os.Stdout.WriteString(burst.String())
+	if steps := os.Getenv(ReplayVar); steps != "" {
+		a.script(r.SessionId, steps)
+	}
 	a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.UpdateAgentMessageText("replayed history")})
+	if os.Getenv(LoadVar) == "fails" {
+		a.loaded = ""
+		return sdk.LoadSessionResponse{}, sdk.NewInternalError(nil)
+	}
 	res := sdk.LoadSessionResponse{}
 	if _, then, ok := strings.Cut(os.Getenv(ProviderVar), ","); ok {
 		res.ConfigOptions = providerOption(then)
