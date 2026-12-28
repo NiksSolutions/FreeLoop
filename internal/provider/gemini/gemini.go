@@ -99,18 +99,8 @@ func thinks(model string) bool {
 }
 
 func (p *Provider) Capabilities(model string) provider.ModelCaps {
-	c := provider.ModelCaps{
-		Source: provider.CapsStatic,
-		Tools:  true, ParallelTools: true,
-		// Calls arrive whole, with IDs only on some models; the adapter
-		// makes IDs up where they are missing.
-		StreamedToolArgs: false, StableToolCallIDs: true,
-		ContextWindow: 1_048_576, MaxOutput: 65_536, Images: true,
-	}
-	if thinks(model) {
-		c.Reasoning, c.Effort = true, true
-	}
-	return c
+	think := thinks(model)
+	return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, Reasoning: think, Effort: think, ContextWindow: 1_048_576}
 }
 
 // thinking sets how much a model thinks for an effort: a level from Gemini

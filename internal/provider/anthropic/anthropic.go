@@ -83,16 +83,10 @@ func modern(model string) bool {
 }
 
 func (p *Provider) Capabilities(model string) provider.ModelCaps {
-	c := provider.ModelCaps{
-		Source: provider.CapsStatic,
-		Tools:  true, ParallelTools: true, StreamedToolArgs: true, StableToolCallIDs: true,
-		PromptCaching: true, ContextWindow: 200_000, MaxOutput: 64_000, Images: true,
-	}
 	if modern(model) {
-		c.Reasoning, c.Effort = true, true
-		c.ContextWindow, c.MaxOutput = 1_000_000, 128_000
+		return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, Reasoning: true, Effort: true, ContextWindow: 1_000_000}
 	}
-	return c
+	return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, ContextWindow: 200_000}
 }
 
 // opaqueThinking is what a thinking part carries back to this provider.

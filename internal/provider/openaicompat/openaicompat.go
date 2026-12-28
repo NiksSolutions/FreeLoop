@@ -144,16 +144,12 @@ func (p *Provider) ID() string { return p.id }
 
 func (p *Provider) Capabilities(model string) provider.ModelCaps {
 	if len(p.preset.ToolsFor) > 0 {
-		if !slices.ContainsFunc(p.preset.ToolsFor, func(start string) bool { return strings.HasPrefix(model, start) }) {
-			return provider.ModelCaps{Source: provider.CapsStatic}
-		}
-		return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, ParallelTools: true, StreamedToolArgs: true, StableToolCallIDs: true}
+		tools := slices.ContainsFunc(p.preset.ToolsFor, func(start string) bool { return strings.HasPrefix(model, start) })
+		return provider.ModelCaps{Source: provider.CapsStatic, Tools: tools}
 	}
 	if p.preset.ToolsKnown {
-		c := provider.ModelCaps{Source: provider.CapsStatic, Tools: true, ParallelTools: true, StreamedToolArgs: true, StableToolCallIDs: true}
-		c.Effort = p.takesEffort(model)
-		c.Reasoning = c.Effort
-		return c
+		effort := p.takesEffort(model)
+		return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, Reasoning: effort, Effort: effort}
 	}
 	return provider.ModelCaps{Source: provider.CapsUnknown}
 }

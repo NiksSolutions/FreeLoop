@@ -114,15 +114,8 @@ func reasons(model string) bool {
 }
 
 func (p *Provider) Capabilities(model string) provider.ModelCaps {
-	c := provider.ModelCaps{
-		Source: provider.CapsStatic,
-		Tools:  true, ParallelTools: true, StreamedToolArgs: true, StableToolCallIDs: true,
-		PromptCaching: true, Images: true,
-	}
-	if reasons(model) {
-		c.Reasoning, c.Effort = true, true
-	}
-	return c
+	reason := reasons(model)
+	return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, Reasoning: reason, Effort: reason}
 }
 
 func (p *Provider) params(req provider.ChatRequest) responses.ResponseNewParams {

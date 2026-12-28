@@ -172,8 +172,6 @@ func (p *Provider) Describe(ctx context.Context, model string) (provider.ModelCa
 		c.Source = provider.CapsReported
 		c.Tools = slices.Contains(body.Capabilities, "tools")
 		c.Reasoning = slices.Contains(body.Capabilities, "thinking")
-		// Calls arrive whole, possibly several per response.
-		c.ParallelTools = c.Tools
 	}
 	for k, v := range body.ModelInfo {
 		if strings.HasSuffix(k, ".context_length") {

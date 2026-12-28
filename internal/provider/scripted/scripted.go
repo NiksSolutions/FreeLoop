@@ -174,7 +174,7 @@ func (p *Provider) ListModels(context.Context) ([]provider.ModelInfo, error) {
 }
 
 func (p *Provider) Capabilities(string) provider.ModelCaps {
-	return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, ParallelTools: true, StableToolCallIDs: true, ContextWindow: 100_000, MaxOutput: 8_000, Effort: p.effort}
+	return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, ContextWindow: 100_000, Effort: p.effort}
 }
 
 // WithEffort makes the provider's models say they take an effort, as a model with

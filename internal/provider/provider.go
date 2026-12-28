@@ -61,21 +61,14 @@ const (
 
 // ModelCaps is what the built-in harness may rely on for a model (PRV-005).
 type ModelCaps struct {
-	Source            CapsSource `json:"source"`
-	Tools             bool       `json:"tools"`
-	ParallelTools     bool       `json:"parallelTools"`
-	StreamedToolArgs  bool       `json:"streamedToolArgs"`
-	StableToolCallIDs bool       `json:"stableToolCallIds"`
-	Reasoning         bool       `json:"reasoning"`
+	Source    CapsSource `json:"source"`
+	Tools     bool       `json:"tools"`
+	Reasoning bool       `json:"reasoning"`
 	// Effort reports support for the effort levels low through max.
 	Effort        bool `json:"effort"`
-	PromptCaching bool `json:"promptCaching"`
-	// Images reports that the model reads images in user messages.
-	Images        bool `json:"images"`
 	ContextWindow int  `json:"contextWindow"`
 	// ContextLimitSet says ContextWindow is the user's own, not a detected one.
 	ContextLimitSet bool `json:"contextLimitSet"`
-	MaxOutput       int  `json:"maxOutput"`
 }
 
 // Role of a message.
