@@ -152,7 +152,8 @@
   margin: 0 0 10px;
 }
 
-.session-rule-form p {
+.session-rule-form p,
+.session-rule-form .warn-text {
   flex-basis: 100%;
   margin: 0 0 4px;
   font-size: calc(12rem / 14);

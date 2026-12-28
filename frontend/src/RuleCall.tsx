@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from "react";
-import { EngineService, type MCPServerInfo } from "./api.ts";
+import { EngineService, type MCPServerInfo, type Rule } from "./api.ts";
 import { t } from "./i18n.ts";
-import { ANY_MCP, isMCP, RULE_TOOLS, serverTools, toolHints } from "./rules.ts";
+import { tNodes } from "./i18nNodes.tsx";
+import { ANY_MCP, isMCP, plainStar, RULE_TOOLS, serverTools, toolHints } from "./rules.ts";
 
 // The user's MCP servers, for a form that names their tools. version changes when the
 // config files were read again. Where they cannot be listed the forms still take any
@@ -87,4 +88,17 @@ export default function RuleCall({ tool, pattern, version, brief, onChange }: Pr
 // (OQ-069).
 export function AllowsMCPNote({ effect, tool }: { effect: string; tool: string }) {
   return effect === "allow" && isMCP(tool) ? <p className="muted">{t("rules.mcp.allowNote")}</p> : null;
+}
+
+// Said beside a rule, and under the form while it is typed, whose * does not do what it
+// looks like (SEC-002): a deny rule written git push* stops no push.
+export function StarNote({ rule, className = "" }: { rule: Pick<Rule, "command" | "literal">; className?: string }) {
+  const plain = plainStar(rule);
+  if (!plain) return null;
+  const star = <code>*</code>;
+  return (
+    <div className={`warn-text ${className}`}>
+      {plain.prefix ? tNodes("rules.star.prefix", { star, prefix: <code>{plain.prefix}</code>, rule: <code>{plain.prefix} *</code> }) : tNodes("rules.star", { star })}
+    </div>
+  );
 }

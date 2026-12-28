@@ -2,7 +2,7 @@ import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { EngineService, MODES, errorText, modeName, type PolicyCheck, type PolicyOverview, type ProjectInfo, type Rule, type Session } from "./api.ts";
 import { CHECK_TOOLS, headline, ruleWhere, toQuery } from "./policy.ts";
-import RuleCall, { AllowsMCPNote, MCPToolInput, useMCPServers } from "./RuleCall.tsx";
+import RuleCall, { AllowsMCPNote, MCPToolInput, StarNote, useMCPServers } from "./RuleCall.tsx";
 import { ANY_MCP, newRule } from "./rules.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
@@ -81,6 +81,7 @@ export default function Rules({ session, projects, version, onError }: Props) {
           </button>
         </div>
         <AllowsMCPNote effect={form.effect} tool={form.tool} />
+        <StarNote rule={newRule({ ...form, scope: "global" })} />
       </form>
 
       {session && (
@@ -106,6 +107,7 @@ function RuleList({ rules, onDelete }: { rules: Rule[]; onDelete?: (r: Rule) => 
             <span className={r.effect === "deny" ? "error-text" : "ok"}>{effectName(r.effect)}</span> <code>{describeRule(r)}</code>
             {r.pending && <span className="muted"> {t("rules.pending")}</span>}
             {r.credential && <div className="warn-text">{t("rules.credential")}</div>}
+            <StarNote rule={r} />
             <div className="muted">{r.source}</div>
           </div>
           {onDelete && (

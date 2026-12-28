@@ -3053,7 +3053,7 @@ export const de = translationOf<typeof en>()({
 
   "rules.anyCall": "{tool}: jeder Aufruf",
   "rules.intro":
-    "Regeln entscheiden über Werkzeugaufrufe vor einer Rückfrage. Verbotsregeln haben in jedem Geltungsbereich und in jedem Modus Vorrang vor Erlaubnisregeln, den Umgehungsmodus eingeschlossen. Was ein Agent ohne Rückfrage tut, erreichen sie nur bei Claude Code. Mehr dazu steht unten für jeden Agenten unter „Was sonst entscheidet“. Erlaubnisregeln heben nie den Planmodus oder geschützte Pfade auf. Eine Shell-Regel, die auf {star} endet, passt auf ein Präfix und erlaubt immer nur einen einzelnen einfachen Befehl, nie eine Kette, eine Pipe oder eine Umleitung.",
+    "Regeln entscheiden über Werkzeugaufrufe vor einer Rückfrage. Verbotsregeln haben in jedem Geltungsbereich und in jedem Modus Vorrang vor Erlaubnisregeln, den Umgehungsmodus eingeschlossen. Was ein Agent ohne Rückfrage tut, erreichen sie nur bei Claude Code. Mehr dazu steht unten für jeden Agenten unter „Was sonst entscheidet“. Erlaubnisregeln heben nie den Planmodus oder geschützte Pfade auf. Eine Shell-Regel, die auf ein Leerzeichen und {star} endet, passt auf ein Präfix und erlaubt immer nur einen einzelnen einfachen Befehl, nie eine Kette, eine Pipe oder eine Umleitung.",
   "rules.global.title": "Globale Regeln",
   "rules.global.note":
     "Gespeichert in rules.yaml im Datenordner der App; Änderungen von Hand gelten ab dem nächsten Werkzeugaufruf, und eine dort hinzugefügte Erlaubnisregel wartet auf Freigabe in den Einstellungen.",
@@ -3074,6 +3074,8 @@ export const de = translationOf<typeof en>()({
   "rules.none": "Keine Regeln.",
   "rules.pending": "gilt erst nach Freigabe in den Einstellungen",
   "rules.credential": "Der Befehl dieser Regel enthält etwas, das wie ein Passwort oder ein Token aussieht, und steht hier im Klartext. Die Regel löschen und das Passwort ändern, falls jemand diese Datei gesehen haben könnte.",
+  "rules.star": "Das {star} steht hier nur für sich selbst, die Regel gilt also nur für den Befehl genau so, wie er dasteht. Für alles steht es nur am Ende, nach einem Leerzeichen.",
+  "rules.star.prefix": "Das {star} steht hier nur für sich selbst, die Regel gilt also nur für den Befehl genau so, wie er dasteht. Für {prefix} mit beliebigem Rest {rule} schreiben.",
   "rules.delete": "Löschen",
   "rules.check.title": "Wäre das erlaubt?",
   "rules.check.where": "Wo",

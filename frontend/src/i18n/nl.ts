@@ -3044,7 +3044,7 @@ export const nl = translationOf<typeof en>()({
 
   "rules.anyCall": "{tool}: elke aanroep",
   "rules.intro":
-    "Regels beslissen over tool-aanroepen voordat er iets wordt gevraagd. Weigerregels gaan in elk bereik en in elke modus voor toestaanregels, de omzeilmodus inbegrepen. Wat een agent zonder vragen doet, bereiken ze alleen bij Claude Code: hieronder staat onder ‘Wat verder beslist’ meer per agent. Toestaanregels heffen nooit de planmodus of beschermde paden op. Een shell-regel die eindigt op {star} past op een voorvoegsel en keurt nooit meer goed dan één enkele eenvoudige opdracht: nooit een keten, pipe of omleiding.",
+    "Regels beslissen over tool-aanroepen voordat er iets wordt gevraagd. Weigerregels gaan in elk bereik en in elke modus voor toestaanregels, de omzeilmodus inbegrepen. Wat een agent zonder vragen doet, bereiken ze alleen bij Claude Code: hieronder staat onder ‘Wat verder beslist’ meer per agent. Toestaanregels heffen nooit de planmodus of beschermde paden op. Een shell-regel die eindigt op een spatie en {star} past op een voorvoegsel en keurt nooit meer goed dan één enkele eenvoudige opdracht: nooit een keten, pipe of omleiding.",
   "rules.global.title": "Globale regels",
   "rules.global.note":
     "Opgeslagen in rules.yaml in de gegevensmap van de app; handmatige wijzigingen gelden vanaf de volgende tool-aanroep, en een toestaanregel die daar wordt toegevoegd, wacht op goedkeuring in Instellingen.",
@@ -3065,6 +3065,8 @@ export const nl = translationOf<typeof en>()({
   "rules.none": "Geen regels.",
   "rules.pending": "geldt pas na goedkeuring in Instellingen",
   "rules.credential": "De opdracht van deze regel bevat iets dat op een wachtwoord of token lijkt en staat hier leesbaar. Verwijder de regel, en wijzig het wachtwoord als iemand dit bestand kan hebben gezien.",
+  "rules.star": "De {star} staat hier alleen voor zichzelf, dus deze regel geldt alleen voor de opdracht precies zoals die er staat. Alleen aan het eind, na een spatie, staat hij voor alles.",
+  "rules.star.prefix": "De {star} staat hier alleen voor zichzelf, dus deze regel geldt alleen voor de opdracht precies zoals die er staat. Schrijf {rule} voor {prefix} met iets erachter.",
   "rules.delete": "Verwijderen",
   "rules.check.title": "Zou dit worden toegestaan?",
   "rules.check.where": "Waar",

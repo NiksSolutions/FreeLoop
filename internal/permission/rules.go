@@ -969,6 +969,14 @@ func commandMatches(pattern, cmd string) bool {
 	return cmd == pattern
 }
 
+// PlainStar reports a rule whose command has a * that stands only for itself, as
+// commandMatches reads one that is not a word of its own at the end: git push* stops the
+// command written so and no push. In a literal rule that is what was meant.
+func (r Rule) PlainStar() bool {
+	pattern := normalize(r.Command)
+	return !r.Literal && pattern != "*" && strings.Contains(strings.TrimSuffix(pattern, " *"), "*")
+}
+
 // flagAliases are, by program, the long names of options that a rule on the short ones
 // must see, and the other way round: rm's --recursive is its -r, and git's --force is -f
 // in every subcommand that has one. Other long options are words of their own.

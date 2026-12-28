@@ -366,7 +366,11 @@ func convertRule(effect permission.Effect, raw, home string) ([]permission.Rule,
 		if p, ok := strings.CutSuffix(arg, ":*"); ok {
 			cmd = p + " *"
 		}
-		return []permission.Rule{{Effect: effect, Tool: "shell", Command: cmd}}, ""
+		r, note := permission.Rule{Effect: effect, Tool: "shell", Command: cmd}, ""
+		if r.PlainStar() {
+			note = "Claude Code reads a * anywhere as any text, Freeloop only one at the end, after a space. This rule covers just the command exactly as written."
+		}
+		return []permission.Rule{r}, note
 	case "Read":
 		p, note := path(arg)
 		return mk([]string{"read_file", "list_dir", "glob", "grep"}, p), note

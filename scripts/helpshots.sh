@@ -130,7 +130,7 @@ version: 1
 rules:
   - effect: deny
     tool: shell
-    command: git push*
+    command: git push *
   - effect: deny
     tool: shell
     command: rm -rf *

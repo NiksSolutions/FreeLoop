@@ -43,7 +43,7 @@ func TestClaudeImport(t *testing.T) {
 	}`
 	settings := `{"permissions": {
 	  "allow": ["Bash(npm run test:*)", "Bash(git status)", "Read(~/notes/**)", "Edit(src/**)", "mcp__github__get_issue", "WebFetch(domain:example.com)"],
-	  "deny": ["Bash(git push:*)"],
+	  "deny": ["Bash(git push:*)", "Bash(git reset*)"],
 	  "ask": ["Bash(rm:*)"]
 	}}`
 	os.WriteFile(filepath.Join(home, ".claude.json"), []byte(claudeJSON), 0o600)
@@ -91,6 +91,13 @@ func TestClaudeImport(t *testing.T) {
 			t.Errorf("%s = %+v, want destination with %q", label, it, dest)
 		}
 	}
+	// Claude Code reads that * as any text and a rule here does not, so the preview says so.
+	if it := by["deny Bash(git reset*)"]; it.Status != "new" || !strings.Contains(it.Note, "only one at the end, after a space") {
+		t.Errorf("a star with no space before it = %+v", it)
+	}
+	if it := by["deny Bash(git push:*)"]; it.Note != "" {
+		t.Errorf("a prefix has the note %q", it.Note)
+	}
 	if by["allow WebFetch(domain:example.com)"].Status != "unsupported" || by["ask Bash(rm:*)"].Status != "unsupported" {
 		t.Error("unsupported rules are not reported")
 	}
@@ -100,7 +107,7 @@ func TestClaudeImport(t *testing.T) {
 		keys = append(keys, it.Key)
 	}
 	n, err := e.ApplyClaudeImport(ctx, keys)
-	if err != nil || n != 10 { // 4 servers, 6 rules
+	if err != nil || n != 11 { // 4 servers, 7 rules
 		t.Fatalf("applied %d, %v", n, err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, config.MCPFileName))

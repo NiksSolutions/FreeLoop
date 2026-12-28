@@ -32,6 +32,19 @@ export function toolHints(servers: Pick<MCPServerInfo, "toolNames">[], tool: str
     .sort();
 }
 
+// plainStar tells a rule whose command has a * that stands only for itself, as the engine
+// reads one that is not a word of its own at the end (Rule.PlainStar): git push* stops no
+// push. prefix is what to write with " *" after it instead, where the star hangs on a plain
+// word; empty for one that may be about files (rm -rf /*) or stands elsewhere.
+export function plainStar({ command, literal }: Pick<Rule, "command" | "literal">): { prefix: string } | null {
+  const words = (command ?? "").trim().split(/\s+/);
+  const isPrefix = words.at(-1) === "*";
+  const text = (isPrefix ? words.slice(0, -1) : words).join(" ");
+  if (literal || !text.includes("*")) return null;
+  const hanging = isPrefix ? null : /^([^*]* )?([\w-]*\w):?\*$/.exec(text);
+  return { prefix: hanging ? (hanging[1] ?? "") + hanging[2] : "" };
+}
+
 export interface RuleForm {
   effect: string;
   tool: string;

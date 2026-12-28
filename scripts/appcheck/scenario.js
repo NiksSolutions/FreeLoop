@@ -1807,8 +1807,16 @@ await step("the policy page says what a call would meet", async () => {
   set(document.querySelector("select[aria-label=Effect]"), "deny");
   set(document.querySelector("select[aria-label=Tool]"), "shell");
   await sleep(50);
+  // SEC-002: a star that stands only for itself is said while it is typed and beside the rule.
+  set(document.querySelector("input[aria-label=Command]"), "git push*");
+  await soon("a rule that stops no push says so before it is added", () => document.querySelector(".rule-form .warn-text")?.textContent.includes("write git push *"), () => document.querySelector(".rule-form").textContent);
+  withText("button", "Add rule").click();
+  const starred = await until("the rule with the star", () => withText(".provider-list li", "git push*"));
+  check("and in the list", starred.querySelector(".warn-text")?.textContent.includes("write git push *"), starred.textContent);
+  starred.querySelector("button.danger").click();
+  await until("that rule gone", () => !withText(".provider-list li", "git push*"));
   set(document.querySelector("input[aria-label=Command]"), "git push *");
-  await sleep(50);
+  await soon("a prefix has no warning", () => !document.querySelector(".rule-form .warn-text"));
   withText("button", "Add rule").click();
   await until("the rule", () => withText(".provider-list li", "git push *"));
   const ask = async (what) => {

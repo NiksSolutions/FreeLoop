@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ANY_MCP, newRule, serverTools, toolHints, toolName } from "./rules.ts";
+import { ANY_MCP, newRule, plainStar, serverTools, toolHints, toolName } from "./rules.ts";
 
 const rule = (tool: string, pattern: string) => {
   const r = newRule({ effect: "deny", tool, pattern, scope: "session" });
@@ -41,4 +41,18 @@ test("a server's tools are suggested without what the menu already says", () => 
   const servers = [{ toolNames: ["mcp__github__get_me", "mcp__github__delete_repository"] }, { toolNames: ["mcp__github-work__get_me"] }, { toolNames: null as never }];
   assert.deepEqual(toolHints(servers, serverTools("github")), ["delete_repository", "get_me"]);
   assert.deepEqual(toolHints(servers, ANY_MCP), ["github-work__get_me", "github__delete_repository", "github__get_me"]);
+});
+
+// The engine's own reading of the same commands is in internal/permission/star_test.go.
+test("a star that is not a word of its own at the end stands only for itself", () => {
+  const star = (command: string, literal = false) => plainStar({ command, literal });
+  for (const command of ["", "git push", "*", " * ", "git push *", "git push\t *", "rm -rf *"]) assert.equal(star(command), null, command);
+  assert.deepEqual(star("git push*"), { prefix: "git push" });
+  assert.deepEqual(star("git push:*"), { prefix: "git push" });
+  assert.deepEqual(star(" git  push --force* "), { prefix: "git push --force" });
+  assert.deepEqual(star("rm*"), { prefix: "rm" });
+  // Where there is no saying what was meant, or a prefix would leave out what it stops now.
+  for (const command of ["rm -rf /*", "rm -rf ~/*", "rm *.log", "git * main", "git * *", "*push*", "git -*"]) assert.deepEqual(star(command), { prefix: "" }, command);
+  // "Allow always" saves what was approved as it was written, and says so.
+  assert.equal(star("rm -rf build/*", true), null);
 });

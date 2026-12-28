@@ -3412,7 +3412,7 @@ export const en = {
   "rules.anyCall": "{tool}: any call",
   // {star} is the * that ends a shell rule, as code.
   "rules.intro":
-    "Rules decide tool calls before you are asked. Deny rules win over allow rules in every scope and in every mode, bypass included. What an agent does without asking they reach only for Claude Code: “What else decides” below says more for each agent. Allow rules never lift plan mode or protected paths. A shell rule ending in {star} matches a prefix and only ever approves a single plain command, never a chain, pipe or redirection.",
+    "Rules decide tool calls before you are asked. Deny rules win over allow rules in every scope and in every mode, bypass included. What an agent does without asking they reach only for Claude Code: “What else decides” below says more for each agent. Allow rules never lift plan mode or protected paths. A shell rule ending in a space and {star} matches a prefix and only ever approves a single plain command, never a chain, pipe or redirection.",
   "rules.global.title": "Global",
   "rules.global.note":
     "Stored in rules.yaml in the app data folder; hand edits are picked up on the next tool call, and an allow rule added there waits for your approval in Settings.",
@@ -3436,6 +3436,9 @@ export const en = {
   "rules.none": "No rules.",
   "rules.pending": "does not apply until you approve it in Settings",
   "rules.credential": "This rule's command carries what looks like a password or a token, kept here in the clear. Delete the rule, and change the password if this file may have been seen.",
+  // Beside a rule such as git push*. {star} is its *, {prefix} git push and {rule} git push *, as code.
+  "rules.star": "The {star} here stands only for itself, so this rule covers just the command exactly as written. Only at the end, after a space, does it stand for anything.",
+  "rules.star.prefix": "The {star} here stands only for itself, so this rule covers just the command exactly as written. For {prefix} with anything after it, write {rule}.",
   "rules.delete": "Delete",
   // "Would this be allowed?": a call checked without being made.
   "rules.check.title": "Would this be allowed?",

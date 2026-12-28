@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, use
 import { visibleCommand } from "./a11y.ts";
 import { scrollMotion, tabAfterKey } from "./a11y.ts";
 import { describeRule } from "./Rules.tsx";
-import RuleCall, { AllowsMCPNote } from "./RuleCall.tsx";
+import RuleCall, { AllowsMCPNote, StarNote } from "./RuleCall.tsx";
 import { isMCP, newRule } from "./rules.ts";
 import { EngineService, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
 import { panelData, type HelperInfo, type SessionView, type ToolItem } from "./transcript.ts";
@@ -380,6 +380,7 @@ function SessionRules({ session, version, onError }: { session: Session; version
             {t("panel.rules.add")}
           </button>
           <AllowsMCPNote effect={form.effect} tool={form.tool} />
+          <StarNote rule={newRule(form)} />
         </form>
       )}
       {rules.length === 0 && <p className="muted">{t("panel.rules.none")}</p>}
@@ -405,6 +406,7 @@ function SessionRules({ session, version, onError }: { session: Session; version
                     )}
                     {r.pending && <span className="muted panel-rule-note">{t("panel.rules.pending")}</span>}
                     {r.credential && <span className="warn-text panel-rule-note">{t("rules.credential")}</span>}
+                    <StarNote rule={r} className="panel-rule-note" />
                   </li>
                 ))}
               </ul>
