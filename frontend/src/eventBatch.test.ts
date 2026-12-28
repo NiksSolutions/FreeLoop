@@ -266,6 +266,14 @@ test("a read session list keeps what the window learned after asking for it", ()
   assert.equal(got[2].lastSeq, 9);
 });
 
+test("a read says what holds a session, whatever events came since (GUI-058)", () => {
+  const at = (lastSeq: number, heldBy?: string): Session => ({ ...session("a"), createdAt: "2026-11-19T09:00:00Z", lastSeq, heldBy }) as unknown as Session;
+  const [s] = mergeList([at(9, "sandbox")], [at(4, "outside")], Date.now());
+  assert.deepEqual([s.lastSeq, s.heldBy], [9, "outside"]);
+  const old = at(9, "sandbox");
+  assert.equal(mergeList([old], [at(4, "sandbox")], Date.now())[0], old);
+});
+
 // Issue 117: the engine lists sessions by their last event, which streaming moves; a read
 // must not move rows the window keeps still.
 test("a read keeps the window's order, and puts the sessions it did not list first", () => {

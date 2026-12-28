@@ -468,6 +468,11 @@ func (s *EngineService) SessionTools(ctx context.Context, sessionID string) (eng
 	return s.eng.SessionTools(ctx, sessionID)
 }
 
+// SessionHold says what holds a session's commands, such as a sandbox (GUI-058).
+func (s *EngineService) SessionHold(ctx context.Context, sessionID string) (engine.SessionHold, error) {
+	return s.eng.SessionHold(ctx, sessionID)
+}
+
 // SearchMCPRegistry returns a page of a server registry (MCP-009).
 func (s *EngineService) SearchMCPRegistry(ctx context.Context, query, cursor string) (engine.RegistryPage, error) {
 	return s.eng.SearchMCPRegistry(ctx, query, cursor)

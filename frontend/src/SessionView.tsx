@@ -41,6 +41,7 @@ import { pathsComeNatively } from "./attach.ts";
 import SessionControls from "./SessionControls.tsx";
 import SourceMark from "./SourceMark.tsx";
 import GitMark from "./GitMark.tsx";
+import { HoldBadge } from "./Hold.tsx";
 import { contextHigh, contextLabel, contextShare, contextTitle } from "./contextMeter.ts";
 import type { Source } from "./source.ts";
 import { boxChange, commandWord, draftOf, forgetSent, rememberDraft, storeDraft, unsentOf, unsentText } from "./drafts.ts";
@@ -1201,6 +1202,7 @@ export default function SessionView({ session, transcript, focus, prices, onFork
                   />
                 </form>
               )}
+              <HoldBadge sessionId={session.id} by={session.heldBy} agent={harness?.name ?? source.name} onOpenSettings={onOpenSettings && (() => onOpenSettings("environments"))} />
               {(view.git?.repo || session.branch) && <GitMark branch={view.git?.repo ? view.git.branch : session.branch} />}
               <span
                 className="muted session-sub"

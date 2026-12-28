@@ -6,11 +6,13 @@ Een omgeving is waarmee de opdrachten van een sessie draaien: variabelen, geheim
 
 ## Een omgeving kiezen
 
-- Voor één sessie het menu **Omgeving** in het formulier voor een nieuwe sessie gebruiken. Daar staat bij of opdrachten op deze computer vragen of in een sandbox draaien.
+- Voor één sessie het menu **Omgeving** in het formulier voor een nieuwe sessie gebruiken. Daar staat bij of opdrachten op deze computer vragen of in een sandbox draaien, en wanneer de sandbox niet voor de agent geldt.
 - Als standaard begint het formulier met de standaardomgeving van het project, of, voor projecten zonder eigen omgeving, met de omgeving die in Instellingen → Sessies is gekozen.
 - **Startmodus van nieuwe sessies** bepaalt de modus waarin sessies beginnen. Een profiel met een eigen modus gaat voor.
 
 Een vertrouwd project kan in `.freeloop/settings.yaml` een van de ingestelde omgevingen voorstellen, met een regel zoals `environment: sandboxed`. Het formulier begint dan met die omgeving, gemarkeerd als voorstel van het project, tenzij er zelf een standaardomgeving is gekozen. Het blijft een voorstel: een sessie die op een andere manier start, zoals uit de wachtrij, een planning of een AFK-run, houdt de ingestelde standaarden. Een omgeving die niet bestaat, op goedkeuring wacht of hier niet kan draaien, staat in plaats daarvan bij de problemen van het project.
+
+Een sessie toont naast de titel en in de zijbalk wat haar inperkt: **Sandbox**, **Docker** of **SSH**. Een klik erop toont wat de sessie kan bereiken. **Agent niet in de sandbox** betekent dat de omgeving een sandbox heeft, maar dat de agent zijn eigen opdrachten daarbuiten uitvoert. Een sessie zonder teken draait op deze computer met alle rechten van het gebruikersaccount.
 
 ![De pagina Omgevingen](environments)
 

@@ -261,6 +261,11 @@ export const PlusIcon = () => <Icon size={13}>{line("M5 12h14", "M12 5v14")}</Ic
 export const BackIcon = () => <Icon size={14}>{line("m15 18-6-6 6-6")}</Icon>;
 
 // A git branch, from Lucide's git-branch: marks a session in a repository.
+// What holds a session (GUI-058): in the box, not in the one it was given, or on another machine.
+export const BoxIcon = () => <Icon>{line("M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z", "m3.3 7 8.7 5 8.7-5", "M12 22V12")}</Icon>;
+export const AlertIcon = () => <Icon>{line("m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "M12 9v4", "M12 17h.01")}</Icon>;
+export const ServerIcon = () => <Icon><rect x="2" y="2" width="20" height="8" rx="2" /><rect x="2" y="14" width="20" height="8" rx="2" />{line("M6 6h.01", "M6 18h.01")}</Icon>;
+
 export const GitBranchIcon = () => (
   <Icon size={12}>
     {line("M6 3v12", "M18 9a9 9 0 0 1-9 9")}

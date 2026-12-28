@@ -57,6 +57,9 @@ type HarnessInfo struct {
 	// SignIn says the agent has a command of its own to sign in with, which a
 	// session's Sign in runs in a terminal tab (HRN-022).
 	SignIn bool `json:"signIn,omitempty"`
+	// OwnCommands says the agent runs its commands itself, so that a sandbox does not
+	// hold them (GUI-058).
+	OwnCommands bool `json:"ownCommands"`
 }
 
 func (e *Engine) loadPresets() {
@@ -111,7 +114,7 @@ func (e *Engine) ListHarnesses() []HarnessInfo {
 		if missing == "" {
 			_, missing, need = e.agentNode(p)
 		}
-		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Letters: p.Letters, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", Registry: addedVersion(p), TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook(), SignIn: len(p.SignIn) > 0})
+		out = append(out, HarnessInfo{ID: p.ID, Name: p.Name, Kind: "acp", Description: p.Description, Notes: p.Notes, Letters: p.Letters, Missing: missing, Node: need, Modes: slices.Sorted(maps.Keys(p.Modes)), Custom: p.Watch != "", Registry: addedVersion(p), TakesOptimizer: e.hookProgram != "" && p.TakesCommandHook(), SignIn: len(p.SignIn) > 0, OwnCommands: runsOwnCommands(p.ID)})
 	}
 	return out
 }

@@ -672,10 +672,15 @@ export default function NewSession({ providers, projects, environments, profiles
               );
             })}
           </select>
+          {/* The sandbox holds what the app runs, not an agent that runs its own commands (GUI-058). */}
           {env?.sandbox?.enabled ? (
-            <span className="muted">{t("newSession.sandboxed")}</span>
+            harness?.ownCommands ? (
+              <span className="warn-text">{t("newSession.sandboxedOutside", { agent: harness.name })}</span>
+            ) : (
+              <span className="muted">{t("newSession.sandboxed")}</span>
+            )
           ) : (
-            env?.kind === "local" && <span className="muted">{t("newSession.unsandboxed")}</span>
+            env?.kind === "local" && <span className="muted">{harness?.ownCommands ? t("newSession.unsandboxedAgent", { agent: harness.name }) : t("newSession.unsandboxed")}</span>
           )}
         </label>
         <label>

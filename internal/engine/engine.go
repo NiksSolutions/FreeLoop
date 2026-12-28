@@ -1009,7 +1009,8 @@ func redactCut(data, secret []byte) []byte {
 
 // ListSessions returns all sessions, most recently updated first.
 func (e *Engine) ListSessions(ctx context.Context) ([]session.Session, error) {
-	return e.store.ListSessions(ctx)
+	list, err := e.store.ListSessions(ctx)
+	return e.withHeld(list), err
 }
 
 // GetSession returns one session.
@@ -1265,7 +1266,7 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 		}
 	}
 	ses.LastSeq, ses.UpdatedAt = ev.Seq, ev.TS
-	return ses, nil
+	return e.withHeld([]session.Session{ses})[0], nil
 }
 
 // AppendEventRequest is the input of AppendEvent.

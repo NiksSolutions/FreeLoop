@@ -123,6 +123,7 @@ export default function SessionSettings(p: Props) {
             <dt>{t("settings.defaults.environment")}</dt>
             <dd>
               {p.environmentName} {link("environments", "settings.page.environments")}
+              {session.heldBy === "outside" && <span className="warn-text hold-note">{t("hold.outsideTitle")}</span>}
             </dd>
           </div>
           <div>

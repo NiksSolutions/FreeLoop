@@ -52,6 +52,8 @@ type runtime struct {
 	// Hooks the session was told do not run for want of approval (SET-005).
 	unapproved map[string]bool
 	env        environment.Environment
+	// envCfg is the environment as it was when the session started (GUI-058).
+	envCfg config.Environment
 	// host is the session's folder on this computer, where the app's own git
 	// commands run even when env is a container.
 	host *environment.Local
@@ -293,7 +295,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := e.startSandbox(ctx, sid, sandboxed); err != nil {
+		if err := e.startSandbox(ctx, sid, ses.HarnessID, sandboxed); err != nil {
 			closeIt()
 			return nil, err
 		}
@@ -325,7 +327,7 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		return nil, err
 	}
 	e.rules.restore(sid, events)
-	r := &runtime{env: env, host: host, closeEgress: closeEgress, base: ses.BaseCommit, sid: sid, harnessID: ses.HarnessID, projectID: ses.ProjectID, profileID: ses.ProfileID, handoff: pendingHandoff(events), idleSince: time.Now()}
+	r := &runtime{env: env, envCfg: envCfg, host: host, closeEgress: closeEgress, base: ses.BaseCommit, sid: sid, harnessID: ses.HarnessID, projectID: ses.ProjectID, profileID: ses.ProfileID, handoff: pendingHandoff(events), idleSince: time.Now()}
 	r.keepTitle.Store(ses.ImportedFrom != "" || titleChosen(ses, events))
 	if preset.Watch != "" {
 		r.agentFiles = config.DirFingerprint(preset.Watch)

@@ -2058,6 +2058,45 @@ await step("a session's header has the git mark", async () => {
   check("the header has the git mark, after the title", at.left >= title.right - 1 && at.width > 0 && at.width <= 16, `${Math.round(at.left)} after ${Math.round(title.right)}, ${Math.round(at.width)} px wide`);
 });
 
+await step("a session in a sandbox shows it, and one whose agent is not in it shows that", async () => {
+  const mark = (title) => withText(".session-row", title)?.querySelector(".hold-mark");
+  check("the sidebar marks the session in the sandbox", mark("Check sandbox")?.getAttribute("aria-label") === "Commands run in a sandbox", mark("Check sandbox")?.outerHTML.slice(0, 120));
+  check("and the one whose agent runs outside it, in another shape and colour", mark("Check outside")?.getAttribute("aria-label") === "The sandbox doesn't cover this agent" && mark("Check outside").innerHTML !== mark("Check sandbox").innerHTML && getComputedStyle(mark("Check outside")).color !== getComputedStyle(mark("Check sandbox")).color);
+  check("a session on the open computer has no mark", !!withText(".session-row", "Check alpha") && !mark("Check alpha"));
+  const shows = async (title) => {
+    openSession(title);
+    await until(title, () => activePane().querySelector(".session-titleline h2")?.textContent === title);
+    return activePane().querySelector(".hold-badge");
+  };
+  check("nor a badge in its header", !(await shows("Check alpha")));
+  const badge = await shows("Check sandbox");
+  const h2 = activePane().querySelector(".session-titleline h2").getBoundingClientRect();
+  check("the header says Sandbox after the title", badge?.querySelector("summary").textContent === "Sandbox" && badge.getBoundingClientRect().left >= h2.right - 1, badge?.textContent);
+  badge.querySelector("summary").click();
+  const said = await until("what the sandbox allows", () => badge.querySelectorAll(".hold-details p").length > 1 && badge.querySelector(".hold-details"), 5000);
+  check("the badge opens to what the sandbox allows", /write only in the session's folders/.test(said.textContent) && /this computer only, not the internet/.test(said.textContent) && /always asks/.test(said.textContent), said.textContent);
+  const r = said.getBoundingClientRect(), p = activePane().getBoundingClientRect();
+  check("inside the pane, over the conversation", r.left >= p.left && r.right <= p.right && r.bottom <= innerHeight && said.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 8)), JSON.stringify([r.left, r.right, r.bottom]));
+  said.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await soon("and Escape closes it", () => !badge.open);
+  const outside = await shows("Check outside");
+  check("an agent the sandbox does not hold is said to be out of it", outside?.querySelector("summary").textContent === "Agent not sandboxed", outside?.textContent);
+  outside.querySelector("summary").click();
+  await soon("and the badge says why, and what would hold it", () => /runs its own commands, outside this environment's sandbox/.test(outside.textContent) && /Docker/.test(outside.textContent), () => outside.textContent, 5000);
+  outside.querySelector("summary").click();
+  // The new-session form says so before there is a session.
+  named(".sidebar header button", "New session").click();
+  const pick = (name) => all("main.main form label").find((l) => l.firstChild?.textContent?.trim() === name)?.querySelector("select");
+  const choose = (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  choose(await until("the profile", () => pick("Profile")), "claude-code");
+  choose(await until("the environment", () => pick("Environment")), "sandboxed");
+  await soon("the new-session form warns that the sandbox does not hold the agent", () => /sandbox doesn't cover Claude Code/.test(pick("Environment").closest("label").querySelector(".warn-text")?.textContent ?? ""), () => pick("Environment").closest("label").textContent);
+  openSession("Check alpha");
+});
+
 await step("a plan reads as a document and is reviewed in the panel", async () => {
   openSession("Check plan");
   await until("Check plan", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check plan");

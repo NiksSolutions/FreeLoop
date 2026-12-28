@@ -6,11 +6,13 @@ An environment is what a session's commands run with: variables, secrets, the to
 
 ## Choose an environment
 
-- For one session, use the **Environment** menu in the new-session form. It notes whether commands on this computer ask or run in a sandbox.
+- For one session, use the **Environment** menu in the new-session form. It notes whether commands on this computer ask or run in a sandbox, and when the sandbox does not cover the agent.
 - As a default, the form starts on the project's default environment, or on the one chosen in Settings → Sessions for projects without their own.
 - **New sessions start in** sets the starting mode. A profile that sets its own mode wins.
 
 A trusted project can suggest one of your environments in `.freeloop/settings.yaml`, with a line such as `environment: sandboxed`. The form then starts on it, marked as the project's suggestion, unless you chose a default environment yourself. It only suggests: a session started any other way, such as from the queue, a schedule or an AFK run, keeps your defaults. An environment you don't have, one waiting for your approval or one that can't run here shows among the project's problems instead.
+
+A session shows what confines it, beside its title and in the sidebar: **Sandbox**, **Docker** or **SSH**. Click it for what the session can reach. **Agent not sandboxed** means that the environment has a sandbox, but the agent runs its own commands outside it. A session with no mark runs on this computer with your full access.
 
 ![The Environments page](environments)
 

@@ -149,8 +149,14 @@ restart_app() {
 stage="setting up the sessions"
 start_app "$DATA/app.log"
 
+# GUI-058: a session in the sandbox, and one whose agent the sandbox does not hold.
+# First, so that the lists of recent sessions are as they were.
+mkdir -p "$DATA/projects/held"
+"$APP" new "$DATA/projects/held" -title "Check sandbox" -provider demo -model scripted -environment sandboxed >/dev/null
+"$APP" new "$DATA/projects/held" -title "Check outside" -profile claude-code -environment sandboxed >/dev/null
+
 # One on Demo small, whose model takes an effort, for the session's Settings tab
-# (GUI-055). Made first, so it is the oldest and takes no other session's place in the
+# (GUI-055). Made early, so it is among the oldest and takes no other session's place in the
 # lists of recent sessions the steps pick from.
 mkdir -p "$DATA/projects/settings"
 "$APP" new "$DATA/projects/settings" -title "Check settings" -provider demo-small -model small >/dev/null

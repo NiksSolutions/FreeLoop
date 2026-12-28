@@ -313,7 +313,7 @@ func (e *Engine) afkEnvironment(project session.Project, w config.Workflow) (str
 	if _, err := e.usableEnvironment(SandboxedEnvironmentID); err != nil {
 		return envID, "Not sandboxed: " + err.Error()
 	}
-	return SandboxedEnvironmentID, "Sandboxed: commands write only in the run's worktree and reach no network."
+	return SandboxedEnvironmentID, "Sandboxed: the built-in agent's commands write only in the run's worktree and reach no network. An external agent runs its own commands outside the sandbox."
 }
 
 // PrepareAFK says what a run of the project's backlog would do, without starting it.

@@ -175,7 +175,8 @@ export function mergeList(old: readonly Session[], read: readonly Session[], ask
   const unlisted: Session[] = [];
   for (const s of read) {
     const o = held.get(s.id);
-    if (o) fresh.set(s.id, o.lastSeq > s.lastSeq ? o : s);
+    // What holds a session is no event's (GUI-058), so there the read is always the newer.
+    if (o) fresh.set(s.id, o.lastSeq <= s.lastSeq ? s : o.heldBy === s.heldBy ? o : { ...o, heldBy: s.heldBy });
     else unlisted.push(s);
   }
   const since: Session[] = [];

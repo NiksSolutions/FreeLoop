@@ -81,6 +81,7 @@ import { pruneEdits } from "./docEdits.ts";
 import { pruneHistory } from "./history.ts";
 import SourceMark from "./SourceMark.tsx";
 import GitMark from "./GitMark.tsx";
+import { HoldMark } from "./Hold.tsx";
 import { contextHigh, contextLabel, contextTitle } from "./contextMeter.ts";
 import { sourceIndex, type SourceChoices } from "./source.ts";
 import ContextMenu, { type MenuItem } from "./ContextMenu.tsx";
@@ -731,6 +732,7 @@ export default function App() {
     refreshConfig();
     refreshProviders();
     refreshEnvironments();
+    refreshSessions(); // what holds each, which its environment says (GUI-058)
     refreshProfiles();
     setConfigVersion((v) => v + 1);
   });
@@ -755,10 +757,12 @@ export default function App() {
     if (counting) counting.events += batch.length;
     ingestMany(bySession(batch));
     let turnEnded = false;
+    let turnStarted = false;
     let attention = false;
     const finished: string[] = [];
     for (const ev of batch) {
       if (ev.type === "turn_ended") turnEnded = true;
+      if (ev.type === "turn_started") turnStarted = true;
       if (finishedTurn(ev)) finished.push(ev.sid);
       if (ev.type === "permission_requested" || ev.type === "permission_decided" || ev.type === "session_status" || ev.type === "stuck" || ev.type === "stuck_dismissed") attention = true;
     }
@@ -769,10 +773,9 @@ export default function App() {
     // added by another update just before is kept; the ref only tells what to refresh.
     const { unknown } = foldSessions(sessionsRef.current, batch);
     setSessions((list) => foldSessions(list, batch).sessions);
-    if (unknown.length) {
-      refreshSessions();
-      refreshProjects();
-    }
+    // An agent that starts takes up its environment as it is now (GUI-058).
+    if (unknown.length || turnStarted) refreshSessions();
+    if (unknown.length) refreshProjects();
   });
   useEffect(() => {
     boot();
@@ -1660,6 +1663,7 @@ export default function App() {
                           {unreadIds.has(s.id) && <span className="unread-dot" role="img" aria-label={t("status.unread")} title={t("sidebar.row.unreadTitle")} />}
                           {view.helperWaiting(s.id) && <span className="helper-waiting-dot" role="img" aria-label={t("sidebar.row.helperWaiting")} title={t("sidebar.row.helperWaiting")} />}
                           <span className="session-title">{s.title}</span>
+                          <HoldMark by={s.heldBy} />
                           {s.branch && <GitMark branch={s.branch} />}
                           {contextHigh(activities[s.id]?.context) && (
                             <span className="context-meter context-high" title={contextTitle(activities[s.id].context!)}>
@@ -1684,6 +1688,7 @@ export default function App() {
                                 <SourceMark source={sourceOf(c)} detail={c.model || undefined} />
                                 <StatusDot status={c.status} />
                                 <span className="session-title">{c.title.replace(/^(Helper|Subagent): /, "")}</span>
+                                <HoldMark by={c.heldBy} />
                               </button>
                             </li>
                           ))}
@@ -1930,7 +1935,7 @@ export default function App() {
                   reportSession={sessions.find((s) => s.id === lastSessionId) ?? null}
                 onSaved={takeConfig} onError={report} />
               )}
-              {screen.kind === "environments" && <Environments environments={environments} onChanged={refreshEnvironments} onError={report} />}
+              {screen.kind === "environments" && <Environments environments={environments} onChanged={() => { refreshEnvironments(); refreshSessions(); }} onError={report} />}
               {screen.kind === "optimizers" && config && <Optimizers config={config} version={configVersion} onSaved={takeConfig} onError={report} />}
               {screen.kind === "voice" && config && <Voice config={config} onError={report} />}
               {screen.kind === "phone" && config && <Phone config={config} onError={report} />}

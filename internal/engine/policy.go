@@ -356,7 +356,7 @@ func (e *Engine) PolicyOverview(ctx context.Context, q PolicyQuery) (PolicyOverv
 	}
 	out := PolicyOverview{
 		Root: sc.root, Trusted: sc.project.Trusted, Mode: string(sc.mode), Harness: sc.harness, HarnessName: "Built-in",
-		Sandboxed: e.confines(sc.env), Protected: e.broker.Policy().Protected(),
+		Sandboxed: e.heldBy(sc.env, sc.harness) == HeldSandbox, Protected: e.broker.Policy().Protected(),
 		NeverWritten: []string{".git", permission.ProjectSettingsDir}, ActedOnLater: slices.Clone(permission.ActedOnLater),
 		Hooks: e.policyHooks(sc), Agent: sc.agentNotes(""),
 	}

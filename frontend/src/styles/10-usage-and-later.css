@@ -1259,6 +1259,89 @@
   margin-left: 4px;
 }
 
+/* What holds a session, such as a sandbox (GUI-058): a mark in its row, and a badge in its
+   header that opens over the header, as wide as the pane allows. */
+.hold-ok {
+  color: var(--ok);
+}
+.hold-warn {
+  color: var(--warn);
+}
+.hold-plain {
+  color: var(--muted);
+}
+.hold-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: 4px;
+  line-height: 0;
+}
+.hold-mark + .git-mark {
+  margin-left: 0;
+}
+.hold-badge {
+  flex: none;
+}
+.hold-badge summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  font-size: calc(12rem / 14);
+  list-style: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hold-badge summary::-webkit-details-marker {
+  display: none;
+}
+.hold-badge summary:hover,
+.hold-badge[open] summary {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.hold-badge svg {
+  width: 13px;
+  height: 13px;
+}
+.hold-details {
+  position: absolute;
+  left: 20px;
+  top: calc(100% - 2px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 40px));
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+  cursor: default;
+}
+.hold-details p {
+  margin: 0;
+}
+.session-header {
+  position: relative;
+}
+.hold-note {
+  display: block;
+}
+/* A narrow pane keeps the title: the badge is its icon, with its word in the tooltip. */
+@container (max-width: 560px) {
+  .pane-split .hold-label {
+    display: none;
+  }
+  .pane-split .hold-badge summary {
+    padding: 2px 6px;
+  }
+}
 
 /* The policy page's check (SEC-018). */
 .warn-text {

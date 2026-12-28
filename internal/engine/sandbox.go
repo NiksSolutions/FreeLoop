@@ -573,11 +573,15 @@ func expandHome(home, p string) string {
 
 // startSandbox checks the sandbox holds before anything runs in it, and says so
 // in the transcript. There is no running without it (ENV-009).
-func (e *Engine) startSandbox(ctx context.Context, sid string, env *environment.Local) error {
+func (e *Engine) startSandbox(ctx context.Context, sid, harnessID string, env *environment.Local) error {
 	if err := env.CheckSandbox(ctx); err != nil {
 		e.emit(sid, event.EnvHealth, map[string]string{"status": "unhealthy", "detail": err.Error()})
 		return err
 	}
-	e.emit(sid, event.EnvHealth, map[string]string{"status": "healthy", "detail": "commands run in a sandbox, inside the project"})
+	detail := "commands run in a sandbox, inside the project"
+	if runsOwnCommands(harnessID) {
+		detail = "the sandbox holds only commands Freeloop runs; the agent runs its own outside it, with your full access"
+	}
+	e.emit(sid, event.EnvHealth, map[string]string{"status": "healthy", "detail": detail})
 	return nil
 }

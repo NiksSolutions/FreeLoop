@@ -6,11 +6,13 @@ Eine Umgebung ist das, womit die Befehle einer Sitzung laufen: Variablen, Geheim
 
 ## Eine Umgebung wählen
 
-- Für eine einzelne Sitzung das Menü **Umgebung** im Formular für neue Sitzungen nutzen. Es zeigt an, ob Befehle auf diesem Computer nachfragen oder in einer Sandbox laufen.
+- Für eine einzelne Sitzung das Menü **Umgebung** im Formular für neue Sitzungen nutzen. Es zeigt an, ob Befehle auf diesem Computer nachfragen oder in einer Sandbox laufen, und wann die Sandbox nicht für den Agenten gilt.
 - Als Vorgabe beginnt das Formular mit der Standardumgebung des Projekts oder, bei Projekten ohne eigene, mit der unter Einstellungen → Sitzungen gewählten.
 - **Startmodus neuer Sitzungen** legt den Modus fest, in dem Sitzungen beginnen. Ein Profil mit eigenem Modus hat Vorrang.
 
 Ein vertrautes Projekt kann in `.freeloop/settings.yaml` eine der eingerichteten Umgebungen vorschlagen, mit einer Zeile wie `environment: sandboxed`. Das Formular beginnt dann mit ihr, als Vorschlag des Projekts gekennzeichnet, außer eine selbst gewählte Standardumgebung gilt. Es bleibt ein Vorschlag: Eine Sitzung, die anders startet, etwa aus der Warteschlange, einem Zeitplan oder einem AFK-Lauf, behält die eingestellten Vorgaben. Eine Umgebung, die es nicht gibt, die auf Freigabe wartet oder die hier nicht laufen kann, erscheint stattdessen unter den Problemen des Projekts.
+
+Eine Sitzung zeigt neben ihrem Titel und in der Seitenleiste, was sie einschränkt: **Sandbox**, **Docker** oder **SSH**. Ein Klick darauf zeigt, was die Sitzung erreicht. **Agent nicht in der Sandbox** heißt, dass die Umgebung eine Sandbox hat, der Agent seine eigenen Befehle aber außerhalb ausführt. Eine Sitzung ohne Zeichen läuft auf diesem Computer mit allen Rechten des Benutzerkontos.
 
 ![Die Seite Umgebungen](environments)
 

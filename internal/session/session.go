@@ -81,7 +81,10 @@ type Session struct {
 	ImportedFrom string `json:"importedFrom"`
 	// PortBase is the first of ten ports a worktree session's commands
 	// get as FREELOOP_PORT (SES-016); 0 for none.
-	PortBase  int       `json:"portBase"`
+	PortBase int `json:"portBase"`
+	// HeldBy is what holds the session's commands, such as a sandbox (GUI-058;
+	// engine.HeldSandbox and the rest), as the engine's list says it; not stored.
+	HeldBy    string    `json:"heldBy,omitempty"`
 	LastSeq   int64     `json:"lastSeq"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
