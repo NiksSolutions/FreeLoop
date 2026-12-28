@@ -155,3 +155,58 @@ func TestADroppedLastEventArrivesWithinATick(t *testing.T) {
 	}
 	waitLine(t, sum, "summary with the new session", func(l string) bool { return strings.HasPrefix(l, "data: ") && strings.Contains(l, other.ID) })
 }
+
+// WebKit, an iPhone's engine, can keep the end of a fast burst from the page until more
+// arrives, so an agent's request could show only with the next keep-alive. An empty comment
+// follows what a stream sent, soon and once.
+func TestAnEmptyCommentFollowsWhatAStreamSent(t *testing.T) {
+	e, s, p := started(t)
+	pairPhone(t, s, p)
+	ctx := context.Background()
+	ses, err := e.CreateSession(ctx, engine.CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "demo", Model: "scripted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := func() string {
+		ev, err := e.AppendEvent(ctx, engine.AppendEventRequest{SessionID: ses.ID, Type: event.Notice, Data: []byte(`{"message":"a note"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "id: " + strconv.FormatInt(ev.Seq, 10)
+	}
+	comment := func(l string) bool { return strings.HasPrefix(l, ":") }
+	// followed reads up to the message sent last, then its comment, and no second one.
+	followed := func(stream <-chan string, last func(string) bool) {
+		t.Helper()
+		waitLine(t, stream, "the last message", last)
+		waitLine(t, stream, "comment after it", comment)
+		quiet := time.After(3 * nudgeAfter)
+		for {
+			select {
+			case l, open := <-stream:
+				if !open {
+					t.Fatal("the stream ended")
+				}
+				if l != "" {
+					t.Fatalf("after the comment came %q", l)
+				}
+			case <-quiet:
+				return
+			}
+		}
+	}
+	first := note()
+	stream := lines(t, p, "/api/sessions/"+ses.ID+"/stream?after=0")
+	followed(stream, func(l string) bool { return l == first })
+	note()
+	last := note()
+	followed(stream, func(l string) bool { return l == last })
+
+	sum := lines(t, p, "/api/stream")
+	summary := func(l string) bool { return strings.HasPrefix(l, "data: ") }
+	followed(sum, summary)
+	if _, err := e.CreateSession(ctx, engine.CreateSessionRequest{ProjectRoot: t.TempDir(), ProviderID: "demo", Model: "scripted", Title: "Another"}); err != nil {
+		t.Fatal(err)
+	}
+	followed(sum, summary)
+}

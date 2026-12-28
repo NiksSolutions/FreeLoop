@@ -23,6 +23,10 @@ import (
 const (
 	keepAlive = 25 * time.Second
 	settle    = 300 * time.Millisecond
+	// nudgeAfter is how long after the last message an empty comment follows it. WebKit, an
+	// iPhone's engine, can keep the end of a fast burst from the page until more arrives:
+	// without the comment, a request an agent waits on could show only at the next keep-alive.
+	nudgeAfter = 100 * time.Millisecond
 	// writeWait is the longest one write to a stream, with its flush, may take.
 	writeWait = 10 * time.Second
 )
@@ -34,6 +38,8 @@ type stream struct {
 	w    http.ResponseWriter
 	rc   *http.ResponseController
 	wait time.Duration
+	// nudge fires when an empty comment is due after the messages sent; nil, none is.
+	nudge <-chan time.Time
 }
 
 func (st *stream) write(text string) bool {
@@ -48,7 +54,20 @@ func (st *stream) flush() bool {
 	return st.rc.Flush() == nil
 }
 
-func (st *stream) send(text string) bool { return st.write(text) && st.flush() }
+// comment sends a comment, which a page reads over.
+func (st *stream) comment(text string) bool { return st.write(":"+text+"\n\n") && st.flush() }
+
+// sent flushes the messages written and has an empty comment follow them (nudgeAfter).
+func (st *stream) sent() bool {
+	st.nudge = time.After(nudgeAfter)
+	return st.flush()
+}
+
+// nudged sends that comment.
+func (st *stream) nudged() bool {
+	st.nudge = nil
+	return st.comment("")
+}
 
 // openStream starts an event stream to phone d, or says the response cannot be one.
 // While it is open the phone counts as looking, until closed is called.
@@ -109,10 +128,10 @@ func (s *Server) summaryStream(w http.ResponseWriter, r *http.Request, d config.
 		}
 		b, _ := json.Marshal(sum)
 		if !always && bytes.Equal(b, sent) {
-			return st.send(": ping\n\n")
+			return st.comment(" ping")
 		}
 		sent = b
-		return st.send("event: summary\ndata: " + string(b) + "\n\n")
+		return st.write("event: summary\ndata: "+string(b)+"\n\n") && st.sent()
 	}
 	if !send(true) {
 		return
@@ -134,6 +153,10 @@ func (s *Server) summaryStream(w http.ResponseWriter, r *http.Request, d config.
 		case <-due:
 			due = nil
 			if !send(true) {
+				return
+			}
+		case <-st.nudge:
+			if !st.nudged() {
 				return
 			}
 		case <-ping.C:
@@ -177,6 +200,7 @@ func (s *Server) sessionStream(w http.ResponseWriter, r *http.Request, d config.
 	defer closed()
 	last := after
 	write := func(evs []event.Event) bool {
+		before := last
 		for _, ev := range evs {
 			if ev.Seq <= last {
 				continue
@@ -187,7 +211,7 @@ func (s *Server) sessionStream(w http.ResponseWriter, r *http.Request, d config.
 			}
 			last = ev.Seq
 		}
-		return st.flush()
+		return last == before || st.sent()
 	}
 	// catchUp reads what the stream has not sent, as when the bus dropped some.
 	catchUp := func() bool {
@@ -226,10 +250,14 @@ func (s *Server) sessionStream(w http.ResponseWriter, r *http.Request, d config.
 			if !write([]event.Event{ev}) {
 				return
 			}
+		case <-st.nudge:
+			if !st.nudged() {
+				return
+			}
 		case <-ping.C:
 			// The keep-alive catches up too: an event the bus dropped, with none after it
 			// to show the gap, arrives within a tick.
-			if !catchUp() || !st.send(": ping\n\n") {
+			if !catchUp() || !st.comment(" ping") {
 				return
 			}
 		}
