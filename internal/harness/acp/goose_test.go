@@ -84,8 +84,8 @@ func (g gooseSays) report(t *testing.T, s *session, id string) {
 }
 
 func (g gooseSays) question(id string) sdk.RequestPermissionRequest {
-	kind, status := sdk.ToolKindOther, sdk.ToolCallStatusPending
-	return sdk.RequestPermissionRequest{ToolCall: sdk.ToolCallUpdate{ToolCallId: sdk.ToolCallId(id), Kind: &kind, Status: &status, Title: sdk.Ptr(g.titled(cmp.Or(g.now, g.tool))), RawInput: g.input}}
+	return sdk.RequestPermissionRequest{ToolCall: sdk.ToolCallUpdate{ToolCallId: sdk.ToolCallId(id), Kind: sdk.PatchSet(sdk.ToolKindOther), Status: sdk.PatchSet(sdk.ToolCallStatusPending),
+		Title: sdk.PatchSet(g.titled(cmp.Or(g.now, g.tool))), RawInput: given(g.input)}}
 }
 
 // gooseAsks is a goose session under rules that g's call is reported to and asked about: the
@@ -405,7 +405,7 @@ func TestAGooseScriptIsACommandUnseen(t *testing.T) {
 	script.asksOnly = false
 	script.report(t, s, "call_1")
 	question := script.question("call_1")
-	question.ToolCall.Title = nil
+	question.ToolCall.Title = sdk.Patch[string]{}
 	if _, got := answeredRequest(t, s, broker, question); got != "no" {
 		t.Errorf("a script's question with no title: %q", got)
 	}

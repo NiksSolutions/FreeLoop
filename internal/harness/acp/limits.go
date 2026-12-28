@@ -141,7 +141,7 @@ func (s *session) reportRefusal(err error) {
 		return
 	}
 	var q quotaError
-	if b, err := json.Marshal(re.Data); err != nil || json.Unmarshal(b, &q) != nil {
+	if json.Unmarshal(re.Data, &q) != nil {
 		return
 	}
 	id := q.window()

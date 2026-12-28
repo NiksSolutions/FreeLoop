@@ -94,7 +94,11 @@ func (b *Browser) CanFork() bool { return b.s.caps.SessionCapabilities.Fork != n
 
 // Fork copies a session in the agent's own store and returns the copy's ID.
 func (b *Browser) Fork(ctx context.Context, id string) (string, error) {
-	res, err := b.s.conn.UnstableForkSession(ctx, sdk.UnstableForkSessionRequest{SessionId: sdk.SessionId(id), Cwd: b.s.env.Root(), Meta: b.s.browsingMeta()})
+	var res sdk.UnstableForkSessionResponse
+	meta, err := sdk.NewMeta(b.s.browsingMeta())
+	if err == nil {
+		res, err = b.s.conn.UnstableForkSession(ctx, sdk.UnstableForkSessionRequest{SessionId: sdk.SessionId(id), Cwd: b.s.env.Root(), Meta: meta})
+	}
 	if err != nil {
 		return "", fmt.Errorf("%s: copy the session: %w", b.s.preset.Name, err)
 	}
@@ -112,7 +116,11 @@ func (b *Browser) Replay(ctx context.Context, id string, emit func(event.Type, m
 		s.replay = nil
 		s.mu.Unlock()
 	}()
-	if _, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), McpServers: s.mcpServers(), Meta: s.browsingMeta()}); err != nil {
+	meta, err := sdk.NewMeta(s.browsingMeta())
+	if err == nil {
+		_, err = s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), McpServers: s.mcpServers(), Meta: meta})
+	}
+	if err != nil {
 		return fmt.Errorf("%s: load the session: %w", s.preset.Name, err)
 	}
 	return nil

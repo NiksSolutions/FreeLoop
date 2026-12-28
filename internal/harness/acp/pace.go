@@ -2,7 +2,6 @@ package acp
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,31 +16,29 @@ import (
 // it at once, faster than the app takes it, so the session could not be continued
 // (SES-003). paced reads an agent's output no further ahead than the app has handled;
 // the agent waits on its full pipe meanwhile. After every paceLines lines it puts in a
-// notification of its own, which the library hands back in its turn, whatever became of
-// the ones before it: a count of those handled would miss the ones the library refuses.
+// notification of its own, which comes back in its turn, whatever became of the ones
+// before it: a count of those handled would miss the ones the library refuses.
 //
-// The library also hands over a request at once, while the updates before it still wait their
-// turn, and only they may say which tool a question is about (SEC-002). So one more goes in
-// before each request, and a question that does not say its tool waits until it is back
-// (settled). Every request does so by itself in the library's v0.20.0, and would then also
-// wait for the user's hook on an earlier call, which runs while that call's update is taken.
+// The library also hands over a request or an answer only once the handlers of every
+// notification before it are done, and taking an update can last as long as the user's hook
+// on the call it ends. So those handlers only put an update in line, and the app takes it in
+// a goroutine of its own (inTurn). What has to know all that was said before it waits for
+// that itself (settled): an answer of the agent's (agentConn), and a question that does not
+// say which tool it is about, since only the update before it may (SEC-002).
 
 const (
-	// paceLines and paceAhead keep what is queued under (paceAhead+1)*(paceLines+2).
+	// paceLines and paceAhead keep what is in line under (paceAhead+1)*(paceLines+1).
 	paceLines = 256
 	paceAhead = 2
 	// paceMethod is the notification put in. An agent that sent it itself would only
 	// end its own connection sooner.
 	paceMethod = "_freeloop/pace"
-	// markMethod is the one put in before a request. An agent that sent it itself would
-	// only have its own request judged sooner, knowing less.
-	markMethod = "_freeloop/mark"
 )
 
 type paced struct {
 	r *bufio.Reader
-	// rest is what was read and not yet given on, and next what comes after it.
-	rest, next []byte
+	// rest is what was read and not yet given on.
+	rest []byte
 	// midline says the last piece read did not end its line.
 	midline bool
 	// lines counts since the last notification put in, and ahead those put in and not
@@ -50,29 +47,27 @@ type paced struct {
 	handled      chan struct{}
 
 	mu sync.Mutex
-	// marks are the notifications put in before requests and not back yet, oldest first.
-	marks []chan struct{}
+	// line is what the app has yet to take, oldest first, and taking says a goroutine is at it.
+	line   []func()
+	taking bool
 }
 
 func newPaced(r io.Reader) *paced {
 	return &paced{r: bufio.NewReaderSize(r, 64<<10), handled: make(chan struct{}, paceAhead)}
 }
 
-// ownLine is a notification to put in.
-func ownLine(method string) []byte {
-	return []byte(`{"jsonrpc":"2.0","method":"` + method + `"}` + "\n")
+// ownLine is the notification to put in.
+func ownLine() []byte {
+	return []byte(`{"jsonrpc":"2.0","method":"` + paceMethod + `"}` + "\n")
 }
 
 // Read gives at most one line at a time.
 func (p *paced) Read(b []byte) (int, error) {
 	if len(p.rest) == 0 {
-		p.rest, p.next = p.next, nil
-	}
-	if len(p.rest) == 0 {
 		if p.lines >= paceLines && !p.midline {
 			p.lines = 0
 			p.ahead++
-			p.rest = ownLine(paceMethod)
+			p.rest = ownLine()
 		} else {
 			if p.ahead == paceAhead {
 				<-p.handled
@@ -87,15 +82,7 @@ func (p *paced) Read(b []byte) (int, error) {
 			} else if !errors.Is(err, bufio.ErrBufferFull) && !errors.Is(err, io.EOF) {
 				return copy(b, line), err
 			}
-			p.rest = line
-			if !p.midline && asks(line) {
-				p.mu.Lock()
-				p.marks = append(p.marks, make(chan struct{}))
-				p.mu.Unlock()
-				p.rest, p.next = ownLine(markMethod), line
-				p.lines++ // it is queued too
-			}
-			p.midline = err != nil
+			p.rest, p.midline = line, err != nil
 		}
 	}
 	n := copy(b, p.rest)
@@ -111,69 +98,63 @@ func (p *paced) caughtUp() {
 	}
 }
 
-// asks says whether a line, or the first piece of a long one, is more than an update: a
-// message whose method is another one, as each request's is.
-func asks(line []byte) bool {
-	dec := json.NewDecoder(bytes.NewReader(line))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return false
-	}
-	for dec.More() {
-		key, err := dec.Token()
-		if err != nil {
-			return false
-		}
-		if key == "method" {
-			method, err := dec.Token()
-			return err == nil && method != sdk.ClientMethodSessionUpdate
-		}
-		var other json.RawMessage
-		if dec.Decode(&other) != nil {
-			return false
-		}
-	}
-	return false
-}
-
-// markPassed says the oldest mark came back, and with it all that was said before it.
-func (p *paced) markPassed() {
+// inTurn has the app take f after all that was put in line before it, and does not wait.
+func (p *paced) inTurn(f func()) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if len(p.marks) > 0 {
-		close(p.marks[0])
-		p.marks = p.marks[1:]
+	p.line = append(p.line, f)
+	if !p.taking {
+		p.taking = true
+		go p.take()
 	}
 }
 
-// settled waits until the app has taken what the agent said before the request it is
-// handling. The request's own mark went in before it, so the last one is that or a later one.
-func (p *paced) settled(ctx context.Context) {
-	p.mu.Lock()
-	if len(p.marks) == 0 {
+// take takes what is in line until nothing is.
+func (p *paced) take() {
+	for {
+		p.mu.Lock()
+		if len(p.line) == 0 {
+			p.line, p.taking = nil, false
+			p.mu.Unlock()
+			return
+		}
+		f := p.line[0]
+		p.line[0] = nil
+		p.line = p.line[1:]
 		p.mu.Unlock()
-		return
+		f()
 	}
-	last := p.marks[len(p.marks)-1]
-	p.mu.Unlock()
+}
+
+// settled waits until the app has taken what the agent said so far. To the handler of a
+// request, and to a caller with an answer, that is at least all it said before that one.
+func (p *paced) settled(ctx context.Context) {
+	done := make(chan struct{})
+	p.inTurn(func() { close(done) })
 	select {
-	case <-last:
+	case <-done:
 	case <-ctx.Done():
 	}
 }
 
-// pacedClient is a session's handlers, and takes back what paced put in.
+// pacedClient is a session's handlers, with the agent's notifications taken in turn.
 type pacedClient struct {
 	guarded
 	pace *paced
 }
 
+func (c pacedClient) SessionUpdate(ctx context.Context, n sdk.SessionNotification) error {
+	c.pace.inTurn(func() { c.guarded.SessionUpdate(ctx, n) })
+	return nil
+}
+
 func (c pacedClient) HandleExtensionMethod(ctx context.Context, method string, params json.RawMessage) (any, error) {
 	switch method {
 	case paceMethod:
-		c.pace.caughtUp()
+		c.pace.inTurn(c.pace.caughtUp)
 		return nil, nil
-	case markMethod:
-		c.pace.markPassed()
+	case sdkMessageMethod:
+		c.pace.inTurn(func() { c.guarded.HandleExtensionMethod(ctx, method, params) })
 		return nil, nil
 	}
 	return c.guarded.HandleExtensionMethod(ctx, method, params)
@@ -181,8 +162,40 @@ func (c pacedClient) HandleExtensionMethod(ctx context.Context, method string, p
 
 // RequestPermission has a question that does not say its tool wait for what was said before.
 func (c pacedClient) RequestPermission(ctx context.Context, r sdk.RequestPermissionRequest) (sdk.RequestPermissionResponse, error) {
-	if markedTool(r.ToolCall.Meta, r.ToolCall.RawInput) == (calledTool{}) {
+	if meta, input := callOf(r.ToolCall); markedTool(meta, input) == (calledTool{}) {
 		c.pace.settled(ctx)
 	}
 	return c.guarded.RequestPermission(ctx, r)
+}
+
+// agentConn is the connection to an agent. An answer that what the agent said before it bears
+// on, as a turn's end does, comes once the app has taken that.
+type agentConn struct {
+	*sdk.ClientSideConnection
+	pace *paced
+}
+
+func (c *agentConn) NewSession(ctx context.Context, r sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
+	defer c.pace.settled(ctx)
+	return c.ClientSideConnection.NewSession(ctx, r)
+}
+
+func (c *agentConn) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.LoadSessionResponse, error) {
+	defer c.pace.settled(ctx)
+	return c.ClientSideConnection.LoadSession(ctx, r)
+}
+
+func (c *agentConn) SetSessionMode(ctx context.Context, r sdk.SetSessionModeRequest) (sdk.SetSessionModeResponse, error) {
+	defer c.pace.settled(ctx)
+	return c.ClientSideConnection.SetSessionMode(ctx, r)
+}
+
+func (c *agentConn) SetSessionConfigOption(ctx context.Context, r sdk.SetSessionConfigOptionRequest) (sdk.SetSessionConfigOptionResponse, error) {
+	defer c.pace.settled(ctx)
+	return c.ClientSideConnection.SetSessionConfigOption(ctx, r)
+}
+
+func (c *agentConn) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResponse, error) {
+	defer c.pace.settled(ctx)
+	return c.ClientSideConnection.Prompt(ctx, r)
 }

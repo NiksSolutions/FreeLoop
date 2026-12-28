@@ -196,7 +196,7 @@ func TestARequestsDiffIsShown(t *testing.T) {
 			go func() {
 				defer close(answered)
 				s.RequestPermission(context.Background(), sdk.RequestPermissionRequest{
-					ToolCall: sdk.ToolCallUpdate{ToolCallId: "c", Title: sdk.Ptr("Edit"), Kind: sdk.Ptr(sdk.ToolKindEdit), Locations: []sdk.ToolCallLocation{{Path: filepath.Join(root, "a.txt")}}, RawInput: c.input, Content: c.content},
+					ToolCall: sdk.ToolCallUpdate{ToolCallId: "c", Title: sdk.PatchSet("Edit"), Kind: sdk.PatchSet(sdk.ToolKindEdit), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: filepath.Join(root, "a.txt")}}), RawInput: given(c.input), Content: sdk.PatchSet(c.content)},
 					Options:  []sdk.PermissionOption{{OptionId: "no", Name: "Deny", Kind: sdk.PermissionOptionKindRejectOnce}},
 				})
 			}()

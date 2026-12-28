@@ -64,11 +64,12 @@ func helperAgent(ctx context.Context, conn *acpsdk.AgentSideConnection, sid acps
 		say("no helper server")
 		return end, true
 	}
+	input, _ := json.Marshal(map[string]any{"description": "Echo", "prompt": "ECHO " + rest})
+	mark, _ := acpsdk.NewMeta(map[string]any{"claudeCode": map[string]any{"toolName": "mcp__" + harness.HelperServer + "__start_helper", "mcpServer": map[string]any{"name": harness.HelperServer, "source": "client"}}})
 	res, err := conn.RequestPermission(ctx, acpsdk.RequestPermissionRequest{
 		SessionId: sid,
-		ToolCall: acpsdk.ToolCallUpdate{ToolCallId: "h1", Title: acpsdk.Ptr("start_helper"), Kind: acpsdk.Ptr(acpsdk.ToolKindOther),
-			RawInput: map[string]any{"description": "Echo", "prompt": "ECHO " + rest},
-			Meta:     map[string]any{"claudeCode": map[string]any{"toolName": "mcp__" + harness.HelperServer + "__start_helper", "mcpServer": map[string]any{"name": harness.HelperServer, "source": "client"}}}},
+		ToolCall: acpsdk.ToolCallUpdate{ToolCallId: "h1", Title: acpsdk.PatchSet("start_helper"), Kind: acpsdk.PatchSet(acpsdk.ToolKindOther),
+			RawInput: acpsdk.PatchSet(json.RawMessage(input)), Meta: acpsdk.PatchSet(mark)},
 		Options: []acpsdk.PermissionOption{
 			{OptionId: "yes", Name: "Allow", Kind: acpsdk.PermissionOptionKindAllowOnce},
 			{OptionId: "no", Name: "Deny", Kind: acpsdk.PermissionOptionKindRejectOnce},

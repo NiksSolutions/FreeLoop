@@ -1,8 +1,11 @@
 package acp
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
+
+	sdk "github.com/coder/acp-go-sdk"
 
 	"github.com/FinanceNik/Freeloop/internal/harness"
 )
@@ -22,7 +25,7 @@ import (
 //     Copilot CLI titles the call github-create_issue, but puts there what the model
 //     wrote as a description, if it wrote one, so that title says nothing.
 //
-// The protocol has a field for the tool's name since September 2026. The pinned SDK drops it.
+// The protocol has a field for the tool's name since September 2026, which is not read yet.
 
 // calledTool is the tool a call uses, as far as its agent says.
 type calledTool struct {
@@ -35,6 +38,21 @@ type calledTool struct {
 	// what goose's question about it begins with (goose.go).
 	goose gooseTool
 	title string
+}
+
+// callOf reads the _meta and the input of the call a question is about.
+func callOf(c sdk.ToolCallUpdate) (meta map[string]any, input any) {
+	kept, _ := c.Meta.Value()
+	meta = make(map[string]any, len(kept))
+	for key, raw := range kept {
+		var v any
+		json.Unmarshal(raw, &v)
+		meta[key] = v
+	}
+	if raw, ok := c.RawInput.Value(); ok {
+		json.Unmarshal(raw, &input)
+	}
+	return meta, input
 }
 
 // markedTool reads the mark an agent's adapter puts on a call: what the agent writes, not

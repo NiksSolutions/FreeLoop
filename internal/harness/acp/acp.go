@@ -68,7 +68,7 @@ type session struct {
 	filesDir  string
 	env       environment.Environment
 	proc      environment.Process
-	conn      *sdk.ClientSideConnection
+	conn      *agentConn
 	id        sdk.SessionId
 	caps      sdk.AgentCapabilities
 	// agent is the name the agent gave itself when it started, which the preset's need not
@@ -180,7 +180,11 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 			return s, nil
 		}
 	}
-	ns, err := s.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
+	meta, err := sdk.NewMeta(s.sessionMeta())
+	if err != nil {
+		return nil, s.startFailed("new session", err)
+	}
+	ns, err := s.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: meta})
 	if err != nil {
 		if len(init.AuthMethods) > 0 {
 			err = signInError(fmt.Sprintf("%v; %s", err, s.signInHow()))
@@ -224,7 +228,7 @@ func (s *session) start(ctx context.Context, sp environment.Spawner) (sdk.Initia
 	}
 	s.proc = proc
 	pace := newPaced(proc.Stdout())
-	s.conn = sdk.NewClientSideConnection(pacedClient{guarded{s}, pace}, proc.Stdin(), pace)
+	s.conn = &agentConn{sdk.NewClientSideConnection(pacedClient{guarded{s}, pace}, proc.Stdin(), pace), pace}
 	init, err := s.conn.Initialize(ctx, sdk.InitializeRequest{
 		ProtocolVersion: sdk.ProtocolVersionNumber,
 		// Forms (HRN-021): an agent's questions to the user, Claude Code's AskUserQuestion
@@ -391,7 +395,11 @@ func (s *session) load(ctx context.Context, id string) string {
 		s.mu.Lock()
 		s.loading = true
 		s.mu.Unlock()
-		loaded, err := s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: s.sessionMeta()})
+		var loaded sdk.LoadSessionResponse
+		meta, err := sdk.NewMeta(s.sessionMeta())
+		if err == nil {
+			loaded, err = s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: meta})
+		}
 		_, silent := unaskedOn(s.preset, loaded.ConfigOptions)
 		s.mu.Lock()
 		s.loading = false
@@ -727,8 +735,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		if r.Link {
 			// Every agent takes a link (ACP's baseline); it reads the file itself.
 			link := sdk.ResourceLinkBlock(r.Path, r.URI)
-			size := int(r.Size)
-			link.ResourceLink.Size = &size
+			link.ResourceLink.Size = sdk.Ptr(r.Size)
 			blocks = append(blocks, link)
 		} else if s.caps.PromptCapabilities.EmbeddedContext {
 			blocks = append(blocks, sdk.ResourceBlock(sdk.EmbeddedResourceResource{TextResourceContents: &sdk.TextResourceContents{Uri: r.URI, Text: r.Text}}))
@@ -866,6 +873,11 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 	meta, _ := m["_meta"].(map[string]any)
 	delete(m, "_meta")
 	t := event.Type(typ)
+	// What an update leaves as it was may also be null in it, or an empty list in a call's.
+	maps.DeleteFunc(m, func(_ string, v any) bool {
+		list, ok := v.([]any)
+		return v == nil || ok && len(list) == 0 && t == event.ToolCallUpdate
+	})
 	var call callSaid
 	if t == event.ToolCall || t == event.ToolCallUpdate {
 		if mcp, _ := meta["is_mcp_tool_call"].(bool); mcp {
@@ -917,6 +929,10 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 				s.mu.Unlock()
 			}
 		}
+	case t == event.Notice, t == event.CompactionUpdate, t == event.CompactionSummaryChunk:
+		// ACP's have another shape than the app's own of these names, and the app does not
+		// declare that it takes them.
+		return nil
 	case !slices.Contains(event.ACPTypes, t):
 		// Only ACP's own variants: the rest are the engine's to write, and some of
 		// them change a session's policy (session_rule_changed, folders_changed). The
@@ -981,11 +997,11 @@ func nameTool(m map[string]any, tool calledTool) {
 // tool's request with its server in _meta.claudeCode.mcpServer, and Codex asks about
 // an MCP tool call it reported earlier, titled mcp.<server>.<tool>, in a request it
 // marks is_mcp_tool_approval. Agents that mark neither are asked as for any tool.
-func (s *session) ownTool(r sdk.RequestPermissionRequest) (string, bool) {
+func (s *session) ownTool(r sdk.RequestPermissionRequest, meta map[string]any, input any) (string, bool) {
 	if !slices.ContainsFunc(s.p.MCPServers, func(m harness.MCPServerSpec) bool { return m.Own && m.Name == harness.HelperServer }) {
 		return "", false
 	}
-	if cc, ok := r.ToolCall.Meta["claudeCode"].(map[string]any); ok {
+	if cc, ok := meta["claudeCode"].(map[string]any); ok {
 		if server, ok := cc["mcpServer"].(map[string]any); ok && server["name"] == harness.HelperServer {
 			name, _ := cc["toolName"].(string)
 			if tool, ok := strings.CutPrefix(name, "mcp__"+harness.HelperServer+"__"); ok && tool != "" {
@@ -994,21 +1010,28 @@ func (s *session) ownTool(r sdk.RequestPermissionRequest) (string, bool) {
 			return "*", true
 		}
 	}
-	if approval, _ := r.Meta["is_mcp_tool_approval"].(bool); approval {
+	if mcpApproval(r) {
 		s.mu.Lock()
 		title := s.calling[string(r.ToolCall.ToolCallId)].title
 		s.mu.Unlock()
-		if title == "" && r.ToolCall.Title != nil {
-			title = *r.ToolCall.Title
+		if title == "" {
+			title, _ = r.ToolCall.Title.Value()
 		}
 		if tool, ok := strings.CutPrefix(title, "mcp."+harness.HelperServer+"."); ok && tool != "" {
 			return tool, true
 		}
-		if in, ok := r.ToolCall.RawInput.(map[string]any); ok && in["serverName"] == harness.HelperServer {
+		if in, ok := input.(map[string]any); ok && in["serverName"] == harness.HelperServer {
 			return "*", true
 		}
 	}
 	return "", false
+}
+
+// mcpApproval reports a question of Codex's about an MCP tool, which it asks as about a
+// command.
+func mcpApproval(r sdk.RequestPermissionRequest) bool {
+	var is bool
+	return r.Meta.Get("is_mcp_tool_approval", &is) == nil && is
 }
 
 // RequestPermission asks the broker (SEC-003) and answers with the agent's
@@ -1019,39 +1042,38 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	}
 	ctx, done := s.duringTurn(ctx)
 	defer done()
+	meta, in := callOf(r.ToolCall)
+	asked, titled := r.ToolCall.Title.Value()
 	kind := permission.KindOther
-	if r.ToolCall.Kind != nil {
-		kind = permission.Kind(*r.ToolCall.Kind)
-	}
-	if mcp, _ := r.Meta["is_mcp_tool_approval"].(bool); mcp {
-		// Codex asks about an MCP tool as about a command, which it is not.
-		kind = permission.KindOther
+	if k, ok := r.ToolCall.Kind.Value(); ok && !mcpApproval(r) {
+		kind = permission.Kind(k)
 	}
 	s.mu.Lock()
 	call := s.calling[string(r.ToolCall.ToolCallId)]
 	s.mu.Unlock()
-	tool := markedTool(r.ToolCall.Meta, r.ToolCall.RawInput)
+	tool := markedTool(meta, in)
 	if tool == (calledTool{}) {
 		tool = call.tool
 	}
 	subagent := false
-	if s.agent == "goose" && r.ToolCall.Title != nil {
-		tool, subagent = gooseAsked(*r.ToolCall.Title, tool)
+	if s.agent == "goose" && titled {
+		tool, subagent = gooseAsked(asked, tool)
 	}
 	// What the call was titled says more than its ID, which is all Codex's question about
 	// an MCP tool gives.
 	title := cmp.Or(call.title, string(r.ToolCall.ToolCallId))
-	if r.ToolCall.Title != nil {
-		title = *r.ToolCall.Title
+	if titled {
+		title = asked
 	}
 	var paths []string
-	for _, l := range r.ToolCall.Locations {
+	locations, _ := r.ToolCall.Locations.Value()
+	for _, l := range locations {
 		if l.Path != "" {
 			paths = append(paths, s.env.Resolve(l.Path))
 		}
 	}
 	detail, pathUnsaid := "", false
-	if does, file := s.gooseDoes(tool.goose, r.ToolCall.RawInput); does != "" {
+	if does, file := s.gooseDoes(tool.goose, in); does != "" {
 		kind, paths = does, nil
 		if does == permission.KindRead || does == permission.KindEdit {
 			if paths, pathUnsaid = s.gooseFiles(file, subagent); pathUnsaid {
@@ -1068,13 +1090,13 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	case kind != permission.KindExecute:
 		title = fileTitle(title, s.env.Root(), paths)
 	case !tool.goose.unseen():
-		command = agentCommand(r.ToolCall.RawInput)
+		command = agentCommand(in)
 	}
 	var options []permission.Option
 	for _, o := range r.Options {
 		options = append(options, permission.Option{ID: string(o.OptionId), Name: o.Name, Kind: string(o.Kind)})
 	}
-	input := proposed(r.ToolCall)
+	input := proposed(in, r.ToolCall)
 	// A command a token optimizer rewrote is judged and shown as the model wrote it:
 	// that is what the user decides about and what rules name. Without this the
 	// agent would ask about every rewrite, read-only ones included.
@@ -1085,7 +1107,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 			// said, which need not be the project's: the agent's shell keeps a cd.
 			dir := s.p.Optimizer.Folder(command)
 			judged, title, readOnly, via = original, original, s.p.Broker.Policy().ReadOnlyCommand(s.env.Root(), dir, original), by
-			if in, ok := r.ToolCall.RawInput.(map[string]any); ok {
+			if in, ok := in.(map[string]any); ok {
 				shown := maps.Clone(in)
 				shown["command"] = original
 				input, _ = json.Marshal(shown)
@@ -1104,7 +1126,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	// A call of the app's own helper tools reaches only the engine, which asks for
 	// what it does itself (HRN-023): the agent's question is judged as a think call,
 	// which a deny rule for the tool still refuses.
-	if tool, ok := s.ownTool(r); ok {
+	if tool, ok := s.ownTool(r, meta, in); ok {
 		req.Tool, req.Kind, req.Paths, req.Command, req.External = "mcp__"+harness.HelperServer+"__"+tool, permission.KindThink, nil, "", false
 		req.MCPTool, req.ToolUnsaid = "", false
 	}
@@ -1323,9 +1345,14 @@ func (g guarded) WaitForTerminalExit(ctx context.Context, r sdk.WaitForTerminalE
 	return g.s.WaitForTerminalExit(ctx, r)
 }
 
-func (g guarded) UnstableCreateElicitation(ctx context.Context, r sdk.UnstableCreateElicitationRequest) (_ sdk.UnstableCreateElicitationResponse, err error) {
+func (g guarded) CreateElicitation(ctx context.Context, r sdk.CreateElicitationRequest) (_ sdk.CreateElicitationResponse, err error) {
 	defer recovered(sdk.ClientMethodElicitationCreate, &err)
-	return g.s.UnstableCreateElicitation(ctx, r)
+	return g.s.CreateElicitation(ctx, r)
+}
+
+// CompleteElicitation says a link the user was given is done with, and the app gives none.
+func (g guarded) CompleteElicitation(context.Context, sdk.CompleteElicitationNotification) error {
+	return nil
 }
 
 func (g guarded) HandleExtensionMethod(ctx context.Context, method string, params json.RawMessage) (_ any, err error) {
@@ -1351,7 +1378,7 @@ func (s *session) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (
 			return sdk.ReadTextFileResponse{}, nil
 		}
 		// In the protocol's terms: an agent can tell that from a failure.
-		return sdk.ReadTextFileResponse{}, &sdk.RequestError{Code: resourceNotFound, Message: "Resource not found", Data: map[string]any{"path": r.Path}}
+		return sdk.ReadTextFileResponse{}, sdk.NewRequestError(resourceNotFound, "Resource not found", map[string]any{"path": r.Path})
 	}
 	if err != nil {
 		return sdk.ReadTextFileResponse{}, err
@@ -1359,11 +1386,10 @@ func (s *session) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (
 	content := string(b)
 	if r.Line != nil || r.Limit != nil {
 		lines := strings.Split(content, "\n")
-		start := 0
+		start, end := int64(0), int64(len(lines))
 		if r.Line != nil && *r.Line > 1 {
-			start = min(*r.Line-1, len(lines))
+			start = min(*r.Line-1, end)
 		}
-		end := len(lines)
 		// Against what is left: start plus a limit near the largest int overflows.
 		if r.Limit != nil && *r.Limit > 0 && *r.Limit < end-start {
 			end = start + *r.Limit
@@ -1402,13 +1428,13 @@ func editOf(path, before, after string) fileEdit {
 	return fileEdit{path, before, after}
 }
 
-// proposed is what an agent's request says the call does: its input or, from an agent that
-// gives none, as Gemini CLI of an edit, the changes its content shows.
-func proposed(c sdk.ToolCallUpdate) json.RawMessage {
-	said := c.RawInput
+// proposed is what an agent's request says the call does: its input, which said is, or, from
+// an agent that gives none, as Gemini CLI of an edit, the changes its content shows.
+func proposed(said any, c sdk.ToolCallUpdate) json.RawMessage {
 	if in, ok := said.(map[string]any); said == nil || ok && len(in) == 0 {
 		var edits []fileEdit
-		for _, part := range c.Content {
+		content, _ := c.Content.Value()
+		for _, part := range content {
 			if d := part.Diff; d != nil {
 				before := ""
 				if d.OldText != nil {
@@ -1573,7 +1599,7 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 	// The agent reads the output as it comes, never the result's own copy.
 	out := &termOutput{limit: environment.DefaultMaxOutput}
 	if r.OutputByteLimit != nil && *r.OutputByteLimit > 0 {
-		out.limit = min(*r.OutputByteLimit, maxTerminalOutput)
+		out.limit = int(min(*r.OutputByteLimit, maxTerminalOutput))
 	}
 	spec.Live = out
 	spec.ReadOnly = readOnly
@@ -1602,7 +1628,7 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 		defer recovered(sdk.ClientMethodTerminalCreate, &t.err)
 		t.res, t.err = s.env.Exec(tctx, spec)
 	}()
-	return sdk.CreateTerminalResponse{TerminalId: id}, nil
+	return sdk.CreateTerminalResponse{TerminalId: sdk.TerminalId(id)}, nil
 }
 
 // sayWhy adds to a command's output what the agent cannot see in it: why the command did
@@ -1640,10 +1666,10 @@ func (s *session) stopTerminals(turn int) {
 	}
 }
 
-func (s *session) terminal(id string) (*terminal, error) {
+func (s *session) terminal(id sdk.TerminalId) (*terminal, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t, ok := s.terms[id]
+	t, ok := s.terms[string(id)]
 	if !ok {
 		return nil, fmt.Errorf("no terminal %s", id)
 	}
@@ -1657,7 +1683,7 @@ const notStarted = 127
 // exitStatus is how a command that is over ended, as the protocol has it: its code or, for
 // one that was killed, its signal and no code (issue 146).
 func (t *terminal) exitStatus() sdk.TerminalExitStatus {
-	code, signal := t.res.ExitCode, t.res.Signal
+	code, signal := int64(t.res.ExitCode), t.res.Signal
 	switch {
 	case t.killed(), t.res.TimedOut:
 		signal = "SIGKILL"
@@ -1716,7 +1742,7 @@ func (s *session) ReleaseTerminal(_ context.Context, r sdk.ReleaseTerminalReques
 	}
 	t.cancel()
 	s.mu.Lock()
-	delete(s.terms, r.TerminalId)
+	delete(s.terms, string(r.TerminalId))
 	s.mu.Unlock()
 	return sdk.ReleaseTerminalResponse{}, nil
 }
@@ -1842,19 +1868,22 @@ func (s *session) DropsReasons() bool { return true }
 // questionCallWait is how long a form waits for the call it belongs to.
 const questionCallWait = 500 * time.Millisecond
 
-// UnstableCreateElicitation shows an agent's form to the user and answers with what
+// formCancelled is the answer to a form the user did not answer.
+var formCancelled = sdk.CreateElicitationResponse{Cancel: &sdk.CreateElicitationCancel{}}
+
+// CreateElicitation shows an agent's form to the user and answers with what
 // they entered (HRN-021): questions it asks, Claude Code's AskUserQuestion among them.
 // It goes through the broker, which asks the user in every mode. A link to open is not
 // offered, so none comes.
-func (s *session) UnstableCreateElicitation(ctx context.Context, r sdk.UnstableCreateElicitationRequest) (sdk.UnstableCreateElicitationResponse, error) {
+func (s *session) CreateElicitation(ctx context.Context, r sdk.CreateElicitationRequest) (sdk.CreateElicitationResponse, error) {
 	if s.browsing || r.Form == nil {
-		return sdk.NewUnstableCreateElicitationResponseCancel(), nil
+		return formCancelled, nil
 	}
 	ctx, done := s.duringTurn(ctx)
 	defer done()
 	form, err := json.Marshal(r.Form.RequestedSchema)
 	if err != nil {
-		return sdk.NewUnstableCreateElicitationResponseCancel(), nil
+		return formCancelled, nil
 	}
 	// The agent's call carrying the questions comes as a notification, which may be
 	// handled a moment after this request: wait for it a little.
@@ -1872,7 +1901,7 @@ func (s *session) UnstableCreateElicitation(ctx context.Context, r sdk.UnstableC
 		}
 		select {
 		case <-ctx.Done():
-			return sdk.NewUnstableCreateElicitationResponseCancel(), nil
+			return formCancelled, nil
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
@@ -1888,13 +1917,16 @@ func (s *session) UnstableCreateElicitation(ctx context.Context, r sdk.UnstableC
 	})
 	switch d.Outcome {
 	case permission.Allowed:
-		resp := sdk.NewUnstableCreateElicitationResponseAccept()
-		resp.Accept.Content = d.Answers
-		return resp, nil
+		accept := &sdk.CreateElicitationAccept{}
+		b, err := json.Marshal(d.Answers)
+		if err == nil {
+			err = json.Unmarshal(b, &accept.Content)
+		}
+		return sdk.CreateElicitationResponse{Accept: accept}, err
 	case permission.Denied:
-		return sdk.NewUnstableCreateElicitationResponseDecline(), nil
+		return sdk.CreateElicitationResponse{Decline: &sdk.CreateElicitationDecline{}}, nil
 	}
-	return sdk.NewUnstableCreateElicitationResponseCancel(), nil
+	return formCancelled, nil
 }
 
 // envName is what a shell takes as a variable's name.
@@ -1915,12 +1947,12 @@ func shellWord(s string) string {
 func turnUsage(u *sdk.Usage, model string, inputCountsCache bool) event.UsageData {
 	d := event.UsageData{Measured: event.MeasuredTurn, Model: model}
 	if u != nil {
-		d.InputTokens, d.OutputTokens = int64(u.InputTokens), int64(u.OutputTokens)
+		d.InputTokens, d.OutputTokens = u.InputTokens, u.OutputTokens
 		if u.CachedReadTokens != nil {
-			d.CacheReadTokens = int64(*u.CachedReadTokens)
+			d.CacheReadTokens = *u.CachedReadTokens
 		}
 		if u.CachedWriteTokens != nil {
-			d.CacheWriteTokens = int64(*u.CachedWriteTokens)
+			d.CacheWriteTokens = *u.CachedWriteTokens
 		}
 		if cached := d.CacheReadTokens + d.CacheWriteTokens; inputCountsCache && cached <= d.InputTokens {
 			d.InputTokens -= cached

@@ -115,7 +115,7 @@ func TestAToolCallsTitleNamesItsFileRelativeToTheProject(t *testing.T) {
 	go func() {
 		defer close(done)
 		s.RequestPermission(ctx, sdk.RequestPermissionRequest{
-			ToolCall: sdk.ToolCallUpdate{ToolCallId: "p", Title: sdk.Ptr(file), Kind: sdk.Ptr(sdk.ToolKindEdit), Locations: []sdk.ToolCallLocation{{Path: file}}},
+			ToolCall: sdk.ToolCallUpdate{ToolCallId: "p", Title: sdk.PatchSet(file), Kind: sdk.PatchSet(sdk.ToolKindEdit), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: file}})},
 			Options:  []sdk.PermissionOption{{OptionId: "ok", Name: "Allow", Kind: sdk.PermissionOptionKindAllowOnce}},
 		})
 	}()

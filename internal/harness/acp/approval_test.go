@@ -44,7 +44,7 @@ func TestApprovalCoversOnlyItsKind(t *testing.T) {
 	allow := []sdk.PermissionOption{{OptionId: "ok", Kind: sdk.PermissionOptionKindAllowOnce, Name: "ok"}}
 	read := sdk.ToolKindRead
 	if _, err := s.RequestPermission(context.Background(), sdk.RequestPermissionRequest{
-		ToolCall: sdk.ToolCallUpdate{ToolCallId: "t1", Kind: &read, Locations: []sdk.ToolCallLocation{{Path: file}}},
+		ToolCall: sdk.ToolCallUpdate{ToolCallId: "t1", Kind: sdk.PatchSet(read), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: file}})},
 		Options:  allow,
 	}); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func TestApprovalCoversOnlyItsKind(t *testing.T) {
 	s.mode = permission.ModeAcceptEdits
 	edit := sdk.ToolKindEdit
 	s.RequestPermission(context.Background(), sdk.RequestPermissionRequest{
-		ToolCall: sdk.ToolCallUpdate{ToolCallId: "t2", Kind: &edit, Locations: []sdk.ToolCallLocation{{Path: file}}},
+		ToolCall: sdk.ToolCallUpdate{ToolCallId: "t2", Kind: sdk.PatchSet(edit), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: file}})},
 		Options:  allow,
 	})
 	if !s.covered([]permission.Kind{permission.KindEdit}, env.Resolve(file), "", true) {
@@ -69,6 +69,21 @@ func TestApprovalCoversOnlyItsKind(t *testing.T) {
 	if s.covered([]permission.Kind{permission.KindEdit}, env.Resolve(file), "", true) {
 		t.Error("the edit's approval covered a second write")
 	}
+}
+
+// given is a call's raw input as the library keeps it.
+func given(input any) sdk.Patch[json.RawMessage] {
+	b, _ := json.Marshal(input)
+	return sdk.PatchSet(json.RawMessage(b))
+}
+
+// metaWith is a message's _meta with these values.
+func metaWith(values map[string]any) sdk.Meta {
+	meta, err := sdk.NewMeta(values)
+	if err != nil {
+		panic(err)
+	}
+	return meta
 }
 
 // shortener stands in for a token optimizer that rewrote one command, for an agent
@@ -126,7 +141,7 @@ func TestRewrittenCommandIsJudgedAsWritten(t *testing.T) {
 	execute := sdk.ToolKindExecute
 	title := made
 	res, err := s.RequestPermission(context.Background(), sdk.RequestPermissionRequest{
-		ToolCall: sdk.ToolCallUpdate{ToolCallId: "t1", Kind: &execute, Title: &title, RawInput: map[string]any{"command": made}},
+		ToolCall: sdk.ToolCallUpdate{ToolCallId: "t1", Kind: sdk.PatchSet(execute), Title: sdk.PatchSet(title), RawInput: given(map[string]any{"command": made})},
 		Options:  options,
 	})
 	if err != nil {
@@ -149,7 +164,7 @@ func TestRewrittenCommandIsJudgedAsWritten(t *testing.T) {
 	defer cancel()
 	go func() {
 		res, _ := s.RequestPermission(ctx, sdk.RequestPermissionRequest{
-			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t2", Kind: &execute, Title: &title, RawInput: map[string]any{"command": made}},
+			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t2", Kind: sdk.PatchSet(execute), Title: sdk.PatchSet(title), RawInput: given(map[string]any{"command": made})},
 			Options:  options,
 		})
 		done <- res
@@ -186,7 +201,7 @@ func TestRewrittenCommandIsJudgedAsWritten(t *testing.T) {
 	defer cancel2()
 	go func() {
 		s.RequestPermission(ctx2, sdk.RequestPermissionRequest{
-			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t3", Kind: &execute, Title: &other, RawInput: map[string]any{"command": other}},
+			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t3", Kind: sdk.PatchSet(execute), Title: sdk.PatchSet(other), RawInput: given(map[string]any{"command": other})},
 			Options:  options,
 		})
 	}()
@@ -249,7 +264,7 @@ func TestRewrittenReadsThatAsk(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		res, err := s.RequestPermission(ctx, sdk.RequestPermissionRequest{
-			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t", Kind: &execute, Title: &made, RawInput: map[string]any{"command": made}},
+			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t", Kind: sdk.PatchSet(execute), Title: sdk.PatchSet(made), RawInput: given(map[string]any{"command": made})},
 			Options:  options,
 		})
 		if err != nil {
@@ -358,7 +373,7 @@ func TestStoppingATurnEndsItsApprovals(t *testing.T) {
 	got := make(chan sdk.RequestPermissionResponse, 1)
 	go func() {
 		res, err := s.RequestPermission(context.Background(), sdk.RequestPermissionRequest{
-			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t", Title: sdk.Ptr("Edit"), Kind: sdk.Ptr(sdk.ToolKindEdit)},
+			ToolCall: sdk.ToolCallUpdate{ToolCallId: "t", Title: sdk.PatchSet("Edit"), Kind: sdk.PatchSet(sdk.ToolKindEdit)},
 			Options:  []sdk.PermissionOption{{OptionId: "yes", Name: "Allow", Kind: sdk.PermissionOptionKindAllowOnce}},
 		})
 		if err != nil {
@@ -614,7 +629,7 @@ func TestAnAgentThatIgnoresCancelIsStopped(t *testing.T) {
 
 	// A request that comes after the turn was recorded as ended is refused.
 	res, err := s.RequestPermission(context.Background(), sdk.RequestPermissionRequest{
-		ToolCall: sdk.ToolCallUpdate{ToolCallId: "late", Title: sdk.Ptr("Edit"), Kind: sdk.Ptr(sdk.ToolKindEdit)},
+		ToolCall: sdk.ToolCallUpdate{ToolCallId: "late", Title: sdk.PatchSet("Edit"), Kind: sdk.PatchSet(sdk.ToolKindEdit)},
 		Options:  []sdk.PermissionOption{{OptionId: "yes", Name: "Allow", Kind: sdk.PermissionOptionKindAllowOnce}},
 	})
 	if err != nil || res.Outcome.Cancelled == nil {
@@ -695,10 +710,10 @@ func TestAnAgentsReadThatNamesNoLocationAsks(t *testing.T) {
 	for _, mode := range []permission.Mode{permission.ModeAsk, permission.ModePlan} {
 		s, broker, root := agentRequests(t, mode, nil)
 		for _, kind := range []sdk.ToolKind{sdk.ToolKindRead, sdk.ToolKindSearch, sdk.ToolKindThink} {
-			if asked, _ := answered(t, s, broker, sdk.ToolCallUpdate{ToolCallId: "t1", Kind: &kind, Title: sdk.Ptr("Search")}); !asked {
+			if asked, _ := answered(t, s, broker, sdk.ToolCallUpdate{ToolCallId: "t1", Kind: sdk.PatchSet(kind), Title: sdk.PatchSet("Search")}); !asked {
 				t.Errorf("%s mode: %s naming nothing was not asked about", mode, kind)
 			}
-			inside := sdk.ToolCallUpdate{ToolCallId: "t2", Kind: &kind, Title: sdk.Ptr("Read"), Locations: []sdk.ToolCallLocation{{Path: filepath.Join(root, "a.go")}}}
+			inside := sdk.ToolCallUpdate{ToolCallId: "t2", Kind: sdk.PatchSet(kind), Title: sdk.PatchSet("Read"), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: filepath.Join(root, "a.go")}})}
 			if asked, option := answered(t, s, broker, inside); asked || option != "ok" {
 				t.Errorf("%s mode: %s naming a file inside: asked %v, %q", mode, kind, asked, option)
 			}
@@ -733,7 +748,7 @@ func TestAnAgentsCommandInAnotherShape(t *testing.T) {
 			{map[string]any{"command": []any{"git", 5}}, "no", true},
 			{map[string]any{"command": []any{}}, "no", true},
 		} {
-			asked, option := answered(t, s, broker, sdk.ToolCallUpdate{ToolCallId: "t", Kind: &execute, Title: sdk.Ptr("Run"), RawInput: c.input})
+			asked, option := answered(t, s, broker, sdk.ToolCallUpdate{ToolCallId: "t", Kind: sdk.PatchSet(execute), Title: sdk.PatchSet("Run"), RawInput: given(c.input)})
 			if option != c.want || asked != (c.asks && mode == permission.ModeAsk) {
 				t.Errorf("%s mode: %v: got %q, asked %v", mode, c.input, option, asked)
 			}
@@ -776,13 +791,13 @@ func TestTheAppsOwnHelperToolsAreNotAskedAbout(t *testing.T) {
 	claude := func(server, tool string) sdk.RequestPermissionRequest {
 		title := tool
 		return sdk.RequestPermissionRequest{Options: options, ToolCall: sdk.ToolCallUpdate{
-			ToolCallId: "c1", Kind: &other, Title: &title, RawInput: map[string]any{"prompt": "Look around."},
-			Meta: map[string]any{"claudeCode": map[string]any{"toolName": "mcp__" + server + "__" + tool, "mcpServer": map[string]any{"name": server, "source": "client"}}},
+			ToolCallId: "c1", Kind: sdk.PatchSet(other), Title: sdk.PatchSet(title), RawInput: given(map[string]any{"prompt": "Look around."}),
+			Meta: sdk.PatchSet(metaWith(map[string]any{"claudeCode": map[string]any{"toolName": "mcp__" + server + "__" + tool, "mcpServer": map[string]any{"name": server, "source": "client"}}})),
 		}}
 	}
 	// Codex reports the call first, then asks about it by its ID.
 	s.SessionUpdate(context.Background(), sdk.SessionNotification{SessionId: "s1", Update: sdk.StartToolCall("x1", "mcp."+harness.HelperServer+".start_helper", sdk.WithStartKind(execute))})
-	codex := sdk.RequestPermissionRequest{Options: options, Meta: map[string]any{"is_mcp_tool_approval": true}, ToolCall: sdk.ToolCallUpdate{ToolCallId: "x1", Kind: &execute}}
+	codex := sdk.RequestPermissionRequest{Options: options, Meta: metaWith(map[string]any{"is_mcp_tool_approval": true}), ToolCall: sdk.ToolCallUpdate{ToolCallId: "x1", Kind: sdk.PatchSet(execute)}}
 
 	answered := func(r sdk.RequestPermissionRequest) string {
 		t.Helper()

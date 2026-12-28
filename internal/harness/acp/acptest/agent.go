@@ -176,9 +176,15 @@ type agent struct {
 var PromptHook func(ctx context.Context, conn *sdk.AgentSideConnection, sid sdk.SessionId, text string, servers []sdk.McpServer, say func(string)) (sdk.PromptResponse, bool)
 
 // asksForCalls reports a request's _meta.claudeCode.emitRawSDKMessages.
-func asksForCalls(meta map[string]any) bool {
-	cc, _ := meta["claudeCode"].(map[string]any)
-	return cc["emitRawSDKMessages"] != nil
+func asksForCalls(meta sdk.Meta) bool {
+	return claudeCode(meta)["emitRawSDKMessages"] != nil
+}
+
+// claudeCode is a request's _meta.claudeCode.
+func claudeCode(meta sdk.Meta) map[string]any {
+	var cc map[string]any
+	meta.Get("claudeCode", &cc)
+	return cc
 }
 
 // sendCalls sends the SDK's messages for two model calls, as the real agent shapes
@@ -219,14 +225,13 @@ func (a *agent) sendCalls(ctx context.Context, sid sdk.SessionId) {
 }
 
 // optionsOf returns a request's _meta.claudeCode.options.
-func optionsOf(meta map[string]any) map[string]any {
-	cc, _ := meta["claudeCode"].(map[string]any)
-	opts, _ := cc["options"].(map[string]any)
+func optionsOf(meta sdk.Meta) map[string]any {
+	opts, _ := claudeCode(meta)["options"].(map[string]any)
 	return opts
 }
 
 // pluginOf returns the path of the first local plugin in a request's _meta.
-func pluginOf(meta map[string]any) string {
+func pluginOf(meta sdk.Meta) string {
 	plugins, _ := optionsOf(meta)["plugins"].([]any)
 	for _, p := range plugins {
 		if m, _ := p.(map[string]any); m["type"] == "local" && m["skipMcpDiscovery"] == true {
@@ -380,7 +385,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		}
 	}
 	if os.Getenv(ImportVar) == "1" {
-		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{SessionInfoUpdate: &sdk.SessionSessionInfoUpdate{Title: sdk.Ptr("The agent's name for its copy (fork)")}}})
+		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{SessionInfoUpdate: &sdk.SessionSessionInfoUpdate{Title: sdk.PatchSet("The agent's name for its copy (fork)")}}})
 	}
 	if os.Getenv(ImageVar) == "1" {
 		n := 0
@@ -397,7 +402,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	// A file attached as its path, as every agent must take one (SES-019).
 	for _, b := range r.Prompt {
 		if l := b.ResourceLink; l != nil {
-			size := 0
+			size := int64(0)
 			if l.Size != nil {
 				size = *l.Size
 			}
@@ -440,7 +445,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		if err != nil {
 			say("terminal failed: " + err.Error())
 		} else {
-			say("started " + t.TerminalId)
+			say("started " + string(t.TerminalId))
 		}
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
@@ -450,7 +455,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		sdk.WithStartKind(sdk.ToolKindEdit), sdk.WithStartLocations([]sdk.ToolCallLocation{{Path: path}}))})
 	res, err := a.conn.RequestPermission(ctx, sdk.RequestPermissionRequest{
 		SessionId: r.SessionId,
-		ToolCall:  sdk.ToolCallUpdate{ToolCallId: "t1", Title: sdk.Ptr("Edit notes.txt"), Kind: sdk.Ptr(sdk.ToolKindEdit), Locations: []sdk.ToolCallLocation{{Path: path}}},
+		ToolCall:  sdk.ToolCallUpdate{ToolCallId: "t1", Title: sdk.PatchSet("Edit notes.txt"), Kind: sdk.PatchSet(sdk.ToolKindEdit), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: path}})},
 		Options: []sdk.PermissionOption{
 			{OptionId: "yes", Name: "Allow", Kind: sdk.PermissionOptionKindAllowOnce},
 			{OptionId: "no", Name: "Deny", Kind: sdk.PermissionOptionKindRejectOnce},
@@ -465,7 +470,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 			}
 		}
 	}
-	a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.SessionUpdate{ToolCallUpdate: &sdk.SessionToolCallUpdate{ToolCallId: "t1", Status: &status}}})
+	a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: r.SessionId, Update: sdk.UpdateToolCall("t1", sdk.WithUpdateStatus(status))})
 	if strings.Contains(text, "terminal") {
 		t, err := a.conn.CreateTerminal(ctx, sdk.CreateTerminalRequest{SessionId: r.SessionId, Command: "sh", Args: []string{"-c", "echo from-terminal"}})
 		if err != nil {
@@ -482,7 +487,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 	if os.Getenv(ModelVar) == "1" && strings.Contains(text, "silent") {
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
-	in, out := 10, 5
+	in, out := int64(10), int64(5)
 	return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn, Usage: &sdk.Usage{InputTokens: in, OutputTokens: out, TotalTokens: in + out}}, nil
 }
 
@@ -501,6 +506,9 @@ func (a *agent) Logout(context.Context, sdk.LogoutRequest) (sdk.LogoutResponse, 
 }
 func (a *agent) CloseSession(context.Context, sdk.CloseSessionRequest) (sdk.CloseSessionResponse, error) {
 	return sdk.CloseSessionResponse{}, nil
+}
+func (a *agent) DeleteSession(context.Context, sdk.DeleteSessionRequest) (sdk.DeleteSessionResponse, error) {
+	return sdk.DeleteSessionResponse{}, nil
 }
 func (a *agent) ListSessions(_ context.Context, r sdk.ListSessionsRequest) (sdk.ListSessionsResponse, error) {
 	cwd, _ := os.Getwd()
@@ -596,7 +604,7 @@ func (a *agent) replay(ctx context.Context, id sdk.SessionId) {
 	if a.forked {
 		res, err := a.conn.RequestPermission(ctx, sdk.RequestPermissionRequest{
 			SessionId: id,
-			ToolCall:  sdk.ToolCallUpdate{ToolCallId: "ask", Title: sdk.Ptr("Write"), Kind: sdk.Ptr(sdk.ToolKindEdit), Locations: []sdk.ToolCallLocation{{Path: path}}},
+			ToolCall:  sdk.ToolCallUpdate{ToolCallId: "ask", Title: sdk.PatchSet("Write"), Kind: sdk.PatchSet(sdk.ToolKindEdit), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: path}})},
 			Options:   []sdk.PermissionOption{{OptionId: "yes", Name: "Allow", Kind: sdk.PermissionOptionKindAllowOnce}},
 		})
 		if err == nil && res.Outcome.Selected != nil {
@@ -610,7 +618,7 @@ func (a *agent) replay(ctx context.Context, id sdk.SessionId) {
 	send(sdk.UpdateUserMessageText("first question from " + string(id)))
 	send(sdk.UpdateUserMessage(sdk.ImageBlock(onePixel, "image/png")))
 	first, second := sdk.UpdateAgentMessageText("first answer"), sdk.UpdateAgentMessageText("second answer")
-	first.AgentMessageChunk.MessageId, second.AgentMessageChunk.MessageId = sdk.Ptr("m1"), sdk.Ptr("m2")
+	first.AgentMessageChunk.MessageId, second.AgentMessageChunk.MessageId = sdk.Ptr(sdk.MessageId("m1")), sdk.Ptr(sdk.MessageId("m2"))
 	send(first)
 	send(second)
 	send(sdk.StartToolCall("done", "Read a.txt", sdk.WithStartKind(sdk.ToolKindExecute), sdk.WithStartRawInput(map[string]any{"command": "cat a.txt"})))
@@ -618,7 +626,7 @@ func (a *agent) replay(ctx context.Context, id sdk.SessionId) {
 		sdk.ToolContent(sdk.TextBlock("contents")), sdk.ToolContent(sdk.ImageBlock(onePixel, "image/png")),
 	})))
 	send(sdk.StartToolCall("open", "Never finished", sdk.WithStartKind(sdk.ToolKindExecute)))
-	send(sdk.SessionUpdate{SessionInfoUpdate: &sdk.SessionSessionInfoUpdate{Title: sdk.Ptr("A title the replay must not set")}})
+	send(sdk.SessionUpdate{SessionInfoUpdate: &sdk.SessionSessionInfoUpdate{Title: sdk.PatchSet("A title the replay must not set")}})
 }
 
 // plan asks for approval of a plan as Claude Code does: a switch_mode call carrying the
@@ -631,7 +639,7 @@ func (a *agent) plan(ctx context.Context, sid sdk.SessionId, say func(string)) (
 		sdk.WithStartContent([]sdk.ToolCallContent{sdk.ToolContent(sdk.TextBlock(plan))}))})
 	res, err := a.conn.RequestPermission(ctx, sdk.RequestPermissionRequest{
 		SessionId: sid,
-		ToolCall:  sdk.ToolCallUpdate{ToolCallId: "p1", Title: sdk.Ptr("Approve Plan"), Kind: sdk.Ptr(sdk.ToolKindSwitchMode), RawInput: map[string]any{"plan": plan}},
+		ToolCall:  sdk.ToolCallUpdate{ToolCallId: "p1", Title: sdk.PatchSet("Approve Plan"), Kind: sdk.PatchSet(sdk.ToolKindSwitchMode), RawInput: rawJSON(map[string]any{"plan": plan})},
 		Options: []sdk.PermissionOption{
 			{OptionId: "default", Name: "Yes, manually approve edits", Kind: sdk.PermissionOptionKindAllowOnce},
 			{OptionId: "auto", Name: "Yes, and use auto mode", Kind: sdk.PermissionOptionKindAllowAlways},
@@ -661,12 +669,12 @@ func (a *agent) ask(ctx context.Context, sid sdk.SessionId, say func(string)) (s
 		"options": []any{map[string]any{"label": "All at once", "description": "Paste all first"}, map[string]any{"label": "One by one"}}}}
 	a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: sid, Update: sdk.StartToolCall("q1", "Asking for your input",
 		sdk.WithStartKind(sdk.ToolKindOther), sdk.WithStartRawInput(map[string]any{"questions": questions}))})
-	req := sdk.NewUnstableCreateElicitationRequestForm(sdk.UnstableElicitationSchema{Properties: map[string]any{
-		"question_0":        map[string]any{"type": "string", "title": "Order", "oneOf": []any{map[string]any{"const": "All at once", "title": "All at once", "description": "Paste all first"}, map[string]any{"const": "One by one", "title": "One by one"}}},
-		"question_0_custom": map[string]any{"type": "string", "title": "Other"},
-	}})
-	req.Form.Message = "Which order?"
-	res, err := a.conn.UnstableCreateElicitation(ctx, req)
+	req := sdk.CreateElicitationRequest{Form: &sdk.CreateElicitationForm{Message: "Which order?", Session: &sdk.ElicitationSessionScope{SessionId: sid}, RequestedSchema: sdk.ElicitationSchema{Properties: map[string]sdk.ElicitationPropertySchema{
+		"question_0": {String: &sdk.ElicitationPropertySchemaString{Title: sdk.Ptr("Order"), OneOf: []sdk.EnumOption{
+			{Const: "All at once", Title: "All at once", Description: sdk.Ptr("Paste all first")}, {Const: "One by one", Title: "One by one"}}}},
+		"question_0_custom": {String: &sdk.ElicitationPropertySchemaString{Title: sdk.Ptr("Other")}},
+	}}}}
+	res, err := a.conn.CreateElicitation(ctx, req)
 	switch {
 	case err != nil:
 		say("ask failed: " + err.Error())
@@ -682,12 +690,18 @@ func (a *agent) ask(ctx context.Context, sid sdk.SessionId, say func(string)) (s
 }
 
 // number is a line, limit or byte limit from a prompt; "-" is none.
-func number(s string) *int {
-	n, err := strconv.Atoi(s)
+func number(s string) *int64 {
+	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
 		return nil
 	}
 	return &n
+}
+
+// rawJSON is v as a call's raw input.
+func rawJSON(v any) sdk.Patch[json.RawMessage] {
+	b, _ := json.Marshal(v)
+	return sdk.PatchSet(json.RawMessage(b))
 }
 
 // read reads a file through the client with the line and limit given, and says what

@@ -278,6 +278,36 @@ func TestUnaskedWritesGoThroughTheBroker(t *testing.T) {
 	}
 }
 
+// ACP lets an update say null for what it leaves as it was, and agents send a call's an empty
+// list for it. The transcript has neither, so a call keeps its title and what it showed. An
+// agent's own notices and compactions, which the app does not ask for, have another shape than
+// the app's events of those names, and are left out.
+func TestAnUpdateLeavesOutWhatItDoesNotChange(t *testing.T) {
+	rec := &recorder{}
+	s := &session{p: harness.Params{SessionID: "x", Emit: rec.emit}}
+	for _, update := range []string{
+		`{"sessionUpdate":"tool_call_update","toolCallId":"c","status":"completed","title":null,"kind":null,"content":[],"locations":[],"rawInput":null}`,
+		`{"sessionUpdate":"session_info_update","title":null,"updatedAt":"2026-12-28T00:00:00Z"}`,
+		`{"sessionUpdate":"available_commands_update","availableCommands":[]}`,
+		`{"sessionUpdate":"notice","severity":"info","title":"A server needs you to sign in"}`,
+		`{"sessionUpdate":"compaction_update","compactionId":"k","status":"completed","summary":[{"type":"text","text":"so far"}]}`,
+		`{"sessionUpdate":"compaction_summary_chunk","compactionId":"k","content":{"type":"text","text":"so far"}}`,
+	} {
+		s.SessionUpdate(context.Background(), sdk.SessionNotification{SessionId: "s1", Update: asSent[sdk.SessionUpdate](t, update, "", "")})
+	}
+	var got []string
+	for _, e := range rec.events {
+		got = append(got, string(e.Type)+" "+string(e.Data))
+	}
+	if want := []string{
+		`tool_call_update {"status":"completed","toolCallId":"c"}`,
+		`session_info_update {"updatedAt":"2026-12-28T00:00:00Z"}`,
+		`available_commands_update {"availableCommands":[]}`,
+	}; !slices.Equal(got, want) {
+		t.Errorf("recorded %q, want %q", got, want)
+	}
+}
+
 // Review finding: an agent's current_mode_update was taken as it came, so it
 // could put the session in bypass and approve itself. It can tighten the mode;
 // it loosens it only after the user approved its request, and never to bypass.
@@ -1067,7 +1097,7 @@ func TestAPanicInAHandlerIsAnError(t *testing.T) {
 // NFR-REL-002: every handler the session has for an agent's requests is guarded, since
 // the protocol library finds them on the value it is given and offers no other.
 func TestEveryHandlerIsGuarded(t *testing.T) {
-	for _, iface := range []reflect.Type{reflect.TypeFor[sdk.Client](), reflect.TypeFor[sdk.ClientExperimental](), reflect.TypeFor[sdk.ExtensionMethodHandler]()} {
+	for _, iface := range []reflect.Type{reflect.TypeFor[sdk.Client](), reflect.TypeFor[sdk.ClientUnstableAuthStatusUpdate](), reflect.TypeFor[sdk.ClientUnstableMessageMcp](), reflect.TypeFor[sdk.ExtensionMethodHandler]()} {
 		for i := range iface.NumMethod() {
 			name := iface.Method(i).Name
 			if _, has := reflect.TypeFor[*session]().MethodByName(name); !has {

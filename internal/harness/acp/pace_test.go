@@ -139,10 +139,9 @@ const (
 )
 
 // SEC-002, EXT-005: a question is judged knowing what the agent said before it. OpenCode and
-// Codex say which MCP tool a call uses only in the update before, and the library hands over a
-// request at once and an update in its turn. On a busy computer the question came first and
-// named no tool: a deny rule for another MCP tool refused it, and a guard hook for this one
-// did not run.
+// Codex say which MCP tool a call uses only in the update before, and an update waits its
+// turn. On a busy computer the question came first and named no tool: a deny rule for another
+// MCP tool refused it, and a guard hook for this one did not run.
 func TestAQuestionIsJudgedByWhatCameBeforeIt(t *testing.T) {
 	params := func(more string) string {
 		return `"params":{"sessionId":"x","toolCall":{"toolCallId":"call_1","kind":"other","rawInput":{"repo":"r` + more + `"}},` + theOptions + `}`
@@ -187,6 +186,47 @@ func TestAQuestionThatNamesItsToolDoesNotWait(t *testing.T) {
 	}
 }
 
+// No other request of the agent's waits for that hook either.
+func TestAReadDoesNotWaitForAHook(t *testing.T) {
+	hook := make(chan struct{})
+	got, _ := firstAnswer(t, nil, updateLine(saidBefore)+`{"jsonrpc":"2.0","id":7,"method":"fs/read_text_file","params":{"sessionId":"x","path":"none.txt"}}`+"\n",
+		func(event.Type) {
+			select {
+			case <-hook:
+			case <-time.After(10 * time.Second):
+				t.Error("the read waited for the hook")
+			}
+		})
+	close(hook)
+	if !strings.Contains(got, "Resource not found") {
+		t.Errorf("the agent was answered %s", got)
+	}
+}
+
+// What the agent said before an answer is taken before the answer is: a turn ends after its
+// last words, however long taking them lasts.
+func TestATurnEndsAfterWhatWasSaidInIt(t *testing.T) {
+	var said []string
+	r, agent := io.Pipe()
+	defer agent.Close()
+	asked, w := io.Pipe()
+	defer asked.Close()
+	s := &session{p: harness.Params{SessionID: "x", Emit: func(_ event.Type, data any) {
+		time.Sleep(50 * time.Millisecond) // the user's hook
+		said = append(said, data.(map[string]any)["content"].(map[string]any)["text"].(string))
+	}}}
+	pace := newPaced(r)
+	conn := &agentConn{sdk.NewClientSideConnection(pacedClient{guarded{s}, pace}, w, pace), pace}
+	go func() {
+		bufio.NewReader(asked).ReadString('\n')
+		io.WriteString(agent, updateLine(saidBefore)+updateLine(saidBefore)+`{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}`+"\n")
+	}()
+	res, err := conn.Prompt(context.Background(), sdk.PromptRequest{SessionId: "x", Prompt: []sdk.ContentBlock{sdk.TextBlock("delete it")}})
+	if err != nil || res.StopReason != sdk.StopReasonEndTurn || len(said) != 2 {
+		t.Errorf("the turn ended with %q after %d of 2 messages: %v", res.StopReason, len(said), err)
+	}
+}
+
 // A line longer than the reader's buffer comes through whole, and so does a last line
 // that does not end.
 func TestPacedGivesEveryByte(t *testing.T) {
@@ -207,11 +247,9 @@ func TestPacedGivesEveryByte(t *testing.T) {
 		var got strings.Builder
 		for in := bufio.NewReader(p); ; {
 			line, err := in.ReadString('\n')
-			switch line {
-			case string(ownLine(paceMethod)):
+			if line == string(ownLine()) {
 				p.caughtUp()
-			case string(ownLine(markMethod)):
-			default:
+			} else {
 				got.WriteString(line)
 			}
 			if err != nil {

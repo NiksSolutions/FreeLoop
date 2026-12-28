@@ -50,7 +50,7 @@ func TestACommandsInputHintIsKept(t *testing.T) {
 // CLI's do, has them taken out, so they are not priced twice: once as input and again
 // as cache reads. One that counts them apart, as Codex's adapter does, is kept.
 func TestATurnsCachedInputIsCountedOnce(t *testing.T) {
-	read, write := 950_000, 0
+	read, write := int64(950_000), int64(0)
 	u := &sdk.Usage{InputTokens: 1_000_000, OutputTokens: 4_000, CachedReadTokens: &read, CachedWriteTokens: &write, TotalTokens: 1_004_000}
 	got := turnUsage(u, "gpt-6.1-sol", true)
 	if got.InputTokens != 50_000 || got.CacheReadTokens != 950_000 || got.OutputTokens != 4_000 || got.Measured != event.MeasuredTurn || got.Model != "gpt-6.1-sol" {

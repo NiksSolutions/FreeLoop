@@ -162,7 +162,7 @@ func TestARefusalIsRecordedAfterTheSameReport(t *testing.T) {
 	}
 	for range 2 {
 		send()
-		s.reportRefusal(&sdk.RequestError{Code: quotaExceeded, Message: "You've hit your 5-hour limit", Data: map[string]any{"meterId": "five_hour", "resetsAt": "2026-12-27T20:07:33.000Z"}})
+		s.reportRefusal(sdk.NewRequestError(quotaExceeded, "You've hit your 5-hour limit", map[string]any{"meterId": "five_hour", "resetsAt": "2026-12-27T20:07:33.000Z"}))
 	}
 	var refused []string
 	for _, e := range rec.events {
