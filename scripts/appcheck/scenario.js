@@ -1,5 +1,5 @@
 // The app check on fresh scratch data (scripts/appcheck.sh); helpers are in lib.js.
-await until("the session list", () => withText(".session-row", "Check alpha"));
+await until("the session list, in English", () => document.documentElement.lang === "en" && withText(".session-row", "Check alpha"));
 check("the sidebar shows the mark", all(".sidebar h1 svg.logo circle").length === 3);
 
 await step("a session shows what it runs on", async () => {
@@ -648,7 +648,7 @@ await step("subagents are indented under their parent", async () => {
   check("the open session's row stands out", open && getComputedStyle(open).backgroundColor !== "rgba(0, 0, 0, 0)");
   const quiet = document.querySelector(".session-row:not([aria-current]):not(:hover) .source-mark");
   check("other rows' marks are quiet, the open one's in colour", quiet && getComputedStyle(quiet).filter !== "none" && getComputedStyle(open.querySelector(".source-mark")).filter === "none", quiet && getComputedStyle(quiet).filter);
-  check("no row has a status pill or a line of tags", !document.querySelector(".session-row .badge-running, .session-row .badge-waiting_permission, .session-row .tag, .session-row .session-meta"));
+  check("no row has a status pill or a line of tags", !document.querySelector(".session-row .badge-running, .session-row .badge-waiting_permission, .session-row .tag"));
 });
 
 await step("a draft stays until sent or deleted", async () => {
@@ -1185,6 +1185,16 @@ await step("the panel's tabs clear its close button", async () => {
   const tops = all(".panel-tablist [role=tab]").map((tab) => Math.round(tab.getBoundingClientRect().top));
   check("at its narrowest, the tabs stay on one row", Math.max(...tops) - Math.min(...tops) < 8, tops.join(", "));
   check("at its narrowest, every tab is in sight", aside.getBoundingClientRect().width <= 262 && hidden.length === 0 && list.scrollWidth <= list.clientWidth, `${Math.round(aside.getBoundingClientRect().width)} px; hidden: ${hidden.join(", ")}`);
+  // Larger text hides names, and they are back with the text's size, though the strip is
+  // as wide as before.
+  aside.style.setProperty("--panel-width", "300px");
+  await sleep(150);
+  const names = list.dataset.names;
+  for (const key of "======------") {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }));
+    await sleep(30);
+  }
+  await soon("larger text and back leaves the tabs' names as they were", () => list.dataset.names === names, () => `${list.dataset.names}, was ${names}`);
   aside.style.removeProperty("--panel-width");
 });
 

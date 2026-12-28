@@ -1,7 +1,9 @@
 // Turns the phone server on from Settings → Phone, before the phone pass (phone.js):
 // a server turned on in a file would wait for an approval this check cannot give. The
 // phones' passkeys are made for phone.test (appcheck.sh), so that is the name.
-await until("the session list", () => withText(".session-row", "Check phone session"));
+// In English, which comes with the settings and so a moment after the sessions: a palette
+// opened in between kept the computer's language (2026-12-28).
+await until("the session list, in English", () => document.documentElement.lang === "en" && withText(".session-row", "Check phone session"));
 await step("the phone server is on for the phone pass", async () => {
   await openPalette("phone");
   (await until("the palette entry", () => all(".palette-item").find((e) => e.textContent.trim().startsWith("Phone")), 3000)).click();

@@ -30,7 +30,7 @@ permissions:
 # macOS build and lint, real-app check and reproducibility check, each a job of its own
 # on its own runner, on tags and from the Actions page, where the Windows and Linux
 # packages are built too (NFR-XPLAT-003), and the real agents weekly, on tags and in a
-# dry run (docs/ROADMAP.md, "From here to 0.1.0").
+# dry run.
 #
 # A release (SEC-012, SEC-021, NFR-SEC-004) is built only after every check has passed,
 # by jobs that restore no cache and check the modules against go.sum first; its
