@@ -176,9 +176,11 @@ fieldset {
   /* The page itself never scrolls: each part scrolls inside. Text for screen readers
      only (.sr-only) is placed absolutely; with no positioned box above it, it was
      placed on the page, below a list scrolled inside a part, and stretched the page,
-     which then scrolled in a short window. */
+     which then scrolled in a short window. Hidden alone is scrolled by a jump to a
+     section (scrollIntoView), which moved the whole window's content up; clip is not. */
   position: relative;
   overflow: hidden;
+  overflow: clip;
   background: var(--bg-app);
 }
 

@@ -1775,6 +1775,9 @@ await step("a subscription shows on the usage page, and with none it says where 
   const none = await until("no subscription", () => withText(".usage-subscriptions p", "No subscription declared"), 8000);
   withText("button", "Declare one beside the prices", none).click();
   (await until("Add a subscription", () => withText("button", "Add a subscription"), 5000)).click();
+  // The jump to the subscriptions scrolls the page, not the window's content with it.
+  await sleep(200);
+  check("the window's content stays in place", document.querySelector(".app").scrollTop === 0, `${document.querySelector(".app").scrollTop} px up`);
   check("the link opens the subscriptions beside the prices", !!document.getElementById("subscriptions"));
   setInput(await until("the plan", () => document.querySelector("input[aria-label='Plan']")), "Max");
   setInput(await until("the price", () => document.querySelector("input[aria-label='Price a month in US dollars']")), "200");
