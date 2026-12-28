@@ -144,7 +144,7 @@ func TestCIRunsJobsWithoutARunnerAgain(t *testing.T) {
 	if got := wf.On.WorkflowRun; len(got.Workflows) != 1 || got.Workflows[0] != "CI" || !strings.HasPrefix(readRepo(t, ".github/workflows/ci.yml"), "name: CI\n") {
 		t.Errorf("it follows %v, not CI", got.Workflows)
 	}
-	for _, want := range []string{"conclusion == 'failure'", "event != 'pull_request'", "run_attempt < 5"} {
+	for _, want := range []string{"conclusion == 'failure'", "event != 'pull_request'", "run_attempt < 30"} {
 		if !strings.Contains(job.If, want) {
 			t.Errorf("its if: has no %s: %s", want, job.If)
 		}
@@ -164,7 +164,7 @@ esac`
 	for _, c := range []struct {
 		name, jobs, now, rerun, says string
 	}{
-		{"no Mac for three jobs", jobsNoMac, still, "run rerun 42 --failed", "build, appcheck, agents"},
+		{"no Mac for three jobs", jobsNoMac, still, "run rerun 42 --failed", "for build, appcheck, agents: started again, attempt 3 of 30."},
 		{"a job failed", jobsFailed, still, "", "a job failed"},
 		{"one failed and one got no runner", strings.Replace(jobsNoMac, `"success"`, `"failure"`, 1), still, "", "a job failed"},
 		{"a job was cancelled at work", strings.Replace(jobsNoMac, `"cancelled","runner_name":""`, `"cancelled","runner_name":"GitHub Actions 7"`, 1), still, "", "a job failed"},

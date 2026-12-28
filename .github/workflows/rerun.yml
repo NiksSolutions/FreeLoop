@@ -3,8 +3,10 @@ name: Run again
 # GitHub sometimes has no machine free, most often no Mac: it cancels a job that waited
 # about 15 minutes for one, and the run fails though nothing in it did (six of the nine dry
 # runs up to 2026-12-27). This starts such jobs again after ten minutes, as *Re-run failed
-# jobs* on the run's page does: on the same commit, keeping what passed, up to the fifth
-# attempt. A run in which a job failed by itself is left for a person (NFR-REL-003).
+# jobs* on the run's page does: on the same commit, keeping what passed, up to the 30th
+# attempt, about twelve hours; GitHub allows 50. Five were too few on 2026-12-28, when Macs
+# were short for hours. A run in which a job failed by itself is left for a person
+# (NFR-REL-003).
 #
 # GitHub starts it from this file on main after every run of CI, whatever branch that ran
 # on. So it checks nothing out, uses no action and gets no secret, and reads nothing of the
@@ -23,7 +25,7 @@ jobs:
     if: >-
       github.event.workflow_run.conclusion == 'failure'
       && github.event.workflow_run.event != 'pull_request'
-      && github.event.workflow_run.run_attempt < 5
+      && github.event.workflow_run.run_attempt < 30
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -52,4 +54,4 @@ jobs:
             exit 0
           fi
           gh run rerun "$RUN" --failed
-          say "No machine was free for $waited: started again, attempt $((ATTEMPT + 1)) of 5."
+          say "No machine was free for $waited: started again, attempt $((ATTEMPT + 1)) of 30."
