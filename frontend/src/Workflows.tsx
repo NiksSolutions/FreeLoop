@@ -5,6 +5,8 @@ import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import ModelSets from "./ModelSets.tsx";
 import { Options } from "./Options.tsx";
+import { os } from "./platform.ts";
+import { settingsSaver } from "./settingsSaver.ts";
 
 // The Settings page for workflows (WFL-001, WFL-003): what each one's stages do,
 // the skills it uses and what its AFK run will want allowed. Listing them runs
@@ -39,7 +41,7 @@ function stageLine(kind: string, mode?: string, skill?: string): string {
 // The sessions AFK runs start go through a queue (SES-025): this many at once, under
 // the agents' account limits and the budgets, and none while paused. Why an issue
 // waits shows on its Board card.
-function RunSessions({ onError }: { onError: (err: unknown) => void }) {
+function RunSessions({ config, onError }: { config: Config; onError: (err: unknown) => void }) {
   const [q, setQ] = useState<{ paused: boolean; limit: number } | null>(null);
   const take = (v: unknown) => setQ(v as { paused: boolean; limit: number });
   const failed = useEffectEvent((err: unknown) => onError(err));
@@ -60,6 +62,13 @@ function RunSessions({ onError }: { onError: (err: unknown) => void }) {
         <button onClick={() => EngineService.SetQueue(!q.paused, q.limit).then(take).catch(onError)}>{q.paused ? t("queue.resume") : t("queue.pause")}</button>
         {q.paused && <span role="status">{t("queue.paused")}</span>}
       </div>
+      <label className="row">
+        <input type="checkbox" checked={!config.afk?.letSleep} onChange={(e) => settingsSaver.change({ afk: { letSleep: !e.target.checked } }).catch(onError)} />
+        {t("queue.awake")}
+      </label>
+      <p className="muted">
+        {t("queue.awakeHint")} {t(os === "mac" ? "phone.keepAwake.noteMac" : "phone.keepAwake.note")}
+      </p>
     </section>
   );
 }
@@ -111,7 +120,7 @@ export default function Workflows({ config, version, onSaved, onError }: Props) 
 
   return (
     <section className="page">
-      <RunSessions onError={onError} />
+      <RunSessions config={config} onError={onError} />
       <h2>{t("settings.page.workflows")}</h2>
       <p className="muted">{t("workflows.intro")}</p>
       <div className="card form">

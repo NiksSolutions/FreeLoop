@@ -32,6 +32,8 @@ type EngineService struct {
 	desk *desktop
 	// phone is the phone server (GUI-052).
 	phone *phone
+	// awake keeps the computer awake.
+	awake *keeper
 	// logPath is the app's log file.
 	logPath string
 	// quitForUpdate quits the app without asking, once an update is in place.
@@ -1333,14 +1335,14 @@ func (s *EngineService) ExportWorkCost(ctx context.Context, weeks int) (string, 
 // PhoneStatus is the phone server as Settings shows it (GUI-052).
 type PhoneStatus struct {
 	remote.Status
-	// KeepingAwake says the computer is kept from sleeping for a session now.
+	// KeepingAwake says the computer is kept from sleeping now, for a session or an AFK run.
 	KeepingAwake bool `json:"keepingAwake"`
 }
 
 // PhoneStatus says whether the phone server listens, the pairing window, and the
 // paired phones.
 func (s *EngineService) PhoneStatus() PhoneStatus {
-	return PhoneStatus{Status: s.phone.srv.Status(), KeepingAwake: s.phone.awake.Load()}
+	return PhoneStatus{Status: s.phone.srv.Status(), KeepingAwake: s.awake.on()}
 }
 
 // StartPhonePairing opens a pairing window and returns its code.

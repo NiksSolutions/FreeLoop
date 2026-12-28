@@ -213,7 +213,7 @@ func main() {
 	ph := startPhone(phoneCtx, eng, dataDir, keys)
 	guard.phoneOn = ph.on
 
-	svc := &EngineService{eng: eng, phone: ph, quitForUpdate: func() {
+	svc := &EngineService{eng: eng, phone: ph, awake: keepAwake(phoneCtx, eng, ph), quitForUpdate: func() {
 		// The user chose to update, knowing what it interrupts (InstallUpdate).
 		guard.confirmed.Store(true)
 		if guard.app != nil {

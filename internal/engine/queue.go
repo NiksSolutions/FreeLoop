@@ -123,7 +123,7 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 					stops[t.ID] = stop
 					continue
 				}
-				t.State, t.Note = config.TaskRunning, ""
+				t.State, t.Note, t.Until = config.TaskRunning, "", time.Time{}
 			}
 			if t.State != config.TaskRunning {
 				continue
@@ -189,16 +189,16 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			// and with these, in their order, once it is resumed (WFL-005).
 			if t.RunID != "" && (runsErr != nil || runs.Paused(t.RunID)) {
 				if runsErr == nil {
-					t.Note = runPausedNote
+					t.Note, t.Until = runPausedNote, time.Time{}
 				}
 				continue
 			}
 			if t.Note == runPausedNote {
 				t.Note = ""
 			}
-			agent, limit := e.taskAgent(ctx, *t), ""
+			agent, limit, until := e.taskAgent(ctx, *t), "", time.Time{}
 			if h, ok := held[agent]; ok {
-				limit = h.note(agent)
+				limit, until = h.note(agent), h.Until
 			}
 			if t.GoOn {
 				stop := stops[t.ID]
@@ -208,18 +208,15 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 				// One its agent refused a turn waits for that limit alone: at a warning it
 				// would have worked on.
 				if stop.check == nil {
-					limit = ""
+					limit, until = "", time.Time{}
 					if now.Before(stop.next) {
-						limit = stop.why
+						limit, until = stop.why, stop.next
 					}
 				}
-				// Said also while there is no room for it, and no longer than it holds.
-				t.Note = limit
-				if limit != "" {
-					continue
-				}
 			}
-			if running >= q.RunLimit() {
+			// Said also while there is no room for it, and no longer than it holds.
+			t.Note, t.Until = limit, until
+			if t.GoOn && limit != "" || running >= q.RunLimit() {
 				continue
 			}
 			profile := e.taskProfile(ctx, *t).ID
@@ -227,11 +224,13 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			if unread != nil && budgetCovers(configured, profile) {
 				note = spendUnread
 			}
-			if note = cmp.Or(note, limit); note != "" {
-				t.Note = note
+			if note != "" {
+				t.Note, t.Until = note, time.Time{}
+			}
+			if t.Note != "" {
 				continue
 			}
-			t.State, t.Starting, t.SessionID, t.Note = config.TaskRunning, true, cmp.Or(t.SessionID, session.NewID(time.Now())), ""
+			t.State, t.Starting, t.SessionID = config.TaskRunning, true, cmp.Or(t.SessionID, session.NewID(time.Now()))
 			start = append(start, *t)
 			running++
 		}

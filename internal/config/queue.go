@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // QueueFile holds the queue of tasks (SES-025). The app writes each task's state into
@@ -73,6 +74,8 @@ type Task struct {
 	// task waits for the reset, and then that session gets a message to go on instead of
 	// the prompt (WFL-005).
 	GoOn bool `json:"goOn,omitempty"`
+	// Until is when the limit resets that Note names, while the task waits for one.
+	Until time.Time `json:"until,omitzero"`
 	// Approved is the app's mark over what the task allows without asking (its Allow
 	// and an accept_edits Mode), made when the app added it.
 	Approved string `json:"approved,omitempty"`

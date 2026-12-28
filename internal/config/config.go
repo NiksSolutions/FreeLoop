@@ -105,6 +105,8 @@ type Config struct {
 	Voice Voice `yaml:"voice,omitempty" json:"voice"`
 	// Remote is the phone server (GUI-052).
 	Remote Remote `yaml:"remote,omitempty" json:"remote"`
+	// AFK is how the computer treats AFK runs (WFL-005).
+	AFK AFKSettings `yaml:"afk,omitempty" json:"afk"`
 	// Sessions holds what is kept of a session that sits idle (OQ-053).
 	Sessions Sessions `yaml:"sessions,omitempty" json:"sessions"`
 }

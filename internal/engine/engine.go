@@ -160,6 +160,8 @@ type Engine struct {
 	// afkSave saves the runs when set (a test's way to make a save fail); under afkMu.
 	afkSave func(dir string, r config.AFKRuns) error
 	afkKick chan struct{}
+	// goesOn says an AFK run goes on without the user (awake.go).
+	goesOn atomic.Bool
 	// planned keeps, for a run recorded without its planning's usage, what the planning
 	// session's calls before it began used (WFL-015), read once from the transcript.
 	planned sync.Map

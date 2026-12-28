@@ -2560,6 +2560,9 @@ export const en = {
   "afk.dialog.unmerged": "Merge {branch} first, after your QA, or delete it: a new run starts from your checkout, where the last run's issues are still open, and would do them again.",
   "afk.dialog.worktree": "The run works in a git worktree and branch of its own; your checkout stays as it is until you merge the branch on the Board.",
   "afk.dialog.mode": "Its sessions start in {mode} mode.",
+  "afk.dialog.awake": "This computer stays awake while the run works; closing the lid can still put it to sleep.",
+  // With the switch queue.awake off.
+  "afk.dialog.letSleep": "This computer may go to sleep while the run works, and the run then stands still. Settings → Workflows can keep it awake.",
   "afk.dialog.profileIssues": "Profile for the issues",
   "afk.dialog.modelIssues": "Model for the issues",
   "afk.dialog.profileReviews": "Profile for the reviews",
@@ -2671,9 +2674,10 @@ export const en = {
   "queue.resume": "Resume",
   // How many tasks may run at once.
   "queue.atOnce": "At once",
-  // The queue in one line: {running} of at most {limit} tasks run.
-  // Before the line above.
   "queue.paused": "Paused.",
+  // A checkbox, with what it means under it.
+  "queue.awake": "Keep this computer awake while a run works",
+  "queue.awakeHint": "Also while it waits for a limit that resets within six hours. Not while it is paused or only waits for you.",
 
   // The Schedules page (Schedules.tsx, schedules.ts).
   "schedules.intro":

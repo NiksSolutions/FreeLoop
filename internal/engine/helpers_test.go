@@ -1472,6 +1472,8 @@ func TestAnAFKRunWaitsForAnIssuesHelper(t *testing.T) {
 	if s := runNow(t, e, run.ID).Steps[0]; s.State != config.StepWorking || s.ReviewID != "" {
 		t.Fatalf("with its helper waiting the issue is %s, reviewed by %q", s.State, s.ReviewID)
 	}
+	// The app tells the session that its helper waits, a turn of its own; after it nobody works.
+	until(t, "the run to wait for the user", func() bool { return !e.runGoesOn(ctx, time.Now()) })
 	if err := e.Decide(DecideRequest{RequestID: asked.ID, OptionID: "decline"}); err != nil {
 		t.Fatal(err)
 	}

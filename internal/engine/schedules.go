@@ -257,6 +257,7 @@ func (e *Engine) moveQueue() {
 	e.runQueue(e.scheduleCtx, time.Now())
 	e.runAFK(e.scheduleCtx, time.Now())
 	e.runQueue(e.scheduleCtx, time.Now())
+	e.goesOn.Store(e.runGoesOn(e.scheduleCtx, time.Now()))
 }
 
 // scheduleLoop checks for due schedules until Close, which waits for it

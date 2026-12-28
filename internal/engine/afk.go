@@ -154,6 +154,8 @@ type AFKPlan struct {
 	// QueuePaused says the queue is paused, so the run's issues wait until it is
 	// resumed (SES-025).
 	QueuePaused bool `json:"queuePaused"`
+	// LetSleep says the computer may go to sleep while the run works (OQ-071).
+	LetSleep bool `json:"letSleep"`
 	// Held says why the run's first issue would wait now, such as its agent's
 	// limit (SES-025); empty when it would start.
 	Held string `json:"held"`
@@ -341,6 +343,7 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 		plan.QueuePaused, plan.AtOnceMax = q.Paused, q.RunLimit()
 	}
 	plan.AtOnce = min(plan.AtOnceWorkflow, plan.AtOnceMax)
+	plan.LetSleep = e.Config().AFK.LetSleep
 	plan.Held = e.limitNote(ctx, project.Root, plan.ProfileID)
 	if r := e.lastRun(project.ID); r != nil && r.Active() {
 		plan.Problem = "A run is going on in this project; pause or stop it first."

@@ -1,6 +1,6 @@
 ---
 title: The computer stays awake while a run works
-status: open
+status: done
 type: afk
 blockedBy: [172-a-run-waits-out-an-account-limit]
 ---
@@ -21,3 +21,9 @@ From the review of 2026-12-26, at aad89d6 (WFL-005, GUI-052), read in the code a
 - That this is on unless the switch turns it off is decided (OQ-071, 2026-12-26).
 - `KeepAwake` and `NoNap` exist for each system (`internal/platform/*/awake.go`), so nothing new is needed there. What decides moves out of `phone.go`, with one hold for both reasons.
 - Not checked: whether an agent, such as Claude Code, keeps a Mac awake by itself while it works.
+
+## Done
+Built 2026-12-28 (`internal/engine/awake.go`, `cmd/freeloop/awake.go`).
+- A run in which one session asks and another works keeps the computer awake; once all wait for the user, or for a session that does, it does not.
+- App Nap is held off for a run also with the switch off, since that does not keep the computer awake.
+- A task that waits for room no longer names a limit that has reset meanwhile.

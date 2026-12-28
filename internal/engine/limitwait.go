@@ -160,7 +160,7 @@ func (e *Engine) goOnLater(ctx context.Context, t config.Task) (config.Task, *li
 			i, q.Tasks = len(q.Tasks), append(q.Tasks, t)
 		}
 		if again = q.Tasks[i].State != config.TaskWaiting; again {
-			q.Tasks[i].State, q.Tasks[i].GoOn, q.Tasks[i].Note = config.TaskWaiting, true, stop.why
+			q.Tasks[i].State, q.Tasks[i].GoOn, q.Tasks[i].Note, q.Tasks[i].Until = config.TaskWaiting, true, stop.why, stop.next
 		}
 		later = q.Tasks[i]
 		return nil

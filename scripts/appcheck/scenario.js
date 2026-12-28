@@ -1275,6 +1275,13 @@ await step("Settings → Workflows pauses the sessions AFK runs start", async ()
   (await until("Pause", () => withText("button", "Pause", box), 4000)).click();
   await until("paused", () => box.querySelector('[role="status"]')?.textContent === "Paused.", 5000);
   check("Pause holds the sessions runs start", box.querySelector('[role="status"]')?.textContent === "Paused.");
+  // WFL-005 (issue 175): a run keeps the computer awake until the user switches that off.
+  const awake = box.querySelector('input[type="checkbox"]');
+  check("runs keep the computer awake, and it says what a closed lid does", awake.checked && awake.closest("label").textContent === "Keep this computer awake while a run works" && /lid/.test(box.textContent), box.textContent.slice(-240));
+  awake.click();
+  await soon("that can be switched off", () => !awake.checked);
+  awake.click();
+  await soon("and on again", () => awake.checked);
   document.querySelector(".settings-nav .settings-back").click();
   openSession("Check alpha");
   await until("the conversation", () => document.querySelector(".conversation"));
@@ -3103,6 +3110,7 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   cancel.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
   check("Tab stays in the dialog", !!first && document.activeElement === first, document.activeElement?.outerHTML.slice(0, 80));
   check("the dialog says what it does first", dialog.textContent.includes("First slice"), dialog.textContent.slice(0, 160));
+  check("the dialog says that the computer stays awake, and what a closed lid does", dialog.textContent.includes("This computer stays awake while the run works; closing the lid can still put it to sleep."), dialog.textContent.slice(0, 900));
   // The issues to do, all ticked; one whose blocker is unticked would be left (WFL-005).
   const tick = (n) => all(".afk-issues label", dialog).find((l) => l.textContent.trim().startsWith(n));
   check("the dialog lists the issues to do, all ticked", all(".afk-issues label", dialog).length === 2 && all(".afk-issues input", dialog).every((i) => i.checked) && dialog.querySelector(".afk-issues legend").textContent === "Issues to do (2 of 2)", dialog.querySelector(".afk-issues")?.textContent);

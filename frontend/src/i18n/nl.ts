@@ -2288,6 +2288,8 @@ export const nl = translationOf<typeof en>()({
   "afk.dialog.unmerged": "Eerst {branch} na de QA samenvoegen of verwijderen: een nieuwe run begint bij de hoofdcheckout, waar de issues van de vorige run nog open staan, en zou ze opnieuw doen.",
   "afk.dialog.worktree": "De run werkt in een eigen git-worktree en branch; de hoofdcheckout blijft zoals hij is tot de branch op het Bord wordt samengevoegd.",
   "afk.dialog.mode": "De sessies starten in de modus ‘{mode}’.",
+  "afk.dialog.awake": "Deze computer blijft wakker zolang de run werkt; dichtklappen kan hem toch laten slapen.",
+  "afk.dialog.letSleep": "Deze computer mag in slaap vallen terwijl de run werkt; de run staat dan stil. In Instellingen → Workflows is hij wakker te houden.",
   "afk.dialog.profileIssues": "Profiel voor de issues",
   "afk.dialog.modelIssues": "Model voor de issues",
   "afk.dialog.profileReviews": "Profiel voor de reviews",
@@ -2387,6 +2389,8 @@ export const nl = translationOf<typeof en>()({
   "queue.resume": "Hervatten",
   "queue.atOnce": "Tegelijk",
   "queue.paused": "Gepauzeerd.",
+  "queue.awake": "Deze computer wakker houden zolang een run werkt",
+  "queue.awakeHint": "Ook als hij wacht op een limiet die binnen zes uur opnieuw begint. Niet als hij gepauzeerd is of alleen nog op een antwoord wacht.",
 
   "schedules.intro":
     "Een planning start op vaste tijden een nieuwe sessie in een project met dezelfde prompt, zolang Freeloop open is, of stuurt de prompt naar de sessie van de vorige run. Elke run krijgt de tag #scheduled. Die vraagt om goedkeuring zoals elke sessie en wacht in ‘Vraagt aandacht’ tot er een antwoord komt; runs die zijn gemist terwijl de app gesloten was, worden samen één run zodra de app opent.",

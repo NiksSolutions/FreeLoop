@@ -285,6 +285,13 @@ func TestARunIsRefusedAgainAfterTheReset(t *testing.T) {
 	moveRun(t, e, run.ID, "the limit", waitsAt(untilThen(first)))
 	run = moveRunAt(t, e, run.ID, first.Add(limitMargin+time.Second), "the next limit", waitsAt(untilThen(second)))
 	sid := waitingStep(t, run, untilThen(second)).SessionID
+	// OQ-071: a computer is not kept awake for a limit that resets in seven hours, until six
+	// are left.
+	for in, want := range map[time.Duration]bool{0: false, 2 * time.Hour: true} {
+		if got := e.runGoesOn(context.Background(), time.Now().Add(in)); got != want {
+			t.Errorf("in %v the run goes on without the user: %v, want %v", in, got, want)
+		}
+	}
 	for range 3 {
 		moveAt(e, second.Add(-time.Minute))
 	}
@@ -360,6 +367,10 @@ func TestAWaitingRunIsPausedAndStopped(t *testing.T) {
 				t.Helper()
 				if q := e.CheckQuit(ctx); q.Runs != runs || !q.Empty() {
 					t.Errorf("%s quitting asks about %+v, want %d runs", when, q, runs)
+				}
+				// OQ-071: the same runs keep the computer awake, whose limit resets today.
+				if got := e.runGoesOn(ctx, time.Now()); got != (runs > 0) {
+					t.Errorf("%s the run goes on without the user: %v", when, got)
 				}
 			}
 			quits("waiting,", 1)

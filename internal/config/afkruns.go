@@ -6,6 +6,13 @@ import (
 	"time"
 )
 
+// AFKSettings are the user's settings for AFK runs.
+type AFKSettings struct {
+	// LetSleep has the computer go to sleep by itself while a run works, which it is
+	// kept from otherwise (OQ-071).
+	LetSleep bool `yaml:"letSleep,omitempty" json:"letSleep"`
+}
+
 // AFKRunsFile holds the workflows' AFK runs (WFL-005). The app writes each run's
 // state into it, so, like the queue, it is apart from the files the app watches.
 const AFKRunsFile = "afkruns.json"

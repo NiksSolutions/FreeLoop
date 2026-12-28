@@ -2295,6 +2295,8 @@ export const de = translationOf<typeof en>()({
   "afk.dialog.unmerged": "Zuerst {branch} nach der QA zusammenführen oder löschen: Ein neuer Lauf beginnt beim Haupt-Checkout, in dem die Issues des letzten Laufs noch offen sind, und würde sie noch einmal erledigen.",
   "afk.dialog.worktree": "Der Lauf arbeitet in einem eigenen Git-Worktree und Branch; der Haupt-Checkout bleibt unverändert, bis der Branch auf dem Board zusammengeführt wird.",
   "afk.dialog.mode": "Seine Sitzungen starten im Modus „{mode}“.",
+  "afk.dialog.awake": "Dieser Computer bleibt wach, solange der Lauf arbeitet; das Zuklappen kann ihn trotzdem schlafen legen.",
+  "afk.dialog.letSleep": "Dieser Computer darf einschlafen, während der Lauf arbeitet; der Lauf steht dann still. Unter Einstellungen → Workflows lässt er sich wach halten.",
   "afk.dialog.profileIssues": "Profil für die Issues",
   "afk.dialog.modelIssues": "Modell für die Issues",
   "afk.dialog.profileReviews": "Profil für die Reviews",
@@ -2394,6 +2396,8 @@ export const de = translationOf<typeof en>()({
   "queue.resume": "Fortsetzen",
   "queue.atOnce": "Gleichzeitig",
   "queue.paused": "Pausiert.",
+  "queue.awake": "Diesen Computer wach halten, solange ein Lauf arbeitet",
+  "queue.awakeHint": "Auch wenn er auf ein Limit wartet, das innerhalb von sechs Stunden zurückgesetzt wird. Nicht, wenn er pausiert ist oder nur noch auf eine Antwort wartet.",
 
   "schedules.intro":
     "Ein Zeitplan startet zu festen Zeiten eine neue Sitzung in einem Projekt mit demselben Prompt, solange Freeloop geöffnet ist, oder schickt den Prompt an die Sitzung seines letzten Laufs. Jeder Lauf bekommt das Tag #scheduled. Er fragt wie jede Sitzung nach Freigaben und wartet unter „Braucht Aufmerksamkeit“, bis eine Antwort kommt; Läufe, die verpasst wurden, während die App geschlossen war, ergeben beim Öffnen einen Lauf.",

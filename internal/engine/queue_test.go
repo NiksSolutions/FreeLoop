@@ -157,6 +157,29 @@ func TestQueueWaitsForAnAgentsLimit(t *testing.T) {
 	}
 }
 
+// SES-025: a task names a limit no longer than it holds, also while there is no room for it.
+func TestATaskForgetsALimitThatReset(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, root := queueEngine(t)
+	asks, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProfileID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.emit(asks.ID, event.SessionStatus, event.SessionStatusData{Status: "waiting_permission"})
+	if err := config.SaveQueue(e.dataDir, config.Queue{Limit: 1, Tasks: []config.Task{
+		{ID: "asks", State: config.TaskRunning, SessionID: asks.ID},
+		{ID: "waits", State: config.TaskWaiting, Prompt: "a", ProjectRoot: root, ProfileID: "main", Note: "its agent's limit", Until: time.Now().Add(-time.Minute)},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	e.runQueue(ctx, time.Now())
+	q, _ := e.Queue()
+	if got := q.Tasks[1]; got.State != config.TaskWaiting || got.Note != "" || !got.Until.IsZero() {
+		t.Errorf("without room, after the limit's reset, the task is %+v", got)
+	}
+}
+
 // SES-025: a weekly limit's warning holds only from 95 %; a shorter window's
 // warning holds at once, and a refusal always does.
 func TestLimitHolds(t *testing.T) {

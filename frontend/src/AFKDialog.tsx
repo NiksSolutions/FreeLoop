@@ -171,7 +171,7 @@ export default function AFKDialog({ root, workflowId, profiles, fromSession, onC
               </p>
             )}
             <p className="muted">
-              {t("afk.dialog.worktree")} {t("afk.dialog.mode", { mode: modeName(plan.mode) })} {plan.environmentNote}
+              {t("afk.dialog.worktree")} {t("afk.dialog.mode", { mode: modeName(plan.mode) })} {t(plan.letSleep ? "afk.dialog.letSleep" : "afk.dialog.awake")} {plan.environmentNote}
             </p>
             <div className="form afk-profiles">
               <label>
