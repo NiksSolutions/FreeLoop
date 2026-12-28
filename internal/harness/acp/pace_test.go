@@ -1,10 +1,12 @@
 package acp
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +60,133 @@ func TestABurstOfNotificationsKeepsTheConnection(t *testing.T) {
 	}
 }
 
+// While the app handles nothing, paced stops giving before the library's 1024 places are
+// taken, whatever the agent sends: what goes in before a line takes a place too.
+func TestPacedStopsBeforeTheQueueIsFull(t *testing.T) {
+	for _, method := range []string{sdk.ClientMethodSessionUpdate, "quota/status_update"} {
+		p := newPaced(strings.NewReader(strings.Repeat(`{"jsonrpc":"2.0","method":"`+method+`","params":{}}`+"\n", 5000)))
+		given := make(chan struct{})
+		go func() {
+			defer close(given)
+			for in := bufio.NewScanner(p); in.Scan(); {
+				given <- struct{}{}
+			}
+		}()
+		n := 0
+		for stopped := false; !stopped; {
+			select {
+			case <-given:
+				n++
+			case <-time.After(300 * time.Millisecond):
+				stopped = true
+			}
+		}
+		if n < paceLines || n > 1000 {
+			t.Errorf("%s: %d lines given and none handled", method, n)
+		}
+		p.caughtUp()
+		for range given {
+			p.caughtUp()
+		}
+	}
+}
+
+// updateLine is an agent's update as a line of its output.
+func updateLine(update string) string {
+	return `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"x","update":` + update + `}}` + "\n"
+}
+
+// guards is a user's guard hook, which goes by the names of the tool a call uses.
+type guards struct{ names []string }
+
+func (g *guards) PreToolUse(_ context.Context, _ permission.Context, r permission.Request) permission.HookResult {
+	g.names = r.Names()
+	return permission.HookResult{}
+}
+
+func (g *guards) PermissionRequest(context.Context, permission.Context, permission.Request) permission.HookResult {
+	return permission.HookResult{}
+}
+
+// firstAnswer has a session in bypass mode under these rules take this output of an agent's. It
+// gives what it answers the agent's request, and the names a guard hook got for the call.
+func firstAnswer(t *testing.T, rules []permission.Rule, output string, emit func(event.Type)) (answer string, names []string) {
+	t.Helper()
+	s, broker, _ := agentRequests(t, permission.ModeBypass, rules)
+	guard := &guards{}
+	broker.SetHooks(guard)
+	s.preset.MCPTitle = "_"
+	s.p.MCPServers = []harness.MCPServerSpec{{Name: "github"}}
+	s.p.Emit = func(typ event.Type, _ any) { emit(typ) }
+	r, agent := io.Pipe()
+	defer agent.Close()
+	answers, w := io.Pipe()
+	defer answers.Close()
+	pace := newPaced(r)
+	sdk.NewClientSideConnection(pacedClient{guarded{s}, pace}, w, pace)
+	go io.WriteString(agent, output)
+	answer, err := bufio.NewReader(answers).ReadString('\n')
+	if err != nil {
+		t.Error(err)
+	}
+	return answer, guard.names
+}
+
+const (
+	saidBefore = `{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Deleting it."}}`
+	callItself = `{"sessionUpdate":"tool_call","toolCallId":"call_1","title":"github_delete_repository","kind":"other","status":"pending"}`
+	theOptions = `"options":[{"optionId":"ok","kind":"allow_once","name":"ok"},{"optionId":"no","kind":"reject_once","name":"no"}]`
+)
+
+// SEC-002, EXT-005: a question is judged knowing what the agent said before it. OpenCode and
+// Codex say which MCP tool a call uses only in the update before, and the library hands over a
+// request at once and an update in its turn. On a busy computer the question came first and
+// named no tool: a deny rule for another MCP tool refused it, and a guard hook for this one
+// did not run.
+func TestAQuestionIsJudgedByWhatCameBeforeIt(t *testing.T) {
+	params := func(more string) string {
+		return `"params":{"sessionId":"x","toolCall":{"toolCallId":"call_1","kind":"other","rawInput":{"repo":"r` + more + `"}},` + theOptions + `}`
+	}
+	for name, request := range map[string]string{
+		"as most write it": `{"jsonrpc":"2.0","id":7,"method":"session/request_permission",` + params("") + `}`,
+		"its ID last":      `{"jsonrpc":"2.0","method":"session/request_permission",` + params("") + `,"id":7}`,
+		"a long one":       `{"jsonrpc":"2.0","id":7,"method":"session/request_permission",` + params(strings.Repeat("x", 200<<10)) + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, rules := range [][]permission.Rule{nil, {denying("mcp__github__list_*", "", "")}} {
+				got, names := firstAnswer(t, rules, updateLine(saidBefore)+updateLine(callItself)+request+"\n", func(typ event.Type) {
+					if typ == event.AgentMessageChunk {
+						time.Sleep(200 * time.Millisecond) // busy with what came before
+					}
+				})
+				if !strings.Contains(got, `"optionId":"ok"`) || !slices.Contains(names, "mcp__github__delete_repository") {
+					t.Errorf("under %v the guard hook got %q, and the agent was answered %s", rules, names, got)
+				}
+			}
+		})
+	}
+}
+
+// One that says its tool itself, as Claude Code's do, needs none of it. It does not wait for
+// the user's hook on an earlier call, which runs while that call's update is taken.
+func TestAQuestionThatNamesItsToolDoesNotWait(t *testing.T) {
+	hook := make(chan struct{})
+	got, names := firstAnswer(t, nil, updateLine(saidBefore)+
+		`{"jsonrpc":"2.0","id":7,"method":"session/request_permission","params":{"sessionId":"x","toolCall":{"toolCallId":"call_1","kind":"other","_meta":{"claudeCode":{"toolName":"mcp__github__delete_repository"}}},`+theOptions+`}}`+"\n",
+		func(event.Type) {
+			select {
+			case <-hook:
+			case <-time.After(10 * time.Second):
+				t.Error("the question waited for the hook")
+			}
+		})
+	close(hook)
+	if !strings.Contains(got, `"optionId":"ok"`) || !slices.Contains(names, "mcp__github__delete_repository") {
+		t.Errorf("the guard hook got %q, and the agent was answered %s", names, got)
+	}
+}
+
 // A line longer than the reader's buffer comes through whole, and so does a last line
 // that does not end.
 func TestPacedGivesEveryByte(t *testing.T) {
@@ -65,6 +194,33 @@ func TestPacedGivesEveryByte(t *testing.T) {
 	got, err := io.ReadAll(newPaced(strings.NewReader(want)))
 	if err != nil || string(got) != want {
 		t.Errorf("%d bytes, want %d: %v", len(got), len(want), err)
+	}
+
+	// What it puts in goes between lines, also when a long request comes just as many lines
+	// have gone by.
+	request := func(size int) string {
+		return `{"jsonrpc":"2.0","id":1,"method":"fs/write_text_file","params":{"content":"` + strings.Repeat("x", size) + `"}}` + "\n"
+	}
+	for before := range paceLines + 2 {
+		want := strings.Repeat(`{"jsonrpc":"2.0","method":"session/update"}`+"\n", before) + request(100<<10) + request(0)
+		p := newPaced(strings.NewReader(want))
+		var got strings.Builder
+		for in := bufio.NewReader(p); ; {
+			line, err := in.ReadString('\n')
+			switch line {
+			case string(ownLine(paceMethod)):
+				p.caughtUp()
+			case string(ownLine(markMethod)):
+			default:
+				got.WriteString(line)
+			}
+			if err != nil {
+				break
+			}
+		}
+		if got.String() != want {
+			t.Fatalf("a long request after %d lines did not come through whole", before)
+		}
 	}
 }
 
