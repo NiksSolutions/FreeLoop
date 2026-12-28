@@ -353,6 +353,7 @@ export const de = translationOf<typeof en>()({
   "a11y.screen.compare": "Läufe vergleichen",
   "a11y.screen.onboarding": "Erste Schritte",
 
+  "colors.each": "Jede Farbe einzeln einstellen",
   "colors.which": "Welche Darstellung geändert wird",
   "colors.open": "colors.json öffnen",
   "colors.resetLight": "Helle Farben zurücksetzen",

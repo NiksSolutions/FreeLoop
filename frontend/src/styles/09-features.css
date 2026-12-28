@@ -742,13 +742,22 @@
 }
 
 /* The colors of Settings → Appearance (GUI-022). */
-.color-editor {
+.color-editor,
+.color-editor-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.color-editor > .row {
+.color-editor summary {
+  cursor: pointer;
+}
+
+.color-editor-list {
+  margin-top: 12px;
+}
+
+.color-editor-list > .row {
   flex-wrap: wrap;
 }
 

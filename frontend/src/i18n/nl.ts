@@ -352,6 +352,7 @@ export const nl = translationOf<typeof en>()({
   "a11y.screen.compare": "Runs vergelijken",
   "a11y.screen.onboarding": "Aan de slag",
 
+  "colors.each": "Elke kleur apart instellen",
   "colors.which": "Welke weergave wordt gewijzigd",
   "colors.open": "colors.json openen",
   "colors.resetLight": "Lichte kleuren herstellen",

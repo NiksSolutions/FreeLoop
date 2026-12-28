@@ -1536,6 +1536,13 @@ await step("a style keeps the fonts and colors, and choosing it brings them back
   try {
     const own = accent();
     check("the app's own look is chosen at first", select().value === "" && shown() === "Freeloop (default)", shown());
+    // The colors one by one are a long list, folded until asked for (issue 162).
+    const list = withText(".color-editor summary", "Set each color yourself");
+    // The section's height: WebKit tells a folded row's as if it were open.
+    const height = () => document.querySelector(".color-editor").getBoundingClientRect().height;
+    const folded = height();
+    list?.click();
+    await soon("the list of colors opens when asked for", () => folded < 100 && height() > 500, () => `${folded} px before, ${height()} px after`);
     setText(named(".color-editor input.color-text", "Buttons value"), "#d14b8f");
     await until("the new accent", () => accent() === "#d14b8f", 3000);
     check("a color of the user's marks the app's own look changed", shown() === "Freeloop (default) (changed)", shown());

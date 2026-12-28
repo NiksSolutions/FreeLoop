@@ -36,43 +36,49 @@ export default function ColorEditor({ colors, onChange, onError }: Props) {
 
   return (
     <div className="color-editor">
-      <div className="row">
-        <div className="segmented" role="group" aria-label={t("colors.which")}>
-          {(["light", "dark"] as const).map((m) => (
-            <button key={m} type="button" className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(m)}>
-              {t(m === "light" ? "settings.theme.light" : "settings.theme.dark")}
+      {/* Folded, as a style sets them all at once and the list is long (SET-007). */}
+      <details>
+        <summary>{t("colors.each")}</summary>
+        <div className="color-editor-list">
+          <div className="row">
+            <div className="segmented" role="group" aria-label={t("colors.which")}>
+              {(["light", "dark"] as const).map((m) => (
+                <button key={m} type="button" className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                  {t(m === "light" ? "settings.theme.light" : "settings.theme.dark")}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => EngineService.OpenColors().catch(onError)}>
+              {t("colors.open")}
             </button>
+            <button type="button" disabled={changed === 0} onClick={() => put({})}>
+              {t(mode === "light" ? "colors.resetLight" : "colors.resetDark")}
+            </button>
+          </div>
+          {other && <p className="muted">{t(mode === "dark" ? "colors.showingLight" : "colors.showingDark")}</p>}
+          {COLOR_GROUPS.map((g) => (
+            <fieldset key={g.title} className="color-group">
+              <legend>{t(g.title)}</legend>
+              {g.tokens.map((token) => {
+                // Links and focus follow the accent until they are set themselves.
+                const follows = (token.id === "link" || token.id === "focus") && !!set.accent;
+                return (
+                  <ColorRow
+                    key={`${mode}-${token.id}`}
+                    id={token.id}
+                    label={t(token.label)}
+                    value={set[token.id]}
+                    fallback={follows ? set.accent : (defaults[token.id] ?? "")}
+                    placeholder={follows ? t("colors.followsButtons") : undefined}
+                    onSet={(v) => setToken(token.id, v)}
+                    onReset={() => reset(token.id)}
+                  />
+                );
+              })}
+            </fieldset>
           ))}
         </div>
-        <button type="button" onClick={() => EngineService.OpenColors().catch(onError)}>
-          {t("colors.open")}
-        </button>
-        <button type="button" disabled={changed === 0} onClick={() => put({})}>
-          {t(mode === "light" ? "colors.resetLight" : "colors.resetDark")}
-        </button>
-      </div>
-      {other && <p className="muted">{t(mode === "dark" ? "colors.showingLight" : "colors.showingDark")}</p>}
-      {COLOR_GROUPS.map((g) => (
-        <fieldset key={g.title} className="color-group">
-          <legend>{t(g.title)}</legend>
-          {g.tokens.map((token) => {
-            // Links and focus follow the accent until they are set themselves.
-            const follows = (token.id === "link" || token.id === "focus") && !!set.accent;
-            return (
-              <ColorRow
-                key={`${mode}-${token.id}`}
-                id={token.id}
-                label={t(token.label)}
-                value={set[token.id]}
-                fallback={follows ? set.accent : (defaults[token.id] ?? "")}
-                placeholder={follows ? t("colors.followsButtons") : undefined}
-                onSet={(v) => setToken(token.id, v)}
-                onReset={() => reset(token.id)}
-              />
-            );
-          })}
-        </fieldset>
-      ))}
+      </details>
       {warnings.length > 0 && (
         <p role="status" className="color-warning">
           {t("colors.hardToRead", { pairs: warnings.join("; ") })}

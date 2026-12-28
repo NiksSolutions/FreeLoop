@@ -10,7 +10,7 @@ Eén lettertype is voor tekst: de interface en de berichten. Het andere is voor 
 
 Naast elk lettertype staat zijn **Gewicht**, van Licht tot Halfvet; Normaal is dat van de app. Koppen en vette tekst gaan mee met het gewicht van de tekst en blijven vetter dan dat, vette tekst in de terminal net zo met dat van de code. Een lettertype zonder het gekozen gewicht toont het dichtstbijzijnde dat het heeft. In `config.yaml` zijn de gewichten `ui.textWeight` en `ui.codeWeight`, elk 100 tot 900 in stappen van 100.
 
-Kleuren worden apart ingesteld voor de lichte en de donkere weergave, en een wijziging is meteen te zien. Freeloop waarschuwt als tekst moeilijk leesbaar wordt. De kleuren staan in `colors.json` in de gegevensmap, die ook met de hand te bewerken is.
+Een stijl stelt alle kleuren in één keer in; **Elke kleur apart instellen** onder **Kleuren** opent de lijst. Kleuren worden apart ingesteld voor de lichte en de donkere weergave, en een wijziging is meteen te zien. Freeloop waarschuwt als tekst moeilijk leesbaar wordt. De kleuren staan in `colors.json` in de gegevensmap, die ook met de hand te bewerken is.
 
 ## Glas
 

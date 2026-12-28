@@ -359,6 +359,8 @@ export const en = {
   "a11y.screen.compare": "Compare runs",
   "a11y.screen.onboarding": "Getting started",
 
+  // Opens the list of colors, one row each.
+  "colors.each": "Set each color yourself",
   "colors.which": "Which appearance to change",
   "colors.open": "Open colors.json",
   "colors.resetLight": "Reset light colors",
