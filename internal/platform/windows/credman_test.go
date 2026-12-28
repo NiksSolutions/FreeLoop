@@ -5,17 +5,15 @@ package windows
 import (
 	"errors"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 )
 
-// The Credential Manager stores, lists, reads back and deletes a secret, a long one in
-// parts. It writes real credentials of the signed-in user under the service
-// freeloop-test, so it runs only when asked (FREELOOP_TEST_CREDMAN=1), as the Keychain
-// test does.
+// The Credential Manager stores, reads back and deletes a secret, a long one in parts.
+// It writes real credentials of the signed-in user under the service freeloop-test, so it
+// runs only when asked (FREELOOP_TEST_CREDMAN=1), as the Keychain test does.
 func TestCredentialManager(t *testing.T) {
 	if os.Getenv("FREELOOP_TEST_CREDMAN") != "1" {
 		t.Skip("set FREELOOP_TEST_CREDMAN=1 to use the real Credential Manager")
@@ -32,14 +30,6 @@ func TestCredentialManager(t *testing.T) {
 		if got, err := s.Get(ref); err != nil || got != v {
 			t.Fatalf("Get %s: %d bytes, %v", ref, len(got), err)
 		}
-	}
-	accounts, err := s.Accounts("freeloop-test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	slices.Sort(accounts)
-	if want := []string{"providers/short", "vault"}; !slices.Equal(accounts, want) {
-		t.Errorf("Accounts = %q, want %q", accounts, want)
 	}
 	if err := s.Set(long, "now short"); err != nil {
 		t.Fatal(err)

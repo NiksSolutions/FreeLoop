@@ -48,10 +48,7 @@ type SecretService struct {
 	Address string
 }
 
-var (
-	_ secrets.Store  = (*SecretService)(nil)
-	_ secrets.Lister = (*SecretService)(nil)
-)
+var _ secrets.Store = (*SecretService)(nil)
 
 // NewSecretService returns the store over the session bus.
 func NewSecretService() *SecretService { return &SecretService{} }
@@ -229,10 +226,10 @@ func attributes(ref secrets.Ref) map[string]string {
 	return map[string]string{"service": ref.Service, "account": ref.Account}
 }
 
-// find returns the items of collection c that have all of attrs.
-func (o *conn) find(c dbus.ObjectPath, attrs map[string]string) ([]dbus.ObjectPath, error) {
+// find returns the items of collection c that hold ref.
+func (o *conn) find(c dbus.ObjectPath, ref secrets.Ref) ([]dbus.ObjectPath, error) {
 	var items []dbus.ObjectPath
-	if err := o.c.Object(ssName, c).Call(ifCollection+".SearchItems", 0, attrs).Store(&items); err != nil {
+	if err := o.c.Object(ssName, c).Call(ifCollection+".SearchItems", 0, attributes(ref)).Store(&items); err != nil {
 		return nil, fmt.Errorf("secrets: search the keyring: %w", err)
 	}
 	return items, nil
@@ -255,7 +252,7 @@ func (s *SecretService) with(f func(o *conn, coll dbus.ObjectPath) error) error 
 func (s *SecretService) Get(ref secrets.Ref) (string, error) {
 	var value string
 	err := s.with(func(o *conn, coll dbus.ObjectPath) error {
-		items, err := o.find(coll, attributes(ref))
+		items, err := o.find(coll, ref)
 		if err != nil {
 			return err
 		}
@@ -302,7 +299,7 @@ func (s *SecretService) Set(ref secrets.Ref, value string) error {
 
 func (s *SecretService) Delete(ref secrets.Ref) error {
 	return s.with(func(o *conn, coll dbus.ObjectPath) error {
-		items, err := o.find(coll, attributes(ref))
+		items, err := o.find(coll, ref)
 		if err != nil {
 			return err
 		}
@@ -325,26 +322,4 @@ func (s *SecretService) Delete(ref secrets.Ref) error {
 		}
 		return nil
 	})
-}
-
-// Accounts lists the accounts held under a service, reading no secret (secrets.Lister).
-func (s *SecretService) Accounts(service string) ([]string, error) {
-	var out []string
-	err := s.with(func(o *conn, coll dbus.ObjectPath) error {
-		items, err := o.find(coll, map[string]string{"service": service})
-		if err != nil {
-			return err
-		}
-		for _, item := range items {
-			v, err := o.c.Object(ssName, item).GetProperty(ifItem + ".Attributes")
-			if err != nil {
-				return fmt.Errorf("secrets: list %s: %w", service, err)
-			}
-			if attrs, ok := v.Value().(map[string]string); ok && attrs["account"] != "" {
-				out = append(out, attrs["account"])
-			}
-		}
-		return nil
-	})
-	return out, err
 }

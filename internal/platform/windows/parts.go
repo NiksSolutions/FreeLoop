@@ -23,8 +23,6 @@ func split(b []byte) [][]byte {
 
 func partName(name string, i int) string { return name + partSuffix + strconv.Itoa(i) }
 
-func isPart(name string) bool { return strings.Contains(name, partSuffix) }
-
 // partCount reads how many parts a first part's comment says there are; 1 when it says
 // nothing, as for a credential written by something else.
 func partCount(comment string) int {

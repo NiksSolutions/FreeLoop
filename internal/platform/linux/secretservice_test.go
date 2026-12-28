@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/godbus/dbus/v5"
+
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/secrets/secretstest"
 )
@@ -17,10 +19,9 @@ func TestSecretServiceWithoutABus(t *testing.T) {
 	s := &SecretService{Address: "unix:path=/nonexistent/freeloop-test-bus"}
 	ref := secrets.Ref{Service: "freeloop-test", Account: "a"}
 	for name, err := range map[string]error{
-		"Set":      s.Set(ref, "v"),
-		"Delete":   s.Delete(ref),
-		"Get":      func() error { _, err := s.Get(ref); return err }(),
-		"Accounts": func() error { _, err := s.Accounts("freeloop-test"); return err }(),
+		"Set":    s.Set(ref, "v"),
+		"Delete": s.Delete(ref),
+		"Get":    func() error { _, err := s.Get(ref); return err }(),
 	} {
 		if !errors.Is(err, ErrNoSecretService) || !strings.Contains(err.Error(), "install and unlock GNOME Keyring or KWallet") {
 			t.Errorf("%s: %v", name, err)
@@ -57,62 +58,29 @@ func TestSecretService(t *testing.T) {
 	secretstest.Run(t, keyringTest(t), "freeloop-test")
 }
 
-// Items hold the attributes that name them, so other tools find them too.
+// Items hold the attributes that name them, so other tools find them too, and setting one
+// again changes it rather than make a second.
 func TestSecretServiceItemsCarryServiceAndAccount(t *testing.T) {
 	s := keyringTest(t)
 	ref := secrets.Ref{Service: "freeloop-test", Account: "providers/a b"}
-	if err := s.Set(ref, "k"); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() { s.Delete(ref) })
-	accounts, err := s.Accounts("freeloop-test")
-	if err != nil || len(accounts) != 1 || accounts[0] != ref.Account {
-		t.Fatalf("accounts %v, %v", accounts, err)
-	}
-	if err := s.Set(ref, "k2"); err != nil {
-		t.Fatal(err)
-	}
-	if accounts, _ := s.Accounts("freeloop-test"); len(accounts) != 1 {
-		t.Errorf("a second Set made a second item: %v", accounts)
-	}
-}
-
-// The vault on the real keyring, moving separate items in, under a service of its own
-// that it removes again.
-func TestSecretServiceVault(t *testing.T) {
-	const service = "freeloop-test-vault"
-	k := keyringTest(t)
-	clean := func() {
-		accounts, err := k.Accounts(service)
-		if err != nil {
-			t.Error(err)
+	for _, value := range []string{"k", "k2"} {
+		if err := s.Set(ref, value); err != nil {
+			t.Fatal(err)
 		}
-		for _, a := range accounts {
-			if err := k.Delete(secrets.Ref{Service: service, Account: a}); err != nil {
-				t.Error(err)
+		if err := s.with(func(o *conn, coll dbus.ObjectPath) error {
+			items, err := o.find(coll, ref)
+			if err == nil && len(items) != 1 {
+				t.Errorf("%d items after setting %q, want 1", len(items), value)
 			}
-		}
-	}
-	clean()
-	t.Cleanup(clean)
-	items := map[string]string{"providers/a": "key a", "environments/e/n": "value é", "app/commands-adopted//tmp/x": "m"}
-	for account, value := range items {
-		if err := k.Set(secrets.Ref{Service: service, Account: account}, value); err != nil {
+			return err
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if accounts, err := k.Accounts(service); err != nil || len(accounts) != len(items) {
-		t.Fatalf("listed %v, %v", accounts, err)
-	}
-	v := secrets.NewVault(k, service)
-	for account, value := range items {
-		if got, err := v.Get(secrets.Ref{Service: service, Account: account}); err != nil || got != value {
-			t.Fatalf("%s: %q, %v", account, got, err)
-		}
-	}
-	accounts, err := k.Accounts(service)
-	if err != nil || len(accounts) != 1 || accounts[0] != secrets.VaultAccount {
-		t.Fatalf("left after the move: %v, %v", accounts, err)
-	}
-	secretstest.Run(t, secrets.NewVault(k, service), service)
+}
+
+// The vault on the real keyring, under a service of its own that it removes again.
+func TestSecretServiceVault(t *testing.T) {
+	secretstest.RunVault(t, keyringTest(t), "freeloop-test-vault")
 }

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -26,18 +25,14 @@ import (
 // CredentialManager is a secrets.Store over the Windows Credential Manager.
 type CredentialManager struct{}
 
-var (
-	_ secrets.Store  = CredentialManager{}
-	_ secrets.Lister = CredentialManager{}
-)
+var _ secrets.Store = CredentialManager{}
 
 var (
-	advapi32          = windows.NewLazySystemDLL("advapi32.dll")
-	procCredReadW     = advapi32.NewProc("CredReadW")
-	procCredWriteW    = advapi32.NewProc("CredWriteW")
-	procCredDeleteW   = advapi32.NewProc("CredDeleteW")
-	procCredEnumerate = advapi32.NewProc("CredEnumerateW")
-	procCredFree      = advapi32.NewProc("CredFree")
+	advapi32        = windows.NewLazySystemDLL("advapi32.dll")
+	procCredReadW   = advapi32.NewProc("CredReadW")
+	procCredWriteW  = advapi32.NewProc("CredWriteW")
+	procCredDeleteW = advapi32.NewProc("CredDeleteW")
+	procCredFree    = advapi32.NewProc("CredFree")
 )
 
 const (
@@ -177,33 +172,6 @@ func (CredentialManager) Delete(ref secrets.Ref) error {
 		remove(partName(name, i))
 	}
 	return nil
-}
-
-// Accounts lists the accounts held under a service, reading no secret (secrets.Lister).
-func (CredentialManager) Accounts(service string) ([]string, error) {
-	filter, err := windows.UTF16PtrFromString(service + "/*")
-	if err != nil {
-		return nil, err
-	}
-	var count uint32
-	var list **credential
-	if r, _, err := procCredEnumerate.Call(uintptr(unsafe.Pointer(filter)), 0, uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&list))); r == 0 {
-		if errors.Is(err, windows.ERROR_NOT_FOUND) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("credential manager: list %s: %w", service, err)
-	}
-	defer procCredFree.Call(uintptr(unsafe.Pointer(list)))
-	var accounts []string
-	for _, c := range unsafe.Slice(list, count) {
-		name := windows.UTF16PtrToString(c.TargetName)
-		account, ok := strings.CutPrefix(name, service+"/")
-		if !ok || isPart(name) {
-			continue
-		}
-		accounts = append(accounts, account)
-	}
-	return accounts, nil
 }
 
 // partComment is the comment of a credential's first part, which says how many there

@@ -41,3 +41,20 @@ func Run(t *testing.T, s secrets.Store, service string) {
 		t.Fatalf("second Delete: err = %v, want ErrNotFound", err)
 	}
 }
+
+// RunVault exercises a vault over base, such as the system's keyring, and what a new
+// start finds in it. service is one of its own: its item is removed.
+func RunVault(t *testing.T, base secrets.Store, service string) {
+	t.Helper()
+	remove := func() { base.Delete(secrets.Ref{Service: service, Account: secrets.VaultAccount}) }
+	remove() // a leftover from an aborted run
+	t.Cleanup(remove)
+	Run(t, secrets.NewVault(base, service), service)
+	ref := secrets.Ref{Service: service, Account: "environments/e/n"}
+	if err := secrets.NewVault(base, service).Set(ref, "value é"); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	if v, err := secrets.NewVault(base, service).Get(ref); err != nil || v != "value é" {
+		t.Fatalf("Get at a new start = %q, %v", v, err)
+	}
+}

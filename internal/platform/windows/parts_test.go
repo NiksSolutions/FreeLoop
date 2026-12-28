@@ -27,7 +27,4 @@ func TestParts(t *testing.T) {
 	if partCount("") != 1 || partCount("parts=x") != 1 || partCount("parts=0") != 1 {
 		t.Error("a comment without a count must mean one part")
 	}
-	if !isPart(partName("freeloop/vault", 2)) || isPart("freeloop/vault") {
-		t.Error("isPart")
-	}
 }

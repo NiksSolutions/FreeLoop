@@ -11,6 +11,10 @@ func TestMemory(t *testing.T) {
 	secretstest.Run(t, secrets.NewMemory(), "freeloop-test")
 }
 
+func TestVault(t *testing.T) {
+	secretstest.RunVault(t, secrets.NewMemory(), "freeloop-test")
+}
+
 func TestParseRef(t *testing.T) {
 	r, err := secrets.ParseRef("keychain://freeloop/providers/anthropic")
 	if err != nil {
