@@ -309,6 +309,55 @@ func TestPhoneMustBePairedOnThisComputer(t *testing.T) {
 	}
 }
 
+// Issue 156: a phone that waits is told how long its code is good, for when it cannot reach the
+// computer, and that the code ran out, which it took for the user's no.
+func TestAWaitingPhoneHearsThatItsCodeRanOut(t *testing.T) {
+	_, s, p := started(t)
+	var skew atomic.Int64
+	s.now = func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }
+	defer func() { s.now = time.Now }()
+	asks := func(after time.Duration) (id string, seconds float64) {
+		ps, err := s.StartPairing()
+		if err != nil {
+			t.Fatal(err)
+		}
+		skew.Add(int64(after))
+		_, out := p.do("POST", "/api/pair", map[string]string{"code": ps.Code}, nil)
+		id, _ = out["id"].(string)
+		seconds, _ = out["seconds"].(float64)
+		return id, seconds
+	}
+	answer := func(id string) any {
+		_, out := p.do("GET", "/api/pair/"+id, nil, nil)
+		return out["answer"]
+	}
+	id, left := asks(2 * time.Minute)
+	if want := (pairLife - 2*time.Minute).Seconds(); left > want || left < want-20 {
+		t.Errorf("two minutes into the window the code is good for %v seconds, want %v", left, want)
+	}
+	skew.Add(int64(time.Duration(left)*time.Second - 20*time.Second))
+	if got := answer(id); got != "waiting" {
+		t.Errorf("shortly before the end: %v", got)
+	}
+	skew.Add(int64(time.Minute))
+	// Settings looks at the window every few seconds, before the phone asks again.
+	if st := s.Status(); st.Pairing != nil {
+		t.Errorf("Settings still shows the window: %+v", st.Pairing)
+	}
+	if got := answer(id); got != "expired" {
+		t.Errorf("once the code ran out: %v", got)
+	}
+	if err := s.AnswerPairing(true); err == nil {
+		t.Error("a phone was allowed after its code ran out")
+	}
+	// Closed or answered on the computer, it was no.
+	id, _ = asks(0)
+	s.CancelPairing()
+	if got := answer(id); got != "refused" {
+		t.Errorf("closed on the computer: %v", got)
+	}
+}
+
 func waitEvent(t *testing.T, ch <-chan event.Event, ok func(event.Event) bool) event.Event {
 	t.Helper()
 	deadline := time.After(20 * time.Second)
@@ -521,7 +570,7 @@ func TestAPhoneIsPairedOnlyOnceItTookItsKey(t *testing.T) {
 	}
 	// The window's time runs out before the phone asks again.
 	s.now = func() time.Time { return time.Now().Add(pairLife + time.Minute) }
-	if _, out := p.do("GET", "/api/pair/"+id, nil, nil); out["answer"] != "refused" || out["token"] != nil {
+	if _, out := p.do("GET", "/api/pair/"+id, nil, nil); out["answer"] != "expired" || out["token"] != nil {
 		t.Errorf("after the window closed: %v", out)
 	}
 	s.now = time.Now

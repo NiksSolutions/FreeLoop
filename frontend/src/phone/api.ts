@@ -3,7 +3,7 @@
 // page's own storage and sent as a header on every call, streams included, and never
 // as a cookie, which the browser would send to every port of the same host (SEC-020).
 import type { TranscriptEvent } from "../transcript.ts";
-import { parseSSE, reconnectDelay, retryAfter, whileShown, type PhoneOption, type Shown, type SSEMessage } from "./phone.ts";
+import { parseSSE, reconnectDelay, retryAfter, whileShown, type PairAnswer, type PhoneOption, type Shown, type SSEMessage } from "./phone.ts";
 import { assertion, creationOptions, registration, requestOptions, type Challenge, type MadeCredential, type Need, type ShownCredential } from "./passkey.ts";
 
 const KEY = "freeloop.phone.key";
@@ -102,12 +102,13 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
 }
 
 export const api = {
-  pair: (code: string, name: string) => call<{ id: string }>("POST", "/api/pair", { code, name }),
+  // The code is good for seconds more.
+  pair: (code: string, name: string) => call<{ id: string; seconds: number }>("POST", "/api/pair", { code, name }),
   // The key comes once, with the answer "allowed", and is kept here.
   pairAnswer: async (id: string) => {
-    const r = await call<{ answer: "waiting" | "allowed" | "refused"; token?: string }>("GET", `/api/pair/${encodeURIComponent(id)}`);
+    const r = await call<{ answer: PairAnswer; token?: string }>("GET", `/api/pair/${encodeURIComponent(id)}`);
     if (r.answer === "allowed" && r.token) localStorage.setItem(KEY, r.token);
-    return { answer: r.answer };
+    return r.answer;
   },
   summary: () => call<Summary>("GET", "/api/summary"),
   // A message may carry pictures, or be pictures alone (issue 058).

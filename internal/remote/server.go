@@ -8,6 +8,7 @@
 package remote
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
@@ -228,10 +229,11 @@ func (s *Server) Status() Status {
 	return st
 }
 
-// openPairing is the pairing window if it is still open. Callers hold s.mu.
+// openPairing is the pairing window if it is still open. One whose time is up stays in
+// s.pairing until the next, so that its phone hears that the code ran out. Callers hold s.mu.
 func (s *Server) openPairing() *pairing {
 	if s.pairing != nil && s.now().After(s.pairing.expires) {
-		s.pairing = nil
+		return nil
 	}
 	return s.pairing
 }
@@ -575,7 +577,7 @@ func failed(w http.ResponseWriter, status int, err error) {
 }
 
 // pair takes a pairing code from a phone and holds it until the user answers on
-// this computer.
+// this computer. It says for how many seconds more they can.
 func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Code string `json:"code"`
@@ -620,25 +622,26 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		name = "Phone"
 	}
 	p.claim = &claim{id: newID(), name: name, login: r.Header.Get(tsLogin)}
-	writeJSON(w, http.StatusAccepted, map[string]string{"id": p.claim.id})
+	writeJSON(w, http.StatusAccepted, map[string]any{"id": p.claim.id, "seconds": int(p.expires.Sub(s.now()) / time.Second)})
 }
 
 // pairAnswer tells a waiting phone the user's answer, and with "allowed" its key,
-// once, while the window is open. The phone is paired as its key goes out.
+// once, while the window is open, or that its code ran out ("expired"). The phone is
+// paired as its key goes out.
 func (s *Server) pairAnswer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	out := map[string]string{"answer": "refused"}
 	s.mu.Lock()
-	var c *claim
-	if p := s.openPairing(); p != nil && p.claim != nil && p.claim.id == id {
-		c = p.claim
+	if p := s.pairing; p != nil && p.claim != nil && p.claim.id == id {
+		out["answer"] = cmp.Or(p.claim.answer, "waiting")
+		if s.openPairing() == nil {
+			out["answer"] = "expired"
+		}
 	}
-	var token string
-	answer := ""
-	if c != nil {
-		answer, token = c.answer, c.token
-	}
-	if answer == "allowed" {
-		d := c.device
+	if out["answer"] == "allowed" {
+		// The phone app keeps the key in its own storage and sends it as a header.
+		out["token"] = s.pairing.claim.token
+		d := s.pairing.claim.device
 		d.Paired, d.LastSeen = s.now().UTC(), s.now().UTC()
 		if err := config.SaveDevices(s.dataDir, append(append([]config.Device{}, s.devices...), d)); err != nil {
 			// The window stays open, so the phone may ask again.
@@ -650,15 +653,7 @@ func (s *Server) pairAnswer(w http.ResponseWriter, r *http.Request) {
 		s.pairing = nil // the key goes out once
 	}
 	s.mu.Unlock()
-	switch {
-	case c == nil:
-		writeJSON(w, http.StatusOK, map[string]string{"answer": "refused"})
-	case answer == "allowed":
-		// The phone app keeps the key in its own storage and sends it as a header.
-		writeJSON(w, http.StatusOK, map[string]string{"answer": "allowed", "token": token})
-	default:
-		writeJSON(w, http.StatusOK, map[string]string{"answer": "waiting"})
-	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, d config.Device) {

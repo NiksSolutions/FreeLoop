@@ -1,6 +1,6 @@
 ---
 title: "Phone app: a draft lands in another session, typed text is wiped, pairing hangs"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -17,3 +17,9 @@ From the review of 2026-12-23, at 5d890ad (GUI-052), the first three reproduced 
 - A failed poll is tried again until the code runs out, and then the page says so.
 - Tapping a notification opens its session every time.
 - Tests for each; `make check-app` passes.
+
+## Done
+Built 2026-12-28; the drafts themselves were already kept apart since issue 157 (`useKept.ts`).
+- One more of the first kind: a message waiting for the passkey stayed on the screen of the session a notification opened, and confirming then sent that session's draft. Each session now has a screen of its own.
+- The server says how many seconds the code is good for, and `expired` once it ran out, which the phone showed as the computer's no.
+- The address names the session shown and none once it is left, so a reload opens the same session too.

@@ -10,7 +10,7 @@ import { unsentOf, unsentText } from "../drafts.ts";
 import { useKept } from "../useKept.ts";
 import { prepareImage } from "../imageprep.ts";
 import { api, followSession, followSummary, PasskeyNeeded, passkeyCeremony, SlowDown, Unpaired, type Picture, type PhoneRequest, type Summary } from "./api.ts";
-import { applicationServerKey, asks, deviceName, onceOptions, requestOf, pairCode, pastedPictures, pushBody, sessionFromHash, pushSupported, toolCommand } from "./phone.ts";
+import { applicationServerKey, asks, deviceName, onceOptions, requestOf, pairCode, pastedPictures, pushBody, sessionFromHash, sessionHash, pushSupported, toolCommand, untilAnswered } from "./phone.ts";
 import { cancelled, OldBrowser, passkeysSupported, type Challenge, type Need } from "./passkey.ts";
 import { Options } from "../Options.tsx";
 
@@ -35,13 +35,20 @@ export default function PhoneApp() {
   const [, setLang] = useState<Language>(language());
 
   useEffect(() => {
-    const open = () => {
-      const id = sessionFromHash(location.hash);
+    const open = (e: HashChangeEvent) => {
+      const id = sessionFromHash(new URL(e.newURL).hash);
       if (id) setScreen({ kind: "session", id });
     };
     window.addEventListener("hashchange", open);
     return () => window.removeEventListener("hashchange", open);
   }, []);
+  // The address names the session shown, and none once it is left: a second notification for
+  // it then changes the address again, which is all the app hears of a tap (issue 156). Not
+  // before the phone is paired: until then it may hold the pairing code.
+  const shown = screen.kind === "session" ? screen.id : "";
+  useEffect(() => {
+    if (paired) history.replaceState(null, "", location.pathname + sessionHash(shown));
+  }, [paired, shown]);
 
   // Paired once the summary answers; the stream keeps it fresh and takes itself up again.
   // While the computer is out of reach, as with Tailscale stopped, the app says so
@@ -123,7 +130,8 @@ export default function PhoneApp() {
     <PasskeyState.Provider value={passkey}>
       <div className="phone">
         {screen.kind === "session" ? (
-          <SessionScreen id={screen.id} title={title(screen.id)} banner={banner} onBack={() => setScreen({ kind: "sessions" })} />
+          // Its own for each session: nothing of one, as a message that waits for the passkey, goes to the next (issue 156).
+          <SessionScreen key={screen.id} id={screen.id} title={title(screen.id)} banner={banner} onBack={() => setScreen({ kind: "sessions" })} />
         ) : (
           <>
             <header className="phone-bar">
@@ -245,24 +253,23 @@ function PasskeyCheck({ need, onDone, onCancel, cancelLabel }: { need: Exclude<N
 function Pairing({ onPaired }: { onPaired: () => void }) {
   const [code, setCode] = useState(pairCode(location.hash));
   const [name, setName] = useState(deviceName(navigator.userAgent));
-  const [state, setState] = useState<"idle" | "waiting" | "passkey" | "refused">("idle");
+  const [state, setState] = useState<"idle" | "waiting" | "passkey" | "refused" | "expired">("idle");
   const [error, setError] = useState("");
   const pair = () => {
     setError("");
     api
       .pair(code, name)
-      .then(({ id }) => {
+      .then(({ id, seconds }) => {
         setState("waiting");
-        const ask = () =>
-          api.pairAnswer(id).then(({ answer }) => {
-            if (answer === "allowed") {
-              history.replaceState(null, "", location.pathname);
-              // Paired: now its passkey, before it can answer (OQ-052).
-              setState("passkey");
-            } else if (answer === "refused") setState("refused");
-            else setTimeout(ask, 1000);
-          });
-        ask().catch((err) => setError(String(err.message ?? err)));
+        // The server's own words, or that it cannot be reached, until a try gets through.
+        const tried = (failed: Error | null) => setError(!failed ? "" : failed instanceof TypeError || !failed.message ? t("phone.unreachable") : failed.message);
+        return untilAnswered(() => api.pairAnswer(id), seconds, tried);
+      })
+      .then((answer) => {
+        setError("");
+        if (answer === "allowed") history.replaceState(null, "", location.pathname);
+        // Paired: now its passkey, before it can answer (OQ-052).
+        setState(answer === "allowed" ? "passkey" : answer);
       })
       .catch((err) => setError(err instanceof SlowDown ? t("phone.pair.wait", { count: err.seconds }) : String(err.message ?? err)));
   };
@@ -296,7 +303,7 @@ function Pairing({ onPaired }: { onPaired: () => void }) {
           </button>
         </>
       )}
-      {state === "refused" && <p role="alert">{t("phone.pair.refused")}</p>}
+      {(state === "refused" || state === "expired") && <p role="alert">{t(state === "refused" ? "phone.pair.refused" : "phone.pair.expired")}</p>}
       {error && <p role="alert">{error}</p>}
     </main>
   );
@@ -470,7 +477,6 @@ function SessionScreen({ id, title, banner, onBack }: { id: string; title: strin
     };
   }, []);
   useEffect(() => {
-    setTr(emptyTranscript);
     // One update per frame, however many events arrive (NFR-PERF-001).
     // The stream opens at the session's end, so the first events say where it starts.
     const batcher = createBatcher<TranscriptEvent>((batch) =>

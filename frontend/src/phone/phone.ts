@@ -67,6 +67,28 @@ export function pairCode(hash: string): string {
   return m ? m[1] : "";
 }
 
+// What the computer says of a phone that sent its code: the user's answer, or that the code
+// ran out without one.
+export type PairAnswer = "waiting" | "allowed" | "refused" | "expired";
+
+// untilAnswered asks for that every second until it is no longer "waiting". A try that fails,
+// as while the phone changes networks, is made again as long as the code is good, for left
+// seconds from now. onTry hears how each try went: the failure, or null.
+export async function untilAnswered(ask: () => Promise<PairAnswer>, left: number, onTry: (failed: Error | null) => void): Promise<Exclude<PairAnswer, "waiting">> {
+  const over = Date.now() + left * 1000;
+  for (;;) {
+    try {
+      const answer = await ask();
+      onTry(null);
+      if (answer !== "waiting") return answer;
+    } catch (err) {
+      if (Date.now() >= over) return "expired";
+      onTry(err as Error);
+    }
+    await new Promise((next) => setTimeout(next, 1000));
+  }
+}
+
 // retryAfter reads the seconds the server asks the phone to wait after wrong pairing
 // codes (SEC-020), at least one.
 export function retryAfter(header: string | null): number {
@@ -186,6 +208,11 @@ export function pushSupported(env: { serviceWorker?: unknown; PushManager?: unkn
 export function sessionFromHash(hash: string): string {
   const m = /(?:^#|&)session=([A-Za-z0-9_-]{1,64})(?:&|$)/.exec(hash);
   return m ? m[1] : "";
+}
+
+// sessionHash is that end of the address for a session, "" for none.
+export function sessionHash(id: string): string {
+  return id && `#session=${id}`;
 }
 
 // toolCommand is the command a tool call ran, from its input, for the line a tapped tool

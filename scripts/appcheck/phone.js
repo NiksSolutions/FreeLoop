@@ -89,6 +89,48 @@ await step("the message box is one row and grows with what is typed", async () =
   type(again, "");
 });
 
+// Issue 156: a notification for another session took along what was on this one's screen, the
+// passkey its message waited for too, which then sent the other's draft; and once a session
+// was left, a second notification for it did nothing.
+await step("a notification opens its session each time, with that session's draft", async () => {
+  const field = () => document.querySelector(".phone-composer textarea");
+  const prompt = () => document.querySelector(".phone-composer .phone-passkey");
+  const title = () => document.querySelector(".phone-session-screen h1")?.textContent;
+  const opened = (name) => until(`${name} to open`, () => title() === name, 5000).catch(() => null);
+  // What a tap does to a page that is open: its address changes (sw.js).
+  const tap = (address) => (location.hash = address);
+  const first = { title: title(), address: location.hash };
+  check("the address names the session shown", first.address.startsWith("#session=ses_"), first.address);
+  document.querySelector(".phone-back").click();
+  (await until("another session", () => all(".phone-session").find((s) => !s.textContent.includes(first.title)), 5000)).click();
+  await until("it to open", () => title() && title() !== first.title && location.hash !== first.address, 5000);
+  const other = { title: title(), address: location.hash };
+  type(field(), "for the other one");
+  tap(first.address);
+  await opened(first.title);
+  check("a notification for another session opens it, without this one's draft", title() === first.title && field().value === "", `${title()} with "${field()?.value}"`);
+  type(field(), "for the first one");
+  withText(".phone-composer button", "Send").click();
+  await until("the passkey prompt", prompt, 10000);
+  tap(other.address);
+  await opened(other.title);
+  check("nor with the passkey this one's message waits for", title() === other.title && !prompt(), prompt()?.textContent);
+  check("each session's draft is still in its own", field().value === "for the other one", `it reads "${field().value}"`);
+  type(field(), "");
+  document.querySelector(".phone-back").click();
+  await until("the list", () => !title(), 5000);
+  check("a session that is left is not in the address", location.hash === "", location.hash);
+  tap(other.address);
+  await opened(other.title);
+  check("a second notification for it opens it again", title() === other.title, title());
+  tap(first.address);
+  await opened(first.title);
+  check("and the first one's draft waits there, not sent", field().value === "for the first one", `it reads "${field().value}"`);
+  type(field(), "");
+  await until("the conversation again", () => all(".phone-agent").length >= 3 && all(".phone-tool").length >= 3, 30000);
+  await sleep(300);
+});
+
 // Issue 059: on a real iPhone the newest message slipped under the message box when the
 // keyboard opened. The keyboard shrinks what the page can show; the window shrinking
 // does the same here.
@@ -224,7 +266,11 @@ await step("pictures go from the phone", async () => {
   await snap("phone-passkey-check");
   await until("the challenge", () => confirm && !confirm.disabled, 5000).catch(() => null);
   confirm?.click();
+  // Typed while it is on its way (issue 156).
+  type(field, "and one more thing");
   await until("sent", () => !document.querySelector(".phone-pictures"), 10000);
+  check("what was typed while the message was being sent stays", field.value === "and one more thing", `it reads "${field.value}"`);
+  type(field, "");
   const asked = window.__passkeys.got[0];
   check(
     "the passkey was asked of this phone alone, for the tailnet name, its user verified",

@@ -1,6 +1,6 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { applicationServerKey, asks, requestOf, sessionFromHash, deviceName, pushBody, onceOptions, pairCode, parseSSE, pickLanguage, pushSupported, reconnectDelay, retryAfter, toolCommand, pastedPictures, whileShown } from "./phone.ts";
+import { applicationServerKey, asks, requestOf, sessionFromHash, sessionHash, deviceName, pushBody, onceOptions, pairCode, parseSSE, pickLanguage, pushSupported, reconnectDelay, retryAfter, toolCommand, untilAnswered, pastedPictures, whileShown, type PairAnswer } from "./phone.ts";
 import { follow, type PhoneRequest } from "./api.ts";
 import { apply, emptyTranscript, viewOf, type Item, type TranscriptEvent } from "../transcript.ts";
 
@@ -12,6 +12,9 @@ test("a tapped notification's link opens that session, and nothing else does", (
   assert.equal(sessionFromHash("#session=../../x"), "");
   assert.equal(sessionFromHash("#session=<b>"), "");
   assert.equal(sessionFromHash("#session=" + "a".repeat(65)), "");
+  // The address of a session shown is that link, and of anything else none (issue 156).
+  assert.equal(sessionFromHash(sessionHash("ses_01-A")), "ses_01-A");
+  assert.equal(sessionHash(""), "");
 });
 
 test("the phone answers only once", () => {
@@ -95,6 +98,41 @@ test("a pairing link carries its code", () => {
 });
 
 // SEC-020: after wrong codes the server looks at none for a while and says how long.
+// pairing has a phone ask a computer for the answer, with the code good for left seconds, and
+// looks after as many seconds as given. The computer answers the tries in turn, the last one
+// for good; one that is null does not get through.
+async function pairing(t: TestContext, left: number, tries: (PairAnswer | null)[], seconds: number) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const got = { asked: 0, tries: "", end: "" };
+  void untilAnswered(
+    async () => {
+      const answer = tries[Math.min(got.asked++, tries.length - 1)];
+      if (!answer) throw new TypeError("Load failed");
+      return answer;
+    },
+    left,
+    (failed) => (got.tries += failed ? "x" : "."),
+  ).then((end) => (got.end = end));
+  for (let i = 0; i < seconds; i++) {
+    await new Promise(setImmediate);
+    t.mock.timers.tick(1000);
+  }
+  await new Promise(setImmediate);
+  t.mock.timers.reset();
+  return got;
+}
+
+test("a phone asks for the pairing's answer until there is one, also after a try that failed", async (t) => {
+  assert.deepEqual(await pairing(t, 300, ["waiting", null, null, "waiting", "allowed"], 20), { asked: 5, tries: ".xx..", end: "allowed" });
+  assert.deepEqual(await pairing(t, 300, [null, "refused"], 20), { asked: 2, tries: "x.", end: "refused" });
+  assert.deepEqual(await pairing(t, 300, ["waiting"], 3), { asked: 4, tries: "....", end: "" });
+});
+
+test("once the code ran out the phone stops asking and says so, whether or not the computer can be reached", async (t) => {
+  assert.deepEqual(await pairing(t, 300, ["waiting", "expired"], 20), { asked: 2, tries: "..", end: "expired" });
+  assert.deepEqual(await pairing(t, 5, ["waiting", null], 20), { asked: 6, tries: ".xxxx", end: "expired" });
+});
+
 test("the wait after wrong pairing codes is read in whole seconds", () => {
   assert.equal(retryAfter("4"), 4);
   assert.equal(retryAfter("60"), 60);

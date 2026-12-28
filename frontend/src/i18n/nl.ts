@@ -1660,6 +1660,7 @@ export const nl = translationOf<typeof en>()({
   "phone.pair.button": "Koppelen",
   "phone.pair.confirm": "Nu op de computer bevestigen.",
   "phone.pair.refused": "De computer weigerde. Bij een vergissing daar opnieuw beginnen.",
+  "phone.pair.expired": "De code is verlopen. Op de computer opnieuw beginnen.",
   "phone.pair.wait": {
     one: "Er zijn net verkeerde codes gestuurd. {count} seconde wachten en dan de code sturen die Freeloop nu toont.",
     other: "Er zijn net verkeerde codes gestuurd. {count} seconden wachten en dan de code sturen die Freeloop nu toont.",
