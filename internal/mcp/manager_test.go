@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -44,9 +46,12 @@ func testServer() *sdk.Server {
 	return s
 }
 
-// The test binary doubles as a stdio MCP server.
+// The test binary doubles as a stdio MCP server, whose TOKEN can be the arguments it got.
 func TestMain(m *testing.M) {
-	if os.Getenv("FREELOOP_MCP_TEST_SERVER") == "1" {
+	if as := os.Getenv("FREELOOP_MCP_TEST_SERVER"); as != "" {
+		if as == "arguments" {
+			os.Setenv("TOKEN", strings.Join(os.Args[1:], " "))
+		}
 		testServer().Run(context.Background(), &sdk.StdioTransport{})
 		return
 	}
@@ -103,6 +108,37 @@ func TestStdioServer(t *testing.T) {
 	}
 }
 
+// Issue 187: a server written as cmd /c npx -y <package>, as Claude Code's documentation has it
+// for Windows, starts there, and an argument like a Unix path arrives as it is.
+func TestAServerStartedThroughCmd(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only")
+	}
+	exe, _ := os.Executable()
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "npx.cmd"), []byte("@echo off\r\n\""+exe+"\" %*\r\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	env, err := environment.NewLocal(environment.LocalOptions{Root: t.TempDir(), Guard: allow{}, Shell: []string{"sh", "-c"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(env)
+	defer m.StopAll()
+	l := Launch{Config: config.MCPServer{ID: "test", Transport: "stdio", Command: "cmd", Args: []string{"/c", "npx", "-y", "@scope/pkg", "--path=/api", "/api/v1"},
+		Env: map[string]string{"FREELOOP_MCP_TEST_SERVER": "arguments"}}}
+	if err := m.Start(context.Background(), l); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.Status("test"); st.State != Running || len(st.Tools) != 1 || st.Tools[0].Name != "echo" {
+		t.Fatalf("status = %+v", st)
+	}
+	if res, err := m.Call(context.Background(), "test", "echo", []byte(`{"text":"got"}`)); err != nil || res.Text != "got -y @scope/pkg --path=/api /api/v1" {
+		t.Errorf("the server says %+v, %v", res, err)
+	}
+}
+
 func TestHTTPServerGetsHeaders(t *testing.T) {
 	var auth string
 	h := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
@@ -137,6 +173,10 @@ func TestWarning(t *testing.T) {
 		// npm's shims on Windows (NFR-XPLAT-003).
 		{config.MCPServer{Transport: "stdio", Command: `C:\Program Files\nodejs\npx.cmd`, Args: []string{"-y", "@x/server"}}, true},
 		{config.MCPServer{Transport: "stdio", Command: "uvx.EXE", Args: []string{"mcp-server-git"}}, true},
+		{config.MCPServer{Transport: "stdio", Command: "cmd", Args: []string{"/c", "npx", "-y", "@x/server"}}, true},
+		{config.MCPServer{Transport: "stdio", Command: `C:\Windows\System32\cmd.exe`, Args: []string{"/d", "//c", "npx -y @x/server"}}, true},
+		{config.MCPServer{Transport: "stdio", Command: "cmd", Args: []string{"/c", "my-server"}}, false},
+		{config.MCPServer{Transport: "stdio", Command: "cmd", Args: []string{"/c"}}, false},
 		{config.MCPServer{Transport: "http", URL: "https://x"}, false},
 	} {
 		if got := Warning(c.s) != ""; got != c.warn {

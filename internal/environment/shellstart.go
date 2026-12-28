@@ -3,6 +3,7 @@ package environment
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,9 +38,10 @@ const (
 )
 
 // shellStart is how shell, given up to its -c, is started on goos to run script and then,
-// when there is an argv, to become that program: the command line, and variables to set after
-// all others, so that none given to the command can stand in for them.
-func shellStart(goos string, shell []string, script string, argv []string) (line []string, vars map[string]string, err error) {
+// when there is an argv, to become that program, with the variables given it: the command
+// line, and variables to set after all others, so that none given to the command can stand in
+// for them.
+func shellStart(goos string, shell []string, script string, argv []string, given ...map[string]string) (line []string, vars map[string]string, err error) {
 	if goos != "windows" {
 		if len(argv) > 0 {
 			script += `exec "$0" "$@"`
@@ -55,7 +57,7 @@ func shellStart(goos string, shell []string, script string, argv []string) (line
 			set.WriteString(` "$` + name + `"`)
 			unset.WriteString(" " + name)
 		}
-		script += "set --" + set.String() + "; unset -v" + unset.String() + `; exec "$@"`
+		script += asGiven(argv, given, vars) + "set --" + set.String() + "; unset -v" + unset.String() + `; exec "$@"`
 	}
 	vars[scriptVar] = script
 	for _, name := range slices.Sorted(maps.Keys(vars)) {
@@ -64,4 +66,92 @@ func shellStart(goos string, shell []string, script string, argv []string) (line
 		}
 	}
 	return slices.Concat(shell, []string{runScript}), vars, nil
+}
+
+// What Git Bash makes of a path.
+//
+// When it starts a program that is not one of its own, Git Bash turns what looks like a Unix
+// path into one of Windows', in arguments and in variables: --path=/api arrives as
+// --path=C:/Program Files/Git/api, a token that starts with a slash as another token, and
+// cmd's /c as C:/, after which cmd waits for someone to type (issue 187; msys2_path_conv.cc in
+// its runtime, read on 2026-12-28). What is written for Git Bash counts on that, npx's own
+// script among it and all an agent runs there. An MCP server's arguments are for the server.
+//
+// Two variables name what Git Bash is to leave alone, by how it begins, and they stay with the
+// program and all it starts. So they name only what it would change, and that in full, which
+// is how nothing else begins. For cmd's /c that would not do: /c/Users begins so too. It gets
+// a second slash, as Git Bash's users write it, which Git Bash takes away.
+
+const (
+	keepArgsVar = "FREELOOP_KEEP_ARGS"
+	keepVarsVar = "FREELOOP_KEEP_VARS"
+	// maxKept is how much of a long argument names it.
+	maxKept = 200
+)
+
+var (
+	// unchanged is what Git Bash hands on as it is, though it has a slash: what starts like a
+	// name or a path from here, a URL, and a path that starts with a drive.
+	unchanged = regexp.MustCompile(`^(?:--?[\w-]+=)?(?:@?[A-Za-z0-9.\\][^=:'"]*|[A-Za-z][A-Za-z0-9+.-]*://[^\\]*|[A-Za-z]:[\\/][^:]*)$`)
+	// forGitBash is what it is still to read, since nothing else on Windows can: a folder as
+	// /c/Users/me or a list of them, /dev/null, and //x, which is how one writes /x for it.
+	forGitBash = regexp.MustCompile(`^(?:--?[\w-]+=)?(?:/[A-Za-z]/[^:;,]*(?::/[A-Za-z]/[^:;,]*)*|/dev/null|//[^/\\]*)$`)
+	// cmdSwitch is one of cmd's own, before the command it runs.
+	cmdSwitch = regexp.MustCompile(`^/[A-Za-z][A-Za-z0-9:]*$`)
+)
+
+// wouldChange reports an argument, or a variable's value, that Git Bash has to be told to
+// leave alone.
+func wouldChange(s string) bool {
+	return strings.ContainsAny(s, `/\`) && !unchanged.MatchString(s) && !forGitBash.MatchString(s)
+}
+
+// asGiven is the script's part that has Git Bash hand argv and the variables given with it on
+// as they are, with what it needs put in vars, where argv's arguments are already.
+func asGiven(argv []string, given []map[string]string, vars map[string]string) string {
+	var script, switches strings.Builder
+	rest := argv[1:]
+	if strings.TrimSuffix(strings.ToLower(winBase(argv[0])), ".exe") == "cmd" {
+		for len(rest) > 0 && cmdSwitch.MatchString(rest[0]) {
+			name := argVar + strconv.Itoa(len(argv)-len(rest))
+			fmt.Fprintf(&switches, `%[1]s="/$%[1]s"; `, name)
+			rest = rest[1:]
+		}
+	}
+	var args, names []string
+	for _, a := range rest {
+		if !wouldChange(a) {
+			continue
+		}
+		// A semicolon ends a name in the list, so one that starts with it has none.
+		a, _, _ = strings.Cut(a, ";")
+		if r := []rune(a); len(r) > maxKept {
+			a = string(r[:maxKept])
+		}
+		if a != "" && a != "*" {
+			args = append(args, a)
+		}
+	}
+	for _, m := range given {
+		for k, v := range m {
+			if wouldChange(v) {
+				names = append(names, k+"=")
+			}
+		}
+	}
+	slices.Sort(names)
+	keep := func(list, from string, what []string) {
+		if len(what) > 0 {
+			// Beside what the user has it leave alone.
+			vars[from] = strings.Join(what, ";")
+			fmt.Fprintf(&script, `export %[1]s="${%[1]s:+$%[1]s;}$%[2]s"; unset -v %[2]s; `, list, from)
+		}
+	}
+	keep("MSYS2_ARG_CONV_EXCL", keepArgsVar, args)
+	keep("MSYS2_ENV_CONV_EXCL", keepVarsVar, slices.Compact(names))
+	if switches.Len() > 0 {
+		// Where every argument is left alone, nothing would take the second slash away.
+		script.WriteString(`case ";${MSYS_NO_PATHCONV+*};${MSYS2_ARG_CONV_EXCL-};" in *";*;"*|*";/;"*) ;; *) ` + switches.String() + `;; esac; `)
+	}
+	return script.String()
 }

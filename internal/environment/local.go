@@ -155,7 +155,7 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	var shellVars map[string]string
 	if len(argv) == 0 || spec.LoginShell || needsShell(argv[0]) {
 		var err error
-		if argv, shellVars, err = shellStart(runtime.GOOS, l.shell, script, argv); err != nil {
+		if argv, shellVars, err = shellStart(runtime.GOOS, l.shell, script, argv, spec.Env, spec.RequestEnv); err != nil {
 			return ExecResult{}, err
 		}
 	}

@@ -22,3 +22,10 @@ On Windows the app starts agents and MCP servers through Git Bash. When Git Bash
 - Try it on Windows first. Git Bash users write `cmd //c`, which should be how it has worked for anyone so far.
 - `MSYS2_ARG_CONV_EXCL='*'` turns this off, but a variable set for the start stays with the program and all it starts, so an agent's own Git Bash would no longer convert anything. It could be set only where an argument would be changed, or for MCP servers alone, or a small program of the app's could start the server and take it away.
 - `internal/environment/shellstart.go` is the one place.
+
+## Built
+On 2026-12-28, from Git Bash's own source; not yet run on Windows. Done once CI's Windows job has run its tests.
+- Git Bash is told by name what to leave alone (`asGiven` in `shellstart.go`), and only what it would change, so an agent's own Git Bash works as before. A server's variables are held the same way: a token that starts with a slash arrived as another one.
+- `cmd`'s `/c` becomes `//c`, which arrives as `/c`. Named, it would have kept every `/c/Users/...` further down from being turned into a Windows path, npx's own among them.
+- What is written the way Git Bash has it is still read by it: `/c/Users/me/x.js`, `//c`, `/dev/null`. So an argument that starts with one letter between slashes is a drive, and one that starts with a semicolon cannot be named.
+- `cmd /c npx ...` carries the warning `npx` has (MCP-005).

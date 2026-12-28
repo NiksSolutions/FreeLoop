@@ -102,7 +102,7 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	var shellVars map[string]string
 	if spec.LoginShell || needsShell(argv[0]) {
 		var err error
-		if argv, shellVars, err = shellStart(runtime.GOOS, l.shell, script, argv); err != nil {
+		if argv, shellVars, err = shellStart(runtime.GOOS, l.shell, script, argv, spec.Env); err != nil {
 			return nil, err
 		}
 	}

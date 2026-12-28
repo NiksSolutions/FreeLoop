@@ -473,7 +473,16 @@ func Warning(s config.MCPServer) string {
 		}
 	}
 	args := strings.Join(s.Args, " ")
-	switch cmd {
+	switch strings.ToLower(cmd) {
+	case "cmd":
+		// cmd /c npx -y <package>, as other apps' settings have it for Windows: what it runs.
+		line := strings.Fields(args)
+		for len(line) > 0 && strings.HasPrefix(line[0], "/") {
+			line = line[1:]
+		}
+		if len(line) > 0 {
+			return Warning(config.MCPServer{Transport: s.Transport, Command: line[0], Args: line[1:]})
+		}
 	case "npx", "bunx", "pnpx":
 		return "npx downloads and runs the latest version of an npm package each time; pin a version (package@1.2.3) where you can."
 	case "uvx", "pipx":
