@@ -6,7 +6,6 @@ import (
 	"maps"
 	"path/filepath"
 	"regexp"
-	"regexp/syntax"
 	"slices"
 	"strings"
 
@@ -32,25 +31,15 @@ func noMoveFound(c environment.Confinement) ([]string, error) {
 		return nil, nil
 	}
 	var res []*regexp.Regexp
-	var starts []string
 	for _, re := range c.NoMoveFinds {
 		r, err := regexp.Compile(re)
 		if err != nil {
 			return nil, fmt.Errorf("a path pattern does not compile: %w", err)
 		}
 		res = append(res, r)
-		start := findStart(re)
-		for _, root := range c.Write {
-			switch {
-			case start == "" || within(root, start):
-				starts = append(starts, root)
-			case within(start, root):
-				starts = append(starts, start)
-			}
-		}
 	}
 	kept, n := map[string]bool{}, 0
-	for _, start := range outermost(starts) {
+	for _, start := range environment.WalkStarts(c.NoMoveFinds, c.Write) {
 		root := start
 		for _, w := range c.Write {
 			if within(start, w) {
@@ -79,46 +68,7 @@ func noMoveFound(c environment.Confinement) ([]string, error) {
 	return slices.Sorted(maps.Keys(kept)), nil
 }
 
-// findStart is the folder every match of re lies in: its plain text after the leading
-// ^ up to the last slash in it, or "" for a pattern whose start is not plain text.
-func findStart(re string) string {
-	t, err := syntax.Parse(re, syntax.Perl)
-	if err != nil {
-		return ""
-	}
-	t = t.Simplify()
-	if t.Op != syntax.OpConcat || len(t.Sub) == 0 || t.Sub[0].Op != syntax.OpBeginText {
-		return ""
-	}
-	var lit strings.Builder
-	for _, s := range t.Sub[1:] {
-		if s.Op != syntax.OpLiteral || s.Flags&syntax.FoldCase != 0 {
-			break
-		}
-		lit.WriteString(string(s.Rune))
-	}
-	text := lit.String()
-	if i := strings.LastIndex(text, "/"); i > 0 {
-		return text[:i]
-	}
-	return ""
-}
-
 // within reports whether p is dir or below it.
 func within(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
-}
-
-// outermost drops the folders inside another of folders, which is looked through with
-// it.
-func outermost(folders []string) []string {
-	folders = slices.Clone(folders)
-	slices.Sort(folders)
-	var out []string
-	for _, f := range slices.Compact(folders) {
-		if !slices.ContainsFunc(out, func(o string) bool { return within(f, o) }) {
-			out = append(out, f)
-		}
-	}
-	return out
 }

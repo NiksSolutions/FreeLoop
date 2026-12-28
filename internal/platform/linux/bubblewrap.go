@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"regexp/syntax"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +23,7 @@ var bwrapPaths = []string{"/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"
 // maxPatternWalk bounds how many entries the sandbox looks through for what its path
 // patterns match when a command starts: nested repositories, instruction files, what a
 // deny rule names. A project bigger than that fails closed: its commands do not run.
-// Only folders a pattern can match in are looked through (walkStarts).
+// Only folders a pattern can match in are looked through (environment.WalkStarts).
 var maxPatternWalk = 200_000
 
 // Bubblewrap confines commands with bubblewrap on Linux (ENV-009, OQ-037), as Seatbelt
@@ -68,12 +67,8 @@ func (b Bubblewrap) Confine(c environment.Confinement, argv []string) ([]string,
 	return append(append(out, n.bridge...), argv...), nil
 }
 
-// BubblewrapArgs are bwrap's options for c, with only the sandbox's own loopback
-// for localhost, in order: later mounts go on top.
-func BubblewrapArgs(c environment.Confinement) ([]string, error) {
-	return bubblewrapArgs(c, netPlan{})
-}
-
+// bubblewrapArgs are bwrap's options for c with the network of n, in order: later mounts
+// go on top.
 func bubblewrapArgs(c environment.Confinement, n netPlan) ([]string, error) {
 	if c.Home == "" || len(c.Write) == 0 {
 		return nil, errors.New("a sandbox needs a home folder and a project")
@@ -282,11 +277,13 @@ func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
 	for _, res := range [][]string{c.ProtectedPatterns, c.FolderPatterns, c.NoMovePatterns, c.NoAccessPatterns} {
 		patterns = append(patterns, res...)
 	}
-	starts := walkStarts(patterns, roots)
+	starts := environment.WalkStarts(patterns, roots)
 	if len(c.ProtectedNames) > 0 {
-		starts = outermost(append(starts, c.Write...))
+		starts = environment.Outermost(append(starts, c.Write...))
 	}
-	seen, n := map[string]bool{}, 0
+	// covered is the read-only folder the walk is in, whose mount holds for all below it:
+	// one for each file of a nested repository would pass the 9,000 options bwrap takes.
+	n, covered := 0, ""
 	for _, root := range starts {
 		if !exists(root) {
 			continue
@@ -298,10 +295,6 @@ func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
 			if n++; n > maxPatternWalk {
 				return fmt.Errorf("the sandbox would have to look through more than %d files in %s for the paths it protects (nested repositories, instruction files, what a deny rule names), so commands do not run in it here", maxPatternWalk, root)
 			}
-			if seen[p] {
-				return nil
-			}
-			seen[p] = true
 			if any(noAccess, p) {
 				w.noAccess = append(w.noAccess, p)
 				if d.IsDir() {
@@ -309,8 +302,12 @@ func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
 				}
 				return nil
 			}
-			if any(protected, p) || kept(p) || (any(folder, p) && !spared(p)) {
+			inside := covered != "" && strings.HasPrefix(p, covered)
+			if !inside && (any(protected, p) || kept(p) || (any(folder, p) && !spared(p))) {
 				w.protected = append(w.protected, p)
+				if d.IsDir() {
+					covered = p + "/"
+				}
 			}
 			if d.IsDir() && any(noMove, p) {
 				w.noMove = append(w.noMove, p)
@@ -322,66 +319,6 @@ func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
 		}
 	}
 	return w, nil
-}
-
-// walkStarts are the folders to look through for what patterns match under roots: for
-// each pattern, the folder its matches all lie in (literalStart) where that is inside
-// one of roots, or the root that folder holds; every root for a pattern that can match
-// anywhere. A pattern for the project never makes a toolchain's files be looked through.
-func walkStarts(patterns, roots []string) []string {
-	var starts []string
-	for _, re := range patterns {
-		dir := literalStart(re)
-		for _, root := range roots {
-			switch {
-			case dir == "" || within(root, dir):
-				starts = append(starts, root)
-			case within(dir, root):
-				starts = append(starts, dir)
-			}
-		}
-	}
-	return outermost(starts)
-}
-
-// outermost drops the folders inside another of folders, which is looked through
-// with it.
-func outermost(folders []string) []string {
-	folders = slices.Clone(folders)
-	slices.Sort(folders)
-	var out []string
-	for _, f := range slices.Compact(folders) {
-		if !slices.ContainsFunc(out, func(o string) bool { return within(f, o) }) {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// literalStart is the folder every match of re lies in: the plain text after its
-// leading ^ up to the last slash in it, or "" for a pattern that can match anywhere,
-// or whose start is not plain text.
-func literalStart(re string) string {
-	t, err := syntax.Parse(re, syntax.Perl)
-	if err != nil {
-		return ""
-	}
-	t = t.Simplify()
-	if t.Op != syntax.OpConcat || len(t.Sub) == 0 || t.Sub[0].Op != syntax.OpBeginText {
-		return ""
-	}
-	var lit strings.Builder
-	for _, s := range t.Sub[1:] {
-		if s.Op != syntax.OpLiteral || s.Flags&syntax.FoldCase != 0 {
-			break
-		}
-		lit.WriteString(string(s.Rune))
-	}
-	text := lit.String()
-	if i := strings.LastIndex(text, "/"); i > 0 {
-		return text[:i]
-	}
-	return ""
 }
 
 func depth(p string) int { return strings.Count(filepath.Clean(p), string(filepath.Separator)) }

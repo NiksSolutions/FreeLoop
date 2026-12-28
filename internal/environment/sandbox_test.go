@@ -59,3 +59,22 @@ func TestTheSandboxHintNeedsANamespaceError(t *testing.T) {
 		}
 	}
 }
+
+func TestLiteralStart(t *testing.T) {
+	for re, want := range map[string]string{
+		`^/home/u/proj/.+/\.git(/.*)?$`:   "/home/u/proj",
+		`^/home/u/proj/[Hh][Ee][Aa][Dd]$`: "/home/u/proj",
+		`^/home/u/proj/src/[^/]*\.key$`:   "/home/u/proj/src",
+		`^/home/u/my\ proj/a\.b(/.*)?$`:   "/home/u/my proj",
+		`^/home/u/proj/x$`:                "/home/u/proj",
+		`\.env$`:                          "",
+		`^.*\.env$`:                       "",
+		`^/[^/]+/x$`:                      "",
+		`(?i)^/home/u/proj/x$`:            "",
+		`^/home/u/proj/((a|b)/c|d)$`:      "/home/u/proj",
+	} {
+		if got := literalStart(re); got != want {
+			t.Errorf("%s: %q, want %q", re, got, want)
+		}
+	}
+}

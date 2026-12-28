@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp/syntax"
 	"runtime"
 	"slices"
 	"strings"
@@ -365,7 +366,7 @@ func SandboxCaches(dir string) (cache, tmp string, env map[string]string, err er
 		}
 	}
 	cache, tmp = Canonical(cache), Canonical(tmp)
-	env = map[string]string{
+	return cache, tmp, map[string]string{
 		"TMPDIR":                  tmp,
 		"XDG_CACHE_HOME":          cache,
 		"GOCACHE":                 filepath.Join(cache, "go-build"),
@@ -375,6 +376,70 @@ func SandboxCaches(dir string) (cache, tmp string, env map[string]string, err er
 		"HOMEBREW_CACHE":          filepath.Join(cache, "homebrew"),
 		"CLANG_MODULE_CACHE_PATH": filepath.Join(cache, "clang"),
 		"SWIFTPM_CACHE_DIR":       filepath.Join(cache, "swiftpm"),
+	}, nil
+}
+
+// WalkStarts are the folders to look through for what patterns match under roots: for
+// each pattern, the folder its matches all lie in (literalStart) where that is inside
+// one of roots, or the root that folder holds; every root for a pattern that can match
+// anywhere. A pattern for the project never makes a toolchain's files be looked through.
+func WalkStarts(patterns, roots []string) []string {
+	var starts []string
+	for _, re := range patterns {
+		dir := literalStart(re)
+		for _, root := range roots {
+			switch {
+			case dir == "" || below(root, dir):
+				starts = append(starts, root)
+			case below(dir, root):
+				starts = append(starts, dir)
+			}
+		}
 	}
-	return cache, tmp, maps.Clone(env), nil
+	return Outermost(starts)
+}
+
+// Outermost drops the folders inside another of folders, which is looked through
+// with it.
+func Outermost(folders []string) []string {
+	folders = slices.Clone(folders)
+	slices.Sort(folders)
+	var out []string
+	for _, f := range slices.Compact(folders) {
+		if !slices.ContainsFunc(out, func(o string) bool { return below(f, o) }) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// below reports whether p is dir or inside it, both as they are written.
+func below(p, dir string) bool {
+	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
+}
+
+// literalStart is the folder every match of re lies in: the plain text after its
+// leading ^ up to the last slash in it, or "" for a pattern that can match anywhere,
+// or whose start is not plain text.
+func literalStart(re string) string {
+	t, err := syntax.Parse(re, syntax.Perl)
+	if err != nil {
+		return ""
+	}
+	t = t.Simplify()
+	if t.Op != syntax.OpConcat || len(t.Sub) == 0 || t.Sub[0].Op != syntax.OpBeginText {
+		return ""
+	}
+	var lit strings.Builder
+	for _, s := range t.Sub[1:] {
+		if s.Op != syntax.OpLiteral || s.Flags&syntax.FoldCase != 0 {
+			break
+		}
+		lit.WriteString(string(s.Rune))
+	}
+	text := lit.String()
+	if i := strings.LastIndex(text, "/"); i > 0 {
+		return text[:i]
+	}
+	return ""
 }

@@ -40,9 +40,6 @@ func TestNoMoveFound(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("kept %v, want %v", got, want)
 	}
-	if findStart(c.NoMoveFinds[0]) != filepath.Join(root, "src") || findStart(c.NoMoveFinds[1]) != root {
-		t.Errorf("starts %q, %q", findStart(c.NoMoveFinds[0]), findStart(c.NoMoveFinds[1]))
-	}
 	if got, err := noMoveFound(environment.Confinement{Write: []string{root}}); got != nil || err != nil {
 		t.Errorf("no rule with a ** walked: %v, %v", got, err)
 	}

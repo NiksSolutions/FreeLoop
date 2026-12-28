@@ -473,7 +473,7 @@ func TestFolderPatternsSpareRepositories(t *testing.T) {
 		got = append(got, filepath.ToSlash(rel))
 	}
 	slices.Sort(got)
-	if want := []string{"other/.git", "other/.git/config"}; !slices.Equal(got, want) {
+	if want := []string{"other/.git"}; !slices.Equal(got, want) {
 		t.Errorf("protected = %q, want %q", got, want)
 	}
 }
@@ -499,7 +499,7 @@ func TestTheWalkLooksOnlyWherePatternsCanMatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the toolchain's files were counted: %v", err)
 	}
-	if !slices.Contains(w.protected, filepath.Join(project, "sub", ".git", "config")) {
+	if !slices.Contains(w.protected, filepath.Join(project, "sub", ".git")) {
 		t.Errorf("protected = %q", w.protected)
 	}
 	// One anchored in the toolchain looks from its folder there.
@@ -512,25 +512,6 @@ func TestTheWalkLooksOnlyWherePatternsCanMatch(t *testing.T) {
 	_, err = matching(environment.Confinement{Write: []string{project}, Read: []string{tools}, NoAccessPatterns: []string{`\.env$`}}, roots)
 	if err == nil || !strings.Contains(err.Error(), "more than 100 files") {
 		t.Errorf("a pattern that can match anywhere: %v", err)
-	}
-}
-
-func TestLiteralStart(t *testing.T) {
-	for re, want := range map[string]string{
-		`^/home/u/proj/.+/\.git(/.*)?$`:   "/home/u/proj",
-		`^/home/u/proj/[Hh][Ee][Aa][Dd]$`: "/home/u/proj",
-		`^/home/u/proj/src/[^/]*\.key$`:   "/home/u/proj/src",
-		`^/home/u/my\ proj/a\.b(/.*)?$`:   "/home/u/my proj",
-		`^/home/u/proj/x$`:                "/home/u/proj",
-		`\.env$`:                          "",
-		`^.*\.env$`:                       "",
-		`^/[^/]+/x$`:                      "",
-		`(?i)^/home/u/proj/x$`:            "",
-		`^/home/u/proj/((a|b)/c|d)$`:      "/home/u/proj",
-	} {
-		if got := literalStart(re); got != want {
-			t.Errorf("%s: %q, want %q", re, got, want)
-		}
 	}
 }
 
@@ -884,7 +865,7 @@ func TestTheSandboxsNetworkPlan(t *testing.T) {
 }
 
 func TestASandboxNeedsAProject(t *testing.T) {
-	if _, err := BubblewrapArgs(environment.Confinement{Home: "/home/x"}); err == nil {
+	if _, err := bubblewrapArgs(environment.Confinement{Home: "/home/x"}, netPlan{}); err == nil {
 		t.Error("a sandbox without a project was made")
 	}
 }
