@@ -1,9 +1,13 @@
-// What is typed in a session's composer stays until it is sent or deleted (SES-023). A
-// view that goes away, for Settings say, takes its state with it, so the text and what is
-// attached are kept here. The text also goes to the page's storage, for a restart, redacted
-// by the engine as transcripts are: a key pasted into a draft must not reach the disk.
-// Attachments stay in memory only: pictures are large, and files may be anything.
+import { forgetKept, keep, keptOf, type Change } from "./kept.ts";
 
+// What is typed in a session's composer stays until it is sent or deleted (SES-023), kept
+// for the session as what is attached to it is (kept.ts). The text also goes to the page's
+// storage, for a restart, redacted by the engine as transcripts are: a key pasted into a
+// draft must not reach the disk. Attachments stay in memory only: pictures are large, and
+// files may be anything.
+
+// The name the text is kept under for its session.
+const TEXT = "text";
 const PREFIX = "freeloop.draft.";
 // Longer than this stays in memory only, so one huge paste cannot fill the storage.
 const MAX_STORED = 64 * 1024;
@@ -25,9 +29,6 @@ export function useDraftStorage(s: DraftStorage | null) {
   storage = s;
 }
 
-const texts = new Map<string, string>();
-const extras = new Map<string, unknown>();
-
 // attempt does something with the page's storage, if there is one that takes it.
 export const attempt = (act: (s: DraftStorage) => void) => {
   try {
@@ -40,8 +41,8 @@ export const attempt = (act: (s: DraftStorage) => void) => {
 
 // draftOf returns what was being typed in a session.
 export function draftOf(sid: string): string {
-  const kept = texts.get(sid);
-  if (kept !== undefined) return kept;
+  const typed = keptOf<string | null>(sid, TEXT, null);
+  if (typed !== null) return typed;
   try {
     return store()?.getItem(PREFIX + sid) ?? "";
   } catch {
@@ -49,14 +50,10 @@ export function draftOf(sid: string): string {
   }
 }
 
-// rememberDraft keeps the text in memory. An empty one is deleted, from storage as well.
-export function rememberDraft(sid: string, text: string) {
-  if (text) {
-    texts.set(sid, text);
-    return;
-  }
-  texts.set(sid, "");
-  attempt((s) => s.removeItem(PREFIX + sid));
+// rememberDraft changes the text in memory. An empty one is deleted, from storage as well.
+export function rememberDraft(sid: string, next: Change<string>) {
+  keep(sid, TEXT, draftOf(sid), next);
+  if (!draftOf(sid)) attempt((s) => s.removeItem(PREFIX + sid));
 }
 
 // startDraft puts text in a new session's composer: a fork's message, or a continued
@@ -78,21 +75,13 @@ export async function storeDraft(sid: string, text: string, redact: (s: string) 
   } catch {
     return; // Not redacted means not written.
   }
-  if (texts.get(sid) === text) attempt((s) => s.setItem(PREFIX + sid, safe));
+  if (draftOf(sid) === text) attempt((s) => s.setItem(PREFIX + sid, safe));
 }
 
-export function extrasOf<T>(sid: string): T | undefined {
-  return extras.get(sid) as T | undefined;
-}
-
-export function rememberExtras(sid: string, value: unknown) {
-  extras.set(sid, value);
-}
-
-// forgetDraft is for a session deleted.
+// forgetDraft is for a session deleted: whatever was kept for it goes.
 export function forgetDraft(sid: string) {
-  rememberDraft(sid, "");
-  extras.delete(sid);
+  attempt((s) => s.removeItem(PREFIX + sid));
+  forgetKept(sid);
 }
 
 // unsentText is what stays in the box once the engine took a message: what was typed
@@ -131,17 +120,10 @@ export function unsentOf<T>(now: readonly T[], sent: readonly T[]): T[] {
 // attached meanwhile stays, in memory and in storage. The extras are the lists of what
 // the message carried, by the name they are kept under; lists not named stay as they are.
 export function forgetSent(sid: string, sent: { text: string; extras?: Record<string, readonly unknown[]> }, redact: (s: string) => Promise<string>) {
-  const text = unsentText(draftOf(sid), sent.text);
-  rememberDraft(sid, text);
+  rememberDraft(sid, (now) => unsentText(now, sent.text));
+  const text = draftOf(sid);
   if (text) void storeDraft(sid, text, redact);
-  const kept = extras.get(sid);
-  if (!sent.extras || !kept || typeof kept !== "object") return;
-  const next: Record<string, unknown> = { ...kept };
-  for (const [name, list] of Object.entries(sent.extras)) {
-    const now = next[name];
-    if (Array.isArray(now)) next[name] = unsentOf(now, list);
-  }
-  extras.set(sid, next);
+  for (const [name, list] of Object.entries(sent.extras ?? {})) keep<readonly unknown[]>(sid, name, [], (now) => unsentOf(now, list));
 }
 
 // pruneDrafts removes what is stored for sessions that no longer exist.

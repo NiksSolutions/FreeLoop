@@ -274,6 +274,8 @@ trailer<</Root 1 0 R>>
 PDF
 printf '<html><script>window.top.pwned=1</script>' > "$DATA/projects/alpha/fake.pdf"
 
+# A folder that is no project yet: the new-session form trusts it (issue 157).
+mkdir -p "$DATA/projects/fresh"
 # A session on another source than the demo provider. It never starts its agent here.
 "$APP" new "$DATA/projects/beta" -title "Check agent" -profile claude-code >/dev/null
 
@@ -299,6 +301,10 @@ status=0
 [ -z "${APPCHECK_SLOW:-}" ] || export APPCHECK_DEADLINE="${APPCHECK_DEADLINE:-1200}"
 stage="running the desktop pass"
 ${APPCHECK_SLOW:+taskpolicy -c background} "$DATA/drive" "http://localhost:$PORT/" "$DATA/fresh.js" > "$OUT/results.txt" || status=$?
+
+# A session in a window of its own (GUI-015): the same page, with the session in its address.
+cat "$HERE/appcheck/lib.js" "$HERE/appcheck/window.js" > "$DATA/window.js"
+APPCHECK_DEADLINE=60 ${APPCHECK_SLOW:+taskpolicy -c background} "$DATA/drive" "http://localhost:$PORT/?session=$long" "$DATA/window.js" >> "$OUT/results.txt" || status=1
 
 # What the page says it saved has to be in the file.
 if ! grep -q 'allowBypass: true' "$FREELOOP_HOME/config.yaml"; then

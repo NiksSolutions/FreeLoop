@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { EngineService, type Profile, type ReviewInfo, type Session } from "./api.ts";
 import { openSessionEvent } from "./ToolView.tsx";
+import { useKept } from "./useKept.ts";
 import { t } from "./i18n.ts";
 import { Options } from "./Options.tsx";
 
@@ -13,7 +14,7 @@ const WORKING = new Set(["running", "waiting_permission", "waiting_input", "queu
 export default function AgentReview({ session, gitKey, onMessage, onError }: { session: Session; gitKey: string; onMessage: (text: string) => void; onError: (err: unknown) => void }) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profileId, setProfileId] = useState("");
-  const [focus, setFocus] = useState("");
+  const [focus, setFocus] = useKept(session.id, "agent-review-focus", "");
   const [reviews, setReviews] = useState<ReviewInfo[]>([]);
   const [busy, setBusy] = useState(false);
   const load = () =>

@@ -63,9 +63,10 @@ const withText = (sel, text, root = document) => all(sel, root).find((e) => e.te
 // Icon-only controls are found by their accessible name, as VoiceOver finds them (GUI-041).
 const named = (sel, name, root = document) => all(sel, root).find((e) => e.getAttribute("aria-label") === name);
 const openSession = (title) => withText(".session-row", title).click();
+// type puts text in a text box or a field, or chooses it in a menu, as a user does.
 const type = (box, text) => {
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, text);
-  box.dispatchEvent(new Event("input", { bubbles: true }));
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), "value").set.call(box, text);
+  box.dispatchEvent(new Event(box instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
 };
 const activePane = () => document.querySelector(".pane-active") ?? document;
 const toTheEnd = (el) => el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -77,19 +78,23 @@ const step = async (name, fn) => {
     check(name, false, e.message);
   }
 };
+// A turn's end, not the notices and mode or model changes shown the same way.
+const endedTurns = (pane) => all(".turn-stop", pane).length;
 // One turn of the demo, approving whatever it asks. Returns what the sidebar said while
 // a request waited.
 const turn = async (title, afterSend = () => {}, text = "go") => {
   const pane = activePane();
-  // A turn's end, not the notices and mode or model changes shown the same way.
-  const ended = () => all(".turn-stop", pane).length;
-  const before = ended();
+  const before = endedTurns(pane);
   const box = await until("the message box", () => pane.querySelector(".composer textarea"));
   box.focus();
   type(box, text);
   await sleep(50);
   (await until("Send to be enabled", () => { const b = named(".composer-actions button.primary", "Send", pane); return b && !b.disabled && b; })).click();
   afterSend();
+  return turnEnds(title, pane, before);
+};
+// turnEnds is the rest of a turn that was sent, in a pane that had shown before so many.
+const turnEnds = async (title, pane, before) => {
   let waitingLine = "";
   let cardAt = 0;
   await until("the turn to end", () => {
@@ -106,7 +111,7 @@ const turn = async (title, afterSend = () => {}, text = "go") => {
       allow.click();
       cardAt = 0;
     }
-    return ended() > before;
+    return endedTurns(pane) > before;
   }, 30000);
   return waitingLine;
 };

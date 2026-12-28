@@ -8,24 +8,29 @@ import { EngineService, FILES_DROPPED_EVENT_NAME, type ResourceRef } from "./api
 import { prepareImage, type PreparedImage } from "./imageprep.ts";
 import { windowSession } from "./windows.ts";
 import { addCopied, addText, droppedHere, fileSize, isPicture, type CopiedFile, type Dropped, type TextFile } from "./attach.ts";
-import { extrasOf, rememberExtras } from "./drafts.ts";
+import { keptOf } from "./kept.ts";
+import { useKept } from "./useKept.ts";
 import { MAX_IMAGES, room } from "./images.ts";
 import { CloseIcon } from "./icons.tsx";
 import { t } from "./i18n.ts";
 
 export type KeptPicture = PreparedImage & { id: number };
+// The lists a message takes along, by the names they are kept under for their session.
 export type ComposerExtras = { attached: ResourceRef[]; pictures: KeptPicture[]; textFiles: TextFile[]; copied: CopiedFile[] };
 
 let pictureCount = 0;
+const NONE: never[] = [];
 
 export function useAttachments(sessionId: string, onError: (err: unknown) => void) {
-  const keptExtras = extrasOf<ComposerExtras>(sessionId);
-  const [attached, setAttached] = useState<ResourceRef[]>(keptExtras?.attached ?? []);
+  // Kept for the session, so a file still being read when it is left is there afterwards.
+  const [attached, setAttached] = useKept<ResourceRef[]>(sessionId, "attached", NONE);
   // Pictures for the next message (SES-015), already scaled down.
-  const [pictures, setPictures] = useState<KeptPicture[]>(keptExtras?.pictures ?? []);
+  const [pictures, setPictures] = useKept<KeptPicture[]>(sessionId, "pictures", NONE);
+  // What is attached now, for what ends long after the view was drawn.
+  const now = <K extends keyof ComposerExtras>(name: K): ComposerExtras[K] => keptOf<ComposerExtras[K]>(sessionId, name, NONE);
   const [dragging, setDragging] = useState(false);
   const addPictures = (files: File[]) => {
-    const take = files.filter((f) => f.type.startsWith("image/")).slice(0, room(pictures.length, files.length));
+    const take = files.filter((f) => f.type.startsWith("image/")).slice(0, room(now("pictures").length, files.length));
     if (files.some((f) => f.type.startsWith("image/")) && take.length === 0) onError(new Error(t("attach.tooManyPictures", { max: MAX_IMAGES })));
     for (const f of take) {
       prepareImage(f)
@@ -40,9 +45,8 @@ export function useAttachments(sessionId: string, onError: (err: unknown) => voi
     });
   // Text files for the next message (SES-019), and files the engine copied into the
   // project, which go as their paths.
-  const [textFiles, setTextFiles] = useState<TextFile[]>(keptExtras?.textFiles ?? []);
-  const [copied, setCopied] = useState<CopiedFile[]>(keptExtras?.copied ?? []);
-  useEffect(() => rememberExtras(sessionId, { attached, pictures, textFiles, copied } satisfies ComposerExtras), [sessionId, attached, pictures, textFiles, copied]);
+  const [textFiles, setTextFiles] = useKept<TextFile[]>(sessionId, "textFiles", NONE);
+  const [copied, setCopied] = useKept<CopiedFile[]>(sessionId, "copied", NONE);
   const addFiles = (files: File[]) => {
     addPictures(files.filter((f) => isPicture(f.type)));
     for (const f of files.filter((f) => !isPicture(f.type))) {
@@ -50,7 +54,7 @@ export function useAttachments(sessionId: string, onError: (err: unknown) => voi
         .then((b) => {
           const bytes = new Uint8Array(b);
           setTextFiles((list) => {
-            const r = addText(list, f.name, bytes, copied.length);
+            const r = addText(list, f.name, bytes, now("copied").length);
             if (r.error) onError(new Error(r.error));
             return r.list;
           });
@@ -60,7 +64,7 @@ export function useAttachments(sessionId: string, onError: (err: unknown) => voi
   };
   // Files by their paths, dropped on the pane or chosen with Attach: the engine says
   // what each is, and copies one too large or not text into the project.
-  const [copying, setCopying] = useState(0);
+  const [copying, setCopying] = useKept(sessionId, "copying", 0);
   const attachPaths = (paths: string[]) => {
     if (paths.length === 0) return;
     setCopying((n) => n + paths.length);
@@ -74,13 +78,13 @@ export function useAttachments(sessionId: string, onError: (err: unknown) => voi
           } else if (a.kind === "text") {
             const bytes = new TextEncoder().encode(a.text);
             setTextFiles((list) => {
-              const r = addText(list, a.name, bytes, copied.length);
+              const r = addText(list, a.name, bytes, now("copied").length);
               if (r.error) onError(new Error(r.error));
               return r.list;
             });
           } else if (a.kind === "copied") {
             setCopied((list) => {
-              const r = addCopied(list, textFiles, { name: a.name, path: a.path, bytes: a.bytes });
+              const r = addCopied(list, now("textFiles"), { name: a.name, path: a.path, bytes: a.bytes });
               if (r.error) onError(new Error(r.error));
               return r.list;
             });
@@ -98,7 +102,7 @@ export function useAttachments(sessionId: string, onError: (err: unknown) => voi
     EngineService.ChooseAttachments()
       .then((paths) => attachPaths(paths ?? []))
       .catch(onError);
-  return { attached, setAttached, pictures, setPictures, dragging, setDragging, textFiles, setTextFiles, copied, setCopied, addFiles, copying, chooseFiles, dropPicture };
+  return { attached, setAttached, pictures, dragging, setDragging, textFiles, setTextFiles, copied, setCopied, addFiles, copying, chooseFiles, dropPicture };
 }
 
 type Attachments = ReturnType<typeof useAttachments>;

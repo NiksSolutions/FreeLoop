@@ -6,6 +6,8 @@ import { createBatcher } from "../eventBatch.ts";
 import { apply, viewOf, emptyTranscript, hookFailedText, phoneName, transcriptFrom, type Item, type Transcript, type TranscriptEvent } from "../transcript.ts";
 import { checkFollows, checkRound, checkTitle, fromApp, sentByApp } from "../turnCheck.ts";
 import { MAX_IMAGES, room } from "../images.ts";
+import { unsentOf, unsentText } from "../drafts.ts";
+import { useKept } from "../useKept.ts";
 import { prepareImage } from "../imageprep.ts";
 import { api, followSession, followSummary, PasskeyNeeded, passkeyCeremony, SlowDown, Unpaired, type Picture, type PhoneRequest, type Summary } from "./api.ts";
 import { applicationServerKey, asks, deviceName, onceOptions, requestOf, pairCode, pastedPictures, pushBody, sessionFromHash, pushSupported, toolCommand } from "./phone.ts";
@@ -423,9 +425,15 @@ function toEnd() {
 // How many events a session opens with on the phone: its end, as on the computer (issue 046).
 const PHONE_TAIL = 2000;
 
+type AttachedPicture = Picture & { id: number };
+const NO_PICTURES: AttachedPicture[] = [];
+let nextPicture = 0;
+
 function SessionScreen({ id, title, banner, onBack }: { id: string; title: string; banner: ReactNode; onBack: () => void }) {
   const [tr, setTr] = useState<Transcript>(emptyTranscript);
-  const [text, setText] = useState("");
+  // Kept for the session while the app is open, as on the computer (SES-023): going back
+  // to the list loses nothing, and a message on its way still says so.
+  const [text, setText] = useKept(id, "text", "");
   const [error, setError] = useState("");
   // The conversation keeps its newest message in view while the reader is at its end: as
   // events arrive, as the keyboard opens or closes (what the page can show shrinks or
@@ -487,15 +495,14 @@ function SessionScreen({ id, title, banner, onBack }: { id: string; title: strin
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [text]);
   // Pictures for the next message (issue 058), scaled down as on the computer.
-  const [pictures, setPictures] = useState<(Picture & { id: number })[]>([]);
+  const [pictures, setPictures] = useKept(id, "pictures", NO_PICTURES);
   // Typing, the keyboard covers the home bar, so the message box drops the room it
   // keeps for it (issue 060).
   const [typing, setTyping] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useKept(id, "sending", false);
   // A message the server holds back until the phone shows its passkey (OQ-052).
   const [held, setHeld] = useState<Exclude<Need, ""> | null>(null);
   const chooser = useRef<HTMLInputElement>(null);
-  const nextPicture = useRef(0);
   const attach = (files: Blob[]) => {
     const take = files.slice(0, room(pictures.length, files.length));
     setError(take.length < files.length ? t("attach.tooManyPictures", { max: MAX_IMAGES }) : "");
@@ -504,7 +511,7 @@ function SessionScreen({ id, title, banner, onBack }: { id: string; title: strin
         .then(({ mediaType, data, url }) => {
           // Shown from its data, which the page's policy allows, not from the object URL.
           URL.revokeObjectURL(url);
-          setPictures((cur) => (cur.length < MAX_IMAGES ? [...cur, { mediaType, data, id: nextPicture.current++ }] : cur));
+          setPictures((cur) => (cur.length < MAX_IMAGES ? [...cur, { mediaType, data, id: nextPicture++ }] : cur));
         })
         .catch((err) => setError(String(err.message ?? err)));
   };
@@ -523,8 +530,9 @@ function SessionScreen({ id, title, banner, onBack }: { id: string; title: strin
         pictures.map(({ mediaType, data }) => ({ mediaType, data })),
       )
       .then(() => {
-        setText("");
-        setPictures([]);
+        // What was typed or attached meanwhile stays.
+        setText((now) => unsentText(now, text));
+        setPictures((now) => unsentOf(now, pictures));
       })
       .catch((err) => (err instanceof PasskeyNeeded ? setHeld(err.need) : setError(String(err.message ?? err))))
       .finally(() => setSending(false));

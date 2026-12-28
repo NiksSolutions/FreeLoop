@@ -3,6 +3,7 @@ import { EngineService } from "./api.ts";
 import { Markdown } from "./Markdown.tsx";
 import { approveLabel, planBlocks, planChoices, planFeedback, planVersions, quoteOf, type PlanNote, type PlanVersion } from "./planView.ts";
 import { lineDiff, type Item } from "./transcript.ts";
+import { useKept } from "./useKept.ts";
 import { t, type PlainKey } from "./i18n.ts";
 
 // Reviewing a plan (GUI-043): read it formatted, comment on its parts, approve it with
@@ -21,13 +22,20 @@ const STATE_LABEL: Record<PlanVersion["state"], PlainKey> = {
   shown: "plan.state.shown",
 };
 
+// The comments on a plan's parts, kept for the plan until it is answered: another tab of
+// the panel, or another session, takes the view away and not what was written.
+const NONE: PlanNote[] = [];
+const useComments = (sid: string, toolCallId: string) => useKept<PlanNote[]>(sid, `plan/${toolCallId}/comments`, NONE);
+
 // PlanDecision approves or sends back a waiting plan. feedback is what goes back with
-// "keep planning": the comments, if any, and the note typed here.
-export function PlanDecision({ item, comments = [], onError }: { item: ToolItem; comments?: PlanNote[]; onError: (err: unknown) => void }) {
+// "keep planning": the comments, if any, and the note typed here. The plan's card and the
+// Plan tab both have one and say the same, so an answer from either sends all of it.
+export function PlanDecision({ sid, item, onError }: { sid: string; item: ToolItem; onError: (err: unknown) => void }) {
   const options = item.permission?.options ?? [];
   const { approve, back } = planChoices(options);
   const [chosen, setChosen] = useState(approve[0]?.optionId ?? "");
-  const [note, setNote] = useState("");
+  const [comments] = useComments(sid, item.toolCallId);
+  const [note, setNote] = useKept(sid, `plan/${item.toolCallId}/note`, "");
   const [busy, setBusy] = useState(false);
   const decide = (optionId: string, reason: string) => {
     setBusy(true);
@@ -83,19 +91,16 @@ export function PlanCard({ text }: { text: string }) {
 
 // PlanPanel is the panel's Plan tab: the session's plans, the latest first shown, what
 // changed since the one before, and comments on a waiting plan's parts.
-export function PlanPanel({ items, onError }: { items: readonly Item[]; onError: (err: unknown) => void }) {
+export function PlanPanel({ sid, items, onError }: { sid: string; items: readonly Item[]; onError: (err: unknown) => void }) {
   const versions = useMemo(() => planVersions(items), [items]);
   const [at, setAt] = useState<number | null>(null);
   const shown = at === null || at >= versions.length ? versions.length - 1 : at;
   const version = versions[shown];
   const [changes, setChanges] = useState(false);
-  const [comments, setComments] = useState<PlanNote[]>([]);
+  // A new plan or another version has comments of its own.
+  const [comments, setComments] = useComments(sid, version?.toolCallId ?? "");
   const [open, setOpen] = useState<number | null>(null);
-  // A new plan or another version starts without comments.
-  useEffect(() => {
-    setComments([]);
-    setOpen(null);
-  }, [version?.toolCallId]);
+  useEffect(() => setOpen(null), [version?.toolCallId]);
   // A new plan arriving shows itself.
   useEffect(() => setAt(null), [versions.length]);
 
@@ -164,7 +169,7 @@ export function PlanPanel({ items, onError }: { items: readonly Item[]; onError:
           ))}
         </div>
       )}
-      {waiting && <PlanDecision key={version.toolCallId} item={version.item} comments={comments} onError={onError} />}
+      {waiting && <PlanDecision key={version.toolCallId} sid={sid} item={version.item} onError={onError} />}
       {version.state === "sent back" && version.item.permission?.decided?.reason && <p className="muted">{t("plan.sentBackWith", { reason: version.item.permission.decided.reason })}</p>}
     </div>
   );

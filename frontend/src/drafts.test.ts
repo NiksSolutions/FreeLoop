@@ -1,6 +1,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { boxChange, commandWord, draftOf, extrasOf, forgetDraft, forgetSent, pruneDrafts, rememberDraft, rememberExtras, storeDraft, unsentOf, unsentText, useDraftStorage } from "./drafts.ts";
+import { boxChange, commandWord, draftOf, forgetDraft, forgetSent, pruneDrafts, rememberDraft, storeDraft, unsentOf, unsentText, useDraftStorage } from "./drafts.ts";
+import { keep, keptOf, subscribeKept } from "./kept.ts";
 
 function fakeStorage() {
   const m = new Map<string, string>();
@@ -16,6 +17,8 @@ function fakeStorage() {
   };
 }
 const same = async (s: string) => s;
+type Named = { name: string };
+const NONE: Named[] = [];
 let disk = fakeStorage();
 // Each test has sessions of its own, since what is in memory outlives a view on purpose.
 let n = 0;
@@ -65,10 +68,10 @@ test("a draft changed while redacting is not overwritten by the older text", asy
 test("sending or deleting the text removes it everywhere", async () => {
   rememberDraft(sid, "gone soon");
   await storeDraft(sid, "gone soon", same);
-  rememberExtras(sid, ["picture"]);
+  keep(sid, "pictures", NONE, [{ name: "picture" }]);
   forgetDraft(sid);
   assert.equal(draftOf(sid), "");
-  assert.equal(extrasOf(sid), undefined);
+  assert.deepEqual(keptOf(sid, "pictures", NONE), []);
   assert.equal(disk.m.size, 0);
   // Emptied by hand, the stored copy goes too, and no older one comes back.
   rememberDraft(sid, "again");
@@ -136,20 +139,45 @@ test("what was typed and attached while a message was being taken stays, stored 
   const a = { name: "a" };
   const b = { name: "b" };
   rememberDraft(sid, "first part");
-  rememberExtras(sid, { attached: [a], pictures: [] });
+  keep(sid, "attached", NONE, [a]);
   // The view sends, then the user goes on typing and attaching while the engine waits.
-  rememberDraft(sid, "first part\nsecond part");
-  rememberExtras(sid, { attached: [a, b], pictures: [] });
+  rememberDraft(sid, (now) => now + "\nsecond part");
+  keep(sid, "attached", NONE, (list) => [...list, b]);
   forgetSent(sid, { text: "first part", extras: { attached: [a], pictures: [] } }, same);
   assert.equal(draftOf(sid), "second part");
-  assert.deepEqual(extrasOf(sid), { attached: [b], pictures: [] });
+  assert.deepEqual(keptOf(sid, "attached", NONE), [b]);
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(disk.getItem(`freeloop.draft.${sid}`), "second part");
   // Nothing new: the box and the stored copy are empty.
   forgetSent(sid, { text: "second part", extras: { attached: [b] } }, same);
   assert.equal(draftOf(sid), "");
-  assert.deepEqual(extrasOf(sid), { attached: [], pictures: [] });
+  assert.deepEqual(keptOf(sid, "attached", NONE), []);
   assert.equal(disk.m.size, 0);
+});
+
+test("a view opened while a message is on its way sees the text go once it is taken", async () => {
+  // Sent, and the session is left and opened again before the engine has the message
+  // (issue 157): the new view starts with the text, and must not go on showing it.
+  rememberDraft(sid, "fix the test");
+  await storeDraft(sid, "fix the test", same);
+  const seen: string[] = [];
+  const leave = subscribeKept(() => seen.push(draftOf(sid)));
+  forgetSent(sid, { text: "fix the test" }, same);
+  leave();
+  assert.deepEqual(seen, [""]);
+  assert.equal(disk.m.size, 0);
+});
+
+test("a draft from before a restart is there until it is changed, and gone once it is emptied", async () => {
+  disk.setItem(`freeloop.draft.${sid}`, "half a thought");
+  assert.equal(draftOf(sid), "half a thought");
+  rememberDraft(sid, (now) => now + ", finished");
+  assert.equal(draftOf(sid), "half a thought, finished");
+  const other = `${sid}_other`;
+  disk.setItem(`freeloop.draft.${other}`, "sent as it was");
+  forgetSent(other, { text: "sent as it was" }, same);
+  assert.equal(draftOf(other), "");
+  assert.equal(disk.getItem(`freeloop.draft.${other}`), null);
 });
 
 test("a command chosen as its name is typed takes the name's place, and what follows stays", () => {
@@ -187,8 +215,8 @@ test("a command, a stage or a rewind from elsewhere leaves a typed draft, or ask
 test("a command that sends no attachments leaves them", () => {
   const a = { name: "a" };
   rememberDraft(sid, "/review");
-  rememberExtras(sid, { attached: [a] });
+  keep(sid, "attached", NONE, [a]);
   forgetSent(sid, { text: "/review" }, same);
   assert.equal(draftOf(sid), "");
-  assert.deepEqual(extrasOf(sid), { attached: [a] });
+  assert.deepEqual(keptOf(sid, "attached", NONE), [a]);
 });

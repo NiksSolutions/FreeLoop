@@ -963,7 +963,8 @@ export default function App() {
   }, []);
   const leaveSettings = () => {
     const s = outside.current;
-    setScreen(s.kind === "session" && !sessions.some((x) => x.id === s.id) ? { kind: "none" } : s);
+    // A session deleted meanwhile leaves the panes as they are now.
+    setScreen(s.kind === "session" && !sessions.some((x) => x.id === s.id) ? ws.paneScreen(workRef.current) : s);
   };
 
   // ⌘K opens the command palette over everything, and closes it again.
@@ -1044,9 +1045,11 @@ export default function App() {
   useEffect(() => (STANDALONE ? undefined : Events.On(OPEN_HELP_EVENT_NAME, () => setScreen({ kind: "help" }))), []);
   // A link inside a session (a subagent's transcript, HRN-014).
   const openLinked = useEffectEvent((sid: string) => {
-    // A session window keeps its session; another opens in its own.
+    // A session's window shows its own session and what was made from it there; any other
+    // opens in a window of its own.
     if (STANDALONE) {
-      if (sid !== STANDALONE) openWindow(sid);
+      if (sid === STANDALONE) openRef.current(sid);
+      else if (sid !== screenId) openWindow(sid);
       return;
     }
     refreshSessions();
@@ -1408,13 +1411,16 @@ export default function App() {
   const sessionDeleted = (sid: string) => {
     forgetDraft(sid);
     if (STANDALONE) {
-      Window.Close().catch(() => {});
+      // A fork made here gives way to the window's own session.
+      if (sid !== STANDALONE) openSession(STANDALONE);
+      else Window.Close().catch(() => {});
       return;
     }
-    // Only a session on screen changes what is shown.
+    // Only a session in a pane changes what is shown, and only when the panes are.
     if (workRef.current.panes.includes(sid)) {
-      if (workRef.current.layout > 1) showWork(ws.forget(workRef.current, (x) => x !== sid));
-      else setScreen({ kind: "none" });
+      const left = ws.forget(workRef.current, (x) => x !== sid);
+      setWork(left);
+      setScreen((s) => ws.afterDelete(s, left));
     }
     refreshSessions();
   };

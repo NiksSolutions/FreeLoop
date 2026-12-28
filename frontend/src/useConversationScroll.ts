@@ -148,8 +148,9 @@ export function useConversationScroll({ view, focus, layoutBox }: { view: View; 
     fillEarlier();
   }, [start, view.runs]);
 
-  // Scroll to a search hit once its item is there and mark it for a moment.
-  const [focused, setFocused] = useState<string | null>(null);
+  // Scroll to a search hit once its item is there and mark it for a moment. n is the
+  // jump's, so a second one to the same item scrolls and marks again.
+  const [focused, setFocused] = useState<{ key: string; n: number } | null>(null);
   const shown = useRef(0);
   // A search hit from outside, or a link in the panel.
   const aims = useRef(0);
@@ -173,15 +174,20 @@ export function useConversationScroll({ view, focus, layoutBox }: { view: View; 
     if (!el) return;
     shown.current = aim.n;
     holdBottom.current = true;
-    setFocused(key);
+    setFocused({ key, n: aim.n });
+  }, [aim, view.items, view.runs, start, end, layoutBox]);
+  // The mark goes by a timer of its own: the effect above runs again with every event of
+  // a session at work, which ended the timer it had and set none.
+  useEffect(() => {
+    if (!focused) return;
     const timer = setTimeout(() => setFocused(null), 2500);
     return () => clearTimeout(timer);
-  }, [aim, view.items, view.runs, start, end, layoutBox]);
+  }, [focused]);
   // The hit is scrolled to once it is drawn as found: in a run of tool calls, that is what
   // opens the run, and before it the item has no place on the page to scroll to.
   useLayoutEffect(() => {
     if (!focused) return;
-    const el = layoutBox.current?.querySelector<HTMLElement>(`[data-item="${focused}"]`);
+    const el = layoutBox.current?.querySelector<HTMLElement>(`[data-item="${focused.key}"]`);
     if (!el) return;
     el.scrollIntoView({ block: "center" });
     // Items above have estimated heights until drawn; scroll again once they settle.
@@ -189,5 +195,5 @@ export function useConversationScroll({ view, focus, layoutBox }: { view: View; 
     return () => clearTimeout(again);
   }, [focused, layoutBox]);
 
-  return { holdBottom, conversation, lastTop, lastInput, pointerDown, readerInput, readerMovedUp, toTheEnd, start, until, drawnRuns, drawEarlier, drawLater, drawTheEnd, focused, setAim, aims };
+  return { holdBottom, conversation, lastTop, lastInput, pointerDown, readerInput, readerMovedUp, toTheEnd, start, until, drawnRuns, drawEarlier, drawLater, drawTheEnd, focused: focused?.key ?? null, setAim, aims };
 }

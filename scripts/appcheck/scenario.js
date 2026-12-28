@@ -249,8 +249,9 @@ await step("a provider can be reached from any profile", async () => {
 await step("a session's right-click menu", async () => {
   const mouse = (...a) => window.webkit.messageHandlers.mouse.postMessage(a);
   const rightClick = async (title) => {
-    const b = withText(".session-row", title).getBoundingClientRect();
-    await mouse(b.left + 40, b.top + b.height / 2, -1);
+    withText(".session-row", title).scrollIntoView({ block: "nearest" });
+    const [x, y] = await still("the row", () => withText(".session-row", title));
+    await mouse(x, y, -1);
     return until("the menu", () => document.querySelector(".context-menu"), 4000);
   };
   const item = (text) => withText(".context-menu button", text);
@@ -305,11 +306,20 @@ await step("a session's right-click menu", async () => {
   await sleep(300);
   check("declining keeps the session", withText(".session-row", "Check menu renamed"));
   answer = "OK";
+  // With Settings open and the session in the pane behind it: the page stays (issue 157).
+  openSession("Check menu renamed");
+  await until("the session", () => document.querySelector(".session-header h2")?.textContent === "Check menu renamed", 8000);
+  document.querySelector(".settings-link").click();
+  await until("Settings", () => document.querySelector(".settings-nav"));
   await rightClick("Check menu renamed");
   item("Delete").click();
   await until("the session to go", () => !withText(".session-row", "Check menu renamed"), 5000);
   check("deleting removes the session", true);
   window.fetch = real;
+  await sleep(300);
+  check("deleting a session beside Settings leaves Settings open", document.querySelector(".settings-nav"), document.querySelector("main.main")?.textContent.slice(0, 80));
+  document.querySelector(".settings-nav .settings-back")?.click();
+  await soon("which leads back to no session", () => !document.querySelector(".settings-nav") && !document.querySelector(".session-header"), () => document.querySelector("main.main")?.textContent.slice(0, 80));
 });
 
 // Opening a long transcript lands on its end and stays there while it settles. No write
@@ -829,11 +839,27 @@ await step("a turn runs to its end, with approvals", async () => {
   check("a waiting session's row has a dot saying so", waitingDot === "Needs you", `it said "${waitingDot}"`);
 });
 
+const searchFor = (q) => type(document.querySelector('.filter-search input[type="search"]'), q);
+
 // GUI-049: what was typed before comes back without a model: the grey rest of an
 // earlier prompt, ↑ in an empty box and a search from the palette; and @ puts the
 // file the session just wrote first.
 await step("earlier prompts come back, and @ puts the session's files first", async () => {
-  await turn("Check alpha", () => {}, "go and read the notes");
+  // Meanwhile a search hit in the session: its mark goes after a moment, though every
+  // event of the turn draws the conversation again (issue 157).
+  let marked = 0;
+  const findHit = async () => {
+    searchFor("scripted demo");
+    const found = () => all(".search-results > ul > li").find((li) => li.querySelector(".search-session")?.textContent === "Check alpha")?.querySelector(".search-hit");
+    (await until("a hit in the session", found, 8000)).click();
+    searchFor("");
+    await until("the hit's mark", () => activePane().querySelector(".conversation .found"), 4000);
+    marked = Date.now();
+  };
+  let finding;
+  await turn("Check alpha", () => (finding = findHit()), "go and read the notes");
+  await finding;
+  await soon("a search hit's mark goes after a moment, while its session works", () => marked && !activePane().querySelector(".conversation .found"), () => `still there ${Date.now() - marked} ms later`, 4000);
   const pane = activePane();
   const box = pane.querySelector(".composer textarea");
   const key = (k, o = {}) => box.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o }));
@@ -889,11 +915,6 @@ await step("earlier prompts come back, and @ puts the session's files first", as
 // space too, and a command chosen in the palette leaves what is typed in the box (the
 // session's own mode, so nothing after this changes).
 await step("a search shows with a tag or a double space, and the palette leaves a draft", async () => {
-  const searchBox = () => document.querySelector('.filter-search input[type="search"]');
-  const searchFor = (q) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(searchBox(), q);
-    searchBox().dispatchEvent(new Event("input", { bubbles: true }));
-  };
   for (const q of ["read  notes", "read notes #nosuchtag"]) {
     searchFor(q);
     await soon(`"${q}" shows what it found`, () => all(".search-results button.search-hit").length > 0, () => "no hits", 8000);
@@ -2173,7 +2194,15 @@ await step("a plan reads as a document and is reviewed in the panel", async () =
   const list = [...panel.querySelectorAll(".plan-block")].find((b) => b.querySelector("li"));
   list.querySelector(".plan-comment-add").click();
   setValue(await until("the comment box", () => list.querySelector(".plan-comment")), "Add a test for the parser.");
-  const back = await until("Keep planning", () => withText("button", "Keep planning (1 comment)", panel));
+  // Another tab takes the view away and not what was written, and the plan's card in the
+  // conversation sends it as the panel does (issue 157).
+  withText(".panel-tabs [role=tab]", "Approvals").click();
+  await until("the Approvals tab", () => !document.querySelector("aside.panel .plan-panel"));
+  withText(".panel-tabs [role=tab]", "Plan").click();
+  const again = await until("the Plan tab again", () => document.querySelector("aside.panel .plan-panel"));
+  check("a comment on a plan stays when the panel's tab changes", again.querySelector(".plan-comment")?.value === "Add a test for the parser.", `it reads "${again.querySelector(".plan-comment")?.value}"`);
+  check("and goes with an answer from the plan's card too", withText("button", "Keep planning (1 comment)", pane.querySelector(".plan-approval")), pane.querySelector(".plan-approval")?.textContent);
+  const back = await until("Keep planning", () => withText("button", "Keep planning (1 comment)", again));
   back.click();
   const sentBack = await until("the plan to go back", () => withText("p", "Sent back with:", document.querySelector("aside.panel .plan-panel")), 15000);
   check("a comment goes back quoting its line", sentBack.textContent.includes("> Read the code") && sentBack.textContent.includes("Add a test for the parser."), sentBack.textContent);
@@ -3759,6 +3788,20 @@ await step("the Diff tab draws a trusted project's changed files", async () => {
   if (text) text.textContent += " " + "wrapped".repeat(200) + " and the end of it";
   const view = document.querySelector(".diff-view");
   check("a long line in a diff wraps, and the diff does not scroll sideways", !!text && view.scrollWidth <= view.clientWidth + 1 && text.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(text).lineHeight), view && `${view.scrollWidth} in ${view.clientWidth}`);
+  // What is written in the tab is there when it is opened again: a commit message, and a
+  // comment on a line, whose file is open as it was (issue 157).
+  const message = () => document.querySelector("aside.panel .commit-message");
+  type(message(), "A message half written");
+  document.querySelector(".diff-view button.diff-no-button")?.click();
+  type(await until("the comment box", () => document.querySelector(".review-editor textarea"), 3000), "half a remark");
+  withText(".panel-tabs [role=tab]", "Approvals").click();
+  await until("the Approvals tab", () => !message());
+  document.querySelector("#panel-tab-diff").click();
+  await until("the Diff tab again", message, 8000);
+  check("a commit message stays when the panel's tab changes", message().value === "A message half written", `it reads "${message().value}"`);
+  await soon("and so does a comment being written on a line", () => document.querySelector(".review-editor textarea")?.value === "half a remark", () => `it reads "${document.querySelector(".review-editor textarea")?.value}"`, 5000);
+  type(message(), "");
+  withText(".review-editor button", "Cancel")?.click();
   withText(".panel-tabs [role=tab]", "Approvals")?.click();
 });
 
@@ -3775,6 +3818,25 @@ await step("the page itself never scrolls", async () => {
     await sleep(800);
     pageFits(name);
   }
+});
+
+// A new folder becomes a project once it is trusted, and a project brings its default
+// profile: what was chosen in the form before that went with it (issue 157).
+await step("what is chosen for a new folder stays once it is trusted", async () => {
+  named(".sidebar header button", "New session").click();
+  const form = await until("the new-session form", () => document.querySelector("main.main form"));
+  const field = (label) => all("label", form).find((l) => l.firstChild?.textContent?.trim() === label)?.querySelector("select, input");
+  const alpha = await until("a project's folder", () => all(".project-name").map((h) => h.title).find((folder) => folder?.endsWith("/projects/alpha")));
+  type(field("Project folder"), alpha.replace(/alpha$/, "fresh"));
+  const trust = await until("the question whether to trust it", () => form.querySelector(".trust-box button.primary"), 8000);
+  type(field("Profile"), "afk-demo");
+  await until("the profile's model", () => field("Model")?.value === "scripted", 3000);
+  type(field("Model"), "chosen-by-hand");
+  trust.click();
+  await until("the folder to be trusted", () => !form.querySelector(".trust-box"), 8000);
+  await until("it to be a project", () => [...(field("Project")?.options ?? [])].some((o) => o.selected && o.textContent === "fresh"), 8000);
+  await sleep(300);
+  check("the profile and the model stay", field("Profile").value === "afk-demo" && field("Model").value === "chosen-by-hand", `${field("Profile").value}, ${field("Model")?.value}`);
 });
 
 await step("the bypass setting", async () => {
@@ -3944,18 +4006,60 @@ await step("a fork's message waits in its box once", async () => {
 // SES-019: a file too large to paste goes by its path. Attach, which the served build
 // answers from FREELOOP_DEV_ATTACH, hands the engine paths: the CSV, over 256 KB, is
 // copied into the project and goes as its path, the short note goes in the message
-// (found too small by the user, 2026-12-01).
+// (found too small by the user, 2026-12-01). The session is left while the files are read
+// and while the message is on its way: the files were lost, and the message looked unsent
+// (issue 157).
 await step("a large file is attached by its path, copied into the project", async () => {
+  // holdCall keeps the next call to the engine that matches back until letGo.
+  const holdCall = (match) => {
+    const real = window.fetch;
+    const call = { held: false };
+    let open;
+    const gate = new Promise((r) => (open = r));
+    window.fetch = (u, o) => {
+      if (call.held || typeof o?.body !== "string" || !match.test(o.body)) return real(u, o);
+      call.held = true;
+      return (call.answer = gate.then(() => real(u, o)));
+    };
+    call.letGo = async () => {
+      window.fetch = real;
+      open();
+      await call.answer;
+      await sleep(100);
+    };
+    return call;
+  };
+  const show = (name) => {
+    openSession(name);
+    return until(name, () => { const p = activePane(); return p.querySelector(".session-header h2")?.textContent.trim() === name && p.querySelector(".composer textarea") && p; }, 8000);
+  };
   openSession("Check alpha");
-  const pane = await until("a session's pane", () => { const p = activePane(); return p.querySelector(".composer textarea") && p; }, 8000);
-  const title = pane.querySelector(".session-header h2")?.textContent.trim() || "Check alpha";
+  let pane = await until("a session's pane", () => { const p = activePane(); return p.querySelector(".session-header h2")?.textContent.includes("Check alpha") && p.querySelector(".composer textarea") && p; }, 8000);
+  const title = pane.querySelector(".session-header h2").textContent.trim();
+  const files = holdCall(/"args":\s*\["ses_[^"]+",\s*\["\//);
   named("button", "Attach files", pane).click();
-  const copied = await until("the copied file", () => pane.querySelector('ul[aria-label="Files copied into the project for the next message"] li'), 10000);
+  await until("the files to be on their way", () => files.held, 5000);
+  await show("Check beta");
+  await files.letGo();
+  pane = await show(title);
+  const copied = await until("the copied file, attached while another session was open", () => pane.querySelector('ul[aria-label="Files copied into the project for the next message"] li'), 10000);
   check("the CSV is copied into the project, not pasted", copied.textContent.includes("export.csv") && copied.title.includes("copied to .freeloop-attachments/export.csv"), copied.title);
   check("its size is shown", /^\d+ kB, /.test(copied.title), copied.title);
   const note = await until("the note", () => pane.querySelector('ul[aria-label="Files for the next message"] li'), 5000);
   check("the short note goes in the message", note.textContent.includes("note.md"), note.textContent);
-  await turn(title, () => {}, "Count the rows");
+  const message = holdCall(/"args":\s*\["ses_[^"]+",.*Count the rows/s);
+  type(pane.querySelector(".composer textarea"), "Count the rows");
+  await sleep(50);
+  named(".composer-actions button.primary", "Send", pane).click();
+  await until("the message to be on its way", () => message.held, 5000);
+  await show("Check beta");
+  pane = await show(title);
+  check("a message on its way says so when its session is opened again", pane.querySelector(".conversation .working"), pane.querySelector(".conversation")?.textContent.slice(-80));
+  check("and is not offered to be sent twice", named(".composer-actions button.primary", "Send", pane)?.disabled);
+  const before = endedTurns(pane);
+  await message.letGo();
+  await soon("once taken it leaves the box", () => pane.querySelector(".composer textarea").value === "", () => `it reads "${pane.querySelector(".composer textarea").value}"`);
+  await turnEnds(title, pane, before);
   const sent = all(".attached code", pane).map((c) => c.textContent);
   check("the message names the copy and the note", sent.includes(".freeloop-attachments/export.csv") && sent.includes("note.md"), sent.join(", "));
   check("nothing waits once sent", !pane.querySelector('ul[aria-label="Files copied into the project for the next message"]'));

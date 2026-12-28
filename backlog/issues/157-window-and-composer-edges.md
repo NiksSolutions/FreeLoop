@@ -1,6 +1,6 @@
 ---
 title: "The window forgets: an empty fork, a message that looks unsent, a profile reset"
-status: open
+status: done
 type: afk
 blockedBy: []
 ---
@@ -18,3 +18,6 @@ From the review of 2026-12-23, at 5d890ad, the first four reproduced with failin
 ## Acceptance
 - Each is confirmed first, then fixed with a test. One that turns out not to happen is noted here.
 - `make check-app` passes.
+
+## Done
+All seven happened, seen in the app before the fix. The app check has a step for each, which failed on the code before it. Also fixed, being the same: the phone's message box lost its text on going back to the list, and the plan's card in the conversation did not send the comments written in the panel.

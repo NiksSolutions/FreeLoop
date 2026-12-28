@@ -5,6 +5,7 @@ import { EngineService, type ChangedFile, type Changes, type FileDiff, type Sess
 import { diffStats, parseDiff, type DiffRow } from "./diff.ts";
 import { anchor, locate, reviewMessage, type ReviewComment } from "./review.ts";
 import { newest } from "./newest.ts";
+import { useKept } from "./useKept.ts";
 import type { FileChange } from "./transcript.ts";
 import { showTool } from "./SessionPanel.tsx";
 import { usePaletteActions } from "./Palette.tsx";
@@ -34,9 +35,7 @@ interface Props {
   locale: string;
 }
 
-// Review comments wait here per session until sent, so they outlive
-// switching tabs, panes or sessions (not a restart).
-const pendingReviews = new Map<string, ReviewComment[]>();
+const NO_COMMENTS: ReviewComment[] = [];
 let nextComment = 0;
 
 const STATUS_MARK: Record<string, string> = { added: "A", modified: "M", deleted: "D", untracked: "U" };
@@ -49,21 +48,18 @@ const STATUS_TITLE: Record<string, PlainKey> = {
 
 export default memo(function DiffPanel({ session, gitKey, agentEdits, onReview, onError }: Props) {
   const [changes, setChanges] = useState<Changes | null>(null);
-  const [comments, setCommentsState] = useState<ReviewComment[]>(() => pendingReviews.get(session.id) ?? []);
-  useEffect(() => setCommentsState(pendingReviews.get(session.id) ?? []), [session.id]);
-  const setComments = (next: ReviewComment[]) => {
-    if (next.length) pendingReviews.set(session.id, next);
-    else pendingReviews.delete(session.id);
-    setCommentsState(next);
-  };
+  // Review comments wait for the session until they are sent, and so do the commit's
+  // message, a suggestion under way and the file open, with a comment being written on it:
+  // they outlive the tab, the pane and the session's view (not a restart).
+  const [comments, setComments] = useKept<ReviewComment[]>(session.id, "review", NO_COMMENTS);
   const sendReview = () => {
     onReview(reviewMessage(comments));
-    setComments([]);
+    setComments(NO_COMMENTS);
   };
-  const [open, setOpen] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
+  const [open, setOpen] = useKept<string | null>(session.id, "diff-open", null);
+  const [message, setMessage] = useKept(session.id, "commit-message", "");
   const [busy, setBusy] = useState(false);
-  const [suggesting, setSuggesting] = useState(false);
+  const [suggesting, setSuggesting] = useKept(session.id, "commit-suggesting", false);
   const [committed, setCommitted] = useState("");
   // Merging a worktree session's branch back (SES-010).
   const [merging, setMerging] = useState(false);
@@ -211,7 +207,7 @@ export default memo(function DiffPanel({ session, gitKey, agentEdits, onReview, 
             </button>
             <button
               onClick={async () => {
-                if ((await ask(t("diff.review.discardQuestion", { count: comments.length })))) setComments([]);
+                if ((await ask(t("diff.review.discardQuestion", { count: comments.length })))) setComments(NO_COMMENTS);
               }}
             >
               {t("diff.review.discard")}
@@ -298,18 +294,20 @@ interface RowProps {
   onStage: (on: boolean) => void;
   onDiscard: () => void;
   comments: ReviewComment[];
-  onComment: (c: Omit<ReviewComment, "id" | "path">) => void;
+  onComment: (c: Writing) => void;
   onUncomment: (id: string) => void;
   onError: (err: unknown) => void;
 }
 
+type Writing = Omit<ReviewComment, "id" | "path">;
+
 function FileRow({ file, sessionId, open, version, edit, busy, onToggle, onStage, onDiscard, comments, onComment, onUncomment, onError }: RowProps) {
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [confirming, setConfirming] = useState(false);
-  // The line a comment is being written on, found again in each new diff as comments
-  // are, and its text.
-  const [writing, setWriting] = useState<ReturnType<typeof anchor>>(null);
-  const [body, setBody] = useState("");
+  // The comment being written: its line, found again in each new diff as comments are,
+  // and its text so far.
+  const [writing, setWriting] = useKept<Writing | null>(sessionId, `review/${file.path}`, null);
+  const body = writing?.body ?? "";
   const box = useRef<HTMLInputElement>(null);
   const uncommitted = file.staged || file.unstaged;
   const statusTitle = Object.hasOwn(STATUS_TITLE, file.status) ? STATUS_TITLE[file.status] : undefined;
@@ -339,13 +337,12 @@ function FileRow({ file, sessionId, open, version, edit, busy, onToggle, onStage
   // written above the diff.
   const writingAt = writing ? locate(rows, writing) : -1;
   const startWriting = (i: number) => {
-    setWriting(anchor(rows, i));
-    setBody("");
+    const at = anchor(rows, i);
+    setWriting(at && { ...at, body: "" });
   };
   const add = () => {
     if (writing && body.trim()) onComment({ ...writing, body: body.trim() });
     setWriting(null);
-    setBody("");
   };
   const editor = writing && (
     <div className="review-editor">
@@ -355,7 +352,7 @@ function FileRow({ file, sessionId, open, version, edit, busy, onToggle, onStage
         aria-label={t("diff.comment.editor", { line: lineNo(writing.line), path: file.path })}
         placeholder={t("diff.comment.placeholder")}
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => setWriting({ ...writing, body: e.target.value })}
         onKeyDown={(e) => {
           if (e.key === "Enter" && primaryKey(e)) {
             e.preventDefault();

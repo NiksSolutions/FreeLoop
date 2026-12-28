@@ -270,7 +270,7 @@ export default function SessionPanel({ session, tab, onTab: setTab, view, provid
       </div>
       <div className="panel-body" role="tabpanel" id="panel-body" aria-labelledby={`panel-tab-${tab}`}>
         {tab === "approvals" && <Approvals session={session} configVersion={configVersion} settings={view.settings} pending={data.pending} decided={data.decided} locale={locale()} onError={onError} />}
-        {tab === "plan" && <PlanPanel items={view.items} onError={onError} />}
+        {tab === "plan" && <PlanPanel sid={session.id} items={view.items} onError={onError} />}
         {tab === "helpers" && <Helpers helpers={data.helpers} />}
         {tab === "diff" && <DiffPanel session={session} gitKey={JSON.stringify(view.git)} agentEdits={data.changes} locale={locale()} onReview={onReview} onError={onError} />}
         {tab === "files" && <FilesPanel session={session} gitKey={JSON.stringify(view.git) + data.changes.length} agentEdits={data.changes} locale={locale()} onError={onError} />}

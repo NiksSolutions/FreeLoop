@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { Browser } from "@wailsio/runtime";
 import { EngineService, type ChecksInfo, type PullRequestInfo, type Session } from "./api.ts";
+import { useKept } from "./useKept.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 
@@ -18,37 +19,42 @@ interface Props {
   onError: (err: unknown) => void;
 }
 
+// What the user changed in the form. A title and a target left alone are null and show
+// what the engine proposes for the branch as it is now.
+interface Form {
+  title: string | null;
+  body: string;
+  base: string | null;
+  draft: boolean;
+}
+const UNTOUCHED: Form = { title: null, body: "", base: null, draft: false };
+
 export default function PullRequest({ session, gitKey, onMessage, onError }: Props) {
   const [info, setInfo] = useState<PullRequestInfo | null>(null);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [base, setBase] = useState("");
-  const [draft, setDraft] = useState(false);
-  const [busy, setBusy] = useState("");
+  // Kept for the session, with what is under way: both outlive the tab.
+  const [form, setForm] = useKept<Form>(session.id, "pull-request", UNTOUCHED);
+  const change = (to: Partial<Form>) => setForm((now) => ({ ...now, ...to }));
+  const [busy, setBusy] = useKept(session.id, "pull-request-busy", "");
   const [created, setCreated] = useState("");
 
   const failed = useEffectEvent((err: unknown) => onError(err));
   useEffect(() => {
     EngineService.PullRequestInfo(session.id)
-      .then((i) => {
-        setInfo(i);
-        setBase((b) => b || i.base);
-        setTitle((cur) => cur || i.title);
-      })
+      .then(setInfo)
       .catch(failed);
   }, [session.id, gitKey]);
 
   if (!info) return null;
+  const { body, draft } = form;
+  const title = form.title ?? info.title;
+  const base = form.base ?? info.base;
   const opened = info.opened;
   const open = (url: string) => Browser.OpenURL(url).catch(onError);
 
   const suggest = () => {
     setBusy("suggest");
     EngineService.SuggestPullRequest(session.id)
-      .then((text) => {
-        setTitle(text.title);
-        setBody(text.body);
-      })
+      .then((text) => change({ title: text.title, body: text.body }))
       .catch(onError)
       .finally(() => setBusy(""));
   };
@@ -57,7 +63,7 @@ export default function PullRequest({ session, gitKey, onMessage, onError }: Pro
     EngineService.CreatePullRequest({ sessionId: session.id, title, body, base: base === info.base ? "" : base, draft })
       .then((pr) => {
         setCreated(pr.url);
-        setBody("");
+        setForm(UNTOUCHED);
       })
       .catch(onError)
       .finally(() => setBusy(""));
@@ -92,12 +98,12 @@ export default function PullRequest({ session, gitKey, onMessage, onError }: Pro
             {tNodes("pr.target", {
               count: (info.commits ?? []).length,
               branch: <code>{info.branch}</code>,
-              target: <input className="pr-base" aria-label={t("pr.targetBranch")} value={base} onChange={(e) => setBase(e.target.value)} size={Math.max(base.length, 4)} />,
+              target: <input className="pr-base" aria-label={t("pr.targetBranch")} value={base} onChange={(e) => change({ base: e.target.value })} size={Math.max(base.length, 4)} />,
               remote: info.remote,
             })}
           </p>
-          <input aria-label={t("pr.titleLabel")} placeholder={t("pr.titlePlaceholder")} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <textarea aria-label={t("pr.description")} rows={6} placeholder={t("pr.descriptionPlaceholder")} value={body} onChange={(e) => setBody(e.target.value)} />
+          <input aria-label={t("pr.titleLabel")} placeholder={t("pr.titlePlaceholder")} value={title} onChange={(e) => change({ title: e.target.value })} />
+          <textarea aria-label={t("pr.description")} rows={6} placeholder={t("pr.descriptionPlaceholder")} value={body} onChange={(e) => change({ body: e.target.value })} />
           <div className="row">
             <button
               className="primary"
@@ -111,7 +117,7 @@ export default function PullRequest({ session, gitKey, onMessage, onError }: Pro
               {busy === "suggest" ? t("pr.drafting") : t("pr.draftDescription")}
             </button>
             <label className="row-label">
-              <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> {t("pr.draft")}
+              <input type="checkbox" checked={draft} onChange={(e) => change({ draft: e.target.checked })} /> {t("pr.draft")}
             </label>
           </div>
           {created && (

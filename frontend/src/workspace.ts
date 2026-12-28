@@ -157,6 +157,21 @@ export function forget(w: WorkspaceState, exists: (sid: string) => boolean): Wor
   return { ...w, panes: w.panes.map((s) => (s !== null && keep(s) ? s : null)) };
 }
 
+// paneScreen is the screen that shows w: its panes, named after the active one's session,
+// or the start, when its only pane is empty.
+export function paneScreen(w: WorkspaceState): { kind: "session"; id: string } | { kind: "none" } {
+  const pane = w.panes[w.active];
+  if (w.layout === 1 && pane === null) return { kind: "none" };
+  return { kind: "session", id: isSession(pane) ? pane : "" };
+}
+
+// afterDelete is the screen once a session was deleted and w is what is left: the panes,
+// when they are on the screen. A page stays, whichever session the sidebar deleted beside
+// it.
+export function afterDelete<S extends { kind: string }>(screen: S, w: WorkspaceState): S | ReturnType<typeof paneScreen> {
+  return screen.kind === "session" ? paneScreen(w) : screen;
+}
+
 // gone is the sessions in w's panes that exists does not hold and listed did: deleted.
 // Taken from the panes and the list of one moment, they agree; emptying panes by a list
 // in an update applied later would empty one given a session that list did not hold yet

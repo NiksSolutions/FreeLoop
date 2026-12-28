@@ -1,6 +1,6 @@
 import { visibleCommand } from "./a11y.ts";
 import ContextLimit from "./ContextLimit.tsx";
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import ProjectCheck from "./ProjectCheck.tsx";
 import WorktreeScripts from "./WorktreeScripts.tsx";
 import IssuePicker from "./IssuePicker.tsx";
@@ -103,6 +103,11 @@ export default function NewSession({ providers, projects, environments, profiles
   const [rememberWorktree, setRememberWorktree] = useState(false);
   const [providerId, setProviderId] = useState(initial.providerId);
   const [model, setModel] = useState(initial.model);
+  // What the user chose here, a profile, provider or model and an environment, and the
+  // folder in the form at the time. Another project brings its own defaults; a new folder
+  // that becomes a project by being trusted leaves the choice as it is.
+  const chose = useRef({ model: false, environment: false });
+  const lastRoot = useRef(root);
   const [title, setTitle] = useState(initialTitle ?? "");
   // The GitHub issue the session starts from (SES-017).
   const [issue, setIssue] = useState<IssueBrief | null>(null);
@@ -138,6 +143,7 @@ export default function NewSession({ providers, projects, environments, profiles
   const planningSet = workflows.find((w) => w.id === workflow)?.modelSet ?? "";
   const takePlanning = useEffectEvent(() => {
     if (!planning || !providers.some((p) => p.id === planning.provider)) return;
+    chose.current.model = true;
     setProviderId(planning.provider);
     setModel(planning.model);
   });
@@ -199,7 +205,8 @@ export default function NewSession({ providers, projects, environments, profiles
   const project = projects.find((p) => p.root === root);
   const takeProject = useEffectEvent(() => {
     if (!project) return;
-    pickProfile(startingProfile(defaults, fallbackProfile, project));
+    if (lastRoot.current !== root) chose.current = { model: false, environment: false };
+    if (!chose.current.model) pickProfile(startingProfile(defaults, fallbackProfile, project));
     setMakeDefault(false);
     setRememberWorktree(false);
     setWorktree(project.worktreeDefault === "always" || (project.worktreeDefault !== "never" && sessionsIn(project.id) > 0));
@@ -227,11 +234,15 @@ export default function NewSession({ providers, projects, environments, profiles
   // trusted, which the engine offers only where the user chose no default (SET-002).
   const suggested = suggestedEnvironment(project, settings);
   const takeEnvironment = useEffectEvent(() => {
-    if (project) setEnvironmentId(startingEnvironment(defaults, project, suggested));
+    if (project && !chose.current.environment) setEnvironmentId(startingEnvironment(defaults, project, suggested));
   });
   useEffect(() => {
     takeEnvironment();
   }, [project?.id, suggested]);
+  // After both, which compare the folder with the one before it.
+  useEffect(() => {
+    lastRoot.current = root;
+  }, [root]);
   const trust = () =>
     EngineService.SetProjectTrust(root.trim(), true, settings?.trustDigest ?? "")
       .then(() => {
@@ -273,8 +284,18 @@ export default function NewSession({ providers, projects, environments, profiles
     EngineService.SetModelFlags(providerId, chosen, favorite, hide).then(onProvidersChanged).catch(onError);
 
   const pickProvider = (id: string) => {
+    chose.current.model = true;
     setProviderId(id);
     setModel(providers.find((p) => p.id === id)?.defaultModel ?? "");
+  };
+
+  const pickModel = (name: string) => {
+    chose.current.model = true;
+    setModel(name);
+  };
+  const chooseProfile = (id: string) => {
+    chose.current.model = true;
+    pickProfile(id);
   };
 
   // A profile (HRN-003) brings its provider and model; the fields stay
@@ -499,7 +520,7 @@ export default function NewSession({ providers, projects, environments, profiles
         )}
         <label>
           {t("settings.defaults.profile")}
-          <select value={profileId} onChange={(e) => pickProfile(e.target.value)}>
+          <select value={profileId} onChange={(e) => chooseProfile(e.target.value)}>
             {profileGroups(harnesses, profiles, projectProfiles).map(({ harness: h, fromProject, profiles: list }) => (
               <optgroup key={h.id + fromProject} label={fromProject ? t("newSession.profile.fromProject", { harness: h.name }) : h.name}>
                 <Options of={list} label={(p) => project && project.defaultProfileId === p.id ? t("newSession.profile.projectDefault", { name: p.name }) : p.name} />
@@ -536,7 +557,7 @@ export default function NewSession({ providers, projects, environments, profiles
                 ? t("newSession.harness.cannotUse", { name: harness.name, provider: providers[0].name, profile: builtinProfile.name })
                 : t("newSession.harness.cannotUseAny", { name: harness.name, profile: builtinProfile.name })}
             </span>{" "}
-            <button type="button" onClick={() => pickProfile(builtinProfile.id)}>
+            <button type="button" onClick={() => chooseProfile(builtinProfile.id)}>
               {t("newSession.useProvider")}
             </button>
           </p>
@@ -558,7 +579,7 @@ export default function NewSession({ providers, projects, environments, profiles
         </label>
         <label>
           {t("settings.defaults.model")}
-          <input list="models" value={model} onChange={(e) => setModel(e.target.value)} placeholder={t("newSession.modelPlaceholder")} required />
+          <input list="models" value={model} onChange={(e) => pickModel(e.target.value)} placeholder={t("newSession.modelPlaceholder")} required />
           <datalist id="models">
             {listed.map((id) => {
               const name = names.get(id);
@@ -585,7 +606,7 @@ export default function NewSession({ providers, projects, environments, profiles
           <div className="row wrap model-flags">
             <span className="muted">{t("newSession.favorites")}</span>
             {favorites.map((f) => (
-              <button type="button" key={f} className={f === chosen ? "chip chip-on" : "chip"} onClick={() => setModel(f)}>
+              <button type="button" key={f} className={f === chosen ? "chip chip-on" : "chip"} onClick={() => pickModel(f)}>
                 {f}
               </button>
             ))}
@@ -655,7 +676,13 @@ export default function NewSession({ providers, projects, environments, profiles
         )}
         <label>
           {t("settings.defaults.environment")}
-          <select value={environmentId || "local"} onChange={(e) => setEnvironmentId(e.target.value)}>
+          <select
+            value={environmentId || "local"}
+            onChange={(e) => {
+              chose.current.environment = true;
+              setEnvironmentId(e.target.value);
+            }}
+          >
             {environments.map((e) => {
               const name = (e.secretNames ?? []).length > 0 ? t("newSession.environmentSecrets", { name: e.name, count: (e.secretNames ?? []).length }) : e.name;
               return (

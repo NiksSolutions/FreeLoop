@@ -79,6 +79,14 @@ await step("the message box is one row and grows with what is typed", async () =
   await soon("it grows as lines are typed", () => box(field).height > before + 20, () => `${Math.round(before)} to ${Math.round(box(field).height)} px`);
   type(field, "");
   await soon("and shrinks again when emptied", () => Math.abs(box(field).height - before) < 2, () => `${Math.round(box(field).height)} px`);
+  // Back to the list and in again, as on the computer (SES-023): the text went with the page.
+  type(field, "half a thought");
+  document.querySelector(".phone-back").click();
+  (await until("the list", () => withText(".phone-session", "Check phone session"), 5000)).click();
+  await until("the conversation again", () => all(".phone-agent").length >= 3 && all(".phone-tool").length >= 3, 30000);
+  const again = document.querySelector(".phone-composer textarea");
+  check("what was typed is there when the session is opened again", again.value === "half a thought", `it reads "${again.value}"`);
+  type(again, "");
 });
 
 // Issue 059: on a real iPhone the newest message slipped under the message box when the

@@ -41,7 +41,9 @@ import GitMark from "./GitMark.tsx";
 import { HoldBadge } from "./Hold.tsx";
 import { contextHigh, contextLabel, contextShare, contextTitle } from "./contextMeter.ts";
 import type { Source } from "./source.ts";
-import { boxChange, commandWord, draftOf, forgetSent, rememberDraft, storeDraft, unsentOf, unsentText } from "./drafts.ts";
+import { boxChange, commandWord, draftOf, forgetSent, rememberDraft, storeDraft } from "./drafts.ts";
+import { subscribeKept, type Change } from "./kept.ts";
+import { useKept } from "./useKept.ts";
 import { CloseIcon, CompactIcon, InfoIcon, MoreIcon, PanelRightIcon, PaperclipIcon, PlugIcon, QueueIcon, SendIcon, StopIcon } from "./icons.tsx";
 import SessionPanel, { showTool, type Tab as PanelTab } from "./SessionPanel.tsx";
 import type { SettingsPage } from "./SessionSettings.tsx";
@@ -327,17 +329,15 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
     const timer = setTimeout(() => setAnnouncement(""), 4000);
     return () => clearTimeout(timer);
   }, [announcement]);
-  // Kept until sent or deleted, wherever the user goes meanwhile (SES-023).
-  const [draft, setDraft] = useState(() => draftOf(session.id));
-  const typed = useRef(draft);
-  typed.current = draft;
+  // Kept for the session until sent or deleted, wherever the user goes meanwhile (SES-023).
+  const draft = useSyncExternalStore(subscribeKept, () => draftOf(session.id));
+  const setDraft = (next: Change<string>) => rememberDraft(session.id, next);
   useEffect(() => {
-    rememberDraft(session.id, draft);
     const later = setTimeout(() => storeDraft(session.id, draft, EngineService.RedactText), 400);
     return () => clearTimeout(later);
   }, [session.id, draft]);
   // Leaving before the pause is over still writes it.
-  useEffect(() => () => void storeDraft(session.id, typed.current, EngineService.RedactText), [session.id]);
+  useEffect(() => () => void storeDraft(session.id, draftOf(session.id), EngineService.RedactText), [session.id]);
   const [queued, setQueued] = useState(0);
   const mode = view.mode ?? session.mode;
   const approvalWaiting = view.waiting.length > 0;
@@ -404,7 +404,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
     if (!slashClosed) refreshMcpNow();
   }, [slashClosed]);
   // What goes with the next message besides its text, kept until sent.
-  const { attached, setAttached, pictures, setPictures, dragging, setDragging, textFiles, setTextFiles, copied, setCopied, addFiles, copying, chooseFiles, dropPicture } = useAttachments(session.id, onError);
+  const { attached, setAttached, pictures, dragging, setDragging, textFiles, setTextFiles, copied, setCopied, addFiles, copying, chooseFiles, dropPicture } = useAttachments(session.id, onError);
   // The resource picker's search, and the open prompt form.
   const [attaching, setAttaching] = useState<string | null>(null);
   // A click anywhere else closes the resource picker; its plug button toggles it.
@@ -414,11 +414,8 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
   // typed is the /name typed in the box for it, "" when it was chosen elsewhere.
   const [promptForm, setPromptForm] = useState<{ command: SlashCommand; values: Record<string, string>; typed: string } | null>(null);
   // clearSent empties the box of the text a message took, once the engine has it, and
-  // keeps what was typed since. Here as well as in the view: the view may be gone by then.
-  const clearSent = (text: string) => {
-    forgetSent(session.id, { text }, EngineService.RedactText);
-    setDraft((now) => unsentText(now, text));
-  };
+  // keeps what was typed since.
+  const clearSent = (text: string) => forgetSent(session.id, { text }, EngineService.RedactText);
   // An MCP prompt runs at once; what leaves the box is the /name typed for it, if it was.
   const runPrompt = (c: SlashCommand, values: Record<string, string>, typed: string) => {
     if (!c.prompt) return;
@@ -534,7 +531,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
   // putIn makes the change a command, a stage or a rewind brings to the box (boxChange):
   // what is typed is replaced only once the user agrees (issue 118).
   const putIn = async (text: string, typedInBox = false) => {
-    const change = boxChange(typed.current, text, typedInBox);
+    const change = boxChange(draftOf(session.id), text, typedInBox);
     if (!change) return input.current?.focus();
     if (change.ask && !(await askUser(t("composer.replaceDraft", { text: firstLine(text).trim().slice(0, 60) })))) return;
     putText(change.put);
@@ -598,26 +595,32 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
     if (!view.running) setQueued(0);
   }, [view.running]);
 
-  const [accepting, setAccepting] = useState(false);
+  // What the engine was given and has not taken yet. It belongs to the session, so one
+  // that is left and opened again still says that its message is on the way, and does not
+  // offer to send it a second time.
+  const [sending, setSending] = useKept(session.id, "sending", 0);
+  const accepting = sending > 0;
+  const untilTaken = (sent: Promise<unknown>) => {
+    setSending((n) => n + 1);
+    void sent.catch(onError).finally(() => setSending((n) => Math.max(0, n - 1)));
+  };
   // runStage has the engine run a stage of the session's workflow; typed, what was
   // typed leaves the box once accepted.
   // A stage the workflow's model set could not start, and why (WFL-014).
   const [blocked, setBlocked] = useState<{ command: string; text: string; typed: string | null; why: string } | null>(null);
   const runStage = (command: string, text: string, typed: string | null, onCurrent = false) => {
     holdBottom.current = false;
-    setAccepting(true);
     const run = onCurrent ? EngineService.RunStageOnCurrent : EngineService.RunStage;
-    run(session.id, command, text)
-      .then((res) => {
+    untilTaken(
+      run(session.id, command, text).then((res) => {
         if (res.blocked) {
           setBlocked({ command, text, typed, why: res.blocked });
           return;
         }
         setBlocked(null);
         if (typed !== null) clearSent(typed);
-      })
-      .catch(onError)
-      .finally(() => setAccepting(false));
+      }),
+    );
   };
   // The stage strip's Next button (WFL-008): a stage that needs to know what it is
   // about waits in the composer for it; an AFK run opens its dialog; any other runs.
@@ -667,32 +670,23 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
     // Until the engine takes the message, which waits for an agent to
     // start (the first start may download it), the composer says so and
     // takes no second one. What is typed or attached meanwhile stays.
-    setAccepting(true);
     const copies = copied.map((c) => ({ name: c.name, path: c.path }));
-    (attached.length > 0 || images.length > 0 || textFiles.length > 0 || copies.length > 0
-      ? EngineService.PromptWith(session.id, { text, resources: attached, images, files: textFiles, copied: copies })
-      : EngineService.Prompt(session.id, text)
-    )
-      .then((r) => {
+    const taken =
+      attached.length > 0 || images.length > 0 || textFiles.length > 0 || copies.length > 0
+        ? EngineService.PromptWith(session.id, { text, resources: attached, images, files: textFiles, copied: copies })
+        : EngineService.Prompt(session.id, text);
+    untilTaken(
+      taken.then((r) => {
         forgetSent(session.id, { text: typedText, extras: sent }, EngineService.RedactText);
-        setDraft((now) => unsentText(now, typedText));
-        setAttached((list) => unsentOf(list, sent.attached));
-        setTextFiles((list) => unsentOf(list, sent.textFiles));
-        setCopied((list) => unsentOf(list, sent.copied));
         sent.pictures.forEach((p) => URL.revokeObjectURL(p.url));
-        setPictures((list) => unsentOf(list, sent.pictures));
         if (r.queued) setQueued((n) => n + 1);
-      })
-      .catch(onError)
-      .finally(() => setAccepting(false));
+      }),
+    );
   };
 
   const compactNow = () => {
     holdBottom.current = false;
-    setAccepting(true);
-    EngineService.Prompt(session.id, "/compact")
-      .catch(onError)
-      .finally(() => setAccepting(false));
+    untilTaken(EngineService.Prompt(session.id, "/compact"));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -924,7 +918,10 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
       })
       .catch(onError);
   // A review of the diff is added to what is already typed, for the user to edit and send.
-  const review = (text: string) => putText(typed.current.trim() ? `${typed.current.trimEnd()}\n\n${text}` : text);
+  const review = (text: string) => {
+    const now = draftOf(session.id);
+    putText(now.trim() ? `${now.trimEnd()}\n\n${text}` : text);
+  };
   const latestActions = useRef({ onError, rewind, fork, signIn, review });
   useLayoutEffect(() => {
     latestActions.current = { onError, rewind, fork, signIn, review };

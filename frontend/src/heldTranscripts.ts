@@ -32,9 +32,10 @@ export class Transcripts {
 }
 
 // heldSessions are the sessions whose transcripts the window keeps: those in a pane and
-// the one on the screen. A standalone window holds its own session and no other.
+// the one on the screen. A session's own window has no panes and holds what it shows: that
+// session, or a fork or hand-off made from it there.
 export function heldSessions(w: { panes: readonly (string | null)[]; screenSession: string; standalone?: string }): Set<string> {
-  if (w.standalone) return new Set([w.standalone]);
+  if (w.standalone) return new Set([w.screenSession || w.standalone]);
   const held = new Set<string>();
   for (const p of w.panes) if (p !== null && p !== USAGE_PANE) held.add(p);
   if (w.screenSession) held.add(w.screenSession);

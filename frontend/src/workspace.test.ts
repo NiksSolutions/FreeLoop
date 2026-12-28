@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withoutFailed, chooseLayout, closePane, cycle, focusPane, forget, gone, movePane, openFrom, openIn, placeIn, restore, setLayout, SINGLE, stableOrder, swapPanes, tabbed, type WorkspaceState, USAGE_PANE, isSession } from "./workspace.ts";
+import { afterDelete, paneScreen, withoutFailed, chooseLayout, closePane, cycle, focusPane, forget, gone, movePane, openFrom, openIn, placeIn, restore, setLayout, SINGLE, stableOrder, swapPanes, tabbed, type WorkspaceState, USAGE_PANE, isSession } from "./workspace.ts";
 
 const w = (layout: 1 | 2 | 3 | 4, panes: (string | null)[], active = 0): WorkspaceState => ({ layout, panes, active });
 
@@ -58,6 +58,20 @@ test("moving between panes wraps around", () => {
 
 test("deleted sessions leave their panes empty", () => {
   assert.deepEqual(forget(w(2, ["a", "b"]), (s) => s !== "b"), w(2, ["a", null]));
+});
+
+test("a session deleted from the sidebar leaves the page the user is on (issue 157)", () => {
+  const left = w(1, [null]);
+  // On the panes, what is left in them shows, or the start when that is nothing.
+  assert.deepEqual(afterDelete({ kind: "session", id: "a" }, left), { kind: "none" });
+  assert.deepEqual(afterDelete({ kind: "session", id: "b" }, w(2, ["a", null])), { kind: "session", id: "a" });
+  assert.deepEqual(afterDelete({ kind: "session", id: "b" }, w(2, ["a", null], 1)), { kind: "session", id: "" });
+  assert.deepEqual(paneScreen(w(1, [USAGE_PANE])), { kind: "session", id: "" });
+  // Settings, the Board or a new session's form stay as they are.
+  const page = { kind: "appearance" };
+  assert.equal(afterDelete(page, left), page);
+  const form = { kind: "new", root: "/projects/shop" };
+  assert.equal(afterDelete(form, w(2, ["a", null])), form);
 });
 
 test("a saved workspace is checked before use", () => {

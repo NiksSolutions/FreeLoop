@@ -6,10 +6,13 @@ import { emptyTranscript, type Transcript, type TranscriptEvent } from "./transc
 const ev = (sid: string, seq: number): TranscriptEvent => ({ sid, seq, ts: "2026-01-01T00:00:00Z", type: "agent_message_chunk", data: {} }) as TranscriptEvent;
 const tr = (n: number): Transcript => ({ events: Array.from({ length: n }, (_, i) => ev("x", i + 1)), length: n, lastSeq: n, firstSeq: 1 });
 
-test("the sessions held are those in a pane or on the screen; a standalone window holds its own", () => {
+test("the sessions held are those in a pane or on the screen; a session's own window holds what it shows", () => {
   assert.deepEqual([...heldSessions({ panes: ["a", null, "usage", "b"], screenSession: "c" })].sort(), ["a", "b", "c"]);
   assert.deepEqual([...heldSessions({ panes: ["a"], screenSession: "" })], ["a"]);
-  assert.deepEqual([...heldSessions({ panes: ["a", "b"], screenSession: "a", standalone: "z" })], ["z"]);
+  // Its own session, from before it is on the screen, and then a fork made there.
+  assert.deepEqual([...heldSessions({ panes: ["a", "b"], screenSession: "", standalone: "z" })], ["z"]);
+  assert.deepEqual([...heldSessions({ panes: ["a", "b"], screenSession: "z", standalone: "z" })], ["z"]);
+  assert.deepEqual([...heldSessions({ panes: ["a", "b"], screenSession: "fork of z", standalone: "z" })], ["fork of z"]);
 });
 
 test("an event for a session in no pane fetches nothing and stores no event", () => {

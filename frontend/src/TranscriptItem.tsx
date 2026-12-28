@@ -134,7 +134,7 @@ function ItemBody({
         </details>
       );
     case "tool":
-      return <ToolView item={item} roots={roots} onError={onError} />;
+      return <ToolView sid={sid} item={item} roots={roots} onError={onError} />;
     case "turn_end":
       return (
         <div className={`turn-end turn-stop ${item.stopReason !== "end_turn" ? "turn-end-warn" : ""}`}>

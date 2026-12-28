@@ -40,7 +40,7 @@ function decisionText(outcome: string, actor: string): string {
   return t("tool.decision.other", { outcome, actor: name });
 }
 
-export default function ToolView({ item, roots = [], onError }: { item: Extract<Item, { kind: "tool" }>; roots?: string[]; onError: (err: unknown) => void }) {
+export default function ToolView({ sid, item, roots = [], onError }: { sid: string; item: Extract<Item, { kind: "tool" }>; roots?: string[]; onError: (err: unknown) => void }) {
   const waiting = awaitingDecision(item);
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState("session");
@@ -222,7 +222,7 @@ export default function ToolView({ item, roots = [], onError }: { item: Extract<
           )}
           {waiting && plan !== null && (
             <div className="approval plan-approval" role="group" aria-label={t("tool.approvePlan")} data-request={requestId} ref={box}>
-              <PlanDecision item={item} onError={onError} />
+              <PlanDecision sid={sid} item={item} onError={onError} />
             </div>
           )}
           {waiting && plan === null && (
