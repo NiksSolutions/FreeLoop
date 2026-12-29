@@ -2,12 +2,34 @@ package engine
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
 )
+
+// refuseAll answers no to whatever is asked, until the function it returns is called: the
+// reference agent asks to edit a file on every turn.
+func refuseAll(e *Engine) (stop func()) {
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(time.Millisecond):
+			}
+			for _, r := range e.PendingPermissions() {
+				e.Decide(DecideRequest{RequestID: r.ID, OptionID: "no"})
+			}
+		}
+	}()
+	return func() { close(done) }
+}
 
 // A title the user chose stays when the agent names the session; a title Freeloop
 // chose gives way to the agent's (SES-004; found by the user on 2026-12-07).
@@ -22,21 +44,7 @@ func TestAChosenTitleStays(t *testing.T) {
 	// The reference agent names the session on every prompt.
 	importAgent(t, e, dir, "ref", acptest.ImportVar)
 	const agents = "The agent's name for its copy (fork)"
-	// It asks to edit a file on each turn too; the answer is no.
-	stop := make(chan struct{})
-	defer close(stop)
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(time.Millisecond):
-			}
-			for _, r := range e.PendingPermissions() {
-				e.Decide(DecideRequest{RequestID: r.ID, OptionID: "no"})
-			}
-		}
-	}()
+	defer refuseAll(e)()
 	root := t.TempDir()
 	title := func(sid string) string {
 		t.Helper()
@@ -109,5 +117,50 @@ func TestAChosenTitleStays(t *testing.T) {
 		if got := title(res.Session.ID); got != c.want {
 			t.Errorf("the fork of %q is titled %q, not %q", title(c.src), got, c.want)
 		}
+	}
+}
+
+// SES-004: a name given while the session's agent starts stays too. The start had read the
+// session's events before, so the agent's own name for the session replaced the user's
+// (found 2026-12-29).
+func TestATitleChosenWhileASessionStartsStays(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir := t.TempDir()
+	e := openTest(t, dir)
+	defer e.Close()
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	importAgent(t, e, dir, "ref", acptest.ImportVar)
+	defer refuseAll(e)()
+	// The start waits in its hook until the session has its name.
+	gate := filepath.ToSlash(t.TempDir())
+	cfg := e.Config()
+	cfg.Hooks = []config.Hook{{Event: config.HookSessionStart, Command: "touch '" + gate + "/started'; until [ -e '" + gate + "/go' ]; do sleep 0.02; done"}}
+	if _, err := e.SaveSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProfileID: "ref"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := make(chan error, 1)
+	go func() {
+		_, err := e.Prompt(ctx, ses.ID, "the form loses what was typed")
+		sent <- err
+	}()
+	until(t, "the start to be in its hook", func() bool { return exists(gate + "/started") })
+	if err := e.RenameSession(ctx, ses.ID, "Login form"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gate+"/go", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, e, ch, ses.ID)
+	if got, _ := e.store.GetSession(ctx, ses.ID); got.Title != "Login form" {
+		t.Errorf("a name given while its agent started became %q", got.Title)
 	}
 }

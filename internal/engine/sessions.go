@@ -56,11 +56,17 @@ func (e *Engine) RenameSession(ctx context.Context, sid, title string) error {
 		return err
 	}
 	e.emit(sid, event.SessionInfoUpdate, map[string]any{"title": title, "chosen": true})
-	r := e.live(sid)
-	if r != nil {
+	return nil
+}
+
+// keepsTitle reports whether r's session keeps its title when its agent names it. A name
+// the user gave it since its agent's start began is in its transcript alone, and is looked
+// for there each time: a start takes seconds, or minutes while the agent is downloaded.
+func (e *Engine) keepsTitle(r *runtime) bool {
+	if !r.keepTitle.Load() && e.renamed(context.Background(), r.sid) {
 		r.keepTitle.Store(true)
 	}
-	return nil
+	return r.keepTitle.Load()
 }
 
 // titleChosen reports whether a session's title is one the user chose: given when

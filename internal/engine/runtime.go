@@ -33,7 +33,8 @@ import (
 type runtime struct {
 	hs harness.Session
 	// keepTitle leaves the session's title alone when its agent names the session:
-	// the user chose the title, or it is an imported session's (SES-004, SES-020).
+	// the user chose the title, or it is an imported session's (SES-004, SES-020). It
+	// is asked for with keepsTitle.
 	keepTitle atomic.Bool
 	sid       string
 	harnessID string
@@ -421,7 +422,7 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 		Skills:         sessionSkills{e: e, projectID: ses.ProjectID, root: ses.ProjectRoot, profileID: ses.ProfileID},
 		SkillPlugin:    environment.Inside(env, plugin),
 		Emit: func(typ event.Type, data any) {
-			if typ == event.SessionInfoUpdate && r.keepTitle.Load() {
+			if typ == event.SessionInfoUpdate && e.keepsTitle(r) {
 				return
 			}
 			if typ == event.AvailableCommandsUpdate {
