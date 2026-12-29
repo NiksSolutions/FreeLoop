@@ -78,7 +78,7 @@ func (s *session) readOwnRules(ctx context.Context) func() error {
 	}()
 	return func() error {
 		if err := <-done; err != nil {
-			return fmt.Errorf("%s was not started: Freeloop could not read what its own settings forbid it, which then would not hold here (%w)", s.preset.Name, err)
+			return fmt.Errorf("%s was not started: FreeLoop could not read what its own settings forbid it, which then would not hold here (%w)", s.preset.Name, err)
 		}
 		return nil
 	}

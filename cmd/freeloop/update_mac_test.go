@@ -131,7 +131,7 @@ func TestUpdateInPlaceOnAMac(t *testing.T) {
 	}
 
 	// Signed by someone else: nothing is kept and the app stays as it was.
-	if info := download(); info.Step != "" || !strings.Contains(info.InstallError, "not signed by the Freeloop project") {
+	if info := download(); info.Step != "" || !strings.Contains(info.InstallError, "not signed by the FreeLoop project") {
 		t.Fatalf("a stranger's release: %+v", info)
 	}
 	if _, err := e.InstallUpdate(ctx, true); err == nil || says() != "old" {

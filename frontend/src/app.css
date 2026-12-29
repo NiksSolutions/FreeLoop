@@ -1,4 +1,4 @@
-/* Freeloop's look, in parts, imported in the order their rules had in one file. The order
+/* FreeLoop's look, in parts, imported in the order their rules had in one file. The order
    is part of the look: of two rules as strong, the later wins, so a part keeps its place,
    and a new rule goes into the part of its area, after any rule it must win over. The
    tests that read the look read these as one text (appCss.ts). */

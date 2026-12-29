@@ -10,7 +10,7 @@ The agent sees only each enabled skill's name and description, and loads the ful
 
 ## Install and manage skills
 
-**Settings → Skills** lists every skill Freeloop found. They live in the skill store, the `skills` folder in Freeloop's data folder, or in a trusted project's `.freeloop/skills`, `.agents/skills` or `.claude/skills`. Freeloop never changes project folders, and a project skill hides a store skill with the same name.
+**Settings → Skills** lists every skill FreeLoop found. They live in the skill store, the `skills` folder in FreeLoop's data folder, or in a trusted project's `.freeloop/skills`, `.agents/skills` or `.claude/skills`. FreeLoop never changes project folders, and a project skill hides a store skill with the same name.
 
 ![The Skills page with three skills](skills)
 

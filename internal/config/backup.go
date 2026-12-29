@@ -208,10 +208,10 @@ func PreviewBundle(dir string, data []byte, tools []string) (Snapshot, []BundleF
 func ImportBundle(dir string, data []byte) ([]string, error) {
 	var b Bundle
 	if err := json.Unmarshal(data, &b); err != nil {
-		return nil, fmt.Errorf("this is not a Freeloop config backup: %w", err)
+		return nil, fmt.Errorf("this is not a FreeLoop config backup: %w", err)
 	}
 	if b.Format != BundleFormat || b.Version != 1 {
-		return nil, errors.New("this is not a Freeloop config backup this version can read")
+		return nil, errors.New("this is not a FreeLoop config backup this version can read")
 	}
 	var names []string
 	for rel, content := range b.Files {

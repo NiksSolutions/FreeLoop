@@ -185,6 +185,6 @@ func (e *Engine) restartWhenIdle(sid, why string) {
 // a busy one is stopped when its turn ends (runtime.restart).
 func (e *Engine) restartIdle(sid, why string) {
 	if e.stopIfIdle(sid) {
-		e.emit(sid, event.Notice, event.NoticeData{Message: "Freeloop restarted the agent " + why + "; it starts again with your next message, which loads this session."})
+		e.emit(sid, event.Notice, event.NoticeData{Message: "FreeLoop restarted the agent " + why + "; it starts again with your next message, which loads this session."})
 	}
 }

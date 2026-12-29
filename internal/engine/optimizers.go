@@ -113,7 +113,7 @@ func downloadNote(o config.Optimizer) (bool, string) {
 	if _, ok := o.Download.Assets[config.AssetKey()]; !ok {
 		return false, ""
 	}
-	return true, fmt.Sprintf("Downloads %s %s (%s) from its GitHub releases and checks it. It stays in Freeloop's own folder, and only sessions that choose it use it.", o.Name, o.Download.Version, o.Download.License)
+	return true, fmt.Sprintf("Downloads %s %s (%s) from its GitHub releases and checks it. It stays in FreeLoop's own folder, and only sessions that choose it use it.", o.Name, o.Download.Version, o.Download.License)
 }
 
 // describeOptimizer says what an optimizer runs, for the user to approve.
@@ -375,7 +375,7 @@ func (e *Engine) onOtherMachine(ses session.Session) bool {
 }
 
 func externalAgentReason(o config.Optimizer) string {
-	return fmt.Sprintf("%s is not available here: this agent runs its commands itself and has no hook for Freeloop to rewrite them with. Claude Code sessions and the built-in agent can use it.", o.Name)
+	return fmt.Sprintf("%s is not available here: this agent runs its commands itself and has no hook for FreeLoop to rewrite them with. Claude Code sessions and the built-in agent can use it.", o.Name)
 }
 
 // sessionTakesOptimizer reports a session whose commands an optimizer can reach:
@@ -422,7 +422,7 @@ func (e *Engine) ownHookWarning(ses session.Session, o config.Optimizer) string 
 	for _, group := range settings.Hooks.PreToolUse {
 		for _, h := range group.Hooks {
 			if own.MatchString(h.Command) {
-				return fmt.Sprintf("%s has its own hook in %s, and Freeloop does not change that file. It rewrites this agent's commands whatever you choose here, and it can approve commands without asking you. Remove it there if this switch should decide.", o.Name, path)
+				return fmt.Sprintf("%s has its own hook in %s, and FreeLoop does not change that file. It rewrites this agent's commands whatever you choose here, and it can approve commands without asking you. Remove it there if this switch should decide.", o.Name, path)
 			}
 		}
 	}

@@ -29,8 +29,8 @@ test("trusting names every hook it would let run, and agent settings that try to
   assert.deepEqual(lines, [
     "Hook, session_start: make setup",
     "Hooks an agent runs from .claude/settings.json: SessionStart",
-    ".claude/settings.json tells its agent not to ask. Freeloop's policy still decides.",
-    ".codex/config.toml tells its agent not to ask. Freeloop's policy still decides.",
+    ".claude/settings.json tells its agent not to ask. FreeLoop's policy still decides.",
+    ".codex/config.toml tells its agent not to ask. FreeLoop's policy still decides.",
   ]);
   assert.deepEqual(trustLines({}), []);
 });
@@ -54,7 +54,7 @@ test("trusting names what an agent runs or takes as allowed by itself", () => {
   );
 });
 
-// Issue 181: what an agent does unasked is not also said to be up to Freeloop's policy.
+// Issue 181: what an agent does unasked is not also said to be up to FreeLoop's policy.
 test("a file an agent acts on by itself is not said to be decided by the policy", () => {
   assert.deepEqual(trustLines({ agentConfig: [{ path: ".codex/config.toml", runs: true, allows: true }] }), [
     "An agent runs what .codex/config.toml names or allows, without asking",
@@ -71,7 +71,7 @@ test("what trusting lets run is said in the language set", () => {
   assert.deepEqual(lines, [
     "Hook-Befehl, pre_tool_use (bash): ./check.sh",
     "Hooks, die ein Agent aus .claude/settings.json ausführt: SessionStart, Stop",
-    ".claude/settings.json weist seinen Agenten an, nicht zu fragen. Die Richtlinie von Freeloop entscheidet trotzdem.",
+    ".claude/settings.json weist seinen Agenten an, nicht zu fragen. Die Richtlinie von FreeLoop entscheidet trotzdem.",
   ]);
   setLanguage("en");
   assert.equal(trustLines({ hooks: [{ event: "pre_tool_use", match: "bash", command: "./check.sh" }] })[0], "Hook, pre_tool_use (bash): ./check.sh");

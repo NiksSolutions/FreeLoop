@@ -36,7 +36,7 @@ func TestOptimizerNote(t *testing.T) {
 		}
 		return b.String()
 	}
-	if got := turn("first"); strings.Contains(got, "Note from Freeloop") {
+	if got := turn("first"); strings.Contains(got, "Note from FreeLoop") {
 		t.Errorf("no optimizer, and yet: %q", got)
 	}
 	e.emit(ses.ID, event.OptimizerChanged, event.OptimizerChangedData{Optimizer: "rtk", Name: "RTK"})
@@ -44,12 +44,12 @@ func TestOptimizerNote(t *testing.T) {
 	if !strings.Contains(got, "RTK is on") || !strings.Contains(got, "second") {
 		t.Errorf("after choosing it: %q", got)
 	}
-	if got := turn("third"); strings.Contains(got, "Note from Freeloop") {
+	if got := turn("third"); strings.Contains(got, "Note from FreeLoop") {
 		t.Errorf("told twice: %q", got)
 	}
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	for _, ev := range evs {
-		if ev.Type == event.UserMessageChunk && strings.Contains(string(ev.Data), "Note from Freeloop") {
+		if ev.Type == event.UserMessageChunk && strings.Contains(string(ev.Data), "Note from FreeLoop") {
 			t.Errorf("the transcript shows it as the user's: %s", ev.Data)
 		}
 	}

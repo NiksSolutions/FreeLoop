@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Freeloop
+Name=FreeLoop
 GenericName=AI Coding Agents
 Comment=Run AI coding agents with your own models, harnesses, skills and environments
 Exec=freeloop

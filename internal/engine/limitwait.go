@@ -214,7 +214,7 @@ func (e *Engine) goOn(ctx context.Context, t config.Task) error {
 		q.text = failedCheck(*d, q.round)
 	} else {
 		q.round = e.roundNow(ctx, t.SessionID)
-		q.text = fmt.Sprintf("Note from Freeloop, not from the user: your last turn stopped because the %s of your account was used up. It has reset since. Go on with the same task from where you stopped. Look first at what is done already, so that nothing is done twice.", stop.label)
+		q.text = fmt.Sprintf("Note from FreeLoop, not from the user: your last turn stopped because the %s of your account was used up. It has reset since. Go on with the same task from where you stopped. Look first at what is done already, so that nothing is done twice.", stop.label)
 	}
 	_, err = e.enqueue(ctx, t.SessionID, q)
 	return err

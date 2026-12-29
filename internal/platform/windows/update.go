@@ -43,7 +43,7 @@ func UpdateKind() (string, error) {
 func writable(dir string) error {
 	probe, err := os.CreateTemp(dir, ".freeloop-update-")
 	if err != nil {
-		return fmt.Errorf("the folder Freeloop is in (%s) cannot be written by you; download the release from its page", dir)
+		return fmt.Errorf("the folder FreeLoop is in (%s) cannot be written by you; download the release from its page", dir)
 	}
 	probe.Close()
 	return os.Remove(probe.Name())

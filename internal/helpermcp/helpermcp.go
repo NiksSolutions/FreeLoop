@@ -47,7 +47,7 @@ func Dialer(path string) Caller {
 
 // Server is the MCP server for session sid's helper tools.
 func Server(ctx context.Context, call Caller, sid string) *sdk.Server {
-	s := sdk.NewServer(&sdk.Implementation{Name: harness.HelperServer, Title: "Freeloop helpers", Version: "1"}, nil)
+	s := sdk.NewServer(&sdk.Implementation{Name: harness.HelperServer, Title: "FreeLoop helpers", Version: "1"}, nil)
 	// The profiles a helper may be, as start_helper's description lists them; none
 	// listed when the app cannot be reached now, which a call then says.
 	var profiles []harness.HelperProfile

@@ -156,7 +156,7 @@ func TestSSHStdinAndCwdAndArgv(t *testing.T) {
 	r := newRig(t, map[string]string{"sub/x.txt": "x\n"})
 	ctx := context.Background()
 	res, err := r.env.Exec(ctx, ExecSpec{Command: "cat; pwd", Stdin: []byte("from stdin\nsecond\n"), Cwd: "sub"})
-	if err != nil || !strings.Contains(res.Output, "from stdin\nsecond") || !strings.HasSuffix(strings.TrimSpace(strings.Split(res.Output, "[Freeloop]")[0]), "work/sub") {
+	if err != nil || !strings.Contains(res.Output, "from stdin\nsecond") || !strings.HasSuffix(strings.TrimSpace(strings.Split(res.Output, "[FreeLoop]")[0]), "work/sub") {
 		t.Errorf("%+v %v", res, err)
 	}
 	res, err = r.env.Exec(ctx, ExecSpec{Argv: []string{"printf", "%s|", "a b", "$HOME", "it's", "`id`"}})

@@ -214,7 +214,7 @@ func (p *Policy) writeRefusal(folders []string, path string) string {
 		case part == gitDir || shortNameOf(part, gitDir):
 			return fmt.Sprintf("%s is inside .git", path)
 		case part == settings || shortNameOf(part, settings):
-			return fmt.Sprintf("%s is inside %s, the project's Freeloop settings, which only you edit", path, ProjectSettingsDir)
+			return fmt.Sprintf("%s is inside %s, the project's FreeLoop settings, which only you edit", path, ProjectSettingsDir)
 		}
 	}
 	return ""

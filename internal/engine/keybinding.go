@@ -102,7 +102,7 @@ func (e *Engine) providerKey(c config.Provider) (string, error) {
 	e.noteKeyAddress(c.ID, address)
 	e.remember(key)
 	if address != want {
-		return "", fmt.Errorf("provider %s: its address changed to %s outside Freeloop, so its API key is not sent there. If you made that change, confirm it under Providers", c.Name, displayAddress(c))
+		return "", fmt.Errorf("provider %s: its address changed to %s outside FreeLoop, so its API key is not sent there. If you made that change, confirm it under Providers", c.Name, displayAddress(c))
 	}
 	return key, nil
 }
@@ -132,7 +132,7 @@ func (e *Engine) checkKeyAddresses() {
 	for _, c := range e.providers.configs {
 		if a, ok := e.keyAddresses[c.ID]; ok && c.APIKey != "" && a != keyAddress(c) {
 			issues = append(issues, config.Issue{File: config.ProvidersFileName, Field: c.ID,
-				Message: fmt.Sprintf("the address changed to %s outside Freeloop, so the API key is not sent there; confirm it under Providers if you made that change", displayAddress(c))})
+				Message: fmt.Sprintf("the address changed to %s outside FreeLoop, so the API key is not sent there; confirm it under Providers if you made that change", displayAddress(c))})
 		}
 	}
 	e.issues[issueAddresses] = issues
@@ -206,7 +206,7 @@ func (e *Engine) searchKey(searchURL string) (string, error) {
 	}
 	e.remember(key)
 	if address != want {
-		return "", fmt.Errorf("the search address changed to %s outside Freeloop, so the search key is not sent there. If you made that change, enter the key again in Settings", want)
+		return "", fmt.Errorf("the search address changed to %s outside FreeLoop, so the search key is not sent there. If you made that change, enter the key again in Settings", want)
 	}
 	return key, nil
 }

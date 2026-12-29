@@ -3,7 +3,7 @@ name: write-a-prd
 description: Write a product requirements document from a settled design conversation, as a Markdown file in the project's backlog. Use after grilling a brief.
 license: Apache-2.0
 metadata:
-  source: Freeloop's built-in workflow "Plan, slice, run AFK"
+  source: FreeLoop's built-in workflow "Plan, slice, run AFK"
 ---
 
 # Write a PRD

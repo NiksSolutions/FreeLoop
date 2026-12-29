@@ -203,7 +203,7 @@ func TestRecoverEndsTheToolCallsAKillCutOff(t *testing.T) {
 	if len(ended) != 2 || ended["cut"] == "" || ended["asked"] == "" {
 		t.Errorf("failed at the start: %v", ended)
 	}
-	if !strings.Contains(ended["cut"], "Freeloop stopped before it finished") {
+	if !strings.Contains(ended["cut"], "FreeLoop stopped before it finished") {
 		t.Errorf("the call does not say why: %s", ended["cut"])
 	}
 	recovered := lastSeq(t, e, ses.ID)

@@ -45,7 +45,7 @@ Daarbinnen geldt voor opdrachten:
 
 ## Docker
 
-Elke sessie krijgt een eigen container, waarin de projectmap op hetzelfde pad wordt gedeeld. Opdrachten en externe agents draaien daarin, dus ze zien het project en de image, niet de rest van de eigen bestanden. Een map met iets erin dat Freeloop nooit leest, zoals de thuismap met de SSH-sleutels, is in Docker niet te gebruiken.
+Elke sessie krijgt een eigen container, waarin de projectmap op hetzelfde pad wordt gedeeld. Opdrachten en externe agents draaien daarin, dus ze zien het project en de image, niet de rest van de eigen bestanden. Een map met iets erin dat FreeLoop nooit leest, zoals de thuismap met de SSH-sleutels, is in Docker niet te gebruiken.
 
 - Een image opgeven, of de `.devcontainer/devcontainer.json` van het project gebruiken; daarvoor moet het project vertrouwd zijn.
 - Een **Inrichtingsopdracht** draait één keer nadat de container is gemaakt, en een **Statuscontrole** draait voor elke start van een sessie.
@@ -63,7 +63,7 @@ De meeste externe agents hebben Node.js in de image nodig, zoals `node:22-bookwo
 
 Opdrachten draaien op een andere machine, in een werkkopie die gelijk wordt gehouden met het project op deze computer. Bij **Host** een naam uit `~/.ssh/config` of `user@host` invullen.
 
-Eerst één keer in een terminal `ssh` naar die host uitvoeren en de vingerafdruk controleren, want Freeloop accepteert uit zichzelf geen hostsleutel. Inloggen gaat met de eigen sleutels en ssh-agent; Freeloop leest ze nooit.
+Eerst één keer in een terminal `ssh` naar die host uitvoeren en de vingerafdruk controleren, want FreeLoop accepteert uit zichzelf geen hostsleutel. Inloggen gaat met de eigen sleutels en ssh-agent; FreeLoop leest ze nooit.
 
 De andere machine wordt niet vertrouwd:
 
@@ -79,6 +79,6 @@ Alleen een machine gebruiken die gemist kan worden. Voorlopig werkt een SSH-omge
 - **Variabelen** zijn één `KEY=value` per regel en worden toegevoegd aan de omgeving van elke opdracht.
 - **Geheimen** worden toegevoegd met **Geheim toevoegen**. Ze worden bewaard in {{de macOS-sleutelhanger|Windows Referentiebeheer|de sleutelbos van het systeem}}, bij de start van een opdracht als variabelen meegegeven en uit transcripten verwijderd.
 
-Het verwijderen dekt waarden die Freeloop kent. Tekst die een model al heeft ontvangen, verandert niet, dus een geheim dat een opdracht afdrukt, kan het model bereiken.
+Het verwijderen dekt waarden die FreeLoop kent. Tekst die een model al heeft ontvangen, verandert niet, dus een geheim dat een opdracht afdrukt, kan het model bereiken.
 
 Een omgeving die met de hand in haar YAML-bestand is bewerkt, wacht op goedkeuring in Instellingen → Toestemmingen voordat een sessie haar kan gebruiken.

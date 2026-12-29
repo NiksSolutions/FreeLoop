@@ -175,7 +175,7 @@ func TestARefusalByThePluginsHookHoldsInAutoMode(t *testing.T) {
 	}
 	for says, want := range map[string]bool{
 		"": true,
-		`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Freeloop's policy refused this"}}`: false,
+		`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"FreeLoop's policy refused this"}}`: false,
 	} {
 		hooks := marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "Bash", "hooks": []any{map[string]any{"type": "command", "command": "cat HOME/says.json"}}}}}})
 		asked, done, told := ownSettingsTurn(t, agent, map[string]string{

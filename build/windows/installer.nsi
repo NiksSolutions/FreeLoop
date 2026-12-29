@@ -34,8 +34,8 @@ RequestExecutionLevel user
 !include "x64.nsh"
 !include "FileFunc.nsh"
 
-!define PRODUCT_NAME "Freeloop"
-!define COMPANY_NAME "The Freeloop Authors"
+!define PRODUCT_NAME "FreeLoop"
+!define COMPANY_NAME "The FreeLoop Authors"
 !define EXECUTABLE   "Freeloop.exe"
 !define UNINST_KEY   "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
 ; The WebView2 runtime's client key (Microsoft's documented detection).

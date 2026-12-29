@@ -1,13 +1,13 @@
-// AGENT_NAME: an ACP agent for Freeloop, started from the Go template.
+// AGENT_NAME: an ACP agent for FreeLoop, started from the Go template.
 //
 // It speaks the Agent Client Protocol (https://agentclientprotocol.com) over
-// stdin and stdout through github.com/coder/acp-go-sdk. Freeloop starts it
+// stdin and stdout through github.com/coder/acp-go-sdk. FreeLoop starts it
 // for each session, sends the user's prompts, and answers the agent's own
 // requests to read or write files, run commands or ask the user for
-// permission, each through Freeloop's permission broker.
+// permission, each through FreeLoop's permission broker.
 //
 // As written it echoes the prompt, and "read <path>" shows a tool call that
-// asks Freeloop for a file. Replace respond with your own agent: call a
+// asks FreeLoop for a file. Replace respond with your own agent: call a
 // model, use the client's methods on a.conn, stream text with a.say.
 package main
 
@@ -71,7 +71,7 @@ func (a *agent) respond(ctx context.Context, sid acp.SessionId, text string) {
 }
 
 // readFile is a tool call: shown in the conversation, the file read through
-// Freeloop, which applies its protected paths and rules.
+// FreeLoop, which applies its protected paths and rules.
 func (a *agent) readFile(ctx context.Context, sid acp.SessionId, path string) {
 	path = filepath.Join(a.cwd, path)
 	a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: sid, Update: acp.StartToolCall("read-1", "Read "+path,

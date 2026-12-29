@@ -180,7 +180,7 @@ func releaseGroup(pid int) {
 func ReapLeftovers(string) ([]string, error) { return nil, nil }
 
 // ErrLocked is a data folder another copy of the app has open.
-var ErrLocked = errors.New("another copy of Freeloop is using this data folder")
+var ErrLocked = errors.New("another copy of FreeLoop is using this data folder")
 
 // LockFolder holds a lock on a folder until the process ends, however it ends:
 // the system lets go of it. Two copies of the app on one data folder would write

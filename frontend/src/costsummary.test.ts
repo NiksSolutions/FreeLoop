@@ -23,7 +23,7 @@ const range = { label: "30 days", since: "2026-10-05", until: "2026-11-03", pric
 test("the summary pastes as tables, by agent and by model, with a total", () => {
   const text = summaryText(costSummary([row("Claude Code", "opus", 2000000, 30), row("OpenRouter", "qwen", 1000000, 0.15)], keys, range));
   const lines = text.split("\n");
-  assert.equal(lines[0], "**Freeloop usage, last 30 days** (2026-10-05 to 2026-11-03)");
+  assert.equal(lines[0], "**FreeLoop usage, last 30 days** (2026-10-05 to 2026-11-03)");
   assert.ok(lines.includes("| Agent | Tokens | Estimated cost |"));
   assert.ok(lines.includes("| Claude Code | 2M | $30.00 |"));
   assert.ok(lines.includes("| Model | Tokens | Estimated cost |"));
@@ -81,7 +81,7 @@ test("the summary is in the language set, names as given", () => {
   const rows = [row("Claude Code", "opus", 2000000, 30), row("A", "free-form", 10, 0, false), row("A", "local", 10, 0, false)];
   const text = summaryText(costSummary(rows, keys, { ...range, label: "30 Tage", filtered: true, cacheReads: false }));
   const lines = text.split("\n");
-  assert.equal(lines[0], "**Freeloop-Nutzung, letzte 30 Tage** (2026-10-05 bis 2026-11-03)");
+  assert.equal(lines[0], "**FreeLoop-Nutzung, letzte 30 Tage** (2026-10-05 bis 2026-11-03)");
   assert.ok(lines.includes("| Agent | Token | Geschätzte Kosten |"), text);
   assert.ok(lines.includes("| Modell | Token | Geschätzte Kosten |"), text);
   assert.ok(lines.includes("| Claude Code | 2\u00a0Mio. | 30,00\u00a0$ |"), text);

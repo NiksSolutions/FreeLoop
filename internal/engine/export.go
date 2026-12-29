@@ -135,7 +135,7 @@ func renderMarkdown(ses session.Session, events []event.Event) string {
 			}
 			who := "You"
 			if (queued{via: c.Via}).fromApp() {
-				who = "Freeloop, to the agent"
+				who = "FreeLoop, to the agent"
 			} else if c.Via == event.ViaAgent {
 				who = "The agent, to its subagent"
 			}

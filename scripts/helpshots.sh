@@ -62,7 +62,7 @@ project() {
   git -C "$1" init -q -b main
   printf '# %s\n\nA small example project.\n' "$(basename "$1")" > "$1/README.md"
   git -C "$1" add .
-  git -C "$1" -c user.name=Freeloop -c user.email=help@example.com commit -q -m "First commit"
+  git -C "$1" -c user.name=FreeLoop -c user.email=help@example.com commit -q -m "First commit"
 }
 
 # issue DIR N TITLE STATUS TYPE: a backlog issue (WFL-004).
@@ -166,11 +166,11 @@ YAML
   issue "$P/webshop" 1 "$(words "$lang" search)" open afk
   issue "$P/webshop" 2 "$(words "$lang" dark)" open human
   issue "$P/webshop" 3 "$(words "$lang" prices)" done afk
-  git -C "$P/webshop" add . && git -C "$P/webshop" -c user.name=Freeloop -c user.email=help@example.com commit -q -m "Backlog"
+  git -C "$P/webshop" add . && git -C "$P/webshop" -c user.name=FreeLoop -c user.email=help@example.com commit -q -m "Backlog"
   # Its own command says whether every field of its pages has a label, for the project's
   # check (HRN-024), which shots.js sets.
   printf 'test:\n\t@! grep -Hn "<input" *.html | grep -v "<label" || { echo "FAIL: a field has no label"; exit 1; }\n\t@echo "ok: every field has a label"\n' > "$P/webshop/Makefile"
-  git -C "$P/webshop" add . && git -C "$P/webshop" -c user.name=Freeloop -c user.email=help@example.com commit -q -m "Check the pages"
+  git -C "$P/webshop" add . && git -C "$P/webshop" -c user.name=FreeLoop -c user.email=help@example.com commit -q -m "Check the pages"
   project "$P/api"
   project "$P/docs"
   readme=$("$APP" new "$P/docs" -title "$(words "$lang" readme)" -provider showcase -model claude-sonnet-5-5 -mode ask)

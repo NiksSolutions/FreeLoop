@@ -3,7 +3,7 @@ import { EngineService, type NodeNeed, type NodeStatus } from "./api.ts";
 import { size } from "./Dictation.tsx";
 import { t } from "./i18n.ts";
 
-// The Node.js Freeloop downloads for the agents that need one (HRN-022): where an
+// The Node.js FreeLoop downloads for the agents that need one (HRN-022): where an
 // agent says the login PATH has no Node.js new enough, a button downloads the
 // pinned build from nodejs.org into the app's own folder, and the agents that need
 // it run on it. One download serves every agent, so a page holds one useNode and

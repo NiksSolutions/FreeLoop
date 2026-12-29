@@ -1,6 +1,6 @@
 // Package templates holds the starting points for custom harnesses
 // (HRN-011, EXT-003): ACP agents in Python and Go that already speak the
-// protocol, each with a test that runs it the way Freeloop does. Files end
+// protocol, each with a test that runs it the way FreeLoop does. Files end
 // in .tmpl so the Go template is not part of this module.
 package templates
 
@@ -47,7 +47,7 @@ func Render(lang, name, module string) (map[string][]byte, error) {
 	return out, nil
 }
 
-// Command is how Freeloop starts an agent made from the template in dir.
+// Command is how FreeLoop starts an agent made from the template in dir.
 func Command(lang, dir string) (string, []string) {
 	if lang == "go" {
 		return "go", []string{"-C", dir, "run", "."}

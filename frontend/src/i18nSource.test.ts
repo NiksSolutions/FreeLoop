@@ -28,7 +28,7 @@ const NOT_TEXT = new Set([
   'input:not([type="checkbox"]), textarea',
   "(prefers-color-scheme: dark)",
   "(prefers-reduced-motion: reduce)",
-  "Freeloop",
+  "FreeLoop",
   // Examples in a field, patterns, paths, headers and vendors' names: values, not text.
   "mcp__server__tool",
   "mcp__github__*",
@@ -91,7 +91,7 @@ function untranslated(source: string): string[] {
   for (const m of code.matchAll(/`([^`]*)`/g)) {
     // A class list, not text.
     if (/className=\{\s*$/.test(code.slice(Math.max(0, m.index - 20), m.index)) || notText(m.index)) continue;
-    const s = m[1].replace(/\$\{[^}]*\}/g, "").replace(/\bFreeloop\b/g, "");
+    const s = m[1].replace(/\$\{[^}]*\}/g, "").replace(/\bFreeLoop\b/g, "");
     if (words(s) && (/\s/.test(s.trim()) || LABEL.test(s))) found.push(m[1]);
   }
   return [...new Set(found)];
@@ -117,7 +117,7 @@ test("the source reading finds English written into a component", () => {
   assert.deepEqual(untranslated("const FENCE = /^\\s*(```|~~~)/;\nconst a = `${x}`;\nconst b = `${y} ${z}`;"), []);
   assert.deepEqual(untranslated("const ok = /^Done/.test(s) ? `Done in ${n}` : x;"), ["Done in ${n}"]);
   assert.deepEqual(untranslated("const where = `${provider}/${model}`;\nconst s = \"Saved.\";"), ["Saved."]);
-  assert.deepEqual(untranslated('document.querySelector<HTMLElement>(".pane-active textarea")?.focus();\ncase "Home":\n<h1>\n  Freeloop\n</h1>'), []);
+  assert.deepEqual(untranslated('document.querySelector<HTMLElement>(".pane-active textarea")?.focus();\ncase "Home":\n<h1>\n  FreeLoop\n</h1>'), []);
 });
 
 test("every string in the interface comes from the catalogues", () => {

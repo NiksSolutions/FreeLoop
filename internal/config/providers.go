@@ -134,7 +134,7 @@ func rewritable(path string, file any, version *int) error {
 		return fmt.Errorf("%s cannot be read, so it is not overwritten; fix or remove it first: %w", filepath.Base(path), err)
 	}
 	if *version > 1 {
-		return fmt.Errorf("%s was written by a newer version of Freeloop, so it is not overwritten", filepath.Base(path))
+		return fmt.Errorf("%s was written by a newer version of FreeLoop, so it is not overwritten", filepath.Base(path))
 	}
 	return nil
 }

@@ -70,7 +70,7 @@ func TestAnUnknownNoticeKeepsTheEnginesText(t *testing.T) {
 // GUI-048: the menu's own titles follow the language, built again on a change
 // without a restart, and the Help menu is the app's own.
 func TestTheMenuFollowsTheLanguage(t *testing.T) {
-	app := application.New(application.Options{Name: "Freeloop"})
+	app := application.New(application.Options{Name: "FreeLoop"})
 	d := &desktop{app: app}
 	titles := func(m *application.Menu) []string {
 		var out []string
@@ -102,7 +102,7 @@ func TestTheMenuFollowsTheLanguage(t *testing.T) {
 				t.Errorf("%s: menu %s has no %s", lang, got, title)
 			}
 		}
-		if help := menu.FindByLabel(map[string]string{"en": "Freeloop Help", "de": "Freeloop-Hilfe", "nl": "Freeloop Help"}[lang]); help == nil {
+		if help := menu.FindByLabel(map[string]string{"en": "FreeLoop Help", "de": "FreeLoop-Hilfe", "nl": "FreeLoop Help"}[lang]); help == nil {
 			t.Errorf("%s: no Help item of the app's own: %s", lang, got)
 		}
 		if menu.FindByLabel("Learn More") != nil {

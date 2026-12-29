@@ -216,7 +216,7 @@ func (e *Engine) oauthHandler(s config.MCPServer) (auth.OAuthHandler, error) {
 	}
 	cfg := &auth.AuthorizationCodeHandlerConfig{
 		DynamicClientRegistrationConfig: &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
-			ClientName:              "Freeloop",
+			ClientName:              "FreeLoop",
 			ClientURI:               "https://github.com/NiksSolutions/FreeLoop",
 			RedirectURIs:            []string{redirect},
 			GrantTypes:              []string{"authorization_code", "refresh_token"},
@@ -276,7 +276,7 @@ func (g signInGate) Authorize(ctx context.Context, req *http.Request, resp *http
 }
 
 // noRegistration is what a sign-in that cannot start says.
-const noRegistration = `This server's sign-in lets no app register itself, so Freeloop cannot sign in to it. ` +
+const noRegistration = `This server's sign-in lets no app register itself, so FreeLoop cannot sign in to it. ` +
 	`Give it a token instead: Edit, then Add a secret named Authorization with the value "Bearer <token>". ` +
 	`Or enter the OAuth client ID of an app you registered with it.`
 
@@ -353,11 +353,11 @@ func callbackHandler(want string, got chan<- url.Values) http.Handler {
 			http.Error(w, "Bad Request", http.StatusBadRequest)
 			return
 		}
-		msg := "Signed in. You can close this tab and return to Freeloop."
+		msg := "Signed in. You can close this tab and return to FreeLoop."
 		if q.Get("error") != "" {
-			msg = "The sign-in did not complete: " + q.Get("error") + ". Return to Freeloop to try again."
+			msg = "The sign-in did not complete: " + q.Get("error") + ". Return to FreeLoop to try again."
 		}
-		page := fmt.Sprintf("<!doctype html><meta charset=utf-8><title>Freeloop</title><p style=\"font:15px system-ui;margin:3em\">%s</p>", html.EscapeString(msg))
+		page := fmt.Sprintf("<!doctype html><meta charset=utf-8><title>FreeLoop</title><p style=\"font:15px system-ui;margin:3em\">%s</p>", html.EscapeString(msg))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Length", strconv.Itoa(len(page)))
 		io.WriteString(w, page)

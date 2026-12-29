@@ -441,9 +441,9 @@ func (s *SSH) connectError(res ExecResult) error {
 	said := strings.TrimSpace(res.Stderr + "\n" + res.Output)
 	switch {
 	case strings.Contains(said, "Host key verification failed"), strings.Contains(said, "REMOTE HOST IDENTIFICATION HAS CHANGED"), strings.Contains(said, "No ED25519 host key is known"), strings.Contains(said, "host key is known"):
-		return fmt.Errorf("%s has a host key this computer does not know or that has changed, and Freeloop does not accept one by itself. Run ssh %s in a terminal, check the fingerprint it shows, then try again", s.opts.Host, s.opts.Host)
+		return fmt.Errorf("%s has a host key this computer does not know or that has changed, and FreeLoop does not accept one by itself. Run ssh %s in a terminal, check the fingerprint it shows, then try again", s.opts.Host, s.opts.Host)
 	case strings.Contains(said, "Permission denied"):
-		return fmt.Errorf("%s refused the login. Freeloop signs in with no prompt, using your keys and ssh agent as ssh does: check that ssh %s works in a terminal without a password", s.opts.Host, s.opts.Host)
+		return fmt.Errorf("%s refused the login. FreeLoop signs in with no prompt, using your keys and ssh agent as ssh does: check that ssh %s works in a terminal without a password", s.opts.Host, s.opts.Host)
 	}
 	return fmt.Errorf("connect to %s: %s", s.opts.Host, lastLines(said, 4))
 }
@@ -535,7 +535,7 @@ func (s *SSH) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 		if s.opts.Notify != nil {
 			s.opts.Notify(said)
 		}
-		res.Output = strings.TrimRight(res.Output, "\n") + "\n[Freeloop] " + said
+		res.Output = strings.TrimRight(res.Output, "\n") + "\n[FreeLoop] " + said
 	}
 	return res, nil
 }

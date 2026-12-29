@@ -280,7 +280,7 @@ func (s *session) arguments(ctx context.Context) ([]string, error) {
 	case s.filesDir == "":
 		return nil, errors.New("the files its preset has for it are in no folder")
 	case strings.Contains(s.filesDir, ","):
-		return nil, fmt.Errorf("Freeloop's files for it are in %s, and the comma in that name can end it for the agent", s.filesDir)
+		return nil, fmt.Errorf("FreeLoop's files for it are in %s, and the comma in that name can end it for the agent", s.filesDir)
 	case s.env.Kind() == environment.KindDocker:
 		// A container has the folders it was made with, and this one may be older.
 		argv := []string{"sh", "-c", `for f do [ -r "$f" ] || exit 1; done`, "sh"}
@@ -290,7 +290,7 @@ func (s *session) arguments(ctx context.Context) ([]string, error) {
 		if res, err := s.env.Exec(ctx, environment.ExecSpec{Argv: argv}); err != nil {
 			return nil, err
 		} else if res.ExitCode != 0 {
-			return nil, fmt.Errorf("the session's container cannot read Freeloop's files for it in %s; send the message again, and Freeloop makes the container again with them", s.filesDir)
+			return nil, fmt.Errorf("the session's container cannot read FreeLoop's files for it in %s; send the message again, and FreeLoop makes the container again with them", s.filesDir)
 		}
 	}
 	args := slices.Clone(s.preset.Args)
@@ -870,7 +870,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		stop = harness.StopCancelled
 	}
 	if !answered {
-		s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%s did not stop when asked to, so Freeloop stopped it.", s.preset.Name)})
+		s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%s did not stop when asked to, so FreeLoop stopped it.", s.preset.Name)})
 		a.err = fmt.Errorf("%w: it did not answer a cancel and was stopped", harness.ErrAgentExited)
 	}
 	if !s.endCalls() {
@@ -1703,7 +1703,7 @@ func (t *terminal) sayWhy() {
 	switch {
 	case t.killed():
 	case t.res.TimedOut:
-		why = fmt.Sprintf("Freeloop ended this command after %d minutes, the longest one may take.", int(environment.MaxTimeout.Minutes()))
+		why = fmt.Sprintf("FreeLoop ended this command after %d minutes, the longest one may take.", int(environment.MaxTimeout.Minutes()))
 	case t.err != nil:
 		why = t.err.Error()
 	}
@@ -1914,11 +1914,11 @@ func (s *session) explain(err error) error {
 func (s *session) signInHow() string {
 	switch {
 	case len(s.preset.SignIn) > 0:
-		return "Click Sign in, in the session or in its Terminal tab: it runs the agent's own sign-in there, and Freeloop never sees or stores the login."
+		return "Click Sign in, in the session or in its Terminal tab: it runs the agent's own sign-in there, and FreeLoop never sees or stores the login."
 	case s.preset.Notes != "":
 		return s.preset.Notes
 	}
-	return "Sign in with the agent's own command in a terminal; Freeloop does not handle its login."
+	return "Sign in with the agent's own command in a terminal; FreeLoop does not handle its login."
 }
 
 // signInError reads as its message and counts as harness.ErrSignIn.

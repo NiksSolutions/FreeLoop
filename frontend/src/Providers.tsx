@@ -21,7 +21,7 @@ interface Props {
   agents?: HarnessInfo[];
   defaultProfileId?: string;
   onStartWith?: (profileId: string) => void;
-  // onAgentsChanged looks at the agents again, once the Node.js Freeloop
+  // onAgentsChanged looks at the agents again, once the Node.js FreeLoop
   // downloads for them is there or gone (HRN-022).
   onAgentsChanged?: () => void;
   // markOf is an agent's mark, the one its sessions show in the sidebar (GUI-034).

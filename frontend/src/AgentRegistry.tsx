@@ -10,7 +10,7 @@ import { tNodes } from "./i18nNodes.tsx";
 // AgentRegistry browses an ACP agent registry and adds its agents as presets
 // (HRN-015). Nothing connects until the user sets its address. Anyone can publish
 // there, so adding says exactly what will run and that the agent was not tried with
-// Freeloop; the engine adds it only as it was shown.
+// FreeLoop; the engine adds it only as it was shown.
 
 export const OFFICIAL_AGENT_REGISTRY = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 

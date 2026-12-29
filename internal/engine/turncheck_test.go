@@ -31,7 +31,7 @@ type doer struct {
 
 func (d *doer) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
 	last := req.Messages[len(req.Messages)-1]
-	if strings.HasPrefix(last.Parts[0].Text, "Note from Freeloop") && len(last.Parts) > 1 {
+	if strings.HasPrefix(last.Parts[0].Text, "Note from FreeLoop") && len(last.Parts) > 1 {
 		d.mu.Lock()
 		d.notes = append(d.notes, last.Parts[0].Text)
 		d.mu.Unlock()
@@ -39,7 +39,7 @@ func (d *doer) Stream(ctx context.Context, req provider.ChatRequest) (<-chan pro
 		req.Messages = append(slices.Clone(req.Messages[:len(req.Messages)-1]), last)
 	}
 	text := last.Parts[0].Text
-	if d.onFailure != "" && strings.HasPrefix(text, "Note from Freeloop") {
+	if d.onFailure != "" && strings.HasPrefix(text, "Note from FreeLoop") {
 		text = d.onFailure
 	}
 	if last.Parts[0].Type == provider.PartToolResult || strings.HasPrefix(text, "write ") {

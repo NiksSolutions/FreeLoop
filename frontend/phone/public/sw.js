@@ -15,9 +15,9 @@ const text = {
 
 // The words of the out-of-reach page, as the app's catalogues have them (phone.unreachable).
 const offlineText = {
-  en: { title: "Can't reach your computer", check: "Check that Tailscale is connected on this phone and on the computer, and that Freeloop is running there.", retry: "Try again" },
-  de: { title: "Der Computer ist nicht erreichbar", check: "Prüfen, ob Tailscale auf diesem Telefon und auf dem Computer verbunden ist und Freeloop dort läuft.", retry: "Erneut versuchen" },
-  nl: { title: "De computer is niet bereikbaar", check: "Controleren of Tailscale op deze telefoon en op de computer verbonden is en Freeloop daar draait.", retry: "Opnieuw proberen" },
+  en: { title: "Can't reach your computer", check: "Check that Tailscale is connected on this phone and on the computer, and that FreeLoop is running there.", retry: "Try again" },
+  de: { title: "Der Computer ist nicht erreichbar", check: "Prüfen, ob Tailscale auf diesem Telefon und auf dem Computer verbunden ist und FreeLoop dort läuft.", retry: "Erneut versuchen" },
+  nl: { title: "De computer is niet bereikbaar", check: "Controleren of Tailscale op deze telefoon en op de computer verbonden is en FreeLoop daar draait.", retry: "Opnieuw proberen" },
 };
 
 // offlinePage is the page a failed load of the app gets: the words, a link to try again
@@ -26,7 +26,7 @@ function offlinePage(language) {
   const w = offlineText[String(language || "en").slice(0, 2).toLowerCase()] || offlineText.en;
   const html =
     '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' +
-    '<meta name="color-scheme" content="light dark"><title>Freeloop</title><style>' +
+    '<meta name="color-scheme" content="light dark"><title>FreeLoop</title><style>' +
     "body{margin:0;padding:calc(env(safe-area-inset-top) + 48px) 24px 24px;font:16px/1.5 -apple-system,system-ui,sans-serif;background:#fff;color:#1d1f23}" +
     "h1{font-size:20px;margin:0 0 12px}p{margin:0 0 24px;color:#5f636b}" +
     "a{display:inline-block;padding:12px 20px;border-radius:22px;background:#2563eb;color:#fff;text-decoration:none}" +
@@ -51,7 +51,7 @@ function notification(data, language) {
   const kind = data && typeof data.kind === "string" && Object.hasOwn(words, data.kind) ? data.kind : "other";
   const id = data && typeof data.sessionId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(data.sessionId) ? data.sessionId : "";
   return {
-    title: "Freeloop",
+    title: "FreeLoop",
     options: {
       body: words[kind],
       icon: "/phone/icon-192.png",

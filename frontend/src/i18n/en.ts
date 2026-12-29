@@ -86,7 +86,7 @@ export const en = {
   "settings.defaults.profile": "Profile",
   "settings.defaults.defaultProfile": "Default",
   "settings.notifications.title": "Notifications",
-  "settings.notifications.intro": "Shown while Freeloop is in the background; clicking one opens its session.",
+  "settings.notifications.intro": "Shown while FreeLoop is in the background; clicking one opens its session.",
   "settings.notifications.enabled": "When a session needs an approval or fails",
   "settings.notifications.finished": "Also when a session finishes a turn",
   "settings.notifications.projects": "Projects",
@@ -105,7 +105,7 @@ export const en = {
 
   "settings.localOnly.title": "Local only",
   "sidebar.phone": "Phone on",
-  "sidebar.phone.title": "Paired phones can reach this computer; Freeloop keeps running with its window closed",
+  "sidebar.phone.title": "Paired phones can reach this computer; FreeLoop keeps running with its window closed",
   "sidebar.phone.awake": "Phone on · keeping awake",
   "sidebar.phone.awakeTitle": "Paired phones can reach this computer, and it is kept from sleeping while a session works or waits",
   "settings.localOnly.label": "Local only: the app connects to nothing but this computer",
@@ -114,7 +114,7 @@ export const en = {
   "settings.network.blocked": { one: "{count} blocked connection", other: "{count} blocked connections" },
   "settings.web.title": "Web search",
   "settings.web.intro":
-    "The built-in agent's {tool} tool queries this endpoint, and the tool is offered only when one is set: Freeloop has no search engine of its own to send your queries to. A self-hosted SearXNG and the Brave Search API both work. Each search asks you first.",
+    "The built-in agent's {tool} tool queries this endpoint, and the tool is offered only when one is set: FreeLoop has no search engine of its own to send your queries to. A self-hosted SearXNG and the Brave Search API both work. Each search asks you first.",
   "settings.web.address": "Search address",
   "settings.web.addressHint": "(with {query} where the query goes, and {key} if the key goes in the address)",
   "settings.web.keyHeader": "Key header",
@@ -190,15 +190,15 @@ export const en = {
   "settings.restore.waitingLabel": { one: "{count} would wait for approval", other: "{count} would wait for approval" },
   "settings.restore.needKeys": "You would enter the API keys for {providers} under Providers.",
   "settings.build.title": "This build",
-  "settings.build.version": "Freeloop {version}",
+  "settings.build.version": "FreeLoop {version}",
   "settings.build.intro": "Two computers on the same version run the same code only when their commits match.",
   "settings.build.dirty": "Built from files with changes that were not committed.",
   "settings.build.unknown": "This build does not say which commit it was made from.",
   "settings.report.title": "Report a problem",
   "settings.report.introNamed":
-    "Copies Freeloop's version, this computer's model and system version, the agent and provider of “{title}”, where the app's own work stands, and the log's last 200 lines, for an issue.",
+    "Copies FreeLoop's version, this computer's model and system version, the agent and provider of “{title}”, where the app's own work stands, and the log's last 200 lines, for an issue.",
   "settings.report.introLast":
-    "Copies Freeloop's version, this computer's model and system version, the agent and provider of the session last open, where the app's own work stands, and the log's last 200 lines, for an issue.",
+    "Copies FreeLoop's version, this computer's model and system version, the agent and provider of the session last open, where the app's own work stands, and the log's last 200 lines, for an issue.",
   "settings.report.privacy": "Secrets the app knows and your home folder's path are taken out, and nothing is sent anywhere. Read it before you share it.",
   "settings.report.copy": "Copy a report",
   "settings.report.show": "Show what is copied",
@@ -297,7 +297,7 @@ export const en = {
 
   // Settings, Costs: the plans paid by the month for agents (PRV-016, SubscriptionTable.tsx).
   "subscriptions.intro":
-    "A plan you pay for by the month, such as Max for Claude Code. Freeloop never reads an agent's sign-in, so it cannot tell a subscription from an API key: all of the agent's work counts as the subscription's. The usage page shows what that work would have cost at the prices above.",
+    "A plan you pay for by the month, such as Max for Claude Code. FreeLoop never reads an agent's sign-in, so it cannot tell a subscription from an API key: all of the agent's work counts as the subscription's. The usage page shows what that work would have cost at the prices above.",
   "subscriptions.agent": "Agent",
   "subscriptions.name": "Plan",
   "subscriptions.namePlaceholder": "Max",
@@ -401,7 +401,7 @@ export const en = {
 
   "styles.intro": "A style keeps the fonts and colors below under a name. Choosing one switches to it at once.",
   "styles.style": "Style",
-  "styles.own": "Freeloop (default)",
+  "styles.own": "FreeLoop (default)",
   "styles.changed": "{name} (changed)",
   "styles.changedNote": "The fonts or colors differ from the style. Update it to keep them, or save them as a new style.",
   "styles.saveNew": "Save as new…",
@@ -463,7 +463,7 @@ export const en = {
   "mode.plan.hint": "Only reads, and proposes a plan for you to approve.",
   "mode.plan.command": "Read and plan only; no changes",
   "mode.auto": "Auto",
-  "mode.auto.hint": "The agent decides by itself what to run, for agents that have such a mode. What it does not ask about never reaches Freeloop.",
+  "mode.auto.hint": "The agent decides by itself what to run, for agents that have such a mode. What it does not ask about never reaches FreeLoop.",
   "mode.auto.command": "Let the agent decide by itself what to run",
   "mode.bypass": "Bypass",
   "mode.bypass.hint": "Skips permission prompts: nothing asks, except protected paths and deny rules.",
@@ -562,7 +562,7 @@ export const en = {
   "sidebar.attention": "Attention",
   "sidebar.attention.key": "Attention ({key})",
   "sidebar.usage.title": "Usage. Drag to a pane to watch it beside your sessions.",
-  "sidebar.help.title": "Help: how Freeloop works",
+  "sidebar.help.title": "Help: how FreeLoop works",
   "sidebar.cost.title":
     "Today's estimated cost, from the price table in Settings; calls to models without a price and turns an agent did not report are left out. Opens the usage dashboard.",
   "sidebar.settings.key": "Settings ({key})",
@@ -761,8 +761,8 @@ export const en = {
   "voice.announce.transcribing": "Writing down what you said",
   "voice.announce.inserted": "Inserted in the message box",
   "voice.announce.cancelled": "Dictation cancelled",
-  "voice.error.denied.mac": "Freeloop may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.",
-  "voice.error.denied.windows": "Freeloop may not use the microphone. Turn on \"Let desktop apps access your microphone\" in Settings → Privacy & security → Microphone, then try again.",
+  "voice.error.denied.mac": "FreeLoop may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.",
+  "voice.error.denied.windows": "FreeLoop may not use the microphone. Turn on \"Let desktop apps access your microphone\" in Settings → Privacy & security → Microphone, then try again.",
   "voice.error.denied.linux": "The microphone was refused. Check the system's sound and privacy settings, then try again.",
   "voice.error.noMicrophone": "No microphone was found. Connect one and try again.",
   "voice.error.busy": "The microphone could not be opened; another app may be using it.",
@@ -771,8 +771,8 @@ export const en = {
   "voice.megabytes": "{n} MB",
   "voice.dialog.title": "Download the speech model",
   "voice.dialog.body": "Voice input runs a speech model on this computer, so what you say stays here. It needs a one-time download first.",
-  "voice.dialog.what": "{model}, {size}, {license} license, from Hugging Face (and whisper.cpp from GitHub where Freeloop does not include it). Each file is checked against a fixed checksum.",
-  "voice.dialog.where": "It is kept in Freeloop's cache folder and can be removed in Settings → Voice input. Local-only mode refuses the download.",
+  "voice.dialog.what": "{model}, {size}, {license} license, from Hugging Face (and whisper.cpp from GitHub where FreeLoop does not include it). Each file is checked against a fixed checksum.",
+  "voice.dialog.where": "It is kept in FreeLoop's cache folder and can be removed in Settings → Voice input. Local-only mode refuses the download.",
   "voice.dialog.progress": "Download",
   "voice.dialog.received": "Downloading: {received} of {total}",
   "voice.dialog.download": "Download",
@@ -780,7 +780,7 @@ export const en = {
   "voice.state.ready": "Ready.",
   "voice.state.missing": "Not downloaded yet ({size}).",
   "voice.state.failed": "The download failed: {error}",
-  "voice.state.unsupported": "Freeloop has no build of the speech program for this system.",
+  "voice.state.unsupported": "FreeLoop has no build of the speech program for this system.",
   "voice.folder": "Folder: {folder}",
   "voice.language": "Speech is in",
   "voice.language.window": "The window's language",
@@ -880,7 +880,7 @@ export const en = {
   "trust.hookMatching": "Hook, {event} ({match}): {command}",
   "trust.agentHooks": "Hooks an agent runs from {path}: {hooks}",
   "trust.agentRuns": "An agent runs what {path} names or allows, without asking",
-  "trust.agentAllows": "{path} tells its agent not to ask. Freeloop's policy still decides.",
+  "trust.agentAllows": "{path} tells its agent not to ask. FreeLoop's policy still decides.",
   "trust.worktreeCopy": "Each worktree session copies in: {files}",
   "trust.worktreeScript": "Worktree {step} script: {command}",
   "trust.check": "After each turn that changed files, run: {command}",
@@ -989,7 +989,7 @@ export const en = {
   "session.menu.run": "Run",
   "session.menu.runTip": "Runs {command} in a terminal tab",
   "session.signIn": "Sign in",
-  "session.signIn.tip": "Runs the agent's own command to sign in, in a terminal tab. The agent keeps its login; Freeloop never sees it.",
+  "session.signIn.tip": "Runs the agent's own command to sign in, in a terminal tab. The agent keeps its login; FreeLoop never sees it.",
   // {where} is "in the Finder" or as the system names its file manager.
   "session.menu.showTip": "Show {path} {where}",
   "session.menu.rename": "Rename",
@@ -1011,7 +1011,7 @@ export const en = {
   "session.demo.remove": "Remove demo",
   "session.demo.removeConfirm": "Remove the demo? Its session, its scratch project folder and its project entry are deleted. Nothing else is touched.",
   "session.auto.banner": "Auto mode: the agent approves its own tool calls.",
-  "session.auto.tip": "What the agent does not ask about never reaches Freeloop. Settings → Policy says what your deny rules stop there.",
+  "session.auto.tip": "What the agent does not ask about never reaches FreeLoop. Settings → Policy says what your deny rules stop there.",
   "session.bypass.banner": "Bypass: tool calls run without asking.",
   "session.bypass.tip": "Protected paths and deny rules still hold.",
   // A session that does not get on (HRN-020); {detail} is the engine's, as given.
@@ -1050,9 +1050,9 @@ export const en = {
   // Headings for screen readers over each message: the user's and the agent's.
   "session.item.you": "You",
   "session.item.fromPhone": "From the phone ({name})",
-  "session.item.fromHelpers": "Sent by Freeloop: what this session's helpers did",
-  "session.item.fromCheck": "Sent by Freeloop: the failed check, for the agent",
-  "session.item.fromLimit": "Sent by Freeloop: the limit has reset, so the session goes on",
+  "session.item.fromHelpers": "Sent by FreeLoop: what this session's helpers did",
+  "session.item.fromCheck": "Sent by FreeLoop: the failed check, for the agent",
+  "session.item.fromLimit": "Sent by FreeLoop: the limit has reset, so the session goes on",
   "session.item.fromAgent": "From the agent that started this subagent",
   "session.item.agent": "Agent",
   "session.item.attachedFiles": "Attached files",
@@ -1104,7 +1104,7 @@ export const en = {
   "session.check.timeout": "The check ran out of time",
   "session.check.error": "The check could not start",
   "session.check.stopped": "Check stopped",
-  "session.check.interrupted": "The check was cut off when Freeloop quit",
+  "session.check.interrupted": "The check was cut off when FreeLoop quit",
   "session.check.exitCode": "exit code {code}",
   "session.check.stillFails": "The check still fails",
   "session.check.round": "after round {round} of {rounds}",
@@ -1398,7 +1398,7 @@ export const en = {
   "panel.settings.remember": "Remember for this project",
   "panel.settings.foldersNextStart": "The session's container has other folders; it is made again with these when the session next starts.",
   "panel.settings.foldersGiven": "The agent was given these folders as it started; one added or removed since reaches it when it starts again (Restart the agent when idle, under Tools).",
-  "panel.settings.foldersViaApp": "The agent takes no other folders of its own, so it reaches these only through Freeloop's file requests, judged as in the session's folder.",
+  "panel.settings.foldersViaApp": "The agent takes no other folders of its own, so it reaches these only through FreeLoop's file requests, judged as in the session's folder.",
   "panel.settings.rememberTip": "This project's next sessions start with this folder; nothing is written in the project",
   "panel.settings.rememberedOnly": "Remembered for this project, not in this session",
   "panel.settings.forget": "Forget",
@@ -1474,7 +1474,7 @@ export const en = {
   // What the model sees besides the conversation, on the Info tab.
   "modelSees.title": "What the model sees",
   "modelSees.none":
-    "Nothing recorded yet. A built-in session records this at its first model call. An agent that builds its own requests, as an external agent does, records nothing here: Freeloop sees only the messages and tool calls in this conversation.",
+    "Nothing recorded yet. A built-in session records this at its first model call. An agent that builds its own requests, as an external agent does, records nothing here: FreeLoop sees only the messages and tool calls in this conversation.",
   "modelSees.intro": "Besides the conversation, each model call carries this system prompt and these tools. It is recorded in the transcript whenever it changes.",
   // What a kind of model call is for.
   "modelSees.purpose.turn": "Each turn",
@@ -1516,7 +1516,7 @@ export const en = {
   "preview.error.scheme": "Only http and https addresses load.",
   "preview.error.notLocal": "The preview shows this computer's own servers only; open anything else in your browser.",
   "preview.error.credentials": "An address with a user name or password does not load.",
-  "preview.error.ownPage": "That is Freeloop's own page.",
+  "preview.error.ownPage": "That is FreeLoop's own page.",
   "preview.error.noPort": "That port does not exist.",
 
   // The Terminal tab: shells in the session's environment.
@@ -1711,7 +1711,7 @@ export const en = {
   "files.changedMeanwhile": "This file changed on disk since you started editing it.",
   "files.takeTheirs": "Discard mine and load it",
   "files.keepMine": "Save mine over it",
-  "files.readOnly.place": "Freeloop does not write in this folder. To change the file, open it in your editor.",
+  "files.readOnly.place": "FreeLoop does not write in this folder. To change the file, open it in your editor.",
   "files.readOnly.text": "This file is not UTF-8 or mixes two kinds of line ending, which editing here would change. Open it in your editor instead.",
   "files.truncatedMarkdown": "Only the first 512 KB are shown, so the file cannot be edited here.",
   "files.binary": "A binary file ({size} bytes).",
@@ -1781,10 +1781,10 @@ export const en = {
   "work.export": "Export commits as CSV…",
   "work.exported": "Saved to {path}",
   // Sessions from the phone (GUI-052).
-  "phone.intro": "Follow your sessions from your phone while you are away: read them live, allow or deny a request once, send a message, stop a turn. Freeloop answers only on this computer; your phone reaches it over your own Tailscale network, and only phones you pair here get in.",
+  "phone.intro": "Follow your sessions from your phone while you are away: read them live, allow or deny a request once, send a message, stop a turn. FreeLoop answers only on this computer; your phone reaches it over your own Tailscale network, and only phones you pair here get in.",
   "phone.enable": "Answer my phone",
   "phone.state.off": "Off.",
-  "phone.state.on": "On, on this computer's port {port}. Freeloop keeps running when its window closes.",
+  "phone.state.on": "On, on this computer's port {port}. FreeLoop keeps running when its window closes.",
   "phone.state.approval": "Turned on in a file: approve it in Settings, Permissions, first.",
   "phone.state.localOnly": "Off while local-only mode is on: your sessions would leave this computer.",
   "phone.state.error": "Could not start: {error}",
@@ -1800,13 +1800,13 @@ export const en = {
   "phone.tailscale.notRunning": "Tailscale is installed but not connected. Connect it, then check again.",
   "phone.tailscale.name": "Your phone reaches this computer as {name}.",
   "phone.tailscale.https": "Turn on HTTPS certificates in Tailscale's admin console, under DNS: the phone app needs HTTPS.",
-  "phone.tailscale.run": "Run this once in a terminal; it serves Freeloop on your tailnet only, and keeps doing so after a restart:",
+  "phone.tailscale.run": "Run this once in a terminal; it serves FreeLoop on your tailnet only, and keeps doing so after a restart:",
   "phone.tailscale.undo": "To stop serving it: {command}",
   "phone.tailscale.linux": "On Linux it may need sudo, or your user set as Tailscale's operator.",
   "phone.tailscale.connected": "This computer is connected to your tailnet.",
   "phone.tailscale.httpsOn": "HTTPS certificates are on.",
-  "phone.tailscale.served": "Freeloop is served on your tailnet, on port {port}.",
-  "phone.tailscale.notServed": "Nothing is served on port {port} yet, so your phone cannot reach Freeloop. Run the command below.",
+  "phone.tailscale.served": "FreeLoop is served on your tailnet, on port {port}.",
+  "phone.tailscale.notServed": "Nothing is served on port {port} yet, so your phone cannot reach FreeLoop. Run the command below.",
   "phone.tailscale.servedElse": "Port {port} serves something else, {target}. The command below replaces it.",
   "phone.tailscale.error": "Tailscale could not be read: {error}",
   "phone.tailscale.done": "Done:",
@@ -1826,8 +1826,8 @@ export const en = {
   "phone.pair.until": "Open until {time}.",
   // Wrong codes sent to the open pairing window, by anyone (SEC-020).
   "phone.pair.wrong": {
-    one: "{count} wrong code was sent for this pairing. If not from your phone, something that reaches Freeloop's port is guessing; after five wrong tries a new code replaces the one shown.",
-    other: "{count} wrong codes were sent for this pairing. If not from your phone, something that reaches Freeloop's port is guessing; after five wrong tries a new code replaces the one shown.",
+    one: "{count} wrong code was sent for this pairing. If not from your phone, something that reaches FreeLoop's port is guessing; after five wrong tries a new code replaces the one shown.",
+    other: "{count} wrong codes were sent for this pairing. If not from your phone, something that reaches FreeLoop's port is guessing; after five wrong tries a new code replaces the one shown.",
   },
   "phone.pair.confirmTitle": "A phone asks to pair",
   "phone.pair.ask": "Pair “{phone}”? It will see your sessions, send messages and allow requests once.",
@@ -1842,7 +1842,7 @@ export const en = {
   "phone.note": "From a phone a request can only be allowed or denied once; forms, plans, rules and settings wait for this computer. Answers and messages from a phone ask for its passkey again 18 hours after the last time.",
   "phone.session.earlier": "Earlier messages are on the computer.",
   "phone.loading": "Loading…",
-  "phone.unreachable": "Can't reach your computer. Check that Tailscale is connected on this phone and on the computer, and that Freeloop is running there.",
+  "phone.unreachable": "Can't reach your computer. Check that Tailscale is connected on this phone and on the computer, and that FreeLoop is running there.",
   "phone.unreachable.retry": "Try again",
   "phone.tabs": "Views",
   "phone.needs": "Needs you",
@@ -1854,8 +1854,8 @@ export const en = {
   "phone.status.waiting": "waiting for you",
   "phone.status.error": "error",
   "phone.status.queued": "queued",
-  "phone.pair.title": "Pair this phone with Freeloop",
-  "phone.pair.how": "In Freeloop on your computer, open Settings, Phone, and choose Pair a phone. Type the code it shows, then confirm on the computer.",
+  "phone.pair.title": "Pair this phone with FreeLoop",
+  "phone.pair.how": "In FreeLoop on your computer, open Settings, Phone, and choose Pair a phone. Type the code it shows, then confirm on the computer.",
   "phone.pair.code": "Code",
   "phone.pair.name": "This phone's name",
   "phone.pair.button": "Pair",
@@ -1864,8 +1864,8 @@ export const en = {
   "phone.pair.expired": "The code ran out. Start again on your computer.",
   // On the phone, after a wrong code during the pause wrong codes began: {count} seconds until it ends.
   "phone.pair.wait": {
-    one: "Wrong codes were sent just now. Wait {count} second, then send the code Freeloop shows now.",
-    other: "Wrong codes were sent just now. Wait {count} seconds, then send the code Freeloop shows now.",
+    one: "Wrong codes were sent just now. Wait {count} second, then send the code FreeLoop shows now.",
+    other: "Wrong codes were sent just now. Wait {count} seconds, then send the code FreeLoop shows now.",
   },
   "phone.request.allowOnce": "Allow once",
   "phone.request.deny": "Deny",
@@ -1887,7 +1887,7 @@ export const en = {
   "phone.settings.signOut": "Sign out this phone",
   "phone.settings.notify": "Notify me",
   "phone.settings.notify.on": "Notifications are on for this phone. Turn them off",
-  "phone.settings.notify.hint": "Freeloop tells this phone when a session needs you, finishes or fails. The message holds no session details.",
+  "phone.settings.notify.hint": "FreeLoop tells this phone when a session needs you, finishes or fails. The message holds no session details.",
   "phone.settings.notify.denied": "The browser refused notifications. Allow them for this app in the phone's settings, then try again.",
   "phone.settings.notify.unsupported": "This browser cannot receive notifications here. On an iPhone, add the app to the home screen first (iOS 16.4 or later).",
   "phone.devices.notify": "notifications on",
@@ -1902,7 +1902,7 @@ export const en = {
   "phone.passkey.cancelled": "No passkey was given. Try again when ready.",
   "phone.passkey.unsupported": "This browser cannot use passkeys here, so this phone cannot answer requests or send messages. Answer on the computer.",
   "phone.passkey.oldBrowser": "This browser does not hand over the passkey's key. Update the phone, then try again.",
-  "phone.passkey.pairAgain": "This phone's passkey was made for another name of the computer. Remove the phone in Freeloop's Settings, Phone, and pair it again.",
+  "phone.passkey.pairAgain": "This phone's passkey was made for another name of the computer. Remove the phone in FreeLoop's Settings, Phone, and pair it again.",
   "phone.passkey.has": "This phone has a passkey. Answering a request or sending a message asks for it again 18 hours after the last time.",
   "usagePage.counting": "Still counting older sessions ({pending} left)…",
   "usagePage.loading": "Loading…",
@@ -2207,7 +2207,7 @@ export const en = {
   "costSummary.noCacheReads": "Tokens leave out cache reads.",
   "costSummary.filtered": "A filtered part of the usage, not all of it.",
   // {range} is the page's range, such as 30 days.
-  "costSummary.heading": "Freeloop usage, last {range}",
+  "costSummary.heading": "FreeLoop usage, last {range}",
   "costSummary.dates": "{since} to {until}",
   "costSummary.total": "Total",
   "costSummary.agent": "Agent",
@@ -2492,7 +2492,7 @@ export const en = {
   "workflows.loading": "Loading…",
   // {source} is the workflow's file.
   "workflows.fromFile": "From {source} in the data folder.",
-  "workflows.builtIn": "Built into Freeloop.",
+  "workflows.builtIn": "Built into FreeLoop.",
   // {folder}, {prds} and {issues} are folder names, as code.
   "workflows.backlog": "Its backlog is the project's {folder} folder: PRDs in {prds}, issues in {issues}.",
   "workflows.notApproved": "Not approved. Until you approve it as it is now, none of its stages run.",
@@ -2505,14 +2505,14 @@ export const en = {
   // A skill's state, after its name.
   "workflows.skill.installed": "installed",
   "workflows.skill.changed": "installed, and changed since",
-  "workflows.skill.outdated": "installed; this version of Freeloop has a newer text",
+  "workflows.skill.outdated": "installed; this version of FreeLoop has a newer text",
   "workflows.skill.other": "a skill of this name from elsewhere is used",
   "workflows.skill.missing": "not installed",
   // Skills is the Settings page.
   "workflows.skill.off": "turned off in Skills",
   "workflows.install": "Install skills",
   "workflows.installing": "Installing…",
-  "workflows.installNote": "Into Freeloop's own skill store, with their source recorded. Nothing is written to ~/.claude or a project.",
+  "workflows.installNote": "Into FreeLoop's own skill store, with their source recorded. Nothing is written to ~/.claude or a project.",
   // {names} are the skills installed, joined by commas.
   "workflows.installed": "Installed {names}.",
   "workflows.nothingToInstall": "Nothing to install.",
@@ -2695,7 +2695,7 @@ export const en = {
 
   // The Schedules page (Schedules.tsx, schedules.ts).
   "schedules.intro":
-    "A schedule starts a new session in a project with the same prompt at set times, while Freeloop is open, or sends the prompt to the session its last run had. Each run is tagged #scheduled. It asks for approvals like any session and waits in Needs attention until you answer; runs missed while the app was closed make one run when it opens.",
+    "A schedule starts a new session in a project with the same prompt at set times, while FreeLoop is open, or sends the prompt to the session its last run had. Each run is tagged #scheduled. It asks for approvals like any session and waits in Needs attention until you answer; runs missed while the app was closed make one run when it opens.",
   "schedules.loading": "Loading…",
   "schedules.empty": "No schedules yet.",
   "schedules.afkRun": "AFK run",
@@ -2797,7 +2797,7 @@ export const en = {
   "newSession.trust.ask": "Do you trust this folder?",
   // {agents}, {claude}, {settings} and {git} are AGENTS.md, CLAUDE.md, .freeloop/ and git status, as code.
   "newSession.trust.until":
-    "Until you do, sessions here use your global settings only: Freeloop does not read its {agents} or {claude}, its {settings} settings, run its hooks, or run {git} in it. Trust only folders whose contents you know.",
+    "Until you do, sessions here use your global settings only: FreeLoop does not read its {agents} or {claude}, its {settings} settings, run its hooks, or run {git} in it. Trust only folders whose contents you know.",
   // {files} are file names, as code.
   // Beside the button that trusts the folder.
   "newSession.trust.or": "or start without trusting it.",
@@ -2810,7 +2810,7 @@ export const en = {
   "newSession.profile.makeDefault": "Make it {project}'s default",
   // {reason} is the engine's, as given.
   "newSession.harness.missing": "{name} cannot start: {reason}.",
-  "newSession.harness.ownAccess": "{name} brings its own model access and sign-in; Freeloop passes it no credentials.",
+  "newSession.harness.ownAccess": "{name} brings its own model access and sign-in; FreeLoop passes it no credentials.",
   "newSession.harness.cannotUse": "{name} cannot use {provider}. To choose a provider and model, run the session on {profile}.",
   "newSession.harness.cannotUseAny": "{name} cannot use your providers. To choose a provider and model, run the session on {profile}.",
   "newSession.useProvider": "Use a provider",
@@ -2891,14 +2891,14 @@ export const en = {
   "newSession.import": "Import an existing session…",
 
   // The first-run guide (Onboarding.tsx).
-  "onboarding.welcome": "Welcome to Freeloop",
+  "onboarding.welcome": "Welcome to FreeLoop",
   "onboarding.steps": "Setup steps",
   "onboarding.step.agents": "Choose how agents run",
   "onboarding.step.import": "Import from Claude Code (optional)",
   "onboarding.step.project": "Choose a project",
   "onboarding.step.start": "Start a session",
   "onboarding.agent.title": "Use an agent you're signed in to",
-  "onboarding.agent.intro": "It runs with its own account. Freeloop starts it on your computer and never sees the login.",
+  "onboarding.agent.intro": "It runs with its own account. FreeLoop starts it on your computer and never sees the login.",
   "onboarding.agent.use": "Use {name}",
   "onboarding.provider.title": "Use an API key or a local model",
   // {store} is where keys are kept, such as "the macOS Keychain".
@@ -2908,7 +2908,7 @@ export const en = {
   "onboarding.notReady": "Choose an agent or add a provider to continue.",
   "onboarding.skip": "Skip the guide",
   "onboarding.demo": "Try it with a demo",
-  "onboarding.demoNote": "A scripted agent shows what Freeloop allows, asks about and refuses, in a scratch project. No key needed.",
+  "onboarding.demoNote": "A scripted agent shows what FreeLoop allows, asks about and refuses, in a scratch project. No key needed.",
   "onboarding.import.intro": "If you use Claude Code, you can bring its MCP servers, permission rules and skills along. This only reads its files.",
   "onboarding.nextProject": "Next: choose a project",
   "onboarding.project.intro": "Pick the folder of a repository you want an agent to work in.",
@@ -3006,7 +3006,7 @@ export const en = {
   // A custom harness from a template (HRN-011).
   "profiles.ownAgent.title": "Your own agent",
   "profiles.ownAgent.intro":
-    "Start an agent of your own from a Python or Go template that already speaks the Agent Client Protocol. Freeloop registers it as a harness; when you change its files, sessions start it again with your code. See docs/DEVELOPING.md.",
+    "Start an agent of your own from a Python or Go template that already speaks the Agent Client Protocol. FreeLoop registers it as a harness; when you change its files, sessions start it again with your code. See docs/DEVELOPING.md.",
   "profiles.ownAgent.new": "New harness…",
   "profiles.ownAgent.template": "Template",
   "profiles.ownAgent.python": "Python (standard library only)",
@@ -3117,7 +3117,7 @@ export const en = {
   "environments.hostHint": "(a name from ~/.ssh/config, or user@host)",
   // {command} is ssh and the host, as code. "Your agent" is the ssh agent.
   "environments.hostNote":
-    "Run {command} in a terminal once, and check its fingerprint: Freeloop does not accept a host key by itself. It signs in with your keys and ssh agent with no prompt, and never reads them. Your agent is not forwarded.",
+    "Run {command} in a terminal once, and check its fingerprint: FreeLoop does not accept a host key by itself. It signs in with your keys and ssh agent with no prompt, and never reads them. Your agent is not forwarded.",
   "environments.remoteDir": "Folder there",
   "environments.remoteDirHint": "(optional; each session gets its own folder inside it. Default ~/.freeloop-sessions)",
   "environments.defaultMode": "New sessions start in",
@@ -3133,7 +3133,7 @@ export const en = {
   "worktreeScripts.archive": "Archive",
   "worktreeScripts.archiveHint": "Runs before the worktree is removed, such as docker compose down.",
   // Where a script comes from: the app, or the project's file by its name.
-  "worktreeScripts.fromApp": "set in Freeloop",
+  "worktreeScripts.fromApp": "set in FreeLoop",
   "worktreeScripts.none": "No worktree scripts: the worktree starts with the committed files only.",
   "worktreeScripts.add": "Add setup…",
   // Before the files copied into the worktree.
@@ -3151,7 +3151,7 @@ export const en = {
   "projectCheck.none": "No check: a session is done when its agent says so.",
   "projectCheck.add": "Add a check…",
   "projectCheck.edit": "Edit…",
-  "projectCheck.intro": "A command that shows whether the work holds, such as make test. Freeloop runs it whenever an agent ends a turn in which files changed, where the session's own commands run. A failure goes back to the agent, which goes on until the check passes or the rounds are used up. A project can bring its own in {file}; what is set here comes first, and an empty field leaves it to the project.",
+  "projectCheck.intro": "A command that shows whether the work holds, such as make test. FreeLoop runs it whenever an agent ends a turn in which files changed, where the session's own commands run. A failure goes back to the agent, which goes on until the check passes or the rounds are used up. A project can bring its own in {file}; what is set here comes first, and an empty field leaves it to the project.",
   "projectCheck.waiting": "The check in {file} changed since it was approved, so it does not run until it is approved in Settings → Permissions.",
   "projectCheck.command": "Command",
   "projectCheck.commandHint": "(any exit code but 0 is a failure)",
@@ -3261,7 +3261,7 @@ export const en = {
   "mcp.suggest.playwright.description": "A browser the agent drives, to test web apps.",
   "mcp.suggest.playwright.reach": "Runs on this computer with your rights: it opens a browser and visits the pages the agent chooses. Needs Node.js.",
   "mcp.registry.title": "Browse a server registry",
-  "mcp.registry.privacy": "Freeloop connects only to addresses you set. Searching sends your search words to the registry you choose, and nothing else.",
+  "mcp.registry.privacy": "FreeLoop connects only to addresses you set. Searching sends your search words to the registry you choose, and nothing else.",
   "mcp.registry.useOfficial": "Use the official MCP registry",
   "mcp.registry.wouldConnect": "It would connect to {url}.",
   "mcp.registry.other": "Or another registry's address",
@@ -3276,7 +3276,7 @@ export const en = {
   "mcp.registry.servers": "Servers",
   "mcp.registry.repository": "Its repository",
   // {list} is what else the server offers, as the engine names it, such as "pypi package acme".
-  "mcp.registry.unsupported": "Also offered, which Freeloop cannot run: {list}",
+  "mcp.registry.unsupported": "Also offered, which FreeLoop cannot run: {list}",
   // {option} is a way to run the server, as the engine names it, such as "Remote: https://…".
   "mcp.registry.addLabel": "Add {name}, {option}",
   "mcp.registry.addOption": "Add: {option}",
@@ -3284,9 +3284,9 @@ export const en = {
   "mcp.registry.more": "More",
   // The ACP agent registry (AgentRegistry.tsx, HRN-015); {why} is the engine's reason, in English.
   "agents.registry.title": "Agents from the ACP registry",
-  "agents.registry.intro": "Agents others publish in the ACP registry, added as it lists them: an npm or Python package pinned to its version, or a program checked against the SHA-256 the registry gives. None of them was tried with Freeloop.",
+  "agents.registry.intro": "Agents others publish in the ACP registry, added as it lists them: an npm or Python package pinned to its version, or a program checked against the SHA-256 the registry gives. None of them was tried with FreeLoop.",
   "agents.registry.browse": "Browse the agent registry",
-  "agents.registry.privacy": "The registry is a file on the internet. Freeloop reads it only once an address is set here, and adding an agent downloads it from its publisher.",
+  "agents.registry.privacy": "The registry is a file on the internet. FreeLoop reads it only once an address is set here, and adding an agent downloads it from its publisher.",
   "agents.registry.useOfficial": "Use the official ACP registry",
   "agents.registry.wouldConnect": "It would connect to {url}.",
   "agents.registry.other": "Or another registry's index",
@@ -3303,11 +3303,11 @@ export const en = {
   "agents.registry.addLabel": "Add {name}",
   "agents.registry.update": "Update to {version}",
   "agents.registry.remove": "Remove",
-  "agents.registry.builtIn": "Comes with Freeloop",
+  "agents.registry.builtIn": "Comes with FreeLoop",
   "agents.registry.cannot": "Cannot be added here: {why}",
   "agents.registry.added": "Added, version {version}",
-  "agents.registry.untried": "Not tried with Freeloop",
-  "agents.registry.untriedLong": "Not tried with Freeloop: it may run commands and edit files itself, without asking.",
+  "agents.registry.untried": "Not tried with FreeLoop",
+  "agents.registry.untriedLong": "Not tried with FreeLoop: it may run commands and edit files itself, without asking.",
   "agents.registry.download": "downloaded from {archive}, kept only with SHA-256 {sha}",
   "agents.registry.ask": "Add {name} {version}?\n\nIt runs: {runs}\n\n{warning}",
   "agents.registry.removeAsk": "Remove {name}? Its preset and its downloaded program are deleted, and sessions on it cannot go on.",
@@ -3388,7 +3388,7 @@ export const en = {
   "providers.testing": "Testing…",
   "providers.connected": { one: "Connected: {count} model", other: "Connected: {count} models" },
   "providers.agents.title": "Agents you're signed in to",
-  "providers.agents.intro": "These need no key here: Freeloop starts the agent on your computer and it uses its own account. There is nothing to add.",
+  "providers.agents.intro": "These need no key here: FreeLoop starts the agent on your computer and it uses its own account. There is nothing to add.",
   "providers.agents.ready": "ready",
   "providers.agents.default": "default for new sessions",
   "providers.agents.start": "Start a session with {name}",
@@ -3400,15 +3400,15 @@ export const en = {
   "node.missingVersion": "Needs Node.js {needs} or later, which your login PATH does not have.",
   "node.old": "Needs Node.js {needs} or later; your login PATH has {found}.",
   "node.install": "Install Node.js {version} ({size})",
-  "node.from": "Freeloop downloads it from nodejs.org, keeps it only if it is the build Freeloop knows, and puts it in its own folder. The agents that need it run on it; nothing else does.",
+  "node.from": "FreeLoop downloads it from nodejs.org, keeps it only if it is the build FreeLoop knows, and puts it in its own folder. The agents that need it run on it; nothing else does.",
   "node.progress": "Downloading Node.js",
   "node.received": "{received} of {total}",
   "node.stop": "Stop the download",
   "node.failed": "The download failed: {error}",
-  "node.installed": "Node.js {version}, downloaded by Freeloop, runs the agents that need it. It is in {folder}.",
-  "git.missing": "Freeloop runs every command through Git for Windows, which this computer does not have yet. Until it does, no agent can run a command.",
+  "node.installed": "Node.js {version}, downloaded by FreeLoop, runs the agents that need it. It is in {folder}.",
+  "git.missing": "FreeLoop runs every command through Git for Windows, which this computer does not have yet. Until it does, no agent can run a command.",
   "git.install": "Install Git for Windows {version} ({size})",
-  "git.from": "Freeloop downloads the official installer from GitHub, keeps it only if it is the build Freeloop knows, and installs Git for your account alone, without administrator rights. It is then an ordinary Git, as if you had installed it yourself.",
+  "git.from": "FreeLoop downloads the official installer from GitHub, keeps it only if it is the build FreeLoop knows, and installs Git for your account alone, without administrator rights. It is then an ordinary Git, as if you had installed it yourself.",
   "git.progress": "Downloading Git for Windows",
   "git.received": "{received} of {total}",
   "git.stop": "Stop the download",
@@ -3416,7 +3416,7 @@ export const en = {
   "git.failed": "Git for Windows could not be installed: {error}",
   "git.done": "Git for Windows {version} is installed, and commands run through its Git Bash.",
   "providers.keys.title": "API keys and local models",
-  "providers.keys.intro": "API keys are stored in {store}. Freeloop never shows a saved key again and only connects to the endpoints you add here.",
+  "providers.keys.intro": "API keys are stored in {store}. FreeLoop never shows a saved key again and only connects to the endpoints you add here.",
   // Pieces of a provider's line, between dots.
   "providers.devOnly": "development only",
   "providers.defaultEndpoint": "default endpoint",
@@ -3424,7 +3424,7 @@ export const en = {
   "providers.noDefaultModel": "default model none",
   "providers.keySet": "key set",
   "providers.addressChanged":
-    "This address was changed outside Freeloop, so the API key is not being sent. If you did not change it, something on this computer may be trying to get your key.",
+    "This address was changed outside FreeLoop, so the API key is not being sent. If you did not change it, something on this computer may be trying to get your key.",
   "providers.useAddress": "Use this address",
   "providers.test": "Test connection",
   "providers.edit": "Edit",
@@ -3557,7 +3557,7 @@ export const en = {
   "optimizers.approve": "Approve",
   "optimizers.installing": "Installing…",
   "optimizers.install": "Install {name}",
-  "optimizers.removeCopy": "Remove Freeloop's copy",
+  "optimizers.removeCopy": "Remove FreeLoop's copy",
   "optimizers.copy": "Copy",
   "optimizers.copied": "Copied",
   "optimizers.check": "Check it",
@@ -3565,7 +3565,7 @@ export const en = {
   "optimizers.worksVersion": "Works: {version}.",
   // {folder} is the folder's name and {doc} the document's, both as code.
   "optimizers.addAnother":
-    "To add another, put a file in the {folder} folder of the data folder and approve it here. Freeloop runs the original command if a rewrite does anything more, and leaves commands with pipes or redirections as they are. {doc} lists the fields.",
+    "To add another, put a file in the {folder} folder of the data folder and approve it here. FreeLoop runs the original command if a rewrite does anything more, and leaves commands with pipes or redirections as they are. {doc} lists the fields.",
 
   // The import from Claude Code. What an item will do, on its badge.
   "claudeImport.status.new": "new",
@@ -3598,7 +3598,7 @@ export const en = {
   "sessionImport.resultFailed": { one: "Imported {sessions}; {count} could not be imported.", other: "Imported {sessions}; {count} could not be imported." },
   "sessionImport.noAgents": "No external agent is set up, so there are no sessions to import.",
   "sessionImport.intro":
-    "The agent copies each session you choose, so the original stays as it is, and the copy continues here. Importing calls no model. A transcript holds whatever the agent read, keys included, and is copied into Freeloop's data folder. What the agent had compacted away is not shown.",
+    "The agent copies each session you choose, so the original stays as it is, and the copy continues here. Importing calls no model. A transcript holds whatever the agent read, keys included, and is copied into FreeLoop's data folder. What the agent had compacted away is not shown.",
   "sessionImport.agent": "Agent",
   "sessionImport.folder": "Folder",
   "sessionImport.allFolders": "All folders",

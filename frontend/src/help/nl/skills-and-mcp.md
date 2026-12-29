@@ -10,7 +10,7 @@ De agent ziet van elke ingeschakelde vaardigheid alleen de naam en de beschrijvi
 
 ## Vaardigheden installeren en beheren
 
-**Instellingen → Vaardigheden** toont elke vaardigheid die Freeloop heeft gevonden. Ze staan in de vaardighedenopslag, de map `skills` in de gegevensmap van Freeloop, of in `.freeloop/skills`, `.agents/skills` of `.claude/skills` van een vertrouwd project. Freeloop wijzigt nooit projectmappen, en een projectvaardigheid verbergt een vaardigheid met dezelfde naam uit de opslag.
+**Instellingen → Vaardigheden** toont elke vaardigheid die FreeLoop heeft gevonden. Ze staan in de vaardighedenopslag, de map `skills` in de gegevensmap van FreeLoop, of in `.freeloop/skills`, `.agents/skills` of `.claude/skills` van een vertrouwd project. FreeLoop wijzigt nooit projectmappen, en een projectvaardigheid verbergt een vaardigheid met dezelfde naam uit de opslag.
 
 ![De pagina Vaardigheden met drie vaardigheden](skills)
 

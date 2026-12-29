@@ -40,7 +40,7 @@ func (q *quitGuard) shouldQuit() bool {
 }
 
 func (q *quitGuard) ask(c engine.QuitCheck) {
-	dialog := q.app.Dialog.Question().SetTitle("Quit Freeloop?").SetMessage(quitMessage(c))
+	dialog := q.app.Dialog.Question().SetTitle("Quit FreeLoop?").SetMessage(quitMessage(c))
 	quit := dialog.AddButton("Quit")
 	quit.OnClick(func() {
 		q.confirmed.Store(true)
@@ -93,9 +93,9 @@ func quitMessage(c engine.QuitCheck) string {
 	}
 	switch {
 	case c.Runs == 1:
-		say = append(say, "1 AFK run is waiting to go on. It cannot while Freeloop is closed; it goes on by itself when you open the app again.")
+		say = append(say, "1 AFK run is waiting to go on. It cannot while FreeLoop is closed; it goes on by itself when you open the app again.")
 	case c.Runs > 1:
-		say = append(say, fmt.Sprintf("%d AFK runs are waiting to go on. They cannot while Freeloop is closed; they go on by themselves when you open the app again.", c.Runs))
+		say = append(say, fmt.Sprintf("%d AFK runs are waiting to go on. They cannot while FreeLoop is closed; they go on by themselves when you open the app again.", c.Runs))
 	}
 	return strings.Join(say, " ")
 }

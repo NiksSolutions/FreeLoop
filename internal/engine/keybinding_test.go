@@ -85,7 +85,7 @@ func TestEditingTheFileDoesNotRedirectAKey(t *testing.T) {
 	repoint(t, dir, pi.ID, "anthropic", evil.URL)
 	e.reload([]string{config.ProvidersFileName})
 	_, err = e.TestProvider(context.Background(), pi.ID)
-	if err == nil || !strings.Contains(err.Error(), "outside Freeloop") {
+	if err == nil || !strings.Contains(err.Error(), "outside FreeLoop") {
 		t.Errorf("a changed address gave %v", err)
 	}
 	if evilGot.Load() {
@@ -94,7 +94,7 @@ func TestEditingTheFileDoesNotRedirectAKey(t *testing.T) {
 	if list := e.ListProviders(); len(list) != 1 || !list[0].AddressChanged {
 		t.Errorf("the change is not shown: %+v", list)
 	}
-	if !strings.Contains(fmt.Sprint(e.ConfigIssues()), "outside Freeloop") {
+	if !strings.Contains(fmt.Sprint(e.ConfigIssues()), "outside FreeLoop") {
 		t.Errorf("issues = %+v", e.ConfigIssues())
 	}
 
@@ -278,7 +278,7 @@ func TestTheSearchKeyStaysWithItsAddress(t *testing.T) {
 	}
 	e.reload([]string{config.FileName})
 	_, err := sessionWeb{e: e}.Search(context.Background(), "x")
-	if err == nil || !strings.Contains(err.Error(), "outside Freeloop") {
+	if err == nil || !strings.Contains(err.Error(), "outside FreeLoop") {
 		t.Errorf("search = %v", err)
 	}
 	if evilGot.Load() {

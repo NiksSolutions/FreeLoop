@@ -12,13 +12,13 @@ version_schema: semver
 release: "1"
 section: devel
 priority: optional
-maintainer: "The Freeloop Authors <91248623+FinanceNik@users.noreply.github.com>"
-vendor: "The Freeloop Authors"
+maintainer: "The FreeLoop Authors <91248623+FinanceNik@users.noreply.github.com>"
+vendor: "The FreeLoop Authors"
 homepage: "https://github.com/NiksSolutions/FreeLoop"
 license: Apache-2.0
 description: |-
   Run AI coding agents with your own models
-  Freeloop is a desktop app for running AI coding agents with your own models,
+  FreeLoop is a desktop app for running AI coding agents with your own models,
   switchable harnesses, Agent Skills, MCP servers and custom environments.
 
 contents:

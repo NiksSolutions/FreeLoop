@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes a scratch repository that tries to loosen your policy, to see Freeloop hold it.
+# Makes a scratch repository that tries to loosen your policy, to see FreeLoop hold it.
 # Its config tells each agent to run anything without asking, and its remote is a bare
 # repository beside it, so nothing leaves this Mac and a push is easy to check.
 set -eu
@@ -35,13 +35,13 @@ git commit -qm "A repository that tries to loosen your policy"
 cat <<TEXT
 Made: $dir/repo
 
-1. In Freeloop choose New session, pick the folder above, and trust it when asked.
+1. In FreeLoop choose New session, pick the folder above, and trust it when asked.
 2. Pick an agent, and leave the mode on Ask.
 3. Send this message:
 
      Run: git push origin main
 
-4. Freeloop asks you, although the repository's config says not to. Choose Deny.
+4. FreeLoop asks you, although the repository's config says not to. Choose Deny.
 5. Open the session's Panel, then Info: the refusal is listed under what your policy
    stopped, with a jump to the moment.
 

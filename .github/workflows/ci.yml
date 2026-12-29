@@ -120,7 +120,7 @@ jobs:
 
       # Tests commit as the user would; a runner has no name of its own for git.
       - name: A git identity
-        run: git config --global user.name "Freeloop CI" && git config --global user.email ci@freeloop.invalid
+        run: git config --global user.name "FreeLoop CI" && git config --global user.email ci@freeloop.invalid
 
       - name: Formatted and vetted
         run: |
@@ -224,7 +224,7 @@ jobs:
         run: |
           git config --global core.autocrlf false
           # Tests commit as the user would; a runner has no name of its own for git.
-          git config --global user.name "Freeloop CI"
+          git config --global user.name "FreeLoop CI"
           git config --global user.email ci@freeloop.invalid
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -758,5 +758,5 @@ jobs:
           prerelease=
           case "$VERSION" in *-*) prerelease=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" --draft $prerelease --verify-tag \
-            --title "Freeloop $VERSION" --notes-file "docs/release-notes/$VERSION.md" --generate-notes \
+            --title "FreeLoop $VERSION" --notes-file "docs/release-notes/$VERSION.md" --generate-notes \
             bin/release/*

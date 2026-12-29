@@ -441,7 +441,7 @@ type noRounds struct{ *scripted.Provider }
 
 func (p noRounds) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
 	for _, m := range req.Messages {
-		if len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, "Note from Freeloop") {
+		if len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, "Note from FreeLoop") {
 			return nil, errors.New("the network is gone")
 		}
 	}

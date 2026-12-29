@@ -77,7 +77,7 @@ func TestWhatTheModelSeesIsRecorded(t *testing.T) {
 		return n
 	}
 	if first.Purpose != "turn" || first.Model != "m" || first.ProviderID != "s" ||
-		!strings.Contains(first.System, "built-in coding agent of Freeloop") || !strings.Contains(first.System, "Use tabs.") ||
+		!strings.Contains(first.System, "built-in coding agent of FreeLoop") || !strings.Contains(first.System, "Use tabs.") ||
 		!slices.Contains(names(first), "write_file") || len(first.Tools[0].InputSchema) == 0 {
 		t.Errorf("the first record: %+v", first)
 	}

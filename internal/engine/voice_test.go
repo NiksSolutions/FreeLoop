@@ -288,7 +288,7 @@ func TestVoiceDownloadIsPinned(t *testing.T) {
 	if err := e.InstallVoice(); err != nil {
 		t.Fatal(err)
 	}
-	if st := wait(); st.State != "failed" || !strings.Contains(st.Error, "not the file Freeloop knows") {
+	if st := wait(); st.State != "failed" || !strings.Contains(st.Error, "not the file FreeLoop knows") {
 		t.Fatalf("a wrong model: %+v", st)
 	}
 	if environment.IsFile(e.speechModel()) {

@@ -3,7 +3,7 @@ name: grill-the-brief
 description: Interview the user about a brief, one question at a time with a suggested answer, until the two of you share one design. Use before writing a PRD or any code for a new feature.
 license: Apache-2.0
 metadata:
-  source: Freeloop's built-in workflow "Plan, slice, run AFK"
+  source: FreeLoop's built-in workflow "Plan, slice, run AFK"
 ---
 
 # Grill the brief

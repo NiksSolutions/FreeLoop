@@ -21,7 +21,7 @@ type Client struct {
 func Dial(path string) (*Client, error) {
 	c, err := net.DialTimeout("unix", path, 2*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("Freeloop is not running (no API at %s)", path)
+		return nil, fmt.Errorf("FreeLoop is not running (no API at %s)", path)
 	}
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 64<<10), 64<<20)

@@ -137,7 +137,7 @@ func TestAgentRegistry(t *testing.T) {
 	if p.Command != "npx" || strings.Join(p.Args, " ") != "-y @qwen-code/qwen-code@0.1.0 --acp" || p.Env["QWEN_NO_UPDATE"] != "1" || !e.commandApproved(p.Fingerprint()) {
 		t.Errorf("npx preset = %+v, approved %v", p, e.commandApproved(p.Fingerprint()))
 	}
-	if !strings.Contains(p.Notes, "Not tried with Freeloop") {
+	if !strings.Contains(p.Notes, "Not tried with FreeLoop") {
 		t.Errorf("notes = %q", p.Notes)
 	}
 	if _, err := e.AddRegistryAgent(ctx, "codex-acp", by["codex-acp"].Digest); err == nil {
@@ -220,10 +220,10 @@ func TestARegistryAgentsSessionSaysSo(t *testing.T) {
 	evs, _ := e.Events(ctx, ses.ID, 0, 0)
 	said := false
 	for _, ev := range evs {
-		said = said || ev.Type == event.Notice && strings.Contains(string(ev.Data), "not been tried with Freeloop")
+		said = said || ev.Type == event.Notice && strings.Contains(string(ev.Data), "not been tried with FreeLoop")
 	}
 	if !said {
-		t.Error("the session does not say its agent was not tried with Freeloop")
+		t.Error("the session does not say its agent was not tried with FreeLoop")
 	}
 }
 

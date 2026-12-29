@@ -280,7 +280,7 @@ func (s *SecretService) Set(ref secrets.Ref, value string) error {
 		attrs := attributes(ref)
 		attrs[schemaAttr] = schemaValue
 		props := map[string]dbus.Variant{
-			ifItem + ".Label":      dbus.MakeVariant("Freeloop: " + ref.Service + "/" + ref.Account),
+			ifItem + ".Label":      dbus.MakeVariant("FreeLoop: " + ref.Service + "/" + ref.Account),
 			ifItem + ".Attributes": dbus.MakeVariant(attrs),
 		}
 		sec := secret{Session: o.session, Parameters: []byte{}, Value: []byte(value), ContentType: "text/plain; charset=utf8"}

@@ -50,7 +50,7 @@ func Sign(key ed25519.PrivateKey, version string, sums []byte) string {
 }
 
 // ErrUnsigned is a copy of the app that carries no key to check a release with.
-var ErrUnsigned = errors.New("this copy of Freeloop was built without a release key, so it cannot check a download")
+var ErrUnsigned = errors.New("this copy of FreeLoop was built without a release key, so it cannot check a download")
 
 // Verify reports whether sig is a signature by one of keys over version and
 // sums.
@@ -71,7 +71,7 @@ func Verify(keys []string, version string, sums []byte, sig string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("the files of release %s are not signed by the Freeloop project", version)
+	return fmt.Errorf("the files of release %s are not signed by the FreeLoop project", version)
 }
 
 // ParsePublicKey reads a key as Keys holds it.

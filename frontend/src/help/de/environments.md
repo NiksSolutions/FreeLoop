@@ -45,7 +45,7 @@ Darin gilt für Befehle:
 
 ## Docker
 
-Jede Sitzung bekommt ihren eigenen Container, in dem der Projektordner unter demselben Pfad geteilt ist. Befehle und externe Agenten laufen darin, sehen also das Projekt und das Image, nicht die übrigen eigenen Dateien. Ein Ordner, in dem etwas liegt, das Freeloop nie liest, etwa der Home-Ordner mit seinen SSH-Schlüsseln, lässt sich in Docker nicht verwenden.
+Jede Sitzung bekommt ihren eigenen Container, in dem der Projektordner unter demselben Pfad geteilt ist. Befehle und externe Agenten laufen darin, sehen also das Projekt und das Image, nicht die übrigen eigenen Dateien. Ein Ordner, in dem etwas liegt, das FreeLoop nie liest, etwa der Home-Ordner mit seinen SSH-Schlüsseln, lässt sich in Docker nicht verwenden.
 
 - Ein Image angeben oder die `.devcontainer/devcontainer.json` des Projekts nutzen; dafür muss das Projekt vertrauenswürdig sein.
 - Ein **Einrichtungsbefehl** läuft einmal, nachdem der Container erstellt wurde, und eine **Funktionsprüfung** vor jedem Sitzungsstart.
@@ -63,7 +63,7 @@ Die meisten externen Agenten brauchen Node.js im Image, wie `node:22-bookworm` e
 
 Befehle laufen auf einer anderen Maschine, in einer Arbeitskopie, die mit dem Projekt auf diesem Computer synchron gehalten wird. Als **Host** entweder einen Namen aus `~/.ssh/config` oder `user@host` eingeben.
 
-Vorher einmal in einem Terminal `ssh` zu diesem Host ausführen und seinen Fingerabdruck prüfen, denn Freeloop akzeptiert keinen Host-Schlüssel von sich aus. Die Anmeldung läuft über die eigenen Schlüssel und den ssh-Agenten; Freeloop liest sie nie.
+Vorher einmal in einem Terminal `ssh` zu diesem Host ausführen und seinen Fingerabdruck prüfen, denn FreeLoop akzeptiert keinen Host-Schlüssel von sich aus. Die Anmeldung läuft über die eigenen Schlüssel und den ssh-Agenten; FreeLoop liest sie nie.
 
 Der anderen Maschine wird nicht vertraut:
 
@@ -79,6 +79,6 @@ Nur eine Maschine nehmen, deren Verlust verkraftbar ist. Bisher funktioniert ein
 - **Variablen** sind ein `KEY=value` pro Zeile und werden der Umgebung jedes Befehls hinzugefügt.
 - **Geheimnisse** kommen über **Geheimnis hinzufügen** dazu. Sie werden in {{dem macOS-Schlüsselbund|der Windows-Anmeldeinformationsverwaltung|dem Schlüsselbund des Systems}} gespeichert, Befehlen beim Start als Variablen übergeben und aus Transkripten entfernt.
 
-Das Entfernen erfasst Werte, die Freeloop kennt. Text, den ein Modell bereits erhalten hat, ändert sich nicht; ein Geheimnis, das ein Befehl ausgibt, kann also das Modell erreichen.
+Das Entfernen erfasst Werte, die FreeLoop kennt. Text, den ein Modell bereits erhalten hat, ändert sich nicht; ein Geheimnis, das ein Befehl ausgibt, kann also das Modell erreichen.
 
 Eine von Hand in ihrer YAML-Datei bearbeitete Umgebung wartet auf Freigabe unter Einstellungen → Berechtigungen, bevor eine Sitzung sie nutzen kann.

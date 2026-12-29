@@ -34,7 +34,7 @@ When the context is 80% full, **Compact context** in the header summarises the c
 
 ## Check the work when a turn ends
 
-A project can have a **check**: a command that shows whether the work holds, such as `make test`. When an agent ends a turn in which files changed, Freeloop runs the check itself, so "done" is more than the agent's word. It is the same for every agent.
+A project can have a **check**: a command that shows whether the work holds, such as `make test`. When an agent ends a turn in which files changed, FreeLoop runs the check itself, so "done" is more than the agent's word. It is the same for every agent.
 
 Set it in the new-session form of a trusted project, with **Add a check…**:
 
@@ -48,7 +48,7 @@ The conversation shows each check, how it ended and the end of what it printed. 
 
 To switch it off for one session, open the right panel's **Settings** tab and untick **Run it after each turn that changed files**.
 
-A project can bring its own check in `.freeloop/check.yaml`. What you set in Freeloop comes first.
+A project can bring its own check in `.freeloop/check.yaml`. What you set in FreeLoop comes first.
 
 > A check knows only what its command tests. It doesn't notice a test the agent weakened to make it pass; a second agent's review reads the changes and may see it. And it runs without asking, with the tests and build files as the agent left them.
 
@@ -90,8 +90,8 @@ To bring the work back, commit it, then choose **Merge…** in the Diff tab. Onl
 
 Where the tabs' names don't fit beside each other, a tab shows its icon alone, and its tooltip says its name. In a narrow panel, **Files** shows the tree or the file you chose; the arrow before the file's name goes back to the tree.
 
-A Markdown file opens formatted. **Edit** shows its text to change, and **Save** or ⌘S writes it; until then the file stays as it was, and what you typed is kept when you open something else. If the agent changes the file meanwhile, Freeloop asks which version to keep. Other files open in your editor with **Open in editor**.
+A Markdown file opens formatted. **Edit** shows its text to change, and **Save** or ⌘S writes it; until then the file stays as it was, and what you typed is kept when you open something else. If the agent changes the file meanwhile, FreeLoop asks which version to keep. Other files open in your editor with **Open in editor**.
 
 > The Terminal runs as you, with no approvals, and the agent doesn't see what you type there.
 
-The Terminal opens without starting the agent. For an agent that signs in with a command of its own, such as Copilot CLI, it has **Sign in to …**, which runs that command in a new shell, on the Node.js the agent runs on; the agent keeps its login, and Freeloop never sees it.
+The Terminal opens without starting the agent. For an agent that signs in with a command of its own, such as Copilot CLI, it has **Sign in to …**, which runs that command in a new shell, on the Node.js the agent runs on; the agent keeps its login, and FreeLoop never sees it.

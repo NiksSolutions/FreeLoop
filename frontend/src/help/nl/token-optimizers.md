@@ -23,17 +23,17 @@ Een optimalisator die niet is geïnstalleerd, toont **(niet geïnstalleerd)**.
 
 ## RTK installeren
 
-Als RTK in het PATH staat, vindt Freeloop het. Anders toont **RTK installeren** vóór de klik de versie, de licentie en de bron (de GitHub-releases van RTK).
+Als RTK in het PATH staat, vindt FreeLoop het. Anders toont **RTK installeren** vóór de klik de versie, de licentie en de bron (de GitHub-releases van RTK).
 
 - De download is vastgezet op één versie en wordt gecontroleerd tegen een vaste checksum.
 - Hij start alleen na een klik, en **Alleen lokaal** in **Instellingen → Netwerk** weigert hem.
-- De kopie blijft in de eigen map van Freeloop. **Kopie van Freeloop verwijderen** verwijdert haar.
+- De kopie blijft in de eigen map van FreeLoop. **Kopie van FreeLoop verwijderen** verwijdert haar.
 
 Voor een zelf geïnstalleerd programma toont de pagina een installatieopdracht met een knop **Kopiëren**. **Controleren** voert het programma één keer uit en meldt of het werkt.
 
 ## Een eigen toevoegen
 
-Een bestand in de map `optimizers` van de gegevensmap zetten. Freeloop toont het als **(niet goedgekeurd)** en laat zien wat het voor elke opdracht zou uitvoeren. Alleen op **Goedkeuren** klikken als het te vertrouwen is.
+Een bestand in de map `optimizers` van de gegevensmap zetten. FreeLoop toont het als **(niet goedgekeurd)** en laat zien wat het voor elke opdracht zou uitvoeren. Alleen op **Goedkeuren** klikken als het te vertrouwen is.
 
 Hetzelfde geldt voor een keuze die uit een bestand komt. Als een configuratie- of profielbestand een optimalisator noemt, starten nieuwe sessies met die optimalisator uit tot hij is goedgekeurd in **Instellingen → Toestemmingen**. Het profiel van een project kan er geen aanzetten.
 
@@ -42,8 +42,8 @@ Hetzelfde geldt voor een keuze die uit een bestand komt. Als een configuratie- o
 - Goedkeuring komt eerst. De toestemmingsbroker beoordeelt de opdracht zoals het model hem schreef, en pas daarna wordt de optimalisator om een kortere vorm gevraagd.
 - Alleen eenvoudige opdrachten worden herschreven. Een pipe, omleiding of substitutie draait zoals geschreven.
 - Als de optimalisator iets anders teruggeeft dan dezelfde opdracht in zijn eigen vorm, of ontbreekt, traag is of mislukt, draait het origineel.
-- Het tonen van de lijst voert niets uit. Freeloop voert het programma pas uit nadat het is gekozen of gecontroleerd, en weigert er een die in de projectmap is gevonden.
+- Het tonen van de lijst voert niets uit. FreeLoop voert het programma pas uit nadat het is gekozen of gecontroleerd, en weigert er een die in de projectmap is gevonden.
 
 > Een optimalisator kiezen betekent nog steeds dat programma vertrouwen. Het draait met de rechten van de sessie.
 
-> Als RTK een eigen hook heeft in het instellingenbestand van Claude Code, herschrijft die hook de opdrachten van Claude Code, wat hier ook is gekozen, en kan hij opdrachten goedkeuren zonder te vragen. Freeloop verandert dat bestand niet; een sessie toont een waarschuwing als ze zo'n hook vindt.
+> Als RTK een eigen hook heeft in het instellingenbestand van Claude Code, herschrijft die hook de opdrachten van Claude Code, wat hier ook is gekozen, en kan hij opdrachten goedkeuren zonder te vragen. FreeLoop verandert dat bestand niet; een sessie toont een waarschuwing als ze zo'n hook vindt.

@@ -29,10 +29,10 @@ test("a downloaded update says when restarting would interrupt work", () => {
 });
 
 test("a failure is shown with the offer it leaves", () => {
-  assert.deepEqual(updateView({ newer: true, latest: "0.2.0", canInstall: true, installError: "not signed by the Freeloop project" }), {
+  assert.deepEqual(updateView({ newer: true, latest: "0.2.0", canInstall: true, installError: "not signed by the FreeLoop project" }), {
     kind: "offer",
     version: "0.2.0",
-    failed: "not signed by the Freeloop project",
+    failed: "not signed by the FreeLoop project",
   });
   assert.equal((updateView({ step: "ready", ready: "0.2.0", installError: "the folder cannot be written" }) as { failed: string }).failed, "the folder cannot be written");
 });

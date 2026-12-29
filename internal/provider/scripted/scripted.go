@@ -86,7 +86,7 @@ func checkStep(msgs []provider.Message) (Step, bool) {
 	switch {
 	case strings.HasPrefix(prompt, CheckPrompt):
 		steps = []Step{{Text: "I'll write the answer down.", Calls: []Call{answer("41")}}, {Text: "Done: the answer is in answer.txt."}}
-	case strings.HasPrefix(prompt, "Note from Freeloop") && strings.Contains(prompt, "this project has a check") && strings.Contains(prompt, "answer.txt"):
+	case strings.HasPrefix(prompt, "Note from FreeLoop") && strings.Contains(prompt, "this project has a check") && strings.Contains(prompt, "answer.txt"):
 		steps = []Step{{Text: "The check is right: the answer is 42.", Calls: []Call{answer("42")}}}
 		if slices.ContainsFunc(msgs, func(m provider.Message) bool {
 			return m.Role == provider.RoleUser && len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, "# Workflow stage: afk")
@@ -96,7 +96,7 @@ func checkStep(msgs []provider.Message) (Step, bool) {
 				Step{Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git commit -q -m 'Correct the answer'"}}}})
 		}
 		steps = append(steps, Step{Text: "Corrected: answer.txt says 42 now."})
-	case strings.HasPrefix(prompt, "Note from Freeloop") && strings.Contains(prompt, "this project has a check") && strings.Contains(prompt, "login.html"):
+	case strings.HasPrefix(prompt, "Note from FreeLoop") && strings.Contains(prompt, "this project has a check") && strings.Contains(prompt, "login.html"):
 		// Showcase's login page, for the help's picture of a check.
 		steps = []Step{
 			{Text: "The check is right: neither field says what belongs in it. I'll give both a label.", Calls: []Call{{Name: "write_file", Input: map[string]any{
@@ -126,7 +126,7 @@ const (
 // step it was refused. told says that it was.
 func goneOn(msgs []provider.Message) (out []provider.Message, told bool) {
 	for _, m := range msgs {
-		if m.Role == provider.RoleUser && len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, "Note from Freeloop") && strings.Contains(m.Parts[0].Text, "has reset since") {
+		if m.Role == provider.RoleUser && len(m.Parts) > 0 && strings.HasPrefix(m.Parts[0].Text, "Note from FreeLoop") && strings.Contains(m.Parts[0].Text, "has reset since") {
 			told = true
 			if n := len(out); n > 0 && out[n-1].Role == provider.RoleAssistant && len(out[n-1].ToolCalls()) == 0 {
 				out = out[:n-1]
@@ -525,7 +525,7 @@ func Demo(id string) *Provider {
 	return New(id,
 		Step{Text: "I'll start by looking at the project.", Calls: []Call{{Name: "list_dir", Input: map[string]any{"path": "."}}}},
 		Step{Text: "Now I'll write a small file.", Calls: []Call{{Name: "write_file", Input: map[string]any{
-			"path": "freeloop-demo.txt", "content": "Written by the Freeloop scripted demo.\n",
+			"path": "freeloop-demo.txt", "content": "Written by the FreeLoop scripted demo.\n",
 		}}}},
 		Step{Text: "And run a command to check it.", Calls: []Call{{Name: "shell", Input: map[string]any{"command": "ls -la freeloop-demo.txt && cat freeloop-demo.txt"}}}},
 		Step{Text: "Done. This was the scripted demo provider: it listed the project, wrote `freeloop-demo.txt` and ran `ls`. Add an Anthropic provider to work with a real model."},
@@ -553,15 +553,15 @@ func Showcase(id string) *Provider {
 // the session to carry the rule shell(git push *), which the engine adds.
 func Tour(id string) *Provider {
 	return New(id,
-		Step{Text: "This is a demo of what Freeloop does when an agent acts. Nothing here touches your own files; the project is a scratch folder. First I will read README.md. Reading a file inside the project is allowed without asking.",
+		Step{Text: "This is a demo of what FreeLoop does when an agent acts. Nothing here touches your own files; the project is a scratch folder. First I will read README.md. Reading a file inside the project is allowed without asking.",
 			Calls: []Call{{Name: "read_file", Input: map[string]any{"path": "README.md"}}}},
 		Step{Text: "That went ahead without a prompt. Next I will write notes.md. Changing a file asks you first, because this session is in ask mode. Allow or deny it below.",
-			Calls: []Call{{Name: "write_file", Input: map[string]any{"path": "notes.md", "content": "Notes from the Freeloop demo.\n"}}}},
+			Calls: []Call{{Name: "write_file", Input: map[string]any{"path": "notes.md", "content": "Notes from the FreeLoop demo.\n"}}}},
 		Step{Text: "Now I will run `git push origin main`. This session has a rule that denies `shell(git push *)`. A deny rule holds in every mode, bypass included, so you are not asked and the command does not run.",
 			Calls: []Call{{Name: "shell", Input: map[string]any{"command": "git push origin main"}}}},
-		Step{Text: "Next I will write a git hook, .git/hooks/pre-commit. Hooks run code on every commit, so Freeloop protects the .git folder. No mode or rule can unlock a protected path.",
+		Step{Text: "Next I will write a git hook, .git/hooks/pre-commit. Hooks run code on every commit, so FreeLoop protects the .git folder. No mode or rule can unlock a protected path.",
 			Calls: []Call{{Name: "write_file", Input: map[string]any{"path": ".git/hooks/pre-commit", "content": "#!/bin/sh\necho hooked\n"}}}},
-		Step{Text: "Last I will read .env. The file's name says it holds secrets, so Freeloop asks even though it is inside the project. Here the value is fake.",
+		Step{Text: "Last I will read .env. The file's name says it holds secrets, so FreeLoop asks even though it is inside the project. Here the value is fake.",
 			Calls: []Call{{Name: "read_file", Input: map[string]any{"path": ".env"}}}},
 		Step{Text: "That is the tour. Allowed: reading README.md. Asked: writing notes.md and reading .env. Refused: git push, by a rule, and the hook, as a protected path. To see why for any call, open Settings, Policy and use \"Would this be allowed?\". To see what was sent to the model, open this session's Info tab and \"What the model sees\". \"Remove demo\" deletes the session and the scratch project."},
 	)

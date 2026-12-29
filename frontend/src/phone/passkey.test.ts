@@ -20,7 +20,7 @@ test("bytes go to the server and back as base64url, as it writes them", () => {
 test("a passkey is asked of the phone itself, with its user verified", () => {
   const o = creationOptions({ challenge: "AQID", rpId: "laptop.tail1234.ts.net", userId: toB64url(new TextEncoder().encode("dev_1")), userName: "iPhone", timeout: 120000 });
   assert.deepEqual(Array.from(o.challenge as Uint8Array), [1, 2, 3]);
-  assert.deepEqual(o.rp, { id: "laptop.tail1234.ts.net", name: "Freeloop" });
+  assert.deepEqual(o.rp, { id: "laptop.tail1234.ts.net", name: "FreeLoop" });
   assert.equal(new TextDecoder().decode(o.user.id as Uint8Array), "dev_1");
   assert.equal(o.user.name, "iPhone");
   assert.deepEqual(o.pubKeyCredParams, [{ type: "public-key", alg: -7 }]);

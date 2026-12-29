@@ -39,7 +39,7 @@ func appMenu(lang string, help func()) *application.Menu {
 	view.AddSeparator()
 	view.AddRole(application.ToggleFullscreen)
 	menu.AddRole(application.WindowMenu)
-	menu.AddSubmenu("Help").Add("Freeloop Help").OnClick(func(*application.Context) { help() })
+	menu.AddSubmenu("Help").Add("FreeLoop Help").OnClick(func(*application.Context) { help() })
 	localizeMenu(menu, lang, thisPlatform.MenuWords)
 	return menu
 }

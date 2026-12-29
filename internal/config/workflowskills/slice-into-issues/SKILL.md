@@ -3,7 +3,7 @@ name: slice-into-issues
 description: Split a PRD into vertical-slice issues in the project's backlog, each cutting through every layer, with what blocks it and whether an agent may do it unattended. Use after writing a PRD.
 license: Apache-2.0
 metadata:
-  source: Freeloop's built-in workflow "Plan, slice, run AFK"
+  source: FreeLoop's built-in workflow "Plan, slice, run AFK"
 ---
 
 # Slice a PRD into issues

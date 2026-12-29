@@ -102,7 +102,7 @@ func (e *Engine) skillPlugin(sid, harnessID string, containerized bool, project 
 	manifest, _ := json.MarshalIndent(map[string]any{
 		"name":        skillPluginName,
 		"version":     "1.0.0",
-		"description": "Freeloop's plugin for this session. Skills: " + strings.Join(names, ", "),
+		"description": "FreeLoop's plugin for this session. Skills: " + strings.Join(names, ", "),
 	}, "", "  ")
 	files[".claude-plugin/plugin.json"] = manifest
 	return config.WriteSessionPlugin(e.dataDir, sid, files)

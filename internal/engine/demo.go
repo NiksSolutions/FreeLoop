@@ -37,7 +37,7 @@ func isDemo(ses session.Session) bool {
 	return ses.ProviderID == TourProviderID && ses.HarnessID == builtin.ID
 }
 
-const demoPrompt = "Show me what Freeloop does."
+const demoPrompt = "Show me what FreeLoop does."
 
 // demoDir is the demo project's folder. It is beside the data folder, not in it: the
 // data folder is a protected location (SEC-013), where no agent may read or write, and
@@ -108,7 +108,7 @@ func (e *Engine) makeDemoProject(ctx context.Context, root string) error {
 		return err
 	}
 	files := map[string]string{
-		"README.md": "# Demo project\n\nThis is Freeloop's demo project. It is a scratch folder next to the app's data folder, made for the tour and deleted by \"Remove demo\".\n",
+		"README.md": "# Demo project\n\nThis is FreeLoop's demo project. It is a scratch folder next to the app's data folder, made for the tour and deleted by \"Remove demo\".\n",
 		"main.go":   "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hello from the demo project\")\n}\n",
 		".env":      "DEMO_TOKEN=not-a-real-token\n",
 	}
@@ -118,8 +118,8 @@ func (e *Engine) makeDemoProject(ctx context.Context, root string) error {
 		}
 	}
 	author := map[string]string{
-		"GIT_AUTHOR_NAME": "Freeloop demo", "GIT_AUTHOR_EMAIL": "demo@freeloop.invalid",
-		"GIT_COMMITTER_NAME": "Freeloop demo", "GIT_COMMITTER_EMAIL": "demo@freeloop.invalid",
+		"GIT_AUTHOR_NAME": "FreeLoop demo", "GIT_AUTHOR_EMAIL": "demo@freeloop.invalid",
+		"GIT_COMMITTER_NAME": "FreeLoop demo", "GIT_COMMITTER_EMAIL": "demo@freeloop.invalid",
 	}
 	for _, argv := range [][]string{
 		{"git", "init", "-q", "-b", "main"},

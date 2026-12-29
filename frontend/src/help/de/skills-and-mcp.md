@@ -10,7 +10,7 @@ Der Agent sieht von jeder eingeschalteten Fähigkeit nur Name und Beschreibung u
 
 ## Fähigkeiten installieren und verwalten
 
-**Einstellungen → Fähigkeiten** listet jede Fähigkeit auf, die Freeloop gefunden hat. Sie liegen im Fähigkeitenspeicher, dem Ordner `skills` im Datenordner von Freeloop, oder in `.freeloop/skills`, `.agents/skills` oder `.claude/skills` eines vertrauenswürdigen Projekts. Freeloop ändert Projektordner nie, und eine Projektfähigkeit verdeckt eine gleichnamige Fähigkeit aus dem Speicher.
+**Einstellungen → Fähigkeiten** listet jede Fähigkeit auf, die FreeLoop gefunden hat. Sie liegen im Fähigkeitenspeicher, dem Ordner `skills` im Datenordner von FreeLoop, oder in `.freeloop/skills`, `.agents/skills` oder `.claude/skills` eines vertrauenswürdigen Projekts. FreeLoop ändert Projektordner nie, und eine Projektfähigkeit verdeckt eine gleichnamige Fähigkeit aus dem Speicher.
 
 ![Die Seite Fähigkeiten mit drei Fähigkeiten](skills)
 

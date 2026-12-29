@@ -527,7 +527,7 @@ func TestRunCostInUsageAndPullRequest(t *testing.T) {
 	if !strings.HasSuffix(header, ",run,issue,commit") || !strings.Contains(rest, run.ID+","+run.Steps[0].Issue+","+run.Steps[0].Commit) {
 		t.Errorf("export: %s", b)
 	}
-	if line := e.pullRequestCost(ctx, run.Steps[0].SessionID); !strings.HasPrefix(line, "Cost of this AFK run, estimated by Freeloop: ") || !strings.Contains(line, "Issues $") || !strings.Contains(line, "total $") {
+	if line := e.pullRequestCost(ctx, run.Steps[0].SessionID); !strings.HasPrefix(line, "Cost of this AFK run, estimated by FreeLoop: ") || !strings.Contains(line, "Issues $") || !strings.Contains(line, "total $") {
 		t.Errorf("a run's session: %q", line)
 	}
 	if line := e.pullRequestCost(ctx, planning.ID); line != "" {

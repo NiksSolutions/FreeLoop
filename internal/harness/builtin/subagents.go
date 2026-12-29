@@ -100,7 +100,7 @@ func subagentForm(c harness.SubagentChoices, model string, mode permission.Mode,
 	if r := strings.TrimSpace(reason); r != "" {
 		msg.WriteString(": " + strings.TrimSuffix(r, "."))
 	}
-	msg.WriteString(". Choose the model they run on and what they may do without asking you. Your choice holds for this session's subagents until the agent asks again, or Freeloop restarts.")
+	msg.WriteString(". Choose the model they run on and what they may do without asking you. Your choice holds for this session's subagents until the agent asks again, or FreeLoop restarts.")
 	at := matchModel(c.Models, model)
 	if at < 0 && strings.TrimSpace(model) != "" {
 		fmt.Fprintf(&msg, " It asked for %q, which is not among your models.", strings.TrimSpace(model))

@@ -824,7 +824,7 @@ await step("the terminal says what it is and counts wide characters", async () =
         throw new Error(`${e.message}; the terminal shows "${box.textContent.replace(/\s+/g, " ").slice(-200)}"`);
       });
     }
-    check("a shell in the terminal knows it runs in Freeloop", true);
+    check("a shell in the terminal knows it runs in FreeLoop", true);
   } finally {
     named(".terminal-tabs button", "Close shell 1")?.click();
     withText(".panel-tabs [role=tab]", "Approvals")?.click();
@@ -1535,7 +1535,7 @@ await step("a style keeps the fonts and colors, and choosing it brings them back
   };
   try {
     const own = accent();
-    check("the app's own look is chosen at first", select().value === "" && shown() === "Freeloop (default)", shown());
+    check("the app's own look is chosen at first", select().value === "" && shown() === "FreeLoop (default)", shown());
     // The colors one by one are a long list, folded until asked for (issue 162).
     const list = withText(".color-editor summary", "Set each color yourself");
     // The section's height: WebKit tells a folded row's as if it were open.
@@ -1545,7 +1545,7 @@ await step("a style keeps the fonts and colors, and choosing it brings them back
     await soon("the list of colors opens when asked for", () => folded < 100 && height() > 500, () => `${folded} px before, ${height()} px after`);
     setText(named(".color-editor input.color-text", "Buttons value"), "#d14b8f");
     await until("the new accent", () => accent() === "#d14b8f", 3000);
-    check("a color of the user's marks the app's own look changed", shown() === "Freeloop (default) (changed)", shown());
+    check("a color of the user's marks the app's own look changed", shown() === "FreeLoop (default) (changed)", shown());
 
     withText(".style-picker button", "Save as new…").click();
     setText(await until("the name field", () => picker.querySelector("input.style-name")), "Check paper");
@@ -1583,7 +1583,7 @@ await step("a style keeps the fonts and colors, and choosing it brings them back
     answer = "OK";
     (await until("Delete style", () => withText(".style-picker button", "Delete style"), 5000)).click();
     await until("the style gone", () => !all("option", select()).some((o) => o.value === id), 5000);
-    check("deleting leaves the look as it is", accent() === "#d14b8f" && shown() === "Freeloop (default) (changed)", `${accent()} ${shown()}`);
+    check("deleting leaves the look as it is", accent() === "#d14b8f" && shown() === "FreeLoop (default) (changed)", `${accent()} ${shown()}`);
 
     // The styles the app ships: listed apart, chosen like a saved one, never updated or deleted.
     const builtIn = all("optgroup", select()).find((g) => g.label === "Built in");
@@ -1600,7 +1600,7 @@ await step("a style keeps the fonts and colors, and choosing it brings them back
   }
   // Leave the app's own colors for the steps after this one.
   all(".color-editor button").find((b) => /^Reset (light|dark) colors$/.test(b.textContent) && !b.disabled)?.click();
-  await until("the app's own colors", () => shown() === "Freeloop (default)", 3000).catch(() => {});
+  await until("the app's own colors", () => shown() === "FreeLoop (default)", 3000).catch(() => {});
   await sleep(500);
   document.querySelector(".settings-nav .settings-back").click();
   await sleep(100);
@@ -1722,7 +1722,7 @@ await step("a problem report says what an issue needs", async () => {
   // checkout, so its commit is the checkout's, with +dirty when it has changes.
   const about = await until("the build's card", () => withText(".card", "This build"), 5000);
   const line = about.querySelector("p")?.textContent ?? "";
-  check("Settings says the version of this build", /^Freeloop \d+\.\d+\.\d+/.test(line), line);
+  check("Settings says the version of this build", /^FreeLoop \d+\.\d+\.\d+/.test(line), line);
   if (headCommit) check("Settings says the commit this build is from", line.includes(headCommit) && about.querySelector("code")?.textContent.startsWith(headCommit), `${line} (the checkout is at ${headCommit})`);
   const report = await (async () => { withText("button", "Show what is copied").click(); return (await until("the report", () => document.querySelector(".report-preview"), 5000)).textContent; })();
   if (headCommit) check("the report starts with the same commit", report.split("\n")[0].includes(headCommit), report.split("\n")[0]);
@@ -1731,7 +1731,7 @@ await step("a problem report says what an issue needs", async () => {
   withText("button", "Show what is copied").click();
   const pre = await until("the report", () => document.querySelector(".report-preview"), 5000);
   const text = pre.textContent;
-  check("the report has the version and the Mac", /^Freeloop \d+\.\d+\.\d+/.test(text) && /System: macOS \d+/.test(text), text.split("\n").slice(0, 3).join(" | "));
+  check("the report has the version and the Mac", /^FreeLoop \d+\.\d+\.\d+/.test(text) && /System: macOS \d+/.test(text), text.split("\n").slice(0, 3).join(" | "));
   check("the report has the log's end", /The log's last \d+ lines:/.test(text));
   check("the report has no home folder path", !/\/Users\/[^/\s]+\//.test(text), (text.match(/\/Users\/[^/\s]+\//) ?? [""])[0]);
   withText("button", "Hide what is copied").click();
@@ -2880,7 +2880,7 @@ await step("the demo runs a tour and removes itself", async () => {
   const doubled = all(".banner.error").map((b) => b.textContent.trim()).filter((t) => t.includes("no pending request"));
   check("a double click answers once, with no error", doubled.length === 0, doubled.join(" | "));
   check("it asks about notes.md and .env", asked.some((t) => t.includes("notes.md")) && asked.some((t) => t.includes(".env")), asked.map((t) => t.slice(0, 60)).join(" | "));
-  check("a waiting edit shows its change, its input folded away", waitingEdit?.added === "+ Notes from the Freeloop demo." && waitingEdit.folded && !waitingEdit.json, JSON.stringify(waitingEdit));
+  check("a waiting edit shows its change, its input folded away", waitingEdit?.added === "+ Notes from the FreeLoop demo." && waitingEdit.folded && !waitingEdit.json, JSON.stringify(waitingEdit));
   // Once written, its card shows the change once: the result's diff, not the proposal too.
   // A finished card holds its content once opened.
   const written = all(".tool", pane).find((t) => t.querySelector(".tool-title")?.textContent.includes("notes.md"));
@@ -3761,7 +3761,7 @@ await step("a session's failed check goes back to its agent, and the next one pa
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(pick, gate.value);
   pick.dispatchEvent(new Event("change", { bubbles: true }));
   const said = await until("its check", () => document.querySelector(".project-check")?.textContent.includes("make test") && document.querySelector(".project-check"), 8000).catch(() => null);
-  check("the new-session form names the project's check, set in Freeloop", !!said?.textContent.includes("set in Freeloop") && !!withText("button", "Edit…", said), document.querySelector(".project-check")?.textContent);
+  check("the new-session form names the project's check, set in FreeLoop", !!said?.textContent.includes("set in FreeLoop") && !!withText("button", "Edit…", said), document.querySelector(".project-check")?.textContent);
   // Unticking the worktree takes its scripts line away: each untick once left one behind.
   const own = withText("main.main form label", "Work in its own git worktree").querySelector("input");
   const lines = () => all(".worktree-scripts:not(.project-check)").length;
@@ -4219,7 +4219,7 @@ await step("a run goes on by itself once a limit has reset", async () => {
   check("the run went on by itself, and did both issues", line.startsWith("AFK run finished: 2 of 2 issues done"), line);
   withText("button", "Open its session", card()).click();
   await until("the issue's session", () => /AFK 002/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane().querySelector(".check-card.check-passed"), 10000);
-  const told = all(".msg-user", activePane()).filter((m) => m.textContent.includes("Sent by Freeloop: the limit has reset, so the session goes on"));
+  const told = all(".msg-user", activePane()).filter((m) => m.textContent.includes("Sent by FreeLoop: the limit has reset, so the session goes on"));
   check("its session says that it waited, and was told once that the limit has reset", told.length === 1 && told[0].textContent.includes("Go on with the same task from where you stopped") && activePane().textContent.includes("The AFK run waits for that and then goes on in this session by itself."), activePane().querySelector(".conversation").textContent.slice(0, 600));
   named(".footer-links button", "Board").click();
   await until("the card again", card, 8000);

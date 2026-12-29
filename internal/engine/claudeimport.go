@@ -227,7 +227,7 @@ func (e *Engine) PreviewClaudeImport(ctx context.Context) (ClaudeImport, error) 
 		}
 		for _, r := range settings.Permissions.Ask {
 			out.Items = append(out.Items, ImportItem{Key: "ask:" + r, Kind: "rule", Label: "ask " + r, Detail: r, Destination: "none", Status: "unsupported",
-				Note: "Freeloop asks for anything no rule allows, so ask rules need no import.", Source: path, Secrets: []string{}})
+				Note: "FreeLoop asks for anything no rule allows, so ask rules need no import.", Source: path, Secrets: []string{}})
 		}
 	} else {
 		out.Missing = append(out.Missing, path)
@@ -271,11 +271,11 @@ func (e *Engine) mcpItem(name string, cs claudeServer, source string) ImportItem
 		}
 	default:
 		it.Status, it.Detail, it.Destination = "unsupported", cs.URL, "none"
-		it.Note = fmt.Sprintf("the %s transport is not supported; Freeloop speaks stdio and Streamable HTTP.", cs.Type)
+		it.Note = fmt.Sprintf("the %s transport is not supported; FreeLoop speaks stdio and Streamable HTTP.", cs.Type)
 		return it
 	}
 	if strings.Contains(it.Detail, "${") || slices.ContainsFunc(slices.Collect(maps.Values(cs.Env)), func(v string) bool { return strings.Contains(v, "${") }) {
-		it.Note = "It uses ${VAR} expansion, which Freeloop does not do; check the values after importing."
+		it.Note = "It uses ${VAR} expansion, which FreeLoop does not do; check the values after importing."
 	}
 	slices.Sort(it.Secrets)
 	if err := s.Validate(); err != nil {
@@ -335,7 +335,7 @@ func convertRule(effect permission.Effect, raw, home string) ([]permission.Rule,
 	}
 	m := toolPattern.FindStringSubmatch(strings.TrimSpace(raw))
 	if m == nil {
-		return nil, "not a rule Freeloop understands"
+		return nil, "not a rule FreeLoop understands"
 	}
 	tool, arg := m[1], m[2]
 	mk := func(tools []string, path string) []permission.Rule {
@@ -352,7 +352,7 @@ func convertRule(effect permission.Effect, raw, home string) ([]permission.Rule,
 		case strings.HasPrefix(p, "~/"):
 			return filepath.Join(home, p[2:]), ""
 		case strings.HasPrefix(p, "/"):
-			return strings.TrimPrefix(p, "/"), "Claude Code reads a leading / as the settings file's folder; Freeloop applies it to each project root."
+			return strings.TrimPrefix(p, "/"), "Claude Code reads a leading / as the settings file's folder; FreeLoop applies it to each project root."
 		}
 		// Read(./.env), as Claude Code's documentation writes it, is .env in the project.
 		return permission.TrimDotSlash(p), ""
@@ -368,7 +368,7 @@ func convertRule(effect permission.Effect, raw, home string) ([]permission.Rule,
 		}
 		r, note := permission.Rule{Effect: effect, Tool: "shell", Command: cmd}, ""
 		if r.PlainStar() {
-			note = "Claude Code reads a * anywhere as any text, Freeloop only one at the end, after a space. This rule covers just the command exactly as written."
+			note = "Claude Code reads a * anywhere as any text, FreeLoop only one at the end, after a space. This rule covers just the command exactly as written."
 		}
 		return []permission.Rule{r}, note
 	case "Read":

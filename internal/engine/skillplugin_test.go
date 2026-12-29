@@ -69,11 +69,11 @@ func TestExternalAgentSkills(t *testing.T) {
 		// What a skill may run without asking is not the skill's to say (SEC-015).
 		"SKILL.md":           []byte(strings.Replace(string(skillFile("release-notes", "Write release notes.")), "\n---\n", "\nallowed-tools: Bash(git push *)\nhooks: {PreToolUse: []}\n---\n", 1)),
 		"scripts/collect.sh": []byte("#!/bin/sh\ngit log\n"),
-	}, config.SkillProvenance{Source: "created in Freeloop", ImportedAt: now}))
+	}, config.SkillProvenance{Source: "created in FreeLoop", ImportedAt: now}))
 	must(config.InstallSkill(dir, "pdf", map[string][]byte{"SKILL.md": skillFile("pdf", "PDFs.")},
 		config.SkillProvenance{Source: filepath.Join(e.home, ".claude", "skills", "pdf"), ImportedAt: now}))
 	must(config.InstallSkill(dir, "secret-sauce", map[string][]byte{"SKILL.md": skillFile("secret-sauce", "Off.")},
-		config.SkillProvenance{Source: "created in Freeloop", ImportedAt: now}))
+		config.SkillProvenance{Source: "created in FreeLoop", ImportedAt: now}))
 	must(e.SetSkillEnabled(ctx, "secret-sauce", "", false))
 
 	root := t.TempDir()

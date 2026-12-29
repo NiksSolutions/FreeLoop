@@ -13,7 +13,7 @@ A provider is where the built-in agent sends its model calls: an API key for a h
 - Enter the API key. It's optional for local servers.
 - Optionally set a Default model, then click **Save**.
 
-Freeloop tests the connection when you save. A working provider shows **Connected** and the number of models listed, and a failure shows the error. Run it again with **Test connection**.
+FreeLoop tests the connection when you save. A working provider shows **Connected** and the number of models listed, and a failure shows the error. Run it again with **Test connection**.
 
 External agents such as Claude Code don't use providers. They bring their own sign-in and appear on the same page under Agents you're signed in to.
 
@@ -28,19 +28,19 @@ Choosing a kind fills in the Base URL, and for Anthropic, OpenAI (Responses API)
 | Google Gemini | Needs an API key from Google AI Studio. |
 | OpenAI | OpenAI through the Chat Completions API. |
 | OpenRouter | Not every model on it supports tools. Pick one that does. |
-| Ollama (local) | Pull a model with tool support first, for example `ollama pull qwen3`. Freeloop runs a model with up to 32,768 tokens of context, or its Modelfile's `num_ctx`; set a context limit for the model to use another size. This overrides Ollama's own context setting. |
+| Ollama (local) | Pull a model with tool support first, for example `ollama pull qwen3`. FreeLoop runs a model with up to 32,768 tokens of context, or its Modelfile's `num_ctx`; set a context limit for the model to use another size. This overrides Ollama's own context setting. |
 | LM Studio (local) | A local server. |
 | llama.cpp server (local) | Start `llama-server` with `--jinja`, or tool calls don't work. |
 | vLLM (local) | Start it with `--enable-auto-tool-choice` and a `--tool-call-parser`. |
 | Ollama (OpenAI-compatible) (local) | The native Ollama kind is usually the better choice. |
-| Snowflake Cortex | Snowflake's models on your own account. Enter your account's address (`https://<account>.snowflakecomputing.com/api/v2/cortex/v1`) and a programmatic access token as the key, for a role with `SNOWFLAKE.CORTEX_USER`. Only its Claude and OpenAI models can use tools. Snowflake bills AI credits at its own rates, so the costs Freeloop shows for it are the vendors' list prices for Claude and none for the others. |
+| Snowflake Cortex | Snowflake's models on your own account. Enter your account's address (`https://<account>.snowflakecomputing.com/api/v2/cortex/v1`) and a programmatic access token as the key, for a role with `SNOWFLAKE.CORTEX_USER`. Only its Claude and OpenAI models can use tools. Snowflake bills AI credits at its own rates, so the costs FreeLoop shows for it are the vendors' list prices for Claude and none for the others. |
 | Custom OpenAI-compatible (local) | Any server that speaks the OpenAI API. You enter the Base URL. |
 
 ## Keys and addresses
 
-API keys are stored in {{the macOS Keychain|Windows Credential Manager|the system keyring}}, and Freeloop never shows a saved key again. When you edit a provider, leave the key empty to keep it. **Delete** removes the provider and its key.
+API keys are stored in {{the macOS Keychain|Windows Credential Manager|the system keyring}}, and FreeLoop never shows a saved key again. When you edit a provider, leave the key empty to keep it. **Delete** removes the provider and its key.
 
-> Freeloop connects only to the endpoints you add. If a provider's address is changed outside the app, the key isn't sent and the provider shows a warning. Click **Use this address** only if you made that change.
+> FreeLoop connects only to the endpoints you add. If a provider's address is changed outside the app, the key isn't sent and the provider shows a warning. Click **Use this address** only if you made that change.
 
 ## Choose a model
 
@@ -51,7 +51,7 @@ The new-session form's **Model** field lists the models the endpoint reports. Yo
 
 ## Check tool calling
 
-The built-in agent works through tools, so a model must be able to call them. Under the model, Freeloop shows what it knows:
+The built-in agent works through tools, so a model must be able to call them. Under the model, FreeLoop shows what it knows:
 
 - Tool calling supported: known for this provider, reported by the server, tested, or set by you.
 - Tool support is not known yet: click **Test now**, which asks the model to call a trivial tool. Local models can take a minute to load. If you don't test, it's tested when the session starts.

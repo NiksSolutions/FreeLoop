@@ -26,7 +26,7 @@ test("a failed check says what happens with it (HRN-024)", () => {
 
 test("the app's own messages are told from the user's", () => {
   assert.deepEqual([undefined, "", "phone:Anna", "constructor", "helpers", "check", "limit"].map(fromApp), [false, false, false, false, true, true, true]);
-  assert.equal(sentByApp("limit"), "Sent by Freeloop: the limit has reset, so the session goes on");
+  assert.equal(sentByApp("limit"), "Sent by FreeLoop: the limit has reset, so the session goes on");
   assert.equal(sentByApp("phone:Anna"), "");
   // HRN-025: nor is what an agent tells its subagent the user's.
   assert.equal(sentByApp(VIA_AGENT), "From the agent that started this subagent");

@@ -6,7 +6,7 @@ import { EngineService, type ProjectCheckInfo } from "./api.ts";
 import { SaveRow } from "./SaveRow.tsx";
 
 // ProjectCheck shows and sets a project's check (HRN-024) in the new-session form, beside
-// its worktree scripts: the command Freeloop runs when a turn that changed files ends, how
+// its worktree scripts: the command FreeLoop runs when a turn that changed files ends, how
 // often a failure goes back to the agent and how long the command may take. What is set
 // here overrides the project's .freeloop/check.yaml field by field. A file changed since it
 // was approved applies in nothing until approved in Settings, and says so.

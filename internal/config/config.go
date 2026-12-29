@@ -538,7 +538,7 @@ func parse(b []byte) (Config, []Issue) {
 	}
 	// Saving would drop what this version does not know.
 	if cfg.Version > 1 {
-		return cfg, append(issues, Issue{Message: fmt.Sprintf("version %d was written by a newer version of Freeloop, so this one does not overwrite it", cfg.Version), Unreadable: true})
+		return cfg, append(issues, Issue{Message: fmt.Sprintf("version %d was written by a newer version of FreeLoop, so this one does not overwrite it", cfg.Version), Unreadable: true})
 	}
 	marks, markIssues := CleanSourceMarks(cfg.UI.SourceMarks)
 	cfg.UI.SourceMarks = marks

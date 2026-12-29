@@ -32,7 +32,7 @@ func (e *Engine) optimizerNote(ctx context.Context, r *runtime) string {
 	if !ok {
 		return ""
 	}
-	return fmt.Sprintf("Note from Freeloop, not from the user: %s is on for this session. Freeloop runs your simple shell commands through it to shorten their output, and may show fewer lines than the tool would. It is not on your PATH: do not look for it, install it or type its name. Write commands as usual. One command without a pipe or a multi-line script is what it can shorten; say so if the user asks whether it is working.", o.Name)
+	return fmt.Sprintf("Note from FreeLoop, not from the user: %s is on for this session. FreeLoop runs your simple shell commands through it to shorten their output, and may show fewer lines than the tool would. It is not on your PATH: do not look for it, install it or type its name. Write commands as usual. One command without a pipe or a multi-line script is what it can shorten; say so if the user asks whether it is working.", o.Name)
 }
 
 // OptimizerSavings is what a session's optimizer reports having saved.

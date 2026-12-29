@@ -262,7 +262,7 @@ func TestARunWaitsOutALimit(t *testing.T) {
 			// What a handoff would carry on is what the session was asked, not the app's
 			// message (HRN-020).
 			evs, _ := e.store.Events(ctx, sid, 0)
-			if got := lastRequest(evs); got == "" || strings.Contains(got, "Note from Freeloop") {
+			if got := lastRequest(evs); got == "" || strings.Contains(got, "Note from FreeLoop") {
 				t.Errorf("the last request is %q", got)
 			}
 		})

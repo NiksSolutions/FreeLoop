@@ -105,7 +105,7 @@ func TestStreamOpenAIShape(t *testing.T) {
 	if done.StopReason != provider.StopToolUse || done.Usage.InputTokens != 40 || done.Usage.CacheReadTokens != 60 || done.Usage.OutputTokens != 20 {
 		t.Errorf("stop = %s usage = %+v", done.StopReason, done.Usage)
 	}
-	if auth != "Bearer k" || title != "Freeloop" {
+	if auth != "Bearer k" || title != "FreeLoop" {
 		t.Errorf("headers: auth %q, X-Title %q", auth, title)
 	}
 

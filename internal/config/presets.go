@@ -189,7 +189,7 @@ func BuiltinPresets() []HarnessPreset {
 		ID:          ClaudeCodePresetID,
 		Name:        "Claude Code",
 		Letters:     "CC",
-		Description: "Use your Claude subscription or Anthropic account. Freeloop starts Claude Code, which signs in by itself.",
+		Description: "Use your Claude subscription or Anthropic account. FreeLoop starts Claude Code, which signs in by itself.",
 		Command:     "npx",
 		Args:        []string{"-y", "@agentclientprotocol/claude-agent-acp@0.119.2"},
 		// The adapter and Claude Code both need Node.js 22. Claude Code asks to sign
@@ -200,15 +200,15 @@ func BuiltinPresets() []HarnessPreset {
 		// acceptEdits and bypassPermissions it approves for itself, and wrote into .git/
 		// in bypass (SEC-005, SEC-015). Auto stays the agent's, as OQ-032 chose.
 		Modes:  map[string]string{"ask": "default", "accept_edits": "default", "plan": "plan", "auto": "auto", "bypass": "default"},
-		Notes:  "Needs Node.js 22 or later, which Freeloop can download for it. Sign in once: Sign in, in the session's Terminal tab or in the session when it asks, starts Claude Code there to sign in; Freeloop never sees or stores the login.",
+		Notes:  "Needs Node.js 22 or later, which FreeLoop can download for it. Sign in once: Sign in, in the session's Terminal tab or in the session when it asks, starts Claude Code there to sign in; FreeLoop never sees or stores the login.",
 		Skills: SkillsClaudePlugin,
 		DecidesItself: []AgentNote{{
 			Mode: "auto",
-			Text: "In auto mode Claude Code approves its own tool calls, and what it does not ask about never reaches Freeloop. Your deny rules hold all the same. A command that builds what it runs, such as $a push, is not refused there as it is in bypass mode.",
+			Text: "In auto mode Claude Code approves its own tool calls, and what it does not ask about never reaches FreeLoop. Your deny rules hold all the same. A command that builds what it runs, such as $a push, is not refused there as it is in bypass mode.",
 		}, {
-			Text: "What Claude Code's own settings allow does not count here. What they forbid it still holds, and what they have it ask about it asks Freeloop. Without asking, it runs commands that only read, such as ls, calls that a hook of yours allows, and what a subagent does whose definition sets permissionMode to acceptEdits or auto.",
+			Text: "What Claude Code's own settings allow does not count here. What they forbid it still holds, and what they have it ask about it asks FreeLoop. Without asking, it runs commands that only read, such as ls, calls that a hook of yours allows, and what a subagent does whose definition sets permissionMode to acceptEdits or auto.",
 		}, {
-			Text: "Claude Code gets your deny rules when it starts, so they hold for what it does without asking too. It refuses such a call itself: the session shows the call as failed, and it is not counted among what the policy held. A new rule for files or MCP tools reaches it when the agent starts again. Freeloop looks at each command itself, so a rule for commands holds at once and is counted; in a container, and in a project you have not trusted, it cannot, and there such a rule also reaches the agent when it starts again and finds a flag only where the rule has it. If an organization manages your Claude Code, its settings decide instead.",
+			Text: "Claude Code gets your deny rules when it starts, so they hold for what it does without asking too. It refuses such a call itself: the session shows the call as failed, and it is not counted among what the policy held. A new rule for files or MCP tools reaches it when the agent starts again. FreeLoop looks at each command itself, so a rule for commands holds at once and is counted; in a container, and in a project you have not trusted, it cannot, and there such a rule also reaches the agent when it starts again and finds a flag only where the rule has it. If an organization manages your Claude Code, its settings decide instead.",
 		}, {
 			Text: "In a trusted project Claude Code starts the MCP servers of the project's .mcp.json and the helpers its .claude/settings.json names without asking, and a hook there can allow its calls. In a project you have not trusted it leaves the project's settings, its CLAUDE.md included, alone.",
 		}},
@@ -226,7 +226,7 @@ func BuiltinPresets() []HarnessPreset {
 		Files:       map[string]string{"freeloop.toml": geminiRules},
 		Node:        20,
 		Modes:       askingModes("default", "plan"),
-		Notes:       "Needs Node.js 20 or later, which Freeloop can download for it, and a Gemini API key: add GEMINI_API_KEY as a secret of the session's environment. Do not use a Google login with it: individuals' sign-in no longer works, and Google's terms treat third-party access through one as grounds for suspending an account.",
+		Notes:       "Needs Node.js 20 or later, which FreeLoop can download for it, and a Gemini API key: add GEMINI_API_KEY as a secret of the session's environment. Do not use a Google login with it: individuals' sign-in no longer works, and Google's terms treat third-party access through one as grounds for suspending an account.",
 		SignInCheck: &SignInCheck{
 			File:  filepath.Join(".gemini", "settings.json"),
 			Keys:  [][]string{{"security", "auth", "selectedType"}, {"selectedAuthType"}},
@@ -241,8 +241,8 @@ func BuiltinPresets() []HarnessPreset {
 		// Its turn's input is Gemini's promptTokenCount, which holds the cached part.
 		InputCountsCache: true,
 		DecidesItself: []AgentNote{
-			{Text: "What Gemini CLI's own settings allow does not count here (tools.allowed, a rule in ~/.gemini/policies). You are asked about what a rule there forbids, and bypass mode allows it, so forbid it in Freeloop too; a tool you turned off there (tools.exclude) stays off. Without asking, it runs commands that only read, and the tools of an MCP server its settings mark with trust in a folder you trusted in Gemini CLI. Your deny rules do not apply to those. If an organization manages your Gemini CLI, its rules decide instead."},
-			{Text: "Gemini CLI does not name the command it asks about where Freeloop's rules look. You are asked about each one, whatever your allow rules say, and while you have a deny rule for commands bypass mode refuses them."},
+			{Text: "What Gemini CLI's own settings allow does not count here (tools.allowed, a rule in ~/.gemini/policies). You are asked about what a rule there forbids, and bypass mode allows it, so forbid it in FreeLoop too; a tool you turned off there (tools.exclude) stays off. Without asking, it runs commands that only read, and the tools of an MCP server its settings mark with trust in a folder you trusted in Gemini CLI. Your deny rules do not apply to those. If an organization manages your Gemini CLI, its rules decide instead."},
+			{Text: "Gemini CLI does not name the command it asks about where FreeLoop's rules look. You are asked about each one, whatever your allow rules say, and while you have a deny rule for commands bypass mode refuses them."},
 		},
 		MCPUnsaid: true,
 		Builtin:   true,
@@ -261,9 +261,9 @@ func BuiltinPresets() []HarnessPreset {
 		// unsafe.
 		Modes: askingModes("read-only", "read-only"),
 		Env:   map[string]string{"NO_BROWSER": "1", "DEFAULT_AUTH_REQUEST": `{"methodId":"api-key"}`},
-		Notes: "Needs Node.js, which Freeloop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Codex's own login there; Freeloop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
+		Notes: "Needs Node.js, which FreeLoop can download for it. Add CODEX_API_KEY or OPENAI_API_KEY as a secret of the session's environment, or sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Codex's own login there; FreeLoop never sees or stores the login. OpenAI's documents do not say whether another app may start Codex on a ChatGPT plan, and they recommend an API key for automation, so use one for schedules.",
 		DecidesItself: []AgentNote{
-			{Text: "Codex runs an MCP tool its server marks as read-only without asking, so a deny rule for that tool alone does not stop it. Under a deny rule for all of a server's tools Freeloop does not give Codex the server."},
+			{Text: "Codex runs an MCP tool its server marks as read-only without asking, so a deny rule for that tool alone does not stop it. Under a deny rule for all of a server's tools FreeLoop does not give Codex the server."},
 			{Text: "What your own rules in ~/.codex/rules allow Codex runs without asking, so your deny rules do not apply to it."},
 			{Text: "The MCP servers in a trusted project's .codex/config.toml start without asking, and what its .codex/rules allow runs without asking. In a project you have not trusted, Codex does not start while it has any."},
 		},
@@ -297,7 +297,7 @@ func BuiltinPresets() []HarnessPreset {
 		// other agents it can run ask (TestGooseOnAnotherAgent).
 		AsksNobody: []UnaskedSetting{{
 			Setting: "provider", Values: []string{"gemini-cli", "cursor-agent", "pi-acp", "codex"},
-			Instead: "Choose another provider with goose configure (or in GOOSE_PROVIDER, if you set it), or start Gemini CLI or Codex itself in Freeloop.",
+			Instead: "Choose another provider with goose configure (or in GOOSE_PROVIDER, if you set it), or start Gemini CLI or Codex itself in FreeLoop.",
 		}},
 		// It turns on every plugin it finds there. Its setting to leave them out takes the
 		// place of the user's own list, and misses a path goose spells another way.
@@ -322,11 +322,11 @@ func BuiltinPresets() []HarnessPreset {
 			"OPENCODE_PERMISSION":     `{"*":"ask","**":"ask","tas?":"deny"}`,
 			"OPENCODE_CONFIG_CONTENT": `{"mode":{"build":{"permission":{"**":"ask","tas?":"deny"}},"plan":{"permission":{"**":"ask","tas?":"deny"}}}}`,
 		},
-		Notes: "Needs Node.js, which Freeloop can download for it. Add a provider once with Sign in, in the session's Terminal tab, which runs OpenCode's own opencode auth login there, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there. Freeloop sets OPENCODE_CONFIG_CONTENT for it, so keep settings of your own in OpenCode's files.",
+		Notes: "Needs Node.js, which FreeLoop can download for it. Add a provider once with Sign in, in the session's Terminal tab, which runs OpenCode's own opencode auth login there, or add its API key as a secret of the session's environment. Without one it uses OpenCode's own hosted free models, so your prompts and code go there. FreeLoop sets OPENCODE_CONFIG_CONTENT for it, so keep settings of your own in OpenCode's files.",
 		// Each call is first titled by its tool's name, github_create_issue.
 		MCPTitle: "_",
 		DecidesItself: []AgentNote{
-			{Text: "What permission allows in OpenCode's settings, yours or a trusted project's, does not count here. You are asked about what it denies, and bypass mode allows it, so deny it in Freeloop too. OpenCode starts no subagents here. A slash command of yours or a trusted project's that names an agent runs by that agent's own rules, so your deny rules may not apply to it."},
+			{Text: "What permission allows in OpenCode's settings, yours or a trusted project's, does not count here. You are asked about what it denies, and bypass mode allows it, so deny it in FreeLoop too. OpenCode starts no subagents here. A slash command of yours or a trusted project's that names an agent runs by that agent's own rules, so your deny rules may not apply to it."},
 			{Text: "The plugins, tools and MCP servers a trusted project sets up for OpenCode (opencode.json and .opencode) start without asking. In a project you have not trusted, OpenCode does not start while it has any."},
 		},
 		// Its settings to leave a project's out still load the project's plugins. What
@@ -349,10 +349,10 @@ func BuiltinPresets() []HarnessPreset {
 		Modes: askingModes("https://agentclientprotocol.com/protocol/session-modes#agent", "https://agentclientprotocol.com/protocol/session-modes#plan"),
 		// A COPILOT_ALLOW_ALL in the user's shell would approve every tool call.
 		Env:   map[string]string{"COPILOT_ALLOW_ALL": "false"},
-		Notes: "Needs Node.js, which Freeloop can download for it, and a Copilot plan, your own or one an organization gives you. Sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Copilot CLI's own login there; Freeloop never sees or stores the login. Each message uses the plan's premium requests as it would in a terminal, and an organization's Copilot policy must allow Copilot CLI.",
+		Notes: "Needs Node.js, which FreeLoop can download for it, and a Copilot plan, your own or one an organization gives you. Sign in once: Sign in, in the session's Terminal tab or in the session when it asks, runs Copilot CLI's own login there; FreeLoop never sees or stores the login. Each message uses the plan's premium requests as it would in a terminal, and an organization's Copilot policy must allow Copilot CLI.",
 		DecidesItself: []AgentNote{
 			{Text: "Copilot CLI runs commands it recognizes as read-only without asking, and what you once allowed for a folder in its terminal (\"don't ask again\") it allows here too."},
-			{Text: "Copilot CLI runs an MCP tool its server marks as read-only without asking, so a deny rule for that tool alone does not stop it. Under a deny rule for all of a server's tools Freeloop does not give Copilot CLI the server."},
+			{Text: "Copilot CLI runs an MCP tool its server marks as read-only without asking, so a deny rule for that tool alone does not stop it. Under a deny rule for all of a server's tools FreeLoop does not give Copilot CLI the server."},
 			{Text: "A trusted project's hooks for Copilot CLI run without asking and can approve its tool calls. In a project you have not trusted, Copilot CLI does not start while it has any."},
 		},
 		MCPUnsaid: true,
@@ -380,7 +380,7 @@ func BuiltinPresets() []HarnessPreset {
 		Modes: askingModes("standard", "plan"),
 		Notes: cortexNotes(),
 		DecidesItself: []AgentNote{
-			{Text: "In its standard mode Cortex Code reads and searches files without asking, and may create files and run commands it rates safe without asking too: what it does not ask about never reaches Freeloop, and your deny rules do not apply to it."},
+			{Text: "In its standard mode Cortex Code reads and searches files without asking, and may create files and run commands it rates safe without asking too: what it does not ask about never reaches FreeLoop, and your deny rules do not apply to it."},
 			{Text: "It runs SQL in Snowflake through its own connection, with that connection's role. It asks before SQL that writes; queries that only read may run without asking."},
 			{Text: "Rules in ~/.snowflake/cortex/permissions.json, your own Claude Code hooks in ~/.claude/settings.json and an administrator's managed settings can approve its tool calls too."},
 			{Text: "A trusted project's hooks for Cortex Code run without asking and can approve its tool calls. In a project you have not trusted, Cortex Code does not start while it has any."},
@@ -396,8 +396,8 @@ func BuiltinPresets() []HarnessPreset {
 // itself it ran unasked what tools.allowed or a rule file of the user's allows, in plan mode
 // too, and what a project's do in a folder the user trusted in it. They leave to it what only
 // reads, and plan mode's files: its tools write nothing but its plan there.
-const geminiRules = `# Freeloop gives Gemini CLI these rules, which come before those of its own settings: it
-# asks about whatever can change something or send something away, and Freeloop's rules
+const geminiRules = `# FreeLoop gives Gemini CLI these rules, which come before those of its own settings: it
+# asks about whatever can change something or send something away, and FreeLoop's rules
 # decide. In plan mode it refuses what it refuses there by itself.
 
 [[rule]]
@@ -595,7 +595,7 @@ func cortexNotes() string {
 		install = "irm https://ai.snowflake.com/static/cc-scripts/install.ps1 | iex in PowerShell"
 	}
 	return "Install it with Snowflake's installer (" + install + ") and run cortex once to choose its Snowflake connection. " +
-		"It signs in by itself, in your browser or with a programmatic access token; Freeloop never sees or stores the login. " +
+		"It signs in by itself, in your browser or with a programmatic access token; FreeLoop never sees or stores the login. " +
 		"It uses the connection its settings choose, and bills AI credits to that Snowflake account. Its role needs SNOWFLAKE.CORTEX_USER; trial accounts cannot use it."
 }
 

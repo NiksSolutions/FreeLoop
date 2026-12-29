@@ -178,8 +178,8 @@ func TestUpdateRefusals(t *testing.T) {
 		prepare func(f *fakeRelease)
 		want    string
 	}{
-		"signed with another key":                        {func(f *fakeRelease) { f.sign(otherKey, "9.0.0") }, "not signed by the Freeloop project"},
-		"an older release's files served as a newer one": {func(f *fakeRelease) { f.sign(key, "8.0.0") }, "not signed by the Freeloop project"},
+		"signed with another key":                        {func(f *fakeRelease) { f.sign(otherKey, "9.0.0") }, "not signed by the FreeLoop project"},
+		"an older release's files served as a newer one": {func(f *fakeRelease) { f.sign(key, "8.0.0") }, "not signed by the FreeLoop project"},
 		"no signature":                                   {func(f *fakeRelease) { f.sign(key, "9.0.0"); delete(f.files, release.SigName) }, "has no SHA256SUMS.sig"},
 		"a file changed after signing": {func(f *fakeRelease) {
 			f.sign(key, "9.0.0")
@@ -192,7 +192,7 @@ func TestUpdateRefusals(t *testing.T) {
 		"a list changed after signing": {func(f *fakeRelease) {
 			f.sign(key, "9.0.0")
 			f.files[release.SumsName] = append(f.files[release.SumsName], []byte(strings.Repeat("0", 64)+"  extra\n")...)
-		}, "not signed by the Freeloop project"},
+		}, "not signed by the FreeLoop project"},
 		"no file for this computer":   {func(f *fakeRelease) { delete(f.files, "Freeloop.dmg"); f.sign(key, "9.0.0") }, "no file for this computer"},
 		"a file at another address":   {func(f *fakeRelease) { f.sign(key, "9.0.0"); f.elsewhere = "https://example.com/releases" }, "not the project's release downloads"},
 		"a release that is not newer": {func(f *fakeRelease) { f.version = "0.0.1"; f.sign(key, "0.0.1") }, "not newer"},

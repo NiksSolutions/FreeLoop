@@ -14,7 +14,7 @@ Auf dem ersten Bildschirm **Mit einer Demo ausprobieren** wählen, oder ⌘K dr�
 
 ## Der Einrichtungshilfe folgen
 
-**Willkommen bei Freeloop** führt beim ersten Öffnen der App durch vier Schritte.
+**Willkommen bei FreeLoop** führt beim ersten Öffnen der App durch vier Schritte.
 
 - Festlegen, wie Agenten laufen: einen Agenten mit bestehender Anmeldung über seine Schaltfläche wählen, etwa **Claude Code nutzen**, oder **Einen API-Schlüssel oder ein lokales Modell nutzen** öffnen und einen Anbieter hinzufügen.
 - Aus Claude Code importieren (optional): übernimmt dessen MCP-Server, Berechtigungsregeln und Fähigkeiten.
@@ -48,7 +48,7 @@ In der Seitenleiste **Neue Sitzung** wählen, oder ⌘K drücken und dort auswä
 
 ## Einem Projekt vertrauen
 
-Ein Projektordner gilt als nicht vertrauenswürdig, bis etwas anderes festgelegt wird, denn ein Repository kann Dateien enthalten, die einen Agenten steuern. Bis dahin nutzen Sitzungen darin nur die globalen Einstellungen. Freeloop liest weder seine `AGENTS.md` oder `CLAUDE.md` noch seine `.freeloop/`-Einstellungen, führt seine Hooks nicht aus und führt darin kein `git status` aus.
+Ein Projektordner gilt als nicht vertrauenswürdig, bis etwas anderes festgelegt wird, denn ein Repository kann Dateien enthalten, die einen Agenten steuern. Bis dahin nutzen Sitzungen darin nur die globalen Einstellungen. FreeLoop liest weder seine `AGENTS.md` oder `CLAUDE.md` noch seine `.freeloop/`-Einstellungen, führt seine Hooks nicht aus und führt darin kein `git status` aus.
 
 Ein Repository kann auch Einstellungen für die Agenten selbst enthalten, etwa `.mcp.json` oder `.claude/settings.json`, und diese können Programme ohne Rückfrage starten. In einem nicht vertrauenswürdigen Projekt lässt Claude Code sie alle außer Acht, und Codex CLI, Copilot CLI, Cortex Code, goose und OpenCode starten nicht, solange es welche für sie enthält. Gemini CLI übernimmt die Einstellungen eines Projekts nur in einem Ordner, dem in Gemini CLI selbst vertraut wurde.
 

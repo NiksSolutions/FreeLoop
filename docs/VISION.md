@@ -1,6 +1,6 @@
 # Vision
 
-**Freeloop** is a free, open-source desktop app for macOS, Windows and Linux that puts your policy and your bill over every agent you run: Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Goose, Cortex Code, or its own built-in agent, which needs no vendor and runs on your own models. It is built for people who run many sessions at once.
+**FreeLoop** is a free, open-source desktop app for macOS, Windows and Linux that puts your policy and your bill over every agent you run: Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode, Goose, Cortex Code, or its own built-in agent, which needs no vendor and runs on your own models. It is built for people who run many sessions at once.
 
 ## The problem
 
@@ -8,7 +8,7 @@ Coding agents have become a primary way software gets written, and the best ones
 
 The pieces needed to fix this now exist as open protocols. The Agent Client Protocol (ACP) lets a host drive any agent. The Model Context Protocol (MCP) gives agents tools. Agent Skills define reusable instruction folders. `AGENTS.md` carries project rules. What is missing is a desktop app that puts them together for a person who runs many sessions in parallel and wants one place to see what needs attention.
 
-## What Freeloop is
+## What FreeLoop is
 
 A host for coding agents: a desktop app for macOS, Windows and Linux that keeps your policy and your bill over every agent you run. The Mac app is in daily use; the Windows and Linux builds are newer and have run on Windows 11 and Ubuntu 24.04. In it you:
 
@@ -19,7 +19,7 @@ A host for coding agents: a desktop app for macOS, Windows and Linux that keeps 
 - install and author skills in the Agent Skills format and manage MCP servers once; MCP servers are handed to every harness, skills to the built-in agent and, of the external ones, to Claude Code so far;
 - run all your sessions across all your repos from one window with one approval inbox, and follow them from a phone you paired.
 
-Claude Code's workflow is the inspiration. Freeloop is not built on it: Freeloop is the host, and Claude Code is one of several external agents it runs, using your own subscription through Claude Code's own sign-in, which the app never touches. The built-in agent is the one that needs no vendor.
+Claude Code's workflow is the inspiration. FreeLoop is not built on it: FreeLoop is the host, and Claude Code is one of several external agents it runs, using your own subscription through Claude Code's own sign-in, which the app never touches. The built-in agent is the one that needs no vendor.
 
 ## Who it is for
 
@@ -30,7 +30,7 @@ Claude Code's workflow is the inspiration. Freeloop is not built on it: Freeloop
 
 ### What is and is not unique (checked 2026-11-04)
 
-Parallel sessions, worktrees, several agents in one window and your own models are common now: an October 2026 comparison lists eight desktop apps that run agents in parallel, and the ACP site lists many desktop clients. None of that is a reason to choose Freeloop.
+Parallel sessions, worktrees, several agents in one window and your own models are common now: an October 2026 comparison lists eight desktop apps that run agents in parallel, and the ACP site lists many desktop clients. None of that is a reason to choose FreeLoop.
 
 What is left is one policy and one bill across agents. Each vendor has its own layers for its own agent:
 
@@ -40,7 +40,7 @@ What is left is one policy and one bill across agents. Each vendor has its own l
 | Codex CLI | `.codex/config.toml`, once the folder is trusted | `requirements.toml`, for enterprises |
 | Cursor | The project's `sandbox.json` takes priority over the user's when merged | Team and enterprise settings; not looked into |
 | Zed with Codex | Codex's own config stays the source of truth for permissions | Each agent's own |
-| Freeloop | Nothing in a repository the user has not trusted loosens it. In a trusted one the allow rules of Claude Code, Gemini CLI and OpenCode do not count either; Codex's rules and an agent's hooks there still do | The user's broker, for what every agent asks |
+| FreeLoop | Nothing in a repository the user has not trusted loosens it. In a trusted one the allow rules of Claude Code, Gemini CLI and OpenCode do not count either; Codex's rules and an agent's hooks there still do | The user's broker, for what every agent asks |
 
 Not yet known: how Conductor, Superset and similar orchestrators handle this. The searches found nothing on them, so do not claim they cannot. AG2 and clai show the idea is not unheard of, with an approve-or-deny setting and reports of denials respectively.
 
@@ -57,7 +57,7 @@ Six open-source desktop clients for ACP agents were found on 2026-11-11. On 2026
 - **Crafter Code** ([code.crafter.run](https://code.crafter.run/), which says MIT): "a desktop app for running multiple AI agents side by side", for macOS, with Claude Code and Gemini CLI supported, Codex CLI "Coming Soon" and any ACP-compatible agent. The site does not mention permissions or token use. Its repository was not read.
 - **Acepe**: found, not read. The repository address the search gave, `github.com/flazouh/acepe`, answered "not found" on 2026-11-12.
 
-## Where Freeloop is genuinely different
+## Where FreeLoop is genuinely different
 
 In one sentence: your policy and your bill over every agent you run. Every coding agent, vendor or local, runs under your permission policy and your accounting, and neither the agent nor the repository can loosen either, as far as "How far the claim goes" above says (direction of 2026-11-03). The five below are what that rests on.
 

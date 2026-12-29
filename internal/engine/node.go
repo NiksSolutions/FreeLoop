@@ -118,10 +118,10 @@ func (e *Engine) InstallNode() error {
 	case "ready", "downloading":
 		return nil
 	case "unsupported":
-		return fmt.Errorf("Freeloop knows no Node.js build for this system (%s); install Node.js yourself", config.AssetKey())
+		return fmt.Errorf("FreeLoop knows no Node.js build for this system (%s); install Node.js yourself", config.AssetKey())
 	}
 	if netguard.LocalOnly() {
-		return errors.New("local-only mode is on, so Freeloop does not download Node.js; turn it off in Settings, Network, to download it, or install Node.js yourself")
+		return errors.New("local-only mode is on, so FreeLoop does not download Node.js; turn it off in Settings, Network, to download it, or install Node.js yourself")
 	}
 	e.node.start(e, "downloading Node.js", e.fetchNode)
 	return nil
@@ -133,7 +133,7 @@ func (e *Engine) fetchNode(ctx context.Context) error {
 	archive := e.appCache("tools", path.Base(b.URL))
 	err := saveFrom(ctx, http.DefaultClient, b.URL, archive, b.Size, b.SHA256, "Node.js", n.got)
 	if errors.Is(err, environment.ErrNotPinned) {
-		return errors.New("the download of Node.js is not the build Freeloop knows, so it was not kept")
+		return errors.New("the download of Node.js is not the build FreeLoop knows, so it was not kept")
 	}
 	if err != nil {
 		return err
@@ -274,7 +274,7 @@ func (e *Engine) agentNode(p config.HarnessPreset) (pathFirst, missing string, n
 		if l.npx {
 			need.Found = l.version
 		}
-		return "", missing + "; Freeloop can download Node.js " + e.node.pin.Version + " for its agents, or " + nodeHint(goruntime.GOOS, needs), need
+		return "", missing + "; FreeLoop can download Node.js " + e.node.pin.Version + " for its agents, or " + nodeHint(goruntime.GOOS, needs), need
 	}
 	return "", missing + "; " + nodeHint(goruntime.GOOS, needs), nil
 }

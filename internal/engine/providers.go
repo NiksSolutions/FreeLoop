@@ -159,7 +159,7 @@ func (e *Engine) demoSmallConfig() config.Provider {
 }
 
 func (e *Engine) tourConfig() config.Provider {
-	return config.Provider{ID: TourProviderID, Name: "Freeloop tour", Type: string(provider.TypeScripted), DefaultModel: "tour"}
+	return config.Provider{ID: TourProviderID, Name: "FreeLoop tour", Type: string(provider.TypeScripted), DefaultModel: "tour"}
 }
 
 // ListProviders returns the configured providers.

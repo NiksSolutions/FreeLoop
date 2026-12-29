@@ -25,7 +25,7 @@ func render(t *testing.T, lang string) string {
 }
 
 // EXT-003: each template's own test, which runs the agent over the
-// protocol the way Freeloop does, passes as rendered.
+// protocol the way FreeLoop does, passes as rendered.
 func TestPythonTemplate(t *testing.T) {
 	py, err := exec.LookPath("python3")
 	if err != nil {

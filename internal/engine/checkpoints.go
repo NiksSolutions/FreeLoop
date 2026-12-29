@@ -44,7 +44,7 @@ func (e *Engine) checkpointStore(sid string) string {
 // snapshot holds the files as they are: core.autocrlf, which Git for Windows turns
 // on, would store \r\n as \n and give a rewind back \r\n where there was none.
 func (e *Engine) shadowBase(sid string, host *environment.Local) []string {
-	return []string{"--git-dir=" + e.checkpointStore(sid), "--work-tree=" + host.Root(), "-c", "user.name=Freeloop", "-c", "user.email=freeloop@localhost", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"}
+	return []string{"--git-dir=" + e.checkpointStore(sid), "--work-tree=" + host.Root(), "-c", "user.name=FreeLoop", "-c", "user.email=freeloop@localhost", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"}
 }
 
 // shadowGit runs git on the session's checkpoint store with its folder as

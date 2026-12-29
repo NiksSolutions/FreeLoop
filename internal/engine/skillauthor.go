@@ -62,7 +62,7 @@ func (e *Engine) CreateSkill(name, description string) (string, error) {
 	}
 	body := fmt.Sprintf(skillTemplate, name, description, name)
 	if err := config.InstallSkill(e.dataDir, name, map[string][]byte{skill.FileName: []byte(body)},
-		config.SkillProvenance{Source: "created in Freeloop", ImportedAt: time.Now().UTC()}); err != nil {
+		config.SkillProvenance{Source: "created in FreeLoop", ImportedAt: time.Now().UTC()}); err != nil {
 		return "", err
 	}
 	e.forgetSkills()

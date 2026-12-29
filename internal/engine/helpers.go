@@ -854,7 +854,7 @@ func (e *Engine) reportHelpers(ctx context.Context, parent string) {
 		return
 	}
 	var sb strings.Builder
-	sb.WriteString("Freeloop reports on helpers you started; this message is not from the user.\n")
+	sb.WriteString("FreeLoop reports on helpers you started; this message is not from the user.\n")
 	for _, h := range news {
 		answer := ""
 		if events, err := e.store.Events(ctx, h.SessionID, 0); err == nil {

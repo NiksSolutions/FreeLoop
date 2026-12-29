@@ -30,7 +30,7 @@ interface Props {
   harnesses: HarnessInfo[];
   onProvidersChanged: () => void;
   onProjectsChanged: () => void;
-  // Looks at the agents again once Freeloop's Node.js for them is there (HRN-022).
+  // Looks at the agents again once FreeLoop's Node.js for them is there (HRN-022).
   onAgentsChanged: () => void;
   // Called with the chosen folder ("" when skipped); the app then opens the
   // new-session form.

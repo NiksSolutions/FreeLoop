@@ -554,7 +554,7 @@ func (s *EngineService) InstallUpdate(ctx context.Context, force bool) error {
 		return err
 	}
 	if err := environment.StartDetached(relaunch); err != nil {
-		return fmt.Errorf("the update is in place, but the new copy did not start (%w); quit Freeloop and open it again", err)
+		return fmt.Errorf("the update is in place, but the new copy did not start (%w); quit FreeLoop and open it again", err)
 	}
 	if s.quitForUpdate != nil {
 		// After the answer has reached the page.
@@ -1395,7 +1395,7 @@ func (s *EngineService) SaveUsagePicture(ctx context.Context, data string) (stri
 // ExportConfig asks where to save a config backup (SET-005) and writes it;
 // it returns the path, or "" when the user cancels.
 func (s *EngineService) ExportConfig(ctx context.Context) (string, error) {
-	return s.saveAs("Back up Freeloop's configuration", "freeloop-config.json", func(path string) error { return s.eng.ExportConfig(ctx, path) })
+	return s.saveAs("Back up FreeLoop's configuration", "freeloop-config.json", func(path string) error { return s.eng.ExportConfig(ctx, path) })
 }
 
 // PreviewConfigRestore asks for a config backup and says what restoring it would
@@ -1408,10 +1408,10 @@ func (s *EngineService) PreviewConfigRestore(ctx context.Context) (*engine.Confi
 	} else {
 		var err error
 		path, err = s.app.Dialog.OpenFile().
-			SetTitle("Restore Freeloop's configuration").
+			SetTitle("Restore FreeLoop's configuration").
 			CanChooseFiles(true).
 			CanChooseDirectories(false).
-			AddFilter("Freeloop config backup", "*.json").
+			AddFilter("FreeLoop config backup", "*.json").
 			PromptForSingleSelection()
 		if err != nil {
 			return nil, err
@@ -1459,7 +1459,7 @@ func (s *EngineService) TestSkill(ctx context.Context, req engine.SkillTestReque
 func (s *EngineService) OpenSkill(name string) error {
 	path := s.eng.SkillFile(name)
 	if path == "" {
-		return fmt.Errorf("the skill %s is not in Freeloop's skill folder", name)
+		return fmt.Errorf("the skill %s is not in FreeLoop's skill folder", name)
 	}
 	return s.eng.OpenInEditor(path)
 }

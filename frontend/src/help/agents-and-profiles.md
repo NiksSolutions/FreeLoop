@@ -6,18 +6,18 @@ Choose which agent a session runs, sign in to it and save the setup as a profile
 
 | Agent | What it is |
 | --- | --- |
-| Built-in | Freeloop's own. It runs on a provider you add and uses Freeloop's tools: reading and editing files, running commands and searching. |
-| External | A separate program Freeloop starts, such as Claude Code, Codex CLI, Copilot CLI, Gemini CLI, OpenCode, goose or Cortex Code. It brings its own model access, so it doesn't use your providers. |
+| Built-in | FreeLoop's own. It runs on a provider you add and uses FreeLoop's tools: reading and editing files, running commands and searching. |
+| External | A separate program FreeLoop starts, such as Claude Code, Codex CLI, Copilot CLI, Gemini CLI, OpenCode, goose or Cortex Code. It brings its own model access, so it doesn't use your providers. |
 
-Freeloop never passes an external agent your providers' keys or a vendor login. If an agent can't start, the new-session form says why.
+FreeLoop never passes an external agent your providers' keys or a vendor login. If an agent can't start, the new-session form says why.
 
-> With the built-in agent, your policy decides every file change and command. An external agent runs its own tools in its own process, and only what it asks about reaches Freeloop, so your deny rules don't apply to the rest. For an agent you don't trust, use a Docker environment.
+> With the built-in agent, your policy decides every file change and command. An external agent runs its own tools in its own process, and only what it asks about reaches FreeLoop, so your deny rules don't apply to the rest. For an agent you don't trust, use a Docker environment.
 
 ## Sign in to an external agent
 
-A subscription agent such as Claude Code signs in through its own program, in a terminal. Freeloop starts the unmodified program and never reads, stores or forwards that login.
+A subscription agent such as Claude Code signs in through its own program, in a terminal. FreeLoop starts the unmodified program and never reads, stores or forwards that login.
 
-Most of these agents run on Node.js. When your login PATH has none, or one too old for an agent, its card offers **Install Node.js**: Freeloop downloads the official build from nodejs.org, keeps it only if it is the build Freeloop knows, and runs those agents on it. Nothing else on your computer uses it, and Settings → Providers removes it. When an agent says it isn't signed in, the session shows **Sign in**, which runs the agent's own sign-in in a terminal tab. In a Docker environment the agent signs in inside the session's container, once for each session.
+Most of these agents run on Node.js. When your login PATH has none, or one too old for an agent, its card offers **Install Node.js**: FreeLoop downloads the official build from nodejs.org, keeps it only if it is the build FreeLoop knows, and runs those agents on it. Nothing else on your computer uses it, and Settings → Providers removes it. When an agent says it isn't signed in, the session shows **Sign in**, which runs the agent's own sign-in in a terminal tab. In a Docker environment the agent signs in inside the session's container, once for each session.
 
 **Settings → Providers** and the new-session form show what each agent needs:
 
@@ -59,7 +59,7 @@ Rules and hooks live in the YAML. Choose **YAML** to edit it.
 - Change the default in **Settings → Sessions**, under Profile.
 - To replace the built-in default, choose Edit on Default and save. **Reset** brings the built-in one back.
 
-A session keeps its agent. To carry on with another, open **More actions** and choose a profile under **Continue with**. Freeloop starts a new session on it and tells it what happened in the old one, which stays as it was.
+A session keeps its agent. To carry on with another, open **More actions** and choose a profile under **Continue with**. FreeLoop starts a new session on it and tells it what happened in the old one, which stays as it was.
 
 When a session reaches its account or turn limit, or keeps failing, a banner offers to continue on another profile.
 
@@ -70,14 +70,14 @@ A session's agent can start helpers: other sessions that work for it in the back
 - **Starting one asks.** The card says which profile, model and mode the helper would get, and what it is told. **Allow always** allows helpers on that profile for the session; a rule for `helper:<profile>` does it everywhere, and a deny rule for `helper:*` refuses every helper, in bypass too.
 - **A helper is never looser than its session.** It runs in the session's mode or a tighter one, with the session's own rules, and what it does asks like any session.
 - **At most 4 work at once** for a session, unless changed in **Settings → Network**. A start over that, or on a profile a reached budget holds, is refused, and the agent is told why.
-- **Answers come back.** A helper's answer reaches the agent when it waits for it, or, when the agent is idle, in a message of its own, marked as sent by Freeloop.
-- The built-in agent has the helper tools itself. Claude Code, Codex and other external agents get them from an MCP server Freeloop gives each of their sessions; Gemini CLI, OpenCode and Copilot may ask about the tool once more before the card.
+- **Answers come back.** A helper's answer reaches the agent when it waits for it, or, when the agent is idle, in a message of its own, marked as sent by FreeLoop.
+- The built-in agent has the helper tools itself. Claude Code, Codex and other external agents get them from an MCP server FreeLoop gives each of their sessions; Gemini CLI, OpenCode and Copilot may ask about the tool once more before the card.
 
 > A helper has no helpers of its own, and a session in a Docker environment gets no helper tools. A profile turns helpers off with `helpers: false`.
 
 ## Subagents an agent starts by itself
 
-Claude Code and Codex CLI can start subagents without Freeloop: when their model sees fit, or when you ask for one, in whatever words. Each gets a session of its own here, with what it was told, what it does and what it answers.
+Claude Code and Codex CLI can start subagents without FreeLoop: when their model sees fit, or when you ask for one, in whatever words. Each gets a session of its own here, with what it was told, what it does and what it answers.
 
 - **Where they are.** A subagent is listed under its session in the sidebar while it works or waits for you. After that it is in the panel's **Helpers** tab, and its card in the conversation leads to it too.
 - **You answer what it asks.** The card names the subagent. The rules and the mode are those of the session it works for.
@@ -85,7 +85,7 @@ Claude Code and Codex CLI can start subagents without Freeloop: when their model
 - **Only its agent steers it.** It takes no message, mode or model from you. For one that does, have the agent start a helper.
 - **What it costs.** Claude Code counts its subagents with the session. Codex CLI doesn't say what its subagents use, so the session's cost names them as turns not reported.
 
-> Copilot CLI, Gemini CLI and goose don't tell Freeloop about the subagents they start, so those aren't listed. OpenCode starts none here.
+> Copilot CLI, Gemini CLI and goose don't tell FreeLoop about the subagents they start, so those aren't listed. OpenCode starts none here.
 
 ## Project profiles
 
@@ -93,35 +93,35 @@ A trusted project can add profiles in its `.freeloop/profiles/` folder. They app
 
 > A project can only tighten what you allow. Its profiles use the built-in agent, start in Ask or Plan, add only deny rules, and can't add MCP servers, a token optimizer or a fallback model.
 
-For a trusted project, the built-in agent reads `AGENTS.md` first, and `CLAUDE.md` if there's no `AGENTS.md`. Freeloop never writes to them, and a profile can turn this off.
+For a trusted project, the built-in agent reads `AGENTS.md` first, and `CLAUDE.md` if there's no `AGENTS.md`. FreeLoop never writes to them, and a profile can turn this off.
 
 ## Agents from the ACP registry
 
 Agents that others publish in the ACP registry can be added without writing a preset.
 
 1. In **Settings → Profiles**, under **Agents from the ACP registry**, click **Browse the agent registry**. The first time, choose **Use the official ACP registry**: nothing connects to the registry until an address is set, and the address is kept as `agents.registryURL` in `config.yaml`.
-2. Each agent shows how it would run here: an npm package with `npx`, a Python package with `uvx`, or a program downloaded from its publisher. One that cannot run here says why, for example when its download has no SHA-256 to check it with. One that comes with Freeloop says so.
+2. Each agent shows how it would run here: an npm package with `npx`, a Python package with `uvx`, or a program downloaded from its publisher. One that cannot run here says why, for example when its download has no SHA-256 to check it with. One that comes with FreeLoop says so.
 3. **Add** shows exactly what will run, then saves a preset in `presets/harnesses/` with the agent's version pinned. A program is kept only when it matches the SHA-256 the registry lists. The agent comes with a profile of the same name.
 
 When the registry lists a newer version, **Update to …** replaces it; **Remove** deletes the preset and the downloaded program.
 
-> These agents were not tried with Freeloop, and each is marked **Not tried with Freeloop**. An external agent runs its own tools in its own process, so what it does without asking never reaches the permission check. Read what an agent is before adding it.
+> These agents were not tried with FreeLoop, and each is marked **Not tried with FreeLoop**. An external agent runs its own tools in its own process, so what it does without asking never reaches the permission check. Read what an agent is before adding it.
 
 ## Your own agent
 
-To build an agent of your own rather than run an existing one, start from a template that already speaks the Agent Client Protocol, the protocol Freeloop uses with every external agent.
+To build an agent of your own rather than run an existing one, start from a template that already speaks the Agent Client Protocol, the protocol FreeLoop uses with every external agent.
 
 1. In **Settings → Profiles**, under **Your own agent**, click **New harness…**.
 2. Enter a **Name** and pick a **Template**: **Python (standard library only)** or **Go (github.com/coder/acp-go-sdk)**.
-3. Click **Choose a folder…** to say where it goes, then **Create and open**. Freeloop writes the agent into a new folder there, named after it, and opens `agent.py` or `main.go` in your editor. It also saves a preset, the file that says how to start the agent, in the `presets/harnesses/` folder of the app's data folder.
-4. Start a session and choose the agent under **Profile** in the new-session form; it comes with a profile of the same name. As written it answers "You said: …", and `read <path>` shows a tool call that asks Freeloop for a file.
+3. Click **Choose a folder…** to say where it goes, then **Create and open**. FreeLoop writes the agent into a new folder there, named after it, and opens `agent.py` or `main.go` in your editor. It also saves a preset, the file that says how to start the agent, in the `presets/harnesses/` folder of the app's data folder.
+4. Start a session and choose the agent under **Profile** in the new-session form; it comes with a profile of the same name. As written it answers "You said: …", and `read <path>` shows a tool call that asks FreeLoop for a file.
 
-To build it out, replace `respond` in `agent.py` or `main.go` with your own agent: it can call a model, ask Freeloop to read and write files, run commands or ask for permission, and stream its answer. The folder's `README.md` lists those calls, and its test runs the agent the way Freeloop does: `python3 test_agent.py` or `go test ./...`. **Edit** beside the agent under **Your own agent** opens the file again. The protocol itself is described at [agentclientprotocol.com](https://agentclientprotocol.com).
+To build it out, replace `respond` in `agent.py` or `main.go` with your own agent: it can call a model, ask FreeLoop to read and write files, run commands or ask for permission, and stream its answer. The folder's `README.md` lists those calls, and its test runs the agent the way FreeLoop does: `python3 test_agent.py` or `go test ./...`. **Edit** beside the agent under **Your own agent** opens the file again. The protocol itself is described at [agentclientprotocol.com](https://agentclientprotocol.com).
 
 When a file in the agent's folder changes, each session on it stops the agent once its turn is over, and your next message starts it again with your new code.
 
 Like any external agent, it brings its own model access, and your providers' keys don't reach it. For a key it needs, add a secret to an environment in Settings → Environments and choose that environment for the session: the agent gets the secret as a variable. Don't write a key into the preset's `env`, which is plain text and isn't removed from transcripts.
 
-> What it reads, writes and runs through Freeloop, and each permission it asks for, goes through the permission check like any agent's; what its own code does by itself doesn't. **New harness…** approves the preset it makes. A preset written or changed by hand waits under **Waiting for your approval** in Settings → Permissions before the agent runs.
+> What it reads, writes and runs through FreeLoop, and each permission it asks for, goes through the permission check like any agent's; what its own code does by itself doesn't. **New harness…** approves the preset it makes. A preset written or changed by hand waits under **Waiting for your approval** in Settings → Permissions before the agent runs.
 
 To remove an agent, delete its preset. Its folder stays.

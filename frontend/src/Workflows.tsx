@@ -11,7 +11,7 @@ import { settingsSaver } from "./settingsSaver.ts";
 // The Settings page for workflows (WFL-001, WFL-003): what each one's stages do,
 // the skills it uses and what its AFK run will want allowed. Listing them runs
 // nothing; a file's workflow is used only once approved as it is, and its skills
-// install only when asked, into Freeloop's own skill store.
+// install only when asked, into FreeLoop's own skill store.
 
 interface Props {
   config: Config;

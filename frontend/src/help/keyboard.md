@@ -54,7 +54,7 @@ Open **Settings → Keyboard**, choose the key beside an action and press the ne
 
 ![The shortcuts in Settings → Keyboard](keyboard)
 
-Freeloop refuses a key that can't work and says why:
+FreeLoop refuses a key that can't work and says why:
 
 - An app shortcut needs {{⌘ or ⌃|Ctrl}}, or {{⌥|Alt}} with an arrow or another named key, so it works while you type.
 - Keys {{macOS|Windows|Linux}} and the app keep, such as ⌘C, ⌘V, {{⌘Q|⌘Y}} and ⌘1 to ⌘9, can't be used.

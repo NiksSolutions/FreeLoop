@@ -24,7 +24,7 @@ On **Tokens and cost**, **Group by** splits the chart by token type, model, prov
 
 ## What estimated means
 
-Freeloop counts the tokens of every model call, including those of external agents that report them. A cost is an estimate: tokens multiplied by a price in US dollars per million tokens.
+FreeLoop counts the tokens of every model call, including those of external agents that report them. A cost is an estimate: tokens multiplied by a price in US dollars per million tokens.
 
 Prices come from **Settings → Costs**. Anthropic, OpenAI and Google models use their official API list prices. A row you add under Prices comes first, so you can enter your own price or one for a model that isn't listed. A model can be a pattern such as `claude-*`, and the first matching row applies.
 
@@ -40,9 +40,9 @@ The list comes with the app, so a model newer than your version may have no pric
 
 ## Agent limits
 
-The Limits section of the **Overview** tab shows how much of an account limit an agent has reported using, when it resets and how old the report is. A limit can read **Close to the limit** or **Limit reached**. Once an agent has reported a few times, the tile also says when the limit would be reached at the recent pace, or about how full it will be when it resets. Use outside Freeloop is not in that pace.
+The Limits section of the **Overview** tab shows how much of an account limit an agent has reported using, when it resets and how old the report is. A limit can read **Close to the limit** or **Limit reached**. Once an agent has reported a few times, the tile also says when the limit would be reached at the recent pace, or about how full it will be when it resets. Use outside FreeLoop is not in that pace.
 
-Freeloop asks no vendor for these numbers. They come with an agent's own model calls, so a limit appears only after the agent's next call. API keys and local models report none.
+FreeLoop asks no vendor for these numbers. They come with an agent's own model calls, so a limit appears only after the agent's next call. API keys and local models report none.
 
 ## What a subscription is worth
 
@@ -50,7 +50,7 @@ If you pay for an agent by the month, such as Max for Claude Code, declare it un
 
 The Subscriptions section of the **Efficiency** tab then shows, for each of the last six months, what the agent's work would have cost at API prices, how many times the plan's price that is, and the highest weekly limit the agent reported. The month in progress shows the amount so far and where it ends at this pace.
 
-- Freeloop never reads an agent's sign-in, so it cannot tell a subscription from an API key. All of the agent's work counts, also any done on a key.
+- FreeLoop never reads an agent's sign-in, so it cannot tell a subscription from an API key. All of the agent's work counts, also any done on a key.
 - Work with no price, and turns the agent reported no tokens for, are left out, and a note says so.
 
 ## What a commit costs

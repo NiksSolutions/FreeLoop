@@ -54,7 +54,7 @@ Einige Tastaturkurzbefehle sind fest:
 
 ![Die Kurzbefehle unter Einstellungen → Tastatur](keyboard)
 
-Freeloop lehnt eine Taste ab, die nicht funktionieren kann, und sagt, warum:
+FreeLoop lehnt eine Taste ab, die nicht funktionieren kann, und sagt, warum:
 
 - Ein App-Kurzbefehl braucht {{⌘ oder ⌃|Ctrl}} oder {{⌥|Alt}} mit einem Pfeil oder einer anderen benannten Taste, damit er auch beim Tippen funktioniert.
 - Tasten, die {{macOS|Windows|Linux}} und die App für sich behalten, etwa ⌘C, ⌘V, {{⌘Q|⌘Y}} und ⌘1 bis ⌘9, sind nicht verfügbar.

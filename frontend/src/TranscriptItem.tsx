@@ -90,7 +90,7 @@ function ItemBody({
       return (
         <div className="user-turn">
           <div className="msg msg-user">
-            <h3 className="sr-only">{item.via === VIA_AGENT ? t("session.item.agent") : fromApp(item.via) ? "Freeloop" : t("session.item.you")}</h3>
+            <h3 className="sr-only">{item.via === VIA_AGENT ? t("session.item.agent") : fromApp(item.via) ? "FreeLoop" : t("session.item.you")}</h3>
             {item.images && item.images.length > 0 && <AttachedImages sid={sid} images={item.images} />}
             {/* A failed check is on its card already, so what the agent got of it is folded. */}
             {item.via === "check" && (

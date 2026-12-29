@@ -1,6 +1,6 @@
 /* Part 1 of the look, in the order app.css imports them. The tokens every rule uses: the colors of each appearance, the fonts and their weights, sizes and radii. */
 
-/* Freeloop's look: neutral dark greys in layers, the darkest for the
+/* FreeLoop's look: neutral dark greys in layers, the darkest for the
    window's edges (sidebar, panel), a lighter one for the conversation and
    surfaces above it, rounded corners by level, and one blue that marks
    what is live: focus, the selected session, a running turn, a waiting

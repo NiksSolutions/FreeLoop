@@ -369,7 +369,7 @@ func TestQuitSaysWhyTheTurnStopped(t *testing.T) {
 	e.Close()
 	e = openTest(t, dir)
 	defer e.Close()
-	if !hasNotice(t, e, ses.ID, "Stopped because Freeloop quit.") {
+	if !hasNotice(t, e, ses.ID, "Stopped because FreeLoop quit.") {
 		t.Error("no notice says the quit stopped the turn")
 	}
 }

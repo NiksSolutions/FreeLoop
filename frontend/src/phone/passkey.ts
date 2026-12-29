@@ -47,7 +47,7 @@ export function toB64url(b: ArrayBuffer | ArrayBufferView): string {
 export function creationOptions(c: CreateChallenge): PublicKeyCredentialCreationOptions {
   return {
     challenge: fromB64url(c.challenge),
-    rp: { id: c.rpId, name: "Freeloop" },
+    rp: { id: c.rpId, name: "FreeLoop" },
     user: { id: fromB64url(c.userId), name: c.userName, displayName: c.userName },
     pubKeyCredParams: [{ type: "public-key", alg: -7 }],
     authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },

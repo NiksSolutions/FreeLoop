@@ -540,7 +540,7 @@ func TestTheClientMetadataDocument(t *testing.T) {
 	if u, err := url.Parse(doc.ClientID); err != nil || doc.ClientID != clientMetadataURL || u.Scheme != "https" || u.Path == "" {
 		t.Errorf("client_id = %q, want %q", doc.ClientID, clientMetadataURL)
 	}
-	if doc.ClientName != "Freeloop" || doc.TokenEndpointAuthMethod != "none" || !slices.Equal(doc.ResponseTypes, []string{"code"}) ||
+	if doc.ClientName != "FreeLoop" || doc.TokenEndpointAuthMethod != "none" || !slices.Equal(doc.ResponseTypes, []string{"code"}) ||
 		!slices.Contains(doc.GrantTypes, "authorization_code") || !slices.Contains(doc.GrantTypes, "refresh_token") {
 		t.Errorf("document = %+v", doc)
 	}

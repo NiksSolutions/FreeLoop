@@ -1,7 +1,7 @@
 {
-  "name": "Freeloop",
-  "short_name": "Freeloop",
-  "description": "Follow and steer your Freeloop sessions from your phone.",
+  "name": "FreeLoop",
+  "short_name": "FreeLoop",
+  "description": "Follow and steer your FreeLoop sessions from your phone.",
   "start_url": "/phone/",
   "scope": "/phone/",
   "display": "standalone",

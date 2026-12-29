@@ -4,11 +4,11 @@ Oplossingen voor een app die niet opent, een agent of aanbieder die faalt en een
 
 ## De app opent niet
 
-{{Freeloop-releases zijn niet ondertekend of genotariseerd, dus macOS blokkeert een gedownloade kopie de eerste keer. Eerst proberen de app te openen, dan in Systeeminstellingen → Privacy en beveiliging **Open toch** kiezen. Een zelf gebouwde app opent gewoon.
+{{FreeLoop-releases zijn niet ondertekend of genotariseerd, dus macOS blokkeert een gedownloade kopie de eerste keer. Eerst proberen de app te openen, dan in Systeeminstellingen → Privacy en beveiliging **Open toch** kiezen. Een zelf gebouwde app opent gewoon.
 
-De app heeft een Mac met Apple Silicon en macOS 14 of later nodig. Na elke update vraagt de sleutelhanger opnieuw om toegang tot de sleutels die de app heeft opgeslagen. Dat is te verwachten: de handtekening verandert bij elke build.|Freeloop-releases zijn niet ondertekend, dus Windows SmartScreen kan een gedownloade kopie de eerste keer tegenhouden. **Meer informatie** en daarna **Toch uitvoeren** kiezen. Een zelf gebouwde app opent gewoon.
+De app heeft een Mac met Apple Silicon en macOS 14 of later nodig. Na elke update vraagt de sleutelhanger opnieuw om toegang tot de sleutels die de app heeft opgeslagen. Dat is te verwachten: de handtekening verandert bij elke build.|FreeLoop-releases zijn niet ondertekend, dus Windows SmartScreen kan een gedownloade kopie de eerste keer tegenhouden. **Meer informatie** en daarna **Toch uitvoeren** kiezen. Een zelf gebouwde app opent gewoon.
 
-De app heeft Windows 10 versie 1809 of later nodig met de Microsoft Edge WebView2 Runtime, die in Windows 11 zit en die het installatieprogramma anders aanbiedt. Opdrachten, hooks en de terminal draaien via Git Bash uit Git for Windows, dat een nieuwe Windows niet heeft. De introductie en het formulier voor nieuwe sessies bieden dan **Git for Windows installeren** aan: Freeloop downloadt het officiële installatieprogramma van GitHub, controleert het en installeert Git alleen voor dit gebruikersaccount, zonder beheerdersrechten. Een met de hand via git-scm.com geïnstalleerde Git werkt net zo. In beide gevallen vindt Freeloop hem zonder herstart.|De app heeft WebKitGTK en GTK van de distributie nodig. Start hij niet, dan laat starten vanuit een terminal zien wat ontbreekt; daarna het WebKitGTK-pakket van de distributie installeren.
+De app heeft Windows 10 versie 1809 of later nodig met de Microsoft Edge WebView2 Runtime, die in Windows 11 zit en die het installatieprogramma anders aanbiedt. Opdrachten, hooks en de terminal draaien via Git Bash uit Git for Windows, dat een nieuwe Windows niet heeft. De introductie en het formulier voor nieuwe sessies bieden dan **Git for Windows installeren** aan: FreeLoop downloadt het officiële installatieprogramma van GitHub, controleert het en installeert Git alleen voor dit gebruikersaccount, zonder beheerdersrechten. Een met de hand via git-scm.com geïnstalleerde Git werkt net zo. In beide gevallen vindt FreeLoop hem zonder herstart.|De app heeft WebKitGTK en GTK van de distributie nodig. Start hij niet, dan laat starten vanuit een terminal zien wat ontbreekt; daarna het WebKitGTK-pakket van de distributie installeren.
 
 Sleutels gaan via de Secret Service naar de sleutelbos van het systeem, zoals GNOME Keyring of KWallet, dus om een sleutel op te slaan moet er een draaien.}}
 
@@ -17,7 +17,7 @@ Sleutels gaan via de Secret Service naar de sleutelbos van het systeem, zoals GN
 Instellingen → Aanbieders openen. Onder **Aangemelde agents** toont elke externe agent **gereed** of de reden waarom hij niet kan starten.
 
 - „Is not on your login PATH” betekent dat de opdracht van de agent niet is geïnstalleerd of dat de login-shell hem niet vindt. De agent installeren. Voor een agent die op Node.js draait, biedt de kaart **Node.js installeren** aan als het login-PATH er geen of een te oude heeft; of Node.js zelf installeren.
-- Een externe agent meldt zich zelf aan, en Freeloop ziet die aanmelding nooit. Meldt een sessie dat de agent niet is aangemeld, dan daar op **Aanmelden** klikken: dat voert de eigen aanmelding van de agent uit in een terminaltabblad. Of de agent één keer in een terminal starten en daar aanmelden, voor Claude Code bijvoorbeeld met `claude`.
+- Een externe agent meldt zich zelf aan, en FreeLoop ziet die aanmelding nooit. Meldt een sessie dat de agent niet is aangemeld, dan daar op **Aanmelden** klikken: dat voert de eigen aanmelding van de agent uit in een terminaltabblad. Of de agent één keer in een terminal starten en daar aanmelden, voor Claude Code bijvoorbeeld met `claude`.
 - Een met de hand bewerkte agent-voorinstelling start pas nadat die is goedgekeurd in Instellingen → Toestemmingen, onder **Wacht op goedkeuring**.
 
 Start de omgeving van een sessie niet, dan ook die controleren:
@@ -78,7 +78,7 @@ Daarna de profielen laden met `sudo apparmor_parser -r /etc/apparmor.d/bwrap /et
 
 ## Configuratieproblemen en logboeken
 
-Kan een instellingenbestand niet worden gelezen, dan verschijnt een banner: „Problemen in de configuratie; waar nodig gelden standaardwaarden.” Elke regel noemt het bestand, de regel en het veld. De fout herstellen en opslaan. Freeloop neemt wijzigingen binnen een seconde over, en de banner verdwijnt zodra het probleem weg is. Wat op goedkeuring wacht, telt niet als probleem.
+Kan een instellingenbestand niet worden gelezen, dan verschijnt een banner: „Problemen in de configuratie; waar nodig gelden standaardwaarden.” Elke regel noemt het bestand, de regel en het veld. De fout herstellen en opslaan. FreeLoop neemt wijzigingen binnen een seconde over, en de banner verdwijnt zodra het probleem weg is. Wat op goedkeuring wacht, telt niet als probleem.
 
 Het logboek van de app staat in {{`~/Library/Application Support/freeloop/logs/freeloop.log`|`%AppData%\freeloop\logs\freeloop.log`|`~/.config/freeloop/logs/freeloop.log`}}. Het blijft op deze computer. In Instellingen → Gegevens opent **Logboeken tonen {{in de Finder|in Verkenner|in de bestandsbeheerder}}** de map.
 
@@ -88,7 +88,7 @@ In Instellingen → Gegevens, onder **Probleem melden**, zet **Rapport kopiëren
 
 ![Probleem melden, onder Instellingen → Gegevens](report)
 
-Het rapport bevat de versie van Freeloop, de systeemversie, het model, de chip en het geheugen van deze computer, de agent, aanbieder, het model, de modus en de status van de open sessie (of de laatst geopende sessie), hoe ver de tellingen die uit je transcripten worden bijgehouden erachter liggen, waar de app met haar eigen werk staat (haar goroutines, naar de aanroepen waarin ze staan, zonder waarden), en de laatste 200 regels van het logboek. Gesprekken, bestanden, sessietitels en sleutels blijven erbuiten. Geheimen die de app kent, worden verwijderd, en het pad van de thuismap wordt geschreven als `~`.
+Het rapport bevat de versie van FreeLoop, de systeemversie, het model, de chip en het geheugen van deze computer, de agent, aanbieder, het model, de modus en de status van de open sessie (of de laatst geopende sessie), hoe ver de tellingen die uit je transcripten worden bijgehouden erachter liggen, waar de app met haar eigen werk staat (haar goroutines, naar de aanroepen waarin ze staan, zonder waarden), en de laatste 200 regels van het logboek. Gesprekken, bestanden, sessietitels en sleutels blijven erbuiten. Geheimen die de app kent, worden verwijderd, en het pad van de thuismap wordt geschreven als `~`.
 
 > Logregels kunnen nog steeds projecten noemen, dus het rapport eerst doorlezen en dan pas delen.
 

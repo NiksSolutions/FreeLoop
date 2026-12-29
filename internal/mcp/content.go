@@ -150,7 +150,7 @@ func (m *Manager) ReadResource(ctx context.Context, id, uri string) (string, err
 		return "", m.clean(id, err)
 	}
 	if len(res.InputRequests) > 0 {
-		return "", errors.New("the server asks for more input, which Freeloop does not answer yet")
+		return "", errors.New("the server asks for more input, which FreeLoop does not answer yet")
 	}
 	var parts []string
 	text := false
@@ -188,7 +188,7 @@ func (m *Manager) GetPrompt(ctx context.Context, id, name string, args map[strin
 		return PromptText{}, m.clean(id, err)
 	}
 	if len(res.InputRequests) > 0 {
-		return PromptText{}, errors.New("the server asks for more input, which Freeloop does not answer yet")
+		return PromptText{}, errors.New("the server asks for more input, which FreeLoop does not answer yet")
 	}
 	var out PromptText
 	var texts []string

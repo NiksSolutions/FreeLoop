@@ -110,7 +110,7 @@ func TestAddingAFolderIsRefused(t *testing.T) {
 		top = v + `\`
 	}
 	for _, c := range []struct{ path, why string }{
-		{e.dataDir, "Freeloop's own data"},
+		{e.dataDir, "FreeLoop's own data"},
 		{filepath.Join(e.home, ".ssh"), "never read"},
 		{keys, "never read"},
 		{top, "whole disk"},

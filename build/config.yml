@@ -3,11 +3,11 @@
 version: '3'
 
 info:
-  companyName: "The Freeloop Authors"
-  productName: "Freeloop"
+  companyName: "The FreeLoop Authors"
+  productName: "FreeLoop"
   productIdentifier: "io.github.financenik.freeloop"
   description: "Run AI coding agents with your own models, harnesses, skills and environments"
-  copyright: "Copyright 2026 The Freeloop Authors. Apache-2.0."
+  copyright: "Copyright 2026 The FreeLoop Authors. Apache-2.0."
   comments: ""
   version: "1.2.1"
 

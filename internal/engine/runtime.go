@@ -645,7 +645,7 @@ func (e *Engine) refreshGit(r *runtime) {
 var errStopped = errors.New("the session stopped while the message was sent; send it again")
 
 // errClosing refuses to start a session while the app quits.
-var errClosing = errors.New("Freeloop is quitting")
+var errClosing = errors.New("FreeLoop is quitting")
 
 // PromptResult says whether the prompt started or waits for the current one.
 type PromptResult struct {
@@ -918,7 +918,7 @@ func (e *Engine) promptSafely(r *runtime, ctx context.Context, p harness.Prompt)
 		if v := recover(); v != nil {
 			log.Printf("engine: session %s panicked: %v\n%s", r.sid, v, debug.Stack())
 			err = fmt.Errorf("internal error: %v", v)
-			e.emit(r.sid, event.Error, map[string]string{"message": "Something went wrong inside Freeloop and this turn stopped. The details are in its log."})
+			e.emit(r.sid, event.Error, map[string]string{"message": "Something went wrong inside FreeLoop and this turn stopped. The details are in its log."})
 			e.emit(r.sid, event.TurnEnded, map[string]string{"stopReason": string(harness.StopError)})
 			e.emit(r.sid, event.SessionStatus, map[string]string{"status": string(session.StatusError)})
 		}
@@ -1315,7 +1315,7 @@ func (e *Engine) closeCutOff(ctx context.Context, ses session.Session) {
 func cutOff(call string, holds ...any) map[string]any {
 	return map[string]any{
 		"toolCallId": call, "status": "failed",
-		"content": append(holds, map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "Freeloop stopped before it finished."}}),
+		"content": append(holds, map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "FreeLoop stopped before it finished."}}),
 	}
 }
 

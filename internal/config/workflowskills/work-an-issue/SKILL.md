@@ -3,7 +3,7 @@ name: work-an-issue
 description: Do one backlog issue from start to commit, test-first, then mark it done in its file. Use when given an issue from the project's backlog to do, especially unattended.
 license: Apache-2.0
 metadata:
-  source: Freeloop's built-in workflow "Plan, slice, run AFK"
+  source: FreeLoop's built-in workflow "Plan, slice, run AFK"
 ---
 
 # Work an issue

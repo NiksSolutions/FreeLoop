@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""AGENT_NAME: an ACP agent for Freeloop, started from the Python template.
+"""AGENT_NAME: an ACP agent for FreeLoop, started from the Python template.
 
 It speaks the Agent Client Protocol (https://agentclientprotocol.com) over
-stdin and stdout: one JSON-RPC message per line. Freeloop starts it for each
+stdin and stdout: one JSON-RPC message per line. FreeLoop starts it for each
 session, sends the user's prompts, and answers the agent's own requests to
 read or write files, run commands or ask the user for permission, each
-through Freeloop's permission broker.
+through FreeLoop's permission broker.
 
 As written it echoes the prompt, and `read <path>` shows a tool call that
-asks Freeloop for a file. Replace `respond` with your own agent: call a
+asks FreeLoop for a file. Replace `respond` with your own agent: call a
 model, use tools through `self.request(...)`, stream text with `self.say`.
 Only the standard library is used.
 """
@@ -38,7 +38,7 @@ class Agent:
             sys.stdout.flush()
 
     def request(self, method, params):
-        """Sends a request to Freeloop and waits for its answer."""
+        """Sends a request to FreeLoop and waits for its answer."""
         rid = next(self.ids)
         done = threading.Event()
         self.waiting[rid] = [done, None]
@@ -70,7 +70,7 @@ class Agent:
                     entry[0].set()
                 continue
             # Requests run on their own thread, so a prompt can wait for
-            # Freeloop's answers while this loop keeps reading.
+            # FreeLoop's answers while this loop keeps reading.
             threading.Thread(target=self.dispatch, args=(message,), daemon=True).start()
 
     def dispatch(self, message):
@@ -125,7 +125,7 @@ class Agent:
 
     def read_file(self, session_id, path):
         """A tool call: shown in the conversation, the file read through
-        Freeloop, which applies its protected paths and rules."""
+        FreeLoop, which applies its protected paths and rules."""
         path = os.path.join(self.cwd, path)
         update = lambda u: self.notify("session/update", {"sessionId": session_id, "update": u})
         update({"sessionUpdate": "tool_call", "toolCallId": "read-1", "title": "Read " + path,

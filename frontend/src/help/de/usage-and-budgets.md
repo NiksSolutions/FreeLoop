@@ -24,7 +24,7 @@ Unter **Token und Kosten** teilt **Gruppieren nach** das Diagramm nach Token-Art
 
 ## Was geschätzt bedeutet
 
-Freeloop zählt die Token jedes Modellaufrufs, auch die externer Agenten, die sie melden. Kosten sind eine Schätzung: Token mal ein Preis in US-Dollar pro Million Token.
+FreeLoop zählt die Token jedes Modellaufrufs, auch die externer Agenten, die sie melden. Kosten sind eine Schätzung: Token mal ein Preis in US-Dollar pro Million Token.
 
 Die Preise kommen aus **Einstellungen → Kosten**. Modelle von Anthropic, OpenAI und Google nutzen die offiziellen Listenpreise ihrer API. Eine unter Preise hinzugefügte Zeile hat Vorrang, sodass sich ein eigener Preis eintragen lässt oder einer für ein Modell, das nicht gelistet ist. Ein Modell kann ein Muster wie `claude-*` sein, und die erste passende Zeile gilt.
 
@@ -40,9 +40,9 @@ Die Liste kommt mit der App, daher hat ein Modell, das neuer ist als die install
 
 ## Limits der Agenten
 
-Der Abschnitt Nutzungslimits im Reiter **Übersicht** zeigt, wie viel eines Kontolimits ein Agent als verbraucht gemeldet hat, wann es zurückgesetzt wird und wie alt die Meldung ist. Ein Limit kann **Nahe am Limit** oder **Limit erreicht** lauten. Hat ein Agent einige Male gemeldet, sagt die Kachel auch, wann das Limit beim Tempo der letzten Zeit erreicht wäre, oder wie voll es beim Zurücksetzen etwa sein wird. Verbrauch außerhalb von Freeloop ist in diesem Tempo nicht enthalten.
+Der Abschnitt Nutzungslimits im Reiter **Übersicht** zeigt, wie viel eines Kontolimits ein Agent als verbraucht gemeldet hat, wann es zurückgesetzt wird und wie alt die Meldung ist. Ein Limit kann **Nahe am Limit** oder **Limit erreicht** lauten. Hat ein Agent einige Male gemeldet, sagt die Kachel auch, wann das Limit beim Tempo der letzten Zeit erreicht wäre, oder wie voll es beim Zurücksetzen etwa sein wird. Verbrauch außerhalb von FreeLoop ist in diesem Tempo nicht enthalten.
 
-Freeloop fragt keinen Hersteller nach diesen Zahlen. Sie kommen mit den eigenen Modellaufrufen eines Agenten, sodass ein Limit erst nach dem nächsten Aufruf des Agenten erscheint. API-Keys und lokale Modelle melden keine.
+FreeLoop fragt keinen Hersteller nach diesen Zahlen. Sie kommen mit den eigenen Modellaufrufen eines Agenten, sodass ein Limit erst nach dem nächsten Aufruf des Agenten erscheint. API-Keys und lokale Modelle melden keine.
 
 ## Was ein Abonnement wert ist
 
@@ -50,7 +50,7 @@ Wer einen Agenten monatlich bezahlt, etwa Max für Claude Code, gibt das unter *
 
 Der Abschnitt Abonnements im Reiter **Effizienz** zeigt dann für jeden der letzten sechs Monate, was die Arbeit des Agenten zu API-Preisen gekostet hätte, das Wievielfache des Tarifpreises das ist und das höchste Wochenlimit, das der Agent gemeldet hat. Der laufende Monat zeigt den Betrag bisher und wo er bei diesem Tempo endet.
 
-- Freeloop liest die Anmeldung eines Agenten nie und kann ein Abonnement daher nicht von einem API-Key unterscheiden. Die ganze Arbeit des Agenten zählt, auch die mit einem Key.
+- FreeLoop liest die Anmeldung eines Agenten nie und kann ein Abonnement daher nicht von einem API-Key unterscheiden. Die ganze Arbeit des Agenten zählt, auch die mit einem Key.
 - Arbeit ohne Preis und Durchgänge, für die der Agent keine Tokens gemeldet hat, bleiben außen vor, und ein Hinweis sagt das.
 
 ## Was ein Commit kostet

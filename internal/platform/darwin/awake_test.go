@@ -17,14 +17,14 @@ func TestKeepAwake(t *testing.T) {
 		}
 		return string(out)
 	}
-	release := KeepAwake("Freeloop test: keeping awake")
-	if !strings.Contains(assertions(), "Freeloop test: keeping awake") {
+	release := KeepAwake("FreeLoop test: keeping awake")
+	if !strings.Contains(assertions(), "FreeLoop test: keeping awake") {
 		t.Error("no assertion while held")
 	}
 	release()
 	release()
-	if strings.Contains(assertions(), "Freeloop test: keeping awake") {
+	if strings.Contains(assertions(), "FreeLoop test: keeping awake") {
 		t.Error("the assertion outlived its release")
 	}
-	NoNap("Freeloop test: no nap")()
+	NoNap("FreeLoop test: no nap")()
 }

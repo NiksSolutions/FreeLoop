@@ -82,7 +82,7 @@ func noSandboxReason(goos string) string {
 	if goos == "windows" {
 		return "Windows has no native sandbox yet; use the Docker environment for a confined one"
 	}
-	return "this system has no sandbox Freeloop can use; use the Docker environment for a confined one"
+	return "this system has no sandbox FreeLoop can use; use the Docker environment for a confined one"
 }
 
 // sandboxRefusal says why a sandboxed local environment cannot be saved on goos,
@@ -580,7 +580,7 @@ func (e *Engine) startSandbox(ctx context.Context, sid, harnessID string, env *e
 	}
 	detail := "commands run in a sandbox, inside the project"
 	if runsOwnCommands(harnessID) {
-		detail = "the sandbox holds only commands Freeloop runs; the agent runs its own outside it, with your full access"
+		detail = "the sandbox holds only commands FreeLoop runs; the agent runs its own outside it, with your full access"
 	}
 	e.emit(sid, event.EnvHealth, map[string]string{"status": "healthy", "detail": detail})
 	return nil

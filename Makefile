@@ -46,7 +46,7 @@ package: whisper-cli ## Build bin/Freeloop.app (ad-hoc signed, or SIGN_IDENTITY=
 whisper-cli: ## Build bin/whisper-cli from whisper.cpp's pinned source (macOS)
 	scripts/whisper-cli.sh
 
-install: ## Quit Freeloop, rebuild it from this commit and leave that as the only copy (INSTALL_DIR=~/Applications, OPEN=1)
+install: ## Quit FreeLoop, rebuild it from this commit and leave that as the only copy (INSTALL_DIR=~/Applications, OPEN=1)
 	scripts/install.sh
 
 # The DMG holds the app and a link to /Applications, compressed (UDZO). It is
@@ -66,7 +66,7 @@ dmg: package notices ## Build bin/Freeloop.dmg from bin/Freeloop.app
 	cp bin/THIRD_PARTY_NOTICES.txt bin/dmg/
 	ln -s /Applications bin/dmg/Applications
 	@for try in 1 2 3; do \
-		hdiutil create -volname Freeloop -srcfolder bin/dmg -ov -format UDZO bin/Freeloop.dmg >/dev/null && break; \
+		hdiutil create -volname FreeLoop -srcfolder bin/dmg -ov -format UDZO bin/Freeloop.dmg >/dev/null && break; \
 		[ $$try -lt 3 ] || exit 1; echo "  hdiutil create failed; trying again in 10 seconds"; sleep 10; \
 	done
 	rm -rf bin/dmg

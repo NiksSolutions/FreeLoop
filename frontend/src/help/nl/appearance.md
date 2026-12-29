@@ -10,7 +10,7 @@ Eén lettertype is voor tekst: de interface en de berichten. Het andere is voor 
 
 Naast elk lettertype staat zijn **Gewicht**, van Licht tot Halfvet; Normaal is dat van de app. Koppen en vette tekst gaan mee met het gewicht van de tekst en blijven vetter dan dat, vette tekst in de terminal net zo met dat van de code. Een lettertype zonder het gekozen gewicht toont het dichtstbijzijnde dat het heeft. In `config.yaml` zijn de gewichten `ui.textWeight` en `ui.codeWeight`, elk 100 tot 900 in stappen van 100.
 
-Een stijl stelt alle kleuren in één keer in; **Elke kleur apart instellen** onder **Kleuren** opent de lijst. Kleuren worden apart ingesteld voor de lichte en de donkere weergave, en een wijziging is meteen te zien. Freeloop waarschuwt als tekst moeilijk leesbaar wordt. De kleuren staan in `colors.json` in de gegevensmap, die ook met de hand te bewerken is.
+Een stijl stelt alle kleuren in één keer in; **Elke kleur apart instellen** onder **Kleuren** opent de lijst. Kleuren worden apart ingesteld voor de lichte en de donkere weergave, en een wijziging is meteen te zien. FreeLoop waarschuwt als tekst moeilijk leesbaar wordt. De kleuren staan in `colors.json` in de gegevensmap, die ook met de hand te bewerken is.
 
 ## Glas
 
@@ -18,13 +18,13 @@ Een stijl stelt alle kleuren in één keer in; **Elke kleur apart instellen** on
 
 ## Merktekens van aanbieders
 
-Waarop een sessie draait, staat als een klein merkteken in de zijbalk en op het paneel van de sessie: twee letters in een kader, in de kleur van waarop ze draait. Onder **Merktekens van aanbieders** zijn de kleur te wijzigen, letters te typen of met **Afbeelding…** een eigen afbeelding te kiezen. Freeloop toont geen logo van een maker en haalt er geen op; een gekozen afbeelding wordt verkleind tot een kleine PNG en bewaard in `config.yaml`, alleen op deze computer.
+Waarop een sessie draait, staat als een klein merkteken in de zijbalk en op het paneel van de sessie: twee letters in een kader, in de kleur van waarop ze draait. Onder **Merktekens van aanbieders** zijn de kleur te wijzigen, letters te typen of met **Afbeelding…** een eigen afbeelding te kiezen. FreeLoop toont geen logo van een maker en haalt er geen op; een gekozen afbeelding wordt verkleind tot een kleine PNG en bewaard in `config.yaml`, alleen op deze computer.
 
 ## Stijlen
 
 Een stijl bewaart de twee lettertypen en de kleuren van beide weergaven onder een naam, zodat wisselen tussen twee uiterlijken één stap is. Thema, tekstgrootte, de gewichten van de lettertypen en taal horen niet bij een stijl.
 
-Freeloop wordt geleverd met zeven stijlen, onder **Meegeleverd**: Niks Theme, Solarized, Nord, Gruvbox, Rosé Pine, Dracula en Obsidian Default. Elke stijl kleurt ook de gebruiksgrafieken in zijn eigen tinten. Een meegeleverde stijl wordt gekozen en als nieuwe opgeslagen zoals elke andere, maar nooit bijgewerkt of verwijderd: voor een eigen versie hem kiezen, naar wens aanpassen en als nieuwe stijl opslaan. Wijzigt een nieuwe versie van Freeloop een gekozen meegeleverde stijl, dan volgt het uiterlijk die, tenzij sindsdien een lettertype of kleur is gewijzigd; dan blijft het zoals het is, gemarkeerd als gewijzigd, en **Terugdraaien** neemt de nieuwe versie over.
+FreeLoop wordt geleverd met zeven stijlen, onder **Meegeleverd**: Niks Theme, Solarized, Nord, Gruvbox, Rosé Pine, Dracula en Obsidian Default. Elke stijl kleurt ook de gebruiksgrafieken in zijn eigen tinten. Een meegeleverde stijl wordt gekozen en als nieuwe opgeslagen zoals elke andere, maar nooit bijgewerkt of verwijderd: voor een eigen versie hem kiezen, naar wens aanpassen en als nieuwe stijl opslaan. Wijzigt een nieuwe versie van FreeLoop een gekozen meegeleverde stijl, dan volgt het uiterlijk die, tenzij sindsdien een lettertype of kleur is gewijzigd; dan blijft het zoals het is, gemarkeerd als gewijzigd, en **Terugdraaien** neemt de nieuwe versie over.
 
 - **Als nieuwe opslaan…** slaat de lettertypen en kleuren op het scherm op als stijl.
 - Een stijl kiezen onder **Stijl**, of "Stijl" typen in het opdrachtenpalet, om ernaar te wisselen.

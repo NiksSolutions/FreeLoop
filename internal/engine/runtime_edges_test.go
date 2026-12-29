@@ -272,7 +272,7 @@ func TestDroppedQueuedMessagesAreSaid(t *testing.T) {
 	e.Close()
 	e = openTest(t, dir)
 	defer e.Close()
-	if !hasNotice(t, e, ses.ID, "Stopped because Freeloop quit. 1 queued message was not sent.") {
+	if !hasNotice(t, e, ses.ID, "Stopped because FreeLoop quit. 1 queued message was not sent.") {
 		t.Error("quitting did not say the queued message was dropped")
 	}
 }

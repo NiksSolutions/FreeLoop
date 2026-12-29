@@ -25,27 +25,27 @@ var interfaceLanguages = []string{"en", "de", "nl"}
 var menuWords = map[string]map[string]string{
 	"de": {
 		"File": "Datei", "Edit": "Bearbeiten", "View": "Darstellung", "Window": "Fenster", "Help": "Hilfe",
-		"About Freeloop": "Über Freeloop", "Services": "Dienste", "Hide Freeloop": "Freeloop ausblenden",
-		"Hide Others": "Andere ausblenden", "Show All": "Alle einblenden", "Quit Freeloop": "Freeloop beenden",
+		"About FreeLoop": "Über FreeLoop", "Services": "Dienste", "Hide FreeLoop": "FreeLoop ausblenden",
+		"Hide Others": "Andere ausblenden", "Show All": "Alle einblenden", "Quit FreeLoop": "FreeLoop beenden",
 		"Close": "Schließen", "Undo": "Widerrufen", "Redo": "Wiederholen", "Cut": "Ausschneiden", "Copy": "Kopieren",
 		"Paste": "Einsetzen", "Paste and Match Style": "Einsetzen und Stil anpassen", "Delete": "Löschen",
 		"Select All": "Alles auswählen", "Speech": "Sprachausgabe", "Start Speaking": "Sprachausgabe starten",
 		"Stop Speaking": "Sprachausgabe stoppen", "Reload": "Neu laden", "Force Reload": "Neu laden erzwingen",
 		"Open Developer Tools": "Entwicklerwerkzeuge öffnen", "Toggle Full Screen": "Vollbildmodus ein/aus",
 		"Minimize": "Im Dock ablegen", "Zoom": "Zoomen", "Bring All to Front": "Alle nach vorne bringen",
-		"Freeloop Help": "Freeloop-Hilfe",
+		"FreeLoop Help": "FreeLoop-Hilfe",
 	},
 	"nl": {
 		"File": "Bestand", "Edit": "Wijzig", "View": "Weergave", "Window": "Venster", "Help": "Help",
-		"About Freeloop": "Over Freeloop", "Services": "Voorzieningen", "Hide Freeloop": "Verberg Freeloop",
-		"Hide Others": "Verberg andere", "Show All": "Toon alles", "Quit Freeloop": "Stop Freeloop",
+		"About FreeLoop": "Over FreeLoop", "Services": "Voorzieningen", "Hide FreeLoop": "Verberg FreeLoop",
+		"Hide Others": "Verberg andere", "Show All": "Toon alles", "Quit FreeLoop": "Stop FreeLoop",
 		"Close": "Sluit", "Undo": "Herstel", "Redo": "Opnieuw", "Cut": "Knip", "Copy": "Kopieer",
 		"Paste": "Plak", "Paste and Match Style": "Plak en pas stijl aan", "Delete": "Verwijder",
 		"Select All": "Selecteer alles", "Speech": "Spraak", "Start Speaking": "Start met spreken",
 		"Stop Speaking": "Stop met spreken", "Reload": "Laad opnieuw", "Force Reload": "Forceer opnieuw laden",
 		"Open Developer Tools": "Open ontwikkelaarstools", "Toggle Full Screen": "Schermvullende weergave aan/uit",
 		"Minimize": "Minimaliseer", "Zoom": "Zoom", "Bring All to Front": "Breng alles naar voren",
-		"Freeloop Help": "Freeloop Help",
+		"FreeLoop Help": "FreeLoop Help",
 	},
 }
 

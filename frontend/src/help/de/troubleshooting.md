@@ -4,11 +4,11 @@ Abhilfe, wenn die App nicht startet, ein Agent oder Anbieter scheitert oder eine
 
 ## Die App startet nicht
 
-{{Freeloop-Releases sind weder signiert noch notarisiert, deshalb blockiert macOS eine heruntergeladene Kopie beim ersten Mal. Erst versuchen, sie zu öffnen, dann unter Systemeinstellungen → Datenschutz & Sicherheit **Dennoch öffnen** wählen. Eine selbst gebaute App öffnet sich normal.
+{{FreeLoop-Releases sind weder signiert noch notarisiert, deshalb blockiert macOS eine heruntergeladene Kopie beim ersten Mal. Erst versuchen, sie zu öffnen, dann unter Systemeinstellungen → Datenschutz & Sicherheit **Dennoch öffnen** wählen. Eine selbst gebaute App öffnet sich normal.
 
-Die App braucht einen Mac mit Apple Silicon und macOS 14 oder neuer. Nach jedem Update fragt der Schlüsselbund erneut nach Zugriff auf die Schlüssel, die die App gespeichert hat. Das ist zu erwarten: Die Signatur ändert sich mit jedem Build.|Freeloop-Releases sind nicht signiert, deshalb kann Windows SmartScreen eine heruntergeladene Kopie beim ersten Mal anhalten. **Weitere Informationen** und dann **Trotzdem ausführen** wählen. Eine selbst gebaute App öffnet sich normal.
+Die App braucht einen Mac mit Apple Silicon und macOS 14 oder neuer. Nach jedem Update fragt der Schlüsselbund erneut nach Zugriff auf die Schlüssel, die die App gespeichert hat. Das ist zu erwarten: Die Signatur ändert sich mit jedem Build.|FreeLoop-Releases sind nicht signiert, deshalb kann Windows SmartScreen eine heruntergeladene Kopie beim ersten Mal anhalten. **Weitere Informationen** und dann **Trotzdem ausführen** wählen. Eine selbst gebaute App öffnet sich normal.
 
-Die App braucht Windows 10 Version 1809 oder neuer mit der Microsoft Edge WebView2 Runtime, die Windows 11 mitbringt und die der Installer sonst anbietet. Befehle, Hooks und das Terminal laufen über Git Bash aus Git for Windows, das ein frisches Windows nicht hat. Der Einstiegsassistent und das Formular für neue Sitzungen bieten dann **Git for Windows installieren** an: Freeloop lädt das offizielle Installationsprogramm von GitHub, prüft es und installiert Git nur für dieses Benutzerkonto, ohne Administratorrechte. Ein von Hand über git-scm.com installiertes Git geht genauso. In beiden Fällen findet Freeloop es ohne Neustart.|Die App braucht WebKitGTK und GTK aus der Distribution. Startet sie nicht, zeigt ein Start aus einem Terminal, was fehlt; dann das WebKitGTK-Paket der Distribution installieren.
+Die App braucht Windows 10 Version 1809 oder neuer mit der Microsoft Edge WebView2 Runtime, die Windows 11 mitbringt und die der Installer sonst anbietet. Befehle, Hooks und das Terminal laufen über Git Bash aus Git for Windows, das ein frisches Windows nicht hat. Der Einstiegsassistent und das Formular für neue Sitzungen bieten dann **Git for Windows installieren** an: FreeLoop lädt das offizielle Installationsprogramm von GitHub, prüft es und installiert Git nur für dieses Benutzerkonto, ohne Administratorrechte. Ein von Hand über git-scm.com installiertes Git geht genauso. In beiden Fällen findet FreeLoop es ohne Neustart.|Die App braucht WebKitGTK und GTK aus der Distribution. Startet sie nicht, zeigt ein Start aus einem Terminal, was fehlt; dann das WebKitGTK-Paket der Distribution installieren.
 
 Schlüssel gehen über den Secret Service in den Schlüsselbund des Systems, etwa GNOME Keyring oder KWallet; zum Speichern eines Schlüssels muss einer davon laufen.}}
 
@@ -17,7 +17,7 @@ Schlüssel gehen über den Secret Service in den Schlüsselbund des Systems, etw
 Einstellungen → Anbieter öffnen. Unter **Angemeldete Agenten** zeigt jeder externe Agent **bereit** oder den Grund, warum er nicht starten kann.
 
 - „Is not on your login PATH“ heißt, dass der Befehl des Agenten nicht installiert ist oder die Login-Shell ihn nicht findet. Den Agenten installieren. Für einen Agenten, der mit Node.js läuft, bietet seine Karte **Node.js installieren** an, wenn im Login-PATH keins oder ein zu altes ist; oder Node.js selbst installieren.
-- Ein externer Agent meldet sich selbst an, und Freeloop sieht diese Anmeldung nie. Meldet eine Sitzung, dass der Agent nicht angemeldet ist, dort auf **Anmelden** klicken: Das führt die eigene Anmeldung des Agenten in einem Terminal-Tab aus. Oder den Agenten einmal in einem Terminal starten und dort anmelden, für Claude Code etwa mit `claude`.
+- Ein externer Agent meldet sich selbst an, und FreeLoop sieht diese Anmeldung nie. Meldet eine Sitzung, dass der Agent nicht angemeldet ist, dort auf **Anmelden** klicken: Das führt die eigene Anmeldung des Agenten in einem Terminal-Tab aus. Oder den Agenten einmal in einem Terminal starten und dort anmelden, für Claude Code etwa mit `claude`.
 - Eine von Hand bearbeitete Agent-Vorlage startet erst, wenn sie unter Einstellungen → Berechtigungen bei **Wartet auf Freigabe** freigegeben ist.
 
 Startet die Umgebung einer Sitzung nicht, auch diese prüfen:
@@ -78,7 +78,7 @@ Dann die Profile mit `sudo apparmor_parser -r /etc/apparmor.d/bwrap /etc/apparmo
 
 ## Konfigurationsprobleme und Protokolle
 
-Lässt sich eine Einstellungsdatei nicht lesen, erscheint ein Banner: „Probleme in der Konfiguration; wo nötig gelten Standardwerte.“ Jede Zeile nennt Datei, Zeile und Feld. Den Fehler beheben und speichern. Freeloop übernimmt Änderungen innerhalb einer Sekunde, und das Banner verschwindet, sobald das Problem behoben ist. Was auf Freigabe wartet, gilt nicht als Problem.
+Lässt sich eine Einstellungsdatei nicht lesen, erscheint ein Banner: „Probleme in der Konfiguration; wo nötig gelten Standardwerte.“ Jede Zeile nennt Datei, Zeile und Feld. Den Fehler beheben und speichern. FreeLoop übernimmt Änderungen innerhalb einer Sekunde, und das Banner verschwindet, sobald das Problem behoben ist. Was auf Freigabe wartet, gilt nicht als Problem.
 
 Das Protokoll der App liegt unter {{`~/Library/Application Support/freeloop/logs/freeloop.log`|`%AppData%\freeloop\logs\freeloop.log`|`~/.config/freeloop/logs/freeloop.log`}}. Es bleibt auf diesem Computer. Unter Einstellungen → Daten öffnet **Protokolle {{im Finder|im Explorer|im Dateimanager}} zeigen** den Ordner.
 
@@ -88,7 +88,7 @@ Unter Einstellungen → Daten legt **Bericht kopieren** im Abschnitt **Problem m
 
 ![Problem melden, unter Einstellungen → Daten](report)
 
-Der Bericht enthält die Version von Freeloop, Systemversion, Modell, Chip und Arbeitsspeicher dieses Computers, Agent, Anbieter, Modell, Modus und Status der offenen Sitzung (oder der zuletzt offenen), wie weit die aus den Verläufen geführten Zählungen hinter ihnen zurück sind, wo die App mit ihrer eigenen Arbeit steht (ihre Goroutinen, nach den Aufrufen, in denen sie stehen, ohne Werte) und die letzten 200 Zeilen des Protokolls. Gespräche, Dateien, Sitzungstitel und Schlüssel bleiben draußen. Geheimnisse, die die App kennt, werden entfernt, und der Pfad des Benutzerordners wird als `~` geschrieben.
+Der Bericht enthält die Version von FreeLoop, Systemversion, Modell, Chip und Arbeitsspeicher dieses Computers, Agent, Anbieter, Modell, Modus und Status der offenen Sitzung (oder der zuletzt offenen), wie weit die aus den Verläufen geführten Zählungen hinter ihnen zurück sind, wo die App mit ihrer eigenen Arbeit steht (ihre Goroutinen, nach den Aufrufen, in denen sie stehen, ohne Werte) und die letzten 200 Zeilen des Protokolls. Gespräche, Dateien, Sitzungstitel und Schlüssel bleiben draußen. Geheimnisse, die die App kennt, werden entfernt, und der Pfad des Benutzerordners wird als `~` geschrieben.
 
 > Protokollzeilen können trotzdem Projekte nennen, deshalb den Bericht vor dem Weitergeben durchlesen.
 

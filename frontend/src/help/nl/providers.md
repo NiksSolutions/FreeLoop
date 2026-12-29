@@ -13,7 +13,7 @@ Een aanbieder is waar de ingebouwde agent zijn modelaanroepen naartoe stuurt: ee
 - De API-key invoeren. Voor lokale servers is die optioneel.
 - Eventueel een standaardmodel instellen en dan op **Opslaan** klikken.
 
-Freeloop test de verbinding bij het opslaan. Een werkende aanbieder toont **Verbonden** en het aantal gevonden modellen, een mislukking toont de fout. Met **Verbinding testen** loopt de test opnieuw.
+FreeLoop test de verbinding bij het opslaan. Een werkende aanbieder toont **Verbonden** en het aantal gevonden modellen, een mislukking toont de fout. Met **Verbinding testen** loopt de test opnieuw.
 
 Externe agents zoals Claude Code gebruiken geen aanbieders. Ze brengen hun eigen aanmelding mee en staan op dezelfde pagina onder Aangemelde agents.
 
@@ -28,19 +28,19 @@ Het kiezen van een soort vult de basis-URL in, en voor Anthropic, OpenAI (Respon
 | Google Gemini | Vraagt een API-key uit Google AI Studio. |
 | OpenAI | OpenAI via de Chat Completions API. |
 | OpenRouter | Niet elk model daar ondersteunt hulpprogramma's. Een model kiezen dat dat wel doet. |
-| Ollama (lokaal) | Eerst een model met ondersteuning voor hulpprogramma's binnenhalen, bijvoorbeeld `ollama pull qwen3`. Freeloop draait een model met maximaal 32.768 tokens context, of met de `num_ctx` uit zijn Modelfile; stel een contextlimiet in voor het model voor een andere grootte. Dit gaat voor de eigen contextinstelling van Ollama. |
+| Ollama (lokaal) | Eerst een model met ondersteuning voor hulpprogramma's binnenhalen, bijvoorbeeld `ollama pull qwen3`. FreeLoop draait een model met maximaal 32.768 tokens context, of met de `num_ctx` uit zijn Modelfile; stel een contextlimiet in voor het model voor een andere grootte. Dit gaat voor de eigen contextinstelling van Ollama. |
 | LM Studio (lokaal) | Een lokale server. |
 | llama.cpp server (lokaal) | `llama-server` starten met `--jinja`, anders werken tool-aanroepen niet. |
 | vLLM (lokaal) | Starten met `--enable-auto-tool-choice` en een `--tool-call-parser`. |
 | Ollama (OpenAI-compatible) (lokaal) | De eigen soort Ollama is meestal de betere keuze. |
-| Snowflake Cortex | De modellen van Snowflake in je eigen account. Het adres van het account (`https://<account>.snowflakecomputing.com/api/v2/cortex/v1`) invullen en als API-key een programmatic access token voor een rol met `SNOWFLAKE.CORTEX_USER`. Alleen de Claude- en OpenAI-modellen daar kunnen hulpprogramma's gebruiken. Snowflake rekent AI-credits af tegen eigen tarieven; de kosten die Freeloop ervoor toont, zijn voor Claude de lijstprijzen van de leverancier en voor de andere geen. |
+| Snowflake Cortex | De modellen van Snowflake in je eigen account. Het adres van het account (`https://<account>.snowflakecomputing.com/api/v2/cortex/v1`) invullen en als API-key een programmatic access token voor een rol met `SNOWFLAKE.CORTEX_USER`. Alleen de Claude- en OpenAI-modellen daar kunnen hulpprogramma's gebruiken. Snowflake rekent AI-credits af tegen eigen tarieven; de kosten die FreeLoop ervoor toont, zijn voor Claude de lijstprijzen van de leverancier en voor de andere geen. |
 | Custom OpenAI-compatible (lokaal) | Elke server die de OpenAI-API spreekt. De basis-URL wordt met de hand ingevuld. |
 
 ## Sleutels en adressen
 
-API-keys worden bewaard in {{de macOS-sleutelhanger|Windows Referentiebeheer|de sleutelbos van het systeem}}, en Freeloop toont een opgeslagen sleutel nooit meer. Bij het bewerken van een aanbieder blijft de sleutel behouden als het veld leeg blijft. **Verwijderen** verwijdert de aanbieder en zijn sleutel.
+API-keys worden bewaard in {{de macOS-sleutelhanger|Windows Referentiebeheer|de sleutelbos van het systeem}}, en FreeLoop toont een opgeslagen sleutel nooit meer. Bij het bewerken van een aanbieder blijft de sleutel behouden als het veld leeg blijft. **Verwijderen** verwijdert de aanbieder en zijn sleutel.
 
-> Freeloop maakt alleen verbinding met de toegevoegde eindpunten. Als het adres van een aanbieder buiten de app wordt gewijzigd, wordt de sleutel niet verstuurd en toont de aanbieder een waarschuwing. Alleen op **Dit adres gebruiken** klikken als die wijziging zelf is aangebracht.
+> FreeLoop maakt alleen verbinding met de toegevoegde eindpunten. Als het adres van een aanbieder buiten de app wordt gewijzigd, wordt de sleutel niet verstuurd en toont de aanbieder een waarschuwing. Alleen op **Dit adres gebruiken** klikken als die wijziging zelf is aangebracht.
 
 ## Een model kiezen
 
@@ -51,7 +51,7 @@ Het veld **Model** in het formulier voor een nieuwe sessie toont de modellen die
 
 ## Tool-aanroepen controleren
 
-De ingebouwde agent werkt met hulpprogramma's, dus een model moet die kunnen aanroepen. Onder het model toont Freeloop wat het weet:
+De ingebouwde agent werkt met hulpprogramma's, dus een model moet die kunnen aanroepen. Onder het model toont FreeLoop wat het weet:
 
 - Tool-aanroepen ondersteund: bekend voor deze aanbieder, gemeld door de server, getest of handmatig ingesteld.
 - Of het model tool-aanroepen ondersteunt, is nog niet bekend: op **Nu testen** klikken, wat het model vraagt een triviaal hulpprogramma aan te roepen. Lokale modellen kunnen een minuut nodig hebben om te laden. Zonder test wordt er getest als de sessie start.

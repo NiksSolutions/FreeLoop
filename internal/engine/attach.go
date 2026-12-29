@@ -108,7 +108,7 @@ func (e *Engine) attachOne(host *environment.Local, p, remote string) AttachedFi
 	fi, err := src.FS().Stat(p)
 	switch {
 	case errors.Is(err, environment.ErrProtected):
-		return fail("%s is in a place Freeloop does not read: %v", a.Name, err)
+		return fail("%s is in a place FreeLoop does not read: %v", a.Name, err)
 	case err != nil:
 		return fail("%s cannot be read: %v", a.Name, err)
 	case fi.IsDir:
@@ -147,7 +147,7 @@ func (e *Engine) attachOne(host *environment.Local, p, remote string) AttachedFi
 func copyAttachment(host, src *environment.Local, p, name string, size int64) (string, error) {
 	ignore := filepath.Join(attachDir, ".gitignore")
 	if _, err := host.FS().Stat(ignore); errors.Is(err, fs.ErrNotExist) {
-		if err := host.FS().WriteFile(ignore, []byte("# Files attached to messages in Freeloop (SES-019), not part of the project.\n*\n")); err != nil {
+		if err := host.FS().WriteFile(ignore, []byte("# Files attached to messages in FreeLoop (SES-019), not part of the project.\n*\n")); err != nil {
 			return "", err
 		}
 	}

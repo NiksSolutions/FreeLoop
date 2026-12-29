@@ -317,7 +317,7 @@ func pushBlocked(ctx context.Context, env environment.Environment) string {
 		return fmt.Sprintf("This repository's own git config sets %s, which can run a program or send your token elsewhere when pushing. Push from a terminal instead.", keys[0])
 	}
 	if !ok {
-		return "Freeloop could not read this repository's git config, so it does not push from here."
+		return "FreeLoop could not read this repository's git config, so it does not push from here."
 	}
 	return ""
 }

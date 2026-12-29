@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { failureReport } from "./failure.ts";
 
 test("a failure's report is the problem report with the window's error under it", () => {
-  const text = failureReport("Freeloop 1.0\n", new TypeError("x is not a function"), "\n    at Item\n    at Pane");
-  assert.ok(text.startsWith("Freeloop 1.0\n"));
+  const text = failureReport("FreeLoop 1.0\n", new TypeError("x is not a function"), "\n    at Item\n    at Pane");
+  assert.ok(text.startsWith("FreeLoop 1.0\n"));
   assert.ok(text.includes("TypeError: x is not a function"));
   assert.ok(text.includes("at Pane"));
 });

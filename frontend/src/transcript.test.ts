@@ -412,7 +412,7 @@ test("a project's check is one card after the turn, and the session runs until i
     ev(3, "turn_check", { status: "running", command: "make test" }),
     ev(4, "turn_check", { status: "failed", command: "make test", exitCode: 2, rounds: 3, sent: "round" }),
     ev(5, "turn_started", {}),
-    ev(6, "user_message_chunk", { content: { type: "text", text: "Note from Freeloop" }, via: "check" }),
+    ev(6, "user_message_chunk", { content: { type: "text", text: "Note from FreeLoop" }, via: "check" }),
   ]);
   assert.equal(round.running, true);
   assert.deepEqual(
@@ -1165,7 +1165,7 @@ test("helper events fold into the panel's list of helpers", () => {
 // marked as the app's.
 test("the report of a session's helpers is marked as the app's", () => {
   const e = (seq: number, type: string, data: object) => ({ v: 1, seq, ts: "2026-12-13T10:00:00Z", sid: "s", type, data });
-  const v = buildView([e(1, "user_message_chunk", { content: { type: "text", text: "Freeloop reports on helpers you started" }, via: "helpers" })]);
+  const v = buildView([e(1, "user_message_chunk", { content: { type: "text", text: "FreeLoop reports on helpers you started" }, via: "helpers" })]);
   assert.equal((v.items[0] as any).via, "helpers");
 });
 

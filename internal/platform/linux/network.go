@@ -114,10 +114,10 @@ func bridgeMounts(self, appDir string) ([]string, string) {
 // when it could but the computer is offline.
 func (b Bubblewrap) noPastaReason() string {
 	if b.noPasta || firstFile(pastaPaths) == "" {
-		return "this command needs the network, which Freeloop's sandbox on Linux gives only through pasta, and pasta is not installed: install the passt package (Debian, Fedora, Arch, and Ubuntu 24.04 or later have it; elsewhere see passt.top), or turn the sandbox off for this environment"
+		return "this command needs the network, which FreeLoop's sandbox on Linux gives only through pasta, and pasta is not installed: install the passt package (Debian, Fedora, Arch, and Ubuntu 24.04 or later have it; elsewhere see passt.top), or turn the sandbox off for this environment"
 	}
 	if fi, err := os.Stat("/dev/net/tun"); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return "this command needs the network, which Freeloop's sandbox on Linux gives only through pasta, and pasta cannot start without /dev/net/tun, which this computer does not have; turn the sandbox off for this environment"
+		return "this command needs the network, which FreeLoop's sandbox on Linux gives only through pasta, and pasta cannot start without /dev/net/tun, which this computer does not have; turn the sandbox off for this environment"
 	}
 	return ""
 }

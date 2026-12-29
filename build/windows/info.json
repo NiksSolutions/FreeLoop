@@ -5,13 +5,13 @@
 	},
 	"info": {
 		"0409": {
-			"CompanyName": "The Freeloop Authors",
-			"FileDescription": "Freeloop",
+			"CompanyName": "The FreeLoop Authors",
+			"FileDescription": "FreeLoop",
 			"FileVersion": "@VERSION@",
-			"InternalName": "Freeloop",
-			"LegalCopyright": "Copyright 2026 The Freeloop Authors. Apache-2.0.",
+			"InternalName": "FreeLoop",
+			"LegalCopyright": "Copyright 2026 The FreeLoop Authors. Apache-2.0.",
 			"OriginalFilename": "Freeloop.exe",
-			"ProductName": "Freeloop",
+			"ProductName": "FreeLoop",
 			"ProductVersion": "@VERSION@",
 			"Comments": "Run AI coding agents with your own models, harnesses, skills and environments"
 		}

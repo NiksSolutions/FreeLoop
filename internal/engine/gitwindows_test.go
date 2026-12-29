@@ -64,7 +64,7 @@ func TestGitForWindowsInstall(t *testing.T) {
 	if err := e.InstallGit(); err != nil {
 		t.Fatal(err)
 	}
-	if st := waitGit(t, e); st.State != "failed" || !strings.Contains(st.Error, "not the build Freeloop knows") || ran != 0 {
+	if st := waitGit(t, e); st.State != "failed" || !strings.Contains(st.Error, "not the build FreeLoop knows") || ran != 0 {
 		t.Fatalf("a wrong build: %+v, ran %d", st, ran)
 	}
 

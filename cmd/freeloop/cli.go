@@ -518,7 +518,7 @@ func runOptimizerHook(args []string, in io.Reader, out io.Writer) {
 	switch {
 	case got.Refused != "":
 		said["permissionDecision"] = "deny"
-		said["permissionDecisionReason"] = "Freeloop's policy refused this: " + got.Refused
+		said["permissionDecisionReason"] = "FreeLoop's policy refused this: " + got.Refused
 	case got.Command != "":
 		hook.ToolInput["command"] = got.Command
 		said["updatedInput"] = hook.ToolInput

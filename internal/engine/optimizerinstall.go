@@ -64,11 +64,11 @@ func (e *Engine) InstallOptimizer(ctx context.Context, id string) (OptimizerStat
 		return OptimizerStatus{}, fmt.Errorf("no token optimizer %q", id)
 	}
 	if o.Download == nil {
-		return OptimizerStatus{}, fmt.Errorf("Freeloop cannot install %s; install it with: %s", o.Name, o.Install)
+		return OptimizerStatus{}, fmt.Errorf("FreeLoop cannot install %s; install it with: %s", o.Name, o.Install)
 	}
 	asset, ok := o.Download.Assets[config.AssetKey()]
 	if !ok {
-		return OptimizerStatus{}, fmt.Errorf("%s has no build Freeloop can install for this system (%s); install it yourself if it has one", o.Name, config.AssetKey())
+		return OptimizerStatus{}, fmt.Errorf("%s has no build FreeLoop can install for this system (%s); install it yourself if it has one", o.Name, config.AssetKey())
 	}
 	ctx, cancel := context.WithTimeout(ctx, toolDownloadFor)
 	defer cancel()
@@ -78,7 +78,7 @@ func (e *Engine) InstallOptimizer(ctx context.Context, id string) (OptimizerStat
 	}
 	sum := sha256.Sum256(archive)
 	if hex.EncodeToString(sum[:]) != asset.SHA256 {
-		return OptimizerStatus{}, fmt.Errorf("the download of %s is not the build Freeloop knows, so it was not kept", o.Name)
+		return OptimizerStatus{}, fmt.Errorf("the download of %s is not the build FreeLoop knows, so it was not kept", o.Name)
 	}
 	program, err := programFromArchive(archive, exeName(goruntime.GOOS, o.Program))
 	if err != nil {
@@ -99,7 +99,7 @@ func (e *Engine) InstallOptimizer(ctx context.Context, id string) (OptimizerStat
 func (e *Engine) RemoveOptimizer(ctx context.Context, id string) error {
 	o, ok := e.findOptimizer(id)
 	if !ok || o.Download == nil {
-		return fmt.Errorf("Freeloop did not install %q", id)
+		return fmt.Errorf("FreeLoop did not install %q", id)
 	}
 	return environment.RemoveCache(filepath.Dir(e.downloadedProgram(o)))
 }

@@ -46,7 +46,7 @@ func TestProblemReportCarriesWhatAnIssueNeedsAndNoSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"Freeloop " + AppVersion,
+		"FreeLoop " + AppVersion,
 		"System: macOS 15.1 (24B83), Mac15,3, Apple M3, 16 GB",
 		"Session: Built-in on Scripted demo, model scripted, ask mode",
 		"The log's last 200 lines:",

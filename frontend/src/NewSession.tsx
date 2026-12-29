@@ -61,7 +61,7 @@ interface Props {
   onImport?: () => void;
   onManageProviders: () => void;
   onProvidersChanged: () => void;
-  // Looks at the agents again once Freeloop's Node.js for them is there (HRN-022).
+  // Looks at the agents again once FreeLoop's Node.js for them is there (HRN-022).
   onAgentsChanged: () => void;
   onError: (err: unknown) => void;
 }

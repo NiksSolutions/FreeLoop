@@ -12,7 +12,7 @@ const read = (name: string) => readFileSync(new URL(name, pub), "utf8");
 test("the manifest makes a standalone app under /phone/", () => {
   const m = JSON.parse(read("manifest.webmanifest"));
   assert.equal(m.display, "standalone");
-  assert.equal(m.name, "Freeloop");
+  assert.equal(m.name, "FreeLoop");
   assert.equal(m.start_url, "/phone/");
   assert.equal(m.scope, "/phone/");
   assert.match(m.background_color, /^#[0-9a-f]{6}$/i);

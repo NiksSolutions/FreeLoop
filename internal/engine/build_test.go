@@ -53,7 +53,7 @@ func TestProblemReportNamesTheBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first, _, _ := strings.Cut(text, "\n"); !strings.HasPrefix(first, "Freeloop "+AppVersion+" · a59ce34 (") {
+	if first, _, _ := strings.Cut(text, "\n"); !strings.HasPrefix(first, "FreeLoop "+AppVersion+" · a59ce34 (") {
 		t.Errorf("first line: %q", first)
 	}
 }

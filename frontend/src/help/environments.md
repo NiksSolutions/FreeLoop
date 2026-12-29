@@ -45,7 +45,7 @@ Set **Network** to **This computer only**, **This computer and the hosts listed 
 
 ## Docker
 
-Each session gets its own container, with the project folder shared at the same path. Commands and external agents run inside it, so they see the project and the image, not the rest of your files. A folder that holds something Freeloop never reads, such as your home folder with its SSH keys, can't be used in Docker.
+Each session gets its own container, with the project folder shared at the same path. Commands and external agents run inside it, so they see the project and the image, not the rest of your files. A folder that holds something FreeLoop never reads, such as your home folder with its SSH keys, can't be used in Docker.
 
 - Give an image, or use the project's `.devcontainer/devcontainer.json`, which needs the project to be trusted.
 - A **Setup command** runs once after the container is created, and a **Health check** runs before every session start.
@@ -63,7 +63,7 @@ Most external agents need Node.js in the image, which `node:22-bookworm` has. An
 
 Commands run on another machine, in a working copy kept in sync with the project on your computer. Enter a **Host**, either a name from `~/.ssh/config` or `user@host`.
 
-Run `ssh` to it once in a terminal and check its fingerprint, because Freeloop doesn't accept a host key by itself. It signs in with your keys and ssh agent, and never reads them.
+Run `ssh` to it once in a terminal and check its fingerprint, because FreeLoop doesn't accept a host key by itself. It signs in with your keys and ssh agent, and never reads them.
 
 The other machine is not trusted:
 
@@ -79,6 +79,6 @@ Use a machine you can afford to lose. So far an SSH environment works with the b
 - **Variables** are one `KEY=value` per line, added to every command's environment.
 - **Secrets** are added with **Add secret**. They're stored in {{the macOS Keychain|Windows Credential Manager|the system keyring}}, handed to commands as variables when a command starts, and removed from transcripts.
 
-Removal covers values Freeloop knows. The text a model already received is not changed, so a secret a command prints can reach the model.
+Removal covers values FreeLoop knows. The text a model already received is not changed, so a secret a command prints can reach the model.
 
 An environment edited by hand in its YAML file waits for your approval in Settings → Permissions before a session can use it.

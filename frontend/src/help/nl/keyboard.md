@@ -54,7 +54,7 @@ Sommige toetscombinaties liggen vast:
 
 ![De sneltoetsen onder Instellingen → Toetsenbord](keyboard)
 
-Freeloop weigert een toets die niet kan werken, en zegt waarom:
+FreeLoop weigert een toets die niet kan werken, en zegt waarom:
 
 - Een app-toetscombinatie heeft {{⌘ of ⌃|Ctrl}} nodig, of {{⌥|Alt}} met een pijl of een andere benoemde toets, zodat hij ook tijdens het typen werkt.
 - Toetsen die {{macOS|Windows|Linux}} en de app voor zichzelf houden, zoals ⌘C, ⌘V, {{⌘Q|⌘Y}} en ⌘1 tot ⌘9, zijn niet te gebruiken.

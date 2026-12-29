@@ -15,7 +15,7 @@ import (
 // the model is written as it arrives and kept only when it is what was pinned.
 
 // ErrNotPinned is a download that is not the file the app knows.
-var ErrNotPinned = errors.New("environment: the download is not the file Freeloop knows, so it was not kept")
+var ErrNotPinned = errors.New("environment: the download is not the file FreeLoop knows, so it was not kept")
 
 // MaxUnknownDownload is what SaveDownload takes of a file whose size is not known
 // before, such as an agent's archive a registry lists by its SHA-256 alone.

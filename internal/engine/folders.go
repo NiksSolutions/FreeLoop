@@ -182,7 +182,7 @@ func (e *Engine) folderToAdd(ses session.Session, path string) (string, error) {
 	case inFolder(e.home, folder):
 		return "", fmt.Errorf("%s holds your home folder; add a folder in that", folder)
 	case inFolder(folder, e.dataDir):
-		return "", fmt.Errorf("%s holds Freeloop's own data, which no agent reads or writes", folder)
+		return "", fmt.Errorf("%s holds FreeLoop's own data, which no agent reads or writes", folder)
 	case sameFolder(folder, ses.WorkRoot()):
 		return "", fmt.Errorf("%s is already the session's folder", folder)
 	case inFolder(folder, ses.WorkRoot()):

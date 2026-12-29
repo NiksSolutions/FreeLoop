@@ -414,7 +414,7 @@ func (e *Engine) pullRequestCost(ctx context.Context, sid string) string {
 		return ""
 	}
 	parts = append(parts, "total "+costWords(rc.Total, rc.Unpriced))
-	return "Cost of this AFK run, estimated by Freeloop: " + strings.Join(parts, " · ") + "."
+	return "Cost of this AFK run, estimated by FreeLoop: " + strings.Join(parts, " · ") + "."
 }
 
 // costWords writes an amount in US dollars, saying when part of it has no price.

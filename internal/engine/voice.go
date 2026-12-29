@@ -167,10 +167,10 @@ func (e *Engine) InstallVoice() error {
 	case "ready", "downloading":
 		return nil
 	case "unsupported":
-		return fmt.Errorf("Freeloop has no build of whisper.cpp for this system (%s)", config.AssetKey())
+		return fmt.Errorf("FreeLoop has no build of whisper.cpp for this system (%s)", config.AssetKey())
 	}
 	if netguard.LocalOnly() {
-		return errors.New("local-only mode is on, so Freeloop does not download the speech model; turn it off in Settings, Network, to download it")
+		return errors.New("local-only mode is on, so FreeLoop does not download the speech model; turn it off in Settings, Network, to download it")
 	}
 	v := e.voice
 	v.mu.Lock()
@@ -229,7 +229,7 @@ func (e *Engine) fetchSpeech(ctx context.Context) error {
 			return fmt.Errorf("download whisper.cpp: %w", err)
 		}
 		if sum := sha256.Sum256(archive); hex.EncodeToString(sum[:]) != asset.SHA256 {
-			return errors.New("the download of whisper.cpp is not the build Freeloop knows, so it was not kept")
+			return errors.New("the download of whisper.cpp is not the build FreeLoop knows, so it was not kept")
 		}
 		files, err := archiveFiles(archive, asset.Keep, filepath.Base(program))
 		if err != nil {
@@ -250,7 +250,7 @@ func (e *Engine) fetchSpeech(ctx context.Context) error {
 	v.mu.Unlock()
 	err := saveFrom(ctx, http.DefaultClient, sp.Model.URL, e.speechModel(), sp.Model.Size, sp.Model.SHA256, "the speech model", func(n int64) { v.got(base + n) })
 	if errors.Is(err, environment.ErrNotPinned) {
-		return errors.New("the download of the speech model is not the file Freeloop knows, so it was not kept")
+		return errors.New("the download of the speech model is not the file FreeLoop knows, so it was not kept")
 	}
 	return err
 }

@@ -91,7 +91,7 @@ func ParseDevcontainer(file string, b []byte) (Devcontainer, error) {
 		return Devcontainer{}, fmt.Errorf("%s: %q is not an image name", file, d.Image)
 	}
 	if d.Image == "" && d.Dockerfile == "" {
-		return Devcontainer{}, fmt.Errorf("%s names neither an image nor a Dockerfile; Freeloop does not run Docker Compose devcontainers", file)
+		return Devcontainer{}, fmt.Errorf("%s names neither an image nor a Dockerfile; FreeLoop does not run Docker Compose devcontainers", file)
 	}
 	if len(raw.PostCreateCommand) > 0 {
 		var one string

@@ -109,7 +109,7 @@ func winDir(p string) string {
 // Windows, that Git for Windows has to be installed (OQ-043).
 func startHint(err error) error {
 	if runtime.GOOS == "windows" && errors.Is(err, exec.ErrNotFound) && LoginShell().Path == "bash.exe" {
-		return fmt.Errorf("%w: Freeloop runs commands through Git Bash; install Git for Windows with the button in the new-session form, or from https://git-scm.com/download/win, then send the message again", err)
+		return fmt.Errorf("%w: FreeLoop runs commands through Git Bash; install Git for Windows with the button in the new-session form, or from https://git-scm.com/download/win, then send the message again", err)
 	}
 	return err
 }

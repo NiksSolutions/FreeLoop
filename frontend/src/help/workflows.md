@@ -19,7 +19,7 @@ Every tool call still goes through your policy, in every stage.
 
 ## Start one
 
-1. Open **Settings → Workflows** and click **Install skills**. The stages' skills go into Freeloop's own skill store, with their source recorded. Nothing is written to `~/.claude` or the project.
+1. Open **Settings → Workflows** and click **Install skills**. The stages' skills go into FreeLoop's own skill store, with their source recorded. Nothing is written to `~/.claude` or the project.
 2. In a session, choose the workflow in the list beside the optimizer, or pick **Start a workflow…** in the palette (⌘K) for a new session.
 3. Type `/` to see the stages.
 
@@ -70,7 +70,7 @@ In **In review**, an issue is **Agent reviewing** while the second agent reads i
 - The run does one issue at a time, each in a fresh session, in a git worktree and branch of its own. Your checkout stays as it is. It can also do several at once; see below.
 - An issue is done when its file says `status: done`. Then the run commits what's left and a second agent reviews it, before the next issue starts.
 - In a project with a **check** (see **Sessions and panes**), the issue is done only once the check passes too. The dialog names the project's check, or offers the project's own commands, such as `make test`, to choose one from. A failure goes back to the issue's session first; if the check still fails after the last round, the issue is open again.
-- When Claude Code reaches a limit of your account half way through an issue, a review or a merge, the run waits for the reset, a weekly limit's too, and then goes on in the same session. The Board says which limit it is and when it resets. Freeloop has to be open and the computer awake for the run to go on. Other agents don't say when they reach a limit, so there the run stops.
+- When Claude Code reaches a limit of your account half way through an issue, a review or a merge, the run waits for the reset, a weekly limit's too, and then goes on in the same session. The Board says which limit it is and when it resets. FreeLoop has to be open and the computer awake for the run to go on. Other agents don't say when they reach a limit, so there the run stops.
 - The computer doesn't go to sleep by itself while a run works, nor while the run waits for a limit that resets within six hours. Closing the lid can still put it to sleep; the run then goes on once it wakes. **Keep this computer awake while a run works** in Settings → Workflows turns this off.
 - It stops when no AFK issue is ready, at its cap, when a budget is reached, when a session ends without marking its issue done, or when an issue's check still fails. **Pause** and **Stop** are on the Board.
 

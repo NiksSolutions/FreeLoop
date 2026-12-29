@@ -66,7 +66,7 @@ func run(binary, version string, notices *sbom.NoticeSources, natives []sbom.Nat
 	if err != nil {
 		return err
 	}
-	app := sbom.App{Name: "Freeloop", Version: version}
+	app := sbom.App{Name: "FreeLoop", Version: version}
 	if notices != nil {
 		text, err := sbom.Notices(app, info, packageLock, *notices)
 		if err != nil {

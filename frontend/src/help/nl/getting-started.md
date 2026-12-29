@@ -14,7 +14,7 @@ Op het eerste scherm **Uitproberen met een demo** kiezen, of op ⌘K drukken en 
 
 ## De startgids volgen
 
-**Welkom bij Freeloop** leidt de eerste keer dat de app opent door vier stappen.
+**Welkom bij FreeLoop** leidt de eerste keer dat de app opent door vier stappen.
 
 - Kiezen hoe agents draaien: een agent waarbij al is aangemeld kiezen met zijn knop, bijvoorbeeld **Claude Code gebruiken**, of **Een API-sleutel of een lokaal model gebruiken** openen en een aanbieder toevoegen.
 - Importeren uit Claude Code (optioneel): neemt de MCP-servers, toestemmingsregels en vaardigheden ervan over.
@@ -48,7 +48,7 @@ In de zijbalk **Nieuwe sessie** kiezen, of op ⌘K drukken en het daar kiezen.
 
 ## Een project vertrouwen
 
-Een projectmap is niet vertrouwd tot anders wordt aangegeven, omdat een repository bestanden kan bevatten die een agent sturen. Tot dan gebruiken sessies erin alleen de globale instellingen. Freeloop leest de `AGENTS.md` of `CLAUDE.md` en de `.freeloop/`-instellingen ervan niet, voert de hooks ervan niet uit en voert er geen `git status` in uit.
+Een projectmap is niet vertrouwd tot anders wordt aangegeven, omdat een repository bestanden kan bevatten die een agent sturen. Tot dan gebruiken sessies erin alleen de globale instellingen. FreeLoop leest de `AGENTS.md` of `CLAUDE.md` en de `.freeloop/`-instellingen ervan niet, voert de hooks ervan niet uit en voert er geen `git status` in uit.
 
 Een repository kan ook instellingen voor de agents zelf bevatten, zoals `.mcp.json` of `.claude/settings.json`, en die kunnen programma's starten zonder te vragen. In een project dat niet wordt vertrouwd laat Claude Code ze allemaal buiten beschouwing, en starten Codex CLI, Copilot CLI, Cortex Code, goose en OpenCode niet zolang het zulke instellingen voor hen bevat. Gemini CLI neemt de instellingen van een project alleen over in een map die in Gemini CLI zelf wordt vertrouwd.
 

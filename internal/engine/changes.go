@@ -134,7 +134,7 @@ func blocked(ctx context.Context, env environment.Environment) string {
 		return fmt.Sprintf("This repository's own git config sets %s, which can run programs. The diff panel stays off for it.", keys[0])
 	}
 	if !ok {
-		return "Freeloop could not read this repository's git config, so the diff panel stays off for it."
+		return "FreeLoop could not read this repository's git config, so the diff panel stays off for it."
 	}
 	return ""
 }

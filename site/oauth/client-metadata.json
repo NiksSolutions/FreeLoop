@@ -1,6 +1,6 @@
 {
   "client_id": "https://nikssolutions.github.io/FreeLoop/oauth/client-metadata.json",
-  "client_name": "Freeloop",
+  "client_name": "FreeLoop",
   "client_uri": "https://github.com/NiksSolutions/FreeLoop",
   "redirect_uris": [
     "http://127.0.0.1:23817/callback",

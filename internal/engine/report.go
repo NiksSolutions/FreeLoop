@@ -32,7 +32,7 @@ const appModule = "github.com/FinanceNik/Freeloop/"
 // do, and the home folder's path, which holds the user's name, reads ~.
 func (e *Engine) ProblemReport(ctx context.Context, sessionID string) (string, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Freeloop %s (%s/%s, %s)\n", Build().Label, goruntime.GOOS, goruntime.GOARCH, goruntime.Version())
+	fmt.Fprintf(&b, "FreeLoop %s (%s/%s, %s)\n", Build().Label, goruntime.GOOS, goruntime.GOARCH, goruntime.Version())
 	system := "unknown"
 	if e.systemInfo != nil {
 		system = e.systemInfo()
@@ -77,7 +77,7 @@ func (e *Engine) ProblemReport(ctx context.Context, sessionID string) (string, e
 	}
 	// An app that seems stuck, a count that no longer moves, say, shows where here.
 	if doing, total := goroutineSnapshot(); doing != "" {
-		fmt.Fprintf(&b, "\nWhat the app is doing (%d goroutines; those in Freeloop's code, by where they stand):\n%s\n", total, doing)
+		fmt.Fprintf(&b, "\nWhat the app is doing (%d goroutines; those in FreeLoop's code, by where they stand):\n%s\n", total, doing)
 	}
 	lines, err := config.LogTail(e.dataDir, ReportLogLines)
 	if err != nil {

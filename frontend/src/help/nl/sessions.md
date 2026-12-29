@@ -34,7 +34,7 @@ Is de context voor 80% vol, dan vat **Context comprimeren** in de kop het gespre
 
 ## Het werk controleren aan het eind van een beurt
 
-Een project kan een **controle** hebben: een opdracht die laat zien of het werk klopt, zoals `make test`. Sluit een agent een beurt af waarin bestanden zijn veranderd, dan voert Freeloop de controle zelf uit. „Klaar” is dan meer dan het woord van de agent. Het werkt bij elke agent hetzelfde.
+Een project kan een **controle** hebben: een opdracht die laat zien of het werk klopt, zoals `make test`. Sluit een agent een beurt af waarin bestanden zijn veranderd, dan voert FreeLoop de controle zelf uit. „Klaar” is dan meer dan het woord van de agent. Het werkt bij elke agent hetzelfde.
 
 De controle wordt ingesteld in het formulier voor een nieuwe sessie van een vertrouwd project, met **Controle toevoegen…**:
 
@@ -48,7 +48,7 @@ Het gesprek toont elke controle, hoe ze afliep en het eind van de uitvoer. Tot d
 
 Voor één sessie is ze uit te zetten in het tabblad **Instellingen** van het rechterpaneel: **Uitvoeren na elke beurt die bestanden veranderde** uitvinken.
 
-Een project kan een eigen controle meebrengen in `.freeloop/check.yaml`. Wat in Freeloop is ingesteld, gaat voor.
+Een project kan een eigen controle meebrengen in `.freeloop/check.yaml`. Wat in FreeLoop is ingesteld, gaat voor.
 
 > Een controle weet alleen wat de opdracht test. Ze merkt niet dat de agent een test heeft afgezwakt om haar te laten slagen; de review van een tweede agent leest de wijzigingen en kan het zien. En ze draait zonder te vragen, met de tests en buildbestanden zoals de agent ze heeft achtergelaten.
 
@@ -90,8 +90,8 @@ Om het werk terug te halen: het committen en daarna **Samenvoegen…** kiezen op
 
 Waar de namen van de tabbladen niet naast elkaar passen, toont een tabblad alleen zijn pictogram, en de tooltip noemt de naam. In een smal paneel toont **Bestanden** de boom of het gekozen bestand; de pijl voor de bestandsnaam gaat terug naar de boom.
 
-Een Markdown-bestand opent opgemaakt. **Bewerken** toont de tekst om te wijzigen, en **Opslaan** of ⌘S schrijft die weg; tot dan blijft het bestand zoals het was, en wat is getypt blijft bewaard als er iets anders wordt geopend. Wijzigt de agent het bestand intussen, dan vraagt Freeloop welke versie moet blijven. Andere bestanden opent **Openen in editor**.
+Een Markdown-bestand opent opgemaakt. **Bewerken** toont de tekst om te wijzigen, en **Opslaan** of ⌘S schrijft die weg; tot dan blijft het bestand zoals het was, en wat is getypt blijft bewaard als er iets anders wordt geopend. Wijzigt de agent het bestand intussen, dan vraagt FreeLoop welke versie moet blijven. Andere bestanden opent **Openen in editor**.
 
 > De terminal draait met de rechten van het eigen gebruikersaccount, zonder goedkeuringen, en de agent ziet niet wat daar wordt getypt.
 
-De terminal opent zonder de agent te starten. Voor een agent die zich met een eigen opdracht aanmeldt, zoals Copilot CLI, staat daar **Aanmelden bij …**: dat voert die opdracht uit in een nieuwe shell, op de Node.js waarop de agent draait; de agent bewaart de aanmelding, en Freeloop ziet die nooit.
+De terminal opent zonder de agent te starten. Voor een agent die zich met een eigen opdracht aanmeldt, zoals Copilot CLI, staat daar **Aanmelden bij …**: dat voert die opdracht uit in een nieuwe shell, op de Node.js waarop de agent draait; de agent bewaart de aanmelding, en FreeLoop ziet die nooit.

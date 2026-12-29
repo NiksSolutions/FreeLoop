@@ -19,7 +19,7 @@ Jeder Werkzeugaufruf geht weiterhin durch die Richtlinie, in jeder Stufe.
 
 ## Einen starten
 
-1. **Einstellungen → Arbeitsabläufe** öffnen und auf **Fähigkeiten installieren** klicken. Die Fähigkeiten der Stufen kommen in den eigenen Fähigkeitenspeicher von Freeloop, mit vermerkter Herkunft. Nach `~/.claude` oder ins Projekt wird nichts geschrieben.
+1. **Einstellungen → Arbeitsabläufe** öffnen und auf **Fähigkeiten installieren** klicken. Die Fähigkeiten der Stufen kommen in den eigenen Fähigkeitenspeicher von FreeLoop, mit vermerkter Herkunft. Nach `~/.claude` oder ins Projekt wird nichts geschrieben.
 2. In einer Sitzung den Arbeitsablauf in der Liste neben dem Optimierer wählen, oder für eine neue Sitzung in der Palette (⌘K) **Arbeitsablauf starten…** wählen.
 3. `/` tippen, um die Stufen zu sehen.
 
@@ -70,7 +70,7 @@ In **In Prüfung** steht ein Issue auf **Agent prüft**, solange der zweite Agen
 - Der Lauf bearbeitet ein Issue nach dem anderen, jedes in einer neuen Sitzung, in einem eigenen Git-Worktree und Branch. Der eigene Checkout bleibt, wie er ist. Er kann auch mehrere gleichzeitig bearbeiten; siehe unten.
 - Ein Issue ist erledigt, wenn seine Datei `status: done` sagt. Dann committet der Lauf, was übrig ist, und ein zweiter Agent prüft es, bevor das nächste Issue beginnt.
 - In einem Projekt mit einer **Prüfung** (siehe **Sitzungen und Bereiche**) ist das Issue erst erledigt, wenn auch sie besteht. Der Dialog nennt die Prüfung des Projekts oder bietet dessen eigene Befehle zur Auswahl an, etwa `make test`. Ein Fehlschlag geht zuerst an die Sitzung des Issues zurück; schlägt die Prüfung nach dem letzten Versuch weiter fehl, ist das Issue wieder offen.
-- Erreicht Claude Code mitten in einem Issue, einem Review oder einem Merge ein Limit des Kontos, wartet der Lauf, bis es zurückgesetzt wird, auch bei einem Wochenlimit, und macht dann in derselben Sitzung weiter. Das Board sagt, welches Limit es ist und wann es zurückgesetzt wird. Damit der Lauf weitergeht, muss Freeloop offen und der Computer wach sein. Andere Agenten sagen nicht, wann sie ein Limit erreichen; dort hält der Lauf an.
+- Erreicht Claude Code mitten in einem Issue, einem Review oder einem Merge ein Limit des Kontos, wartet der Lauf, bis es zurückgesetzt wird, auch bei einem Wochenlimit, und macht dann in derselben Sitzung weiter. Das Board sagt, welches Limit es ist und wann es zurückgesetzt wird. Damit der Lauf weitergeht, muss FreeLoop offen und der Computer wach sein. Andere Agenten sagen nicht, wann sie ein Limit erreichen; dort hält der Lauf an.
 - Der Computer schläft nicht von selbst ein, solange ein Lauf arbeitet oder auf ein Limit wartet, das innerhalb von sechs Stunden zurückgesetzt wird. Das Zuklappen kann ihn trotzdem schlafen legen; der Lauf macht dann weiter, sobald er aufwacht. **Diesen Computer wach halten, solange ein Lauf arbeitet** unter Einstellungen → Workflows schaltet das ab.
 - Er hält an, wenn kein AFK-Issue bereit ist, bei seiner Obergrenze, wenn ein Budget erreicht ist, wenn eine Sitzung endet, ohne ihr Issue als erledigt zu markieren, oder wenn die Prüfung eines Issues weiter fehlschlägt. **Pausieren** und **Stoppen** sind auf dem Board.
 

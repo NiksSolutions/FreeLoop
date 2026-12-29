@@ -1,16 +1,16 @@
 #!/bin/sh
 # NFR-REL-006: leave exactly one Freeloop.app on this Mac, built from this checkout's
 # current commit, so the one that opens is the current one. Run from a terminal, not
-# from inside Freeloop, which it quits.
+# from inside FreeLoop, which it quits.
 #
 #   make install                              build bin/Freeloop.app and keep it there
 #   make install INSTALL_DIR=~/Applications   then move it to ~/Applications/Freeloop.app
 #   make install OPEN=1                       open it afterwards
 #   SHIPPED=1 make install                    the build users get, which reads no development switch
 #
-# In order: make sure cmake is there (offering to install it), quit Freeloop (never force it: it may be asking to confirm while agents
+# In order: make sure cmake is there (offering to install it), quit FreeLoop (never force it: it may be asking to confirm while agents
 # work), put the old bundle in the Trash, build, check the new bundle is this commit's
-# and signed, place it, put every other Freeloop bundle in the Trash (found by its
+# and signed, place it, put every other FreeLoop bundle in the Trash (found by its
 # bundle identifier through Spotlight, and in the two Applications folders), and tell
 # Launch Services about the new one. A failed build puts the old bundle back. Nothing
 # is deleted: the Trash holds what moved. A disk image is left alone and named.

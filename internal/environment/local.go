@@ -395,7 +395,7 @@ type localFS struct {
 // session does needs to. A project on a share is read and written as any other.
 func (f *localFS) far(abs string) error {
 	if untouchable(f.env.root, abs) {
-		return fmt.Errorf("%s is on another computer or a device, outside the project, which Freeloop does not open: %w", abs, ErrProtected)
+		return fmt.Errorf("%s is on another computer or a device, outside the project, which FreeLoop does not open: %w", abs, ErrProtected)
 	}
 	return nil
 }

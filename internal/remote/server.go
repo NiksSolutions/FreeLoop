@@ -591,7 +591,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	p := s.openPairing()
 	if p == nil {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "no pairing is open; start one in Freeloop's Settings, Phone"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "no pairing is open; start one in FreeLoop's Settings, Phone"})
 		return
 	}
 	if p.claim != nil {
@@ -604,7 +604,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 			// and the right code still pairs during a pause, so wrong codes sent as each
 			// one ends cannot keep the user out (audit #40).
 			w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "wrong codes were sent just now; wait a moment, then send the code Freeloop shows"})
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "wrong codes were sent just now; wait a moment, then send the code FreeLoop shows"})
 			return
 		}
 		p.tries++
@@ -614,7 +614,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 			// The code has had its tries; the window goes on with a new one.
 			p.code, p.tries = newCode(), 0
 		}
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "that code is not the one Freeloop shows"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "that code is not the one FreeLoop shows"})
 		return
 	}
 	name := cleanName(body.Name)

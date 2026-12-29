@@ -127,9 +127,9 @@ func main() {
 		thisPlatform.FinishUpdate()
 	}
 	if errors.Is(err, environment.ErrLocked) {
-		failStartup("Freeloop is already running with this data folder, and two copies would overwrite each other's work. Switch to the one that is open.")
+		failStartup("FreeLoop is already running with this data folder, and two copies would overwrite each other's work. Switch to the one that is open.")
 	} else if err != nil {
-		failStartup("Freeloop could not open its data folder: " + err.Error())
+		failStartup("FreeLoop could not open its data folder: " + err.Error())
 	}
 	defer lock.Close()
 	// FREELOOP_DEV=1 (set by `make dev`; never read by a shipped build) offers the
@@ -165,7 +165,7 @@ func main() {
 		},
 	})
 	if err != nil {
-		failStartup("Freeloop could not open its data. " + startupHint(err) + "\n\n" + err.Error())
+		failStartup("FreeLoop could not open its data. " + startupHint(err) + "\n\n" + err.Error())
 	}
 	logs.knowSecrets(eng.Redact)
 	// On a Mac, quitting ends the process inside app.Run, so nothing deferred here
@@ -223,7 +223,7 @@ func main() {
 	desk := newDesktop(eng)
 	fit := &screenFit{}
 	app := application.New(application.Options{
-		Name:        "Freeloop",
+		Name:        "FreeLoop",
 		Description: "Run AI coding agents with your own models, harnesses, skills and environments",
 		Services:    append([]application.Service{application.NewService(svc), application.NewService(fit)}, desk.services()...),
 		Assets: application.AssetOptions{
@@ -262,7 +262,7 @@ func main() {
 	// Its smallest size is set once it is open, and it fits the screen (screenfit.go).
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:   mainWindowName,
-		Title:  "Freeloop",
+		Title:  "FreeLoop",
 		Width:  mainWindowSize.width,
 		Height: mainWindowSize.height,
 		URL:    "/",
@@ -489,7 +489,7 @@ func startupHint(err error) string {
 	msg := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(msg, "newer") || strings.Contains(msg, "version"):
-		return "It was last used by a newer version of Freeloop; install that version. Nothing was changed."
+		return "It was last used by a newer version of FreeLoop; install that version. Nothing was changed."
 	case strings.Contains(msg, "disk i/o") || strings.Contains(msg, "no space") || strings.Contains(msg, "disk is full"):
 		return "The disk may be full. Free up some space and open it again. Nothing was changed."
 	case strings.Contains(msg, "read-only") || strings.Contains(msg, "permission denied") || strings.Contains(msg, "not permitted"):
@@ -505,11 +505,11 @@ func failStartup(message string) {
 	if servedBuild {
 		os.Exit(1)
 	}
-	app := application.New(application.Options{Name: "Freeloop"})
+	app := application.New(application.Options{Name: "FreeLoop"})
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go func() {
 			dialog := app.Dialog.Error()
-			dialog.SetTitle("Freeloop cannot start")
+			dialog.SetTitle("FreeLoop cannot start")
 			dialog.SetMessage(message)
 			dialog.Show()
 			app.Quit()

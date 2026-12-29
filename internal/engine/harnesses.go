@@ -104,7 +104,7 @@ func addedVersion(p config.HarnessPreset) string {
 
 // ListHarnesses returns the built-in harness and every preset.
 func (e *Engine) ListHarnesses() []HarnessInfo {
-	out := []HarnessInfo{{ID: builtin.ID, Name: "Built-in", Kind: "builtin", Description: "Freeloop's own agent loop on your providers.", UsesProvider: true}}
+	out := []HarnessInfo{{ID: builtin.ID, Name: "Built-in", Kind: "builtin", Description: "FreeLoop's own agent loop on your providers.", UsesProvider: true}}
 	e.mu.Lock()
 	presets := slices.Clone(e.presets)
 	e.mu.Unlock()
@@ -177,7 +177,7 @@ func nodeHint(goos string, needs int) string {
 	case "darwin":
 		return "install " + which + " (for example with Homebrew: brew install node)"
 	case "windows":
-		return "install " + which + " (for example with winget install OpenJS.NodeJS.LTS) and restart Freeloop"
+		return "install " + which + " (for example with winget install OpenJS.NodeJS.LTS) and restart FreeLoop"
 	}
 	return "install " + which + " with npm (a distribution's own package may be older or lack npx; sudo snap install node --classic has the current one)"
 }
@@ -188,7 +188,7 @@ func uvHint(goos string) string {
 	case "darwin":
 		return "install uv (brew install uv)"
 	case "windows":
-		return "install uv (winget install astral-sh.uv) and restart Freeloop"
+		return "install uv (winget install astral-sh.uv) and restart FreeLoop"
 	}
 	return "install uv (with your package manager)"
 }

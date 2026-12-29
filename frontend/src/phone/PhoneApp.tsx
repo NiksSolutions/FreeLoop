@@ -135,7 +135,7 @@ export default function PhoneApp() {
         ) : (
           <>
             <header className="phone-bar">
-              <h1>Freeloop</h1>
+              <h1>FreeLoop</h1>
             </header>
             <main className="phone-main">
               {banner}

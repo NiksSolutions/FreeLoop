@@ -479,7 +479,7 @@ func (e *Engine) Close() error {
 	}
 	e.mu.Unlock()
 	for _, r := range running {
-		e.stopTurn(r.sid, "Stopped because Freeloop quit.")
+		e.stopTurn(r.sid, "Stopped because FreeLoop quit.")
 	}
 	// Stopped outside e.mu: a finishing turn still records events.
 	for _, r := range running {
@@ -801,7 +801,7 @@ func (e *Engine) storageFailed(sid string, err error) {
 	}
 	first := !e.storageStopped[sid]
 	e.storageStopped[sid] = true
-	e.issues[issueStorage] = []config.Issue{{File: "sessions", Message: "Freeloop could not save to its data folder, so running turns were stopped: " + err.Error() + ". Free up disk space, then send the message again."}}
+	e.issues[issueStorage] = []config.Issue{{File: "sessions", Message: "FreeLoop could not save to its data folder, so running turns were stopped: " + err.Error() + ". Free up disk space, then send the message again."}}
 	e.mu.Unlock()
 	e.storageFailing.Store(true)
 	if first {
@@ -1269,7 +1269,7 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 	folders, notes := e.rememberedFor(ctx, ses)
 	// An agent from the registry was not tried with Freeloop (HRN-015).
 	if p, err := e.preset(prof.Harness); err == nil && p.Registry != nil {
-		notes = append(notes, p.Name+" was added from the ACP agent registry and has not been tried with Freeloop: it may run commands and edit files itself, without asking.")
+		notes = append(notes, p.Name+" was added from the ACP agent registry and has not been tried with FreeLoop: it may run commands and edit files itself, without asking.")
 	}
 	if len(folders) > 0 {
 		data, _ = json.Marshal(event.FoldersData{Folders: folders})

@@ -27,7 +27,7 @@ func KeepAwake(reason string) (release func()) {
 	}
 	var fd dbus.UnixFD
 	err = conn.Object("org.freedesktop.login1", "/org/freedesktop/login1").
-		Call("org.freedesktop.login1.Manager.Inhibit", 0, "sleep:idle", "Freeloop", reason, "block").Store(&fd)
+		Call("org.freedesktop.login1.Manager.Inhibit", 0, "sleep:idle", "FreeLoop", reason, "block").Store(&fd)
 	if err != nil {
 		conn.Close()
 		log.Printf("linux: keep awake: %v", err)

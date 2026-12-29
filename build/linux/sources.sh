@@ -16,7 +16,7 @@
 #       package and version each file of the AppImage came from, then checks it
 #       (build/linux/package.sh)
 #   sources.sh check <AppImage> <Freeloop-...-sources.tar>
-#       fails unless every file in the AppImage is Freeloop's or an installed
+#       fails unless every file in the AppImage is FreeLoop's or an installed
 #       package's, the AppImage holds each such package's copyright file, and the
 #       archive holds each one's source, the .dsc and every file it lists with their
 #       checksums, and nothing else
@@ -31,7 +31,7 @@ die() {
 	exit 1
 }
 
-# Files no package has: Freeloop's own (AppRun is Wails'), the hook linuxdeploy's GTK
+# Files no package has: FreeLoop's own (AppRun is Wails'), the hook linuxdeploy's GTK
 # plugin writes, and the caches it makes from the packages' files.
 ours() {
 	case "$1" in
@@ -154,7 +154,7 @@ archive() {
 			The source of the Ubuntu packages $(basename "$1") carries
 
 			The AppImage carries files from the $(. /etc/os-release && echo "$PRETTY_NAME") packages below, copied from
-			the system it was built on (build/linux/Dockerfile in Freeloop's repository) by
+			the system it was built on (build/linux/Dockerfile in FreeLoop's repository) by
 			linuxdeploy and its GTK plugin. Each package's source is here as Ubuntu publishes
 			it, at the version carried: a folder per source package, with its .dsc and the
 			files that lists. "dpkg-source -x <name>.dsc" unpacks one; its debian/copyright

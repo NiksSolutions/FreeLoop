@@ -10,7 +10,7 @@ One font is for text: the interface and messages. The other is for code: code bl
 
 Each font has a **Weight** beside it, from Light to Semibold, Regular being the app's own. Headings and bold text move with the text's weight and stay bolder than it; bold text in the terminal does the same with the code's. A font without the weight chosen shows the nearest it has. In `config.yaml` the weights are `ui.textWeight` and `ui.codeWeight`, any of 100 to 900 in steps of 100.
 
-A style sets all colors at once; **Set each color yourself** under **Colors** opens the list of them. Colors are set for the light and the dark appearance apart, and a change shows at once. Freeloop warns when text becomes hard to read. The colors are kept in `colors.json` in the data folder, which can also be edited by hand.
+A style sets all colors at once; **Set each color yourself** under **Colors** opens the list of them. Colors are set for the light and the dark appearance apart, and a change shows at once. FreeLoop warns when text becomes hard to read. The colors are kept in `colors.json` in the data folder, which can also be edited by hand.
 
 ## Glass
 
@@ -18,13 +18,13 @@ A style sets all colors at once; **Set each color yourself** under **Colors** op
 
 ## Provider marks
 
-What a session runs on shows in the sidebar and on its pane as a small mark: two letters in an outline, in the colour of what it runs on. Under **Provider marks** you can change a mark's colour, type its letters, or choose a picture of your own with **Picture…**. Freeloop shows no maker's logo and fetches none; a picture you choose is scaled down to a small PNG and kept in `config.yaml`, on this computer only.
+What a session runs on shows in the sidebar and on its pane as a small mark: two letters in an outline, in the colour of what it runs on. Under **Provider marks** you can change a mark's colour, type its letters, or choose a picture of your own with **Picture…**. FreeLoop shows no maker's logo and fetches none; a picture you choose is scaled down to a small PNG and kept in `config.yaml`, on this computer only.
 
 ## Styles
 
 A style keeps the two fonts and the colors of both appearances under a name, so you can switch between looks in one step. Theme, text size, the fonts' weights and language are not part of a style.
 
-Freeloop comes with seven styles, listed under **Built in**: Niks Theme, Solarized, Nord, Gruvbox, Rosé Pine, Dracula and Obsidian Default. Each also colours the usage charts in its own hues. A built-in style is chosen and saved as new like any other but is never updated or deleted: to make one your own, choose it, change what you like and save it as a new style. When a new version of Freeloop changes a built-in style you chose, your look follows it, unless you changed a font or a colour since; then it stays as it is, shown as changed, and **Revert** takes the new version.
+FreeLoop comes with seven styles, listed under **Built in**: Niks Theme, Solarized, Nord, Gruvbox, Rosé Pine, Dracula and Obsidian Default. Each also colours the usage charts in its own hues. A built-in style is chosen and saved as new like any other but is never updated or deleted: to make one your own, choose it, change what you like and save it as a new style. When a new version of FreeLoop changes a built-in style you chose, your look follows it, unless you changed a font or a colour since; then it stays as it is, shown as changed, and **Revert** takes the new version.
 
 - **Save as new…** saves the fonts and colors on screen as a style.
 - Choose a style under **Style**, or type "Style" in the command palette, to switch to it.

@@ -86,10 +86,10 @@ func (e *Engine) InstallGit() error {
 	case "ready", "downloading", "installing", "unneeded":
 		return nil
 	case "unsupported":
-		return fmt.Errorf("Freeloop knows no Git for Windows installer for this system (%s); install it from https://git-scm.com/download/win", config.AssetKey())
+		return fmt.Errorf("FreeLoop knows no Git for Windows installer for this system (%s); install it from https://git-scm.com/download/win", config.AssetKey())
 	}
 	if netguard.LocalOnly() {
-		return errors.New("local-only mode is on, so Freeloop does not download Git for Windows; turn it off in Settings, Network, to download it, or install it from https://git-scm.com/download/win")
+		return errors.New("local-only mode is on, so FreeLoop does not download Git for Windows; turn it off in Settings, Network, to download it, or install it from https://git-scm.com/download/win")
 	}
 	e.git.start(e, "installing Git for Windows", e.fetchGit)
 	return nil
@@ -101,7 +101,7 @@ func (e *Engine) fetchGit(ctx context.Context) error {
 	installer := e.appCache("tools", path.Base(b.URL))
 	err := saveFrom(ctx, http.DefaultClient, b.URL, installer, b.Size, b.SHA256, "Git for Windows", g.got)
 	if errors.Is(err, environment.ErrNotPinned) {
-		return errors.New("the download of Git for Windows is not the build Freeloop knows, so it was not kept")
+		return errors.New("the download of Git for Windows is not the build FreeLoop knows, so it was not kept")
 	}
 	if err != nil {
 		return err
@@ -119,7 +119,7 @@ func (e *Engine) fetchGit(ctx context.Context) error {
 	}
 	environment.LookForShellAgain()
 	if !hasGitBash() {
-		return errors.New("Git for Windows was installed, but Freeloop does not find its Git Bash; restart Freeloop, or install Git for Windows from https://git-scm.com/download/win")
+		return errors.New("Git for Windows was installed, but FreeLoop does not find its Git Bash; restart FreeLoop, or install Git for Windows from https://git-scm.com/download/win")
 	}
 	return nil
 }

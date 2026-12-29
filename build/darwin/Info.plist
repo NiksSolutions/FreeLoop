@@ -4,7 +4,7 @@
         <key>CFBundlePackageType</key>
             <string>APPL</string>
         <key>CFBundleName</key>
-            <string>Freeloop</string>
+            <string>FreeLoop</string>
         <key>CFBundleExecutable</key>
             <string>Freeloop</string>
         <key>CFBundleIdentifier</key>
@@ -12,7 +12,7 @@
         <key>CFBundleVersion</key>
             <string>1.2.1</string>
         <key>CFBundleGetInfoString</key>
-            <string>Freeloop</string>
+            <string>FreeLoop</string>
         <key>CFBundleShortVersionString</key>
             <string>1.2.1</string>
         <key>CFBundleIconFile</key>
@@ -26,8 +26,8 @@
         <key>NSHighResolutionCapable</key>
             <string>true</string>
         <key>NSMicrophoneUsageDescription</key>
-            <string>Freeloop listens only while you dictate into the message box. The speech is turned into text on this computer.</string>
+            <string>FreeLoop listens only while you dictate into the message box. The speech is turned into text on this computer.</string>
         <key>NSHumanReadableCopyright</key>
-            <string>Copyright 2026 The Freeloop Authors. Apache-2.0.</string>
+            <string>Copyright 2026 The FreeLoop Authors. Apache-2.0.</string>
     </dict>
 </plist>

@@ -24,7 +24,7 @@ Op **Tokens en kosten** splitst **Groeperen op** de grafiek naar soort token, mo
 
 ## Wat geschat betekent
 
-Freeloop telt de tokens van elke modelaanroep, ook die van externe agents die ze melden. Kosten zijn een schatting: tokens maal een prijs in Amerikaanse dollars per miljoen tokens.
+FreeLoop telt de tokens van elke modelaanroep, ook die van externe agents die ze melden. Kosten zijn een schatting: tokens maal een prijs in Amerikaanse dollars per miljoen tokens.
 
 Prijzen komen uit **Instellingen → Kosten**. Modellen van Anthropic, OpenAI en Google gebruiken de officiële catalogusprijzen van hun API. Een regel die onder Prijzen wordt toegevoegd gaat voor, zodat een eigen prijs kan worden ingevoerd, of een prijs voor een model dat niet in de lijst staat. Een model kan een patroon zijn zoals `claude-*`, en de eerste passende regel geldt.
 
@@ -40,9 +40,9 @@ De lijst komt met de app, dus een model dat nieuwer is dan de geïnstalleerde ve
 
 ## Limieten van agents
 
-Het onderdeel Limieten van het tabblad **Overzicht** toont hoeveel van een accountlimiet een agent als verbruikt heeft gemeld, wanneer die opnieuw begint en hoe oud de melding is. Een limiet kan **Dicht bij de limiet** of **Limiet bereikt** aangeven. Heeft een agent een paar keer gemeld, dan zegt de tegel ook wanneer de limiet in het recente tempo bereikt zou zijn, of hoe vol die ongeveer is bij de reset. Verbruik buiten Freeloop zit niet in dat tempo.
+Het onderdeel Limieten van het tabblad **Overzicht** toont hoeveel van een accountlimiet een agent als verbruikt heeft gemeld, wanneer die opnieuw begint en hoe oud de melding is. Een limiet kan **Dicht bij de limiet** of **Limiet bereikt** aangeven. Heeft een agent een paar keer gemeld, dan zegt de tegel ook wanneer de limiet in het recente tempo bereikt zou zijn, of hoe vol die ongeveer is bij de reset. Verbruik buiten FreeLoop zit niet in dat tempo.
 
-Freeloop vraagt geen enkele leverancier om deze cijfers. Ze komen mee met de eigen modelaanroepen van een agent, dus een limiet verschijnt pas na de volgende aanroep van de agent. API-keys en lokale modellen melden er geen.
+FreeLoop vraagt geen enkele leverancier om deze cijfers. Ze komen mee met de eigen modelaanroepen van een agent, dus een limiet verschijnt pas na de volgende aanroep van de agent. API-keys en lokale modellen melden er geen.
 
 ## Wat een abonnement waard is
 
@@ -50,7 +50,7 @@ Wie een agent per maand betaalt, zoals Max voor Claude Code, geeft dat op onder 
 
 Het onderdeel Abonnementen van het tabblad **Efficiëntie** toont dan voor elk van de afgelopen zes maanden wat het werk van de agent tegen API-prijzen had gekost, hoeveel keer de prijs van het abonnement dat is en de hoogste weeklimiet die de agent meldde. De lopende maand toont het bedrag tot nu toe en waar die in dit tempo uitkomt.
 
-- Freeloop leest de aanmelding van een agent nooit en kan een abonnement dus niet van een API-key onderscheiden. Al het werk van de agent telt, ook dat met een key.
+- FreeLoop leest de aanmelding van een agent nooit en kan een abonnement dus niet van een API-key onderscheiden. Al het werk van de agent telt, ook dat met een key.
 - Werk zonder prijs en beurten waarvoor de agent geen tokens meldde, blijven buiten beschouwing, en een opmerking zegt dat.
 
 ## Wat een commit kost

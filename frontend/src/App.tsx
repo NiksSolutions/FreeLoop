@@ -258,7 +258,7 @@ export default function App() {
   const screenId = screen.kind === "session" ? screen.id : "";
   const screenTitle = screenName(screen.kind, sessions.find((s) => s.id === screenId)?.title);
   useEffect(() => {
-    document.title = screenTitle ? `${screenTitle} · Freeloop` : "Freeloop";
+    document.title = screenTitle ? `${screenTitle} · FreeLoop` : "FreeLoop";
   }, [screenTitle]);
   const firstScreen = useRef(true);
   const screenChanged = useEffectEvent(() => {
@@ -1559,7 +1559,7 @@ export default function App() {
           <header>
             <h1>
               <Logo />
-              Freeloop
+              FreeLoop
             </h1>
             <button className="icon-button new-session" aria-label={t("app.newSession")} title={t("app.newSession")} onClick={() => setScreen({ kind: "new" })}>
               <NewSessionIcon />

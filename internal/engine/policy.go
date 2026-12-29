@@ -189,9 +189,9 @@ func (sc policyScene) agentNotes(mode permission.Mode) []string {
 	if sc.preset == nil {
 		return []string{}
 	}
-	out := []string{sc.preset.Name + " runs its own tools in its own process: what it does without asking never reaches Freeloop. Only what it asks about is judged here."}
+	out := []string{sc.preset.Name + " runs its own tools in its own process: what it does without asking never reaches FreeLoop. Only what it asks about is judged here."}
 	if sc.preset.Registry != nil {
-		out = append(out, sc.preset.Name+" was added from the ACP agent registry and has not been tried with Freeloop: it may run commands and edit files itself without asking (HRN-015).")
+		out = append(out, sc.preset.Name+" was added from the ACP agent registry and has not been tried with FreeLoop: it may run commands and edit files itself without asking (HRN-015).")
 	}
 	if sc.preset.MCPUnsaid {
 		out = append(out, sc.preset.Name+" does not say which MCP tool it asks about. While a deny rule names one, you are asked about each of its MCP tools, and bypass mode refuses them.")

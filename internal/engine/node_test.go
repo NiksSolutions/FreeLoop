@@ -95,7 +95,7 @@ func TestNodeDownload(t *testing.T) {
 	if err := e.InstallNode(); err != nil {
 		t.Fatal(err)
 	}
-	if st := waitNode(t, e); st.State != "failed" || !strings.Contains(st.Error, "not the build Freeloop knows") || e.nodeReady() {
+	if st := waitNode(t, e); st.State != "failed" || !strings.Contains(st.Error, "not the build FreeLoop knows") || e.nodeReady() {
 		t.Fatalf("a wrong build: %+v", st)
 	}
 
@@ -207,7 +207,7 @@ func TestAgentNode(t *testing.T) {
 	}
 	login(e, loginNode{npx: true, version: "v18.19.1", major: 18})
 	first, missing, need := e.agentNode(claude)
-	if first != "" || !strings.Contains(missing, "Node.js v18.19.1 on your login PATH is too old for Claude Code, which needs 22 or later") || !strings.Contains(missing, "Freeloop can download Node.js") || need == nil || need.Found != "v18.19.1" || need.Needs != 22 {
+	if first != "" || !strings.Contains(missing, "Node.js v18.19.1 on your login PATH is too old for Claude Code, which needs 22 or later") || !strings.Contains(missing, "FreeLoop can download Node.js") || need == nil || need.Found != "v18.19.1" || need.Needs != 22 {
 		t.Errorf("too old: %q %q %+v", first, missing, need)
 	}
 	login(e, loginNode{})
@@ -245,13 +245,13 @@ func TestAgentNode(t *testing.T) {
 	// not run on the app's.
 	fakeNode(t, e)
 	future := config.HarnessPreset{ID: "f", Name: "Future", Command: "npx", Node: e.node.pin.NodeMajor() + 1}
-	if first, missing, need := e.agentNode(future); first != "" || need != nil || strings.Contains(missing, "Freeloop can download") {
+	if first, missing, need := e.agentNode(future); first != "" || need != nil || strings.Contains(missing, "FreeLoop can download") {
 		t.Errorf("newer than the app's: %q %q %+v", first, missing, need)
 	}
 	e.RemoveNode()
 	// Where the app has no build, it names only how to install one.
 	e.node.pin.Builds = map[string]config.NodeBuild{}
-	if _, missing, need := e.agentNode(claude); need != nil || strings.Contains(missing, "Freeloop can download") || !strings.Contains(missing, "22 or later") {
+	if _, missing, need := e.agentNode(claude); need != nil || strings.Contains(missing, "FreeLoop can download") || !strings.Contains(missing, "22 or later") {
 		t.Errorf("no build: %q %+v", missing, need)
 	}
 }

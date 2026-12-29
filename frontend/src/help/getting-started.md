@@ -14,7 +14,7 @@ Choose **Try it with a demo** on the first screen, or press ⌘K and pick **Try 
 
 ## Follow the first-run guide
 
-**Welcome to Freeloop** walks you through four steps the first time you open the app.
+**Welcome to FreeLoop** walks you through four steps the first time you open the app.
 
 - Choose how agents run: pick an agent you're signed in to with **Use** and its name, or open **Use an API key or a local model** and add a provider.
 - Import from Claude Code (optional): brings its MCP servers, permission rules and skills.
@@ -48,7 +48,7 @@ Choose **New session** in the sidebar, or press ⌘K and pick it.
 
 ## Trust a project
 
-A project folder is untrusted until you say otherwise, because a repository can hold files that steer an agent. Until then, sessions in it use your global settings only. Freeloop doesn't read its `AGENTS.md` or `CLAUDE.md` or its `.freeloop/` settings, run its hooks, or run `git status` in it.
+A project folder is untrusted until you say otherwise, because a repository can hold files that steer an agent. Until then, sessions in it use your global settings only. FreeLoop doesn't read its `AGENTS.md` or `CLAUDE.md` or its `.freeloop/` settings, run its hooks, or run `git status` in it.
 
 A repository can also hold settings for the agents themselves, such as `.mcp.json` or `.claude/settings.json`, and those can start programs without asking. In a project you haven't trusted, Claude Code leaves all of them alone, and Codex CLI, Copilot CLI, Cortex Code, goose and OpenCode don't start while it has any for them. Gemini CLI takes a project's settings only in a folder you trusted in Gemini CLI itself.
 

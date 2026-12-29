@@ -60,15 +60,15 @@ func replaceable(bundle string) error {
 	// macOS runs a downloaded app that was never moved from a read-only copy
 	// at a random path; replacing that copy would change nothing.
 	if strings.Contains(bundle, "/AppTranslocation/") {
-		return errors.New("macOS runs this copy from a temporary place; move Freeloop to the Applications folder, open it from there, and update then")
+		return errors.New("macOS runs this copy from a temporary place; move FreeLoop to the Applications folder, open it from there, and update then")
 	}
 	if strings.HasPrefix(bundle, "/Volumes/") {
-		return errors.New("this copy runs from a disk image; drag Freeloop to the Applications folder, open it from there, and update then")
+		return errors.New("this copy runs from a disk image; drag FreeLoop to the Applications folder, open it from there, and update then")
 	}
 	// The swap renames within the bundle's folder, which must be writable.
 	probe, err := os.MkdirTemp(filepath.Dir(bundle), ".freeloop-update-")
 	if err != nil {
-		return fmt.Errorf("the folder Freeloop is in (%s) cannot be written by you; download the release from its page", filepath.Dir(bundle))
+		return fmt.Errorf("the folder FreeLoop is in (%s) cannot be written by you; download the release from its page", filepath.Dir(bundle))
 	}
 	return os.Remove(probe)
 }
@@ -188,7 +188,7 @@ func checkBundle(ctx context.Context, path, version, running string, run runner)
 	plist := filepath.Join(path, "Contents", "Info.plist")
 	id, err := run(ctx, []string{"/usr/bin/plutil", "-extract", "CFBundleIdentifier", "raw", "-o", "-", plist})
 	if err != nil || strings.TrimSpace(id) != bundleID {
-		return fmt.Errorf("the disk image's app is %q, not Freeloop", strings.TrimSpace(id))
+		return fmt.Errorf("the disk image's app is %q, not FreeLoop", strings.TrimSpace(id))
 	}
 	got, err := run(ctx, []string{"/usr/bin/plutil", "-extract", "CFBundleShortVersionString", "raw", "-o", "-", plist})
 	if want := plistVersion(version); err != nil || strings.TrimSpace(got) != want {

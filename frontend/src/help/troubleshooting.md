@@ -4,11 +4,11 @@ Fixes for an app that won't open, an agent or provider that fails, a stuck sessi
 
 ## The app won't open
 
-{{Freeloop releases aren't signed or notarized, so macOS blocks a downloaded copy the first time. Try to open it, then go to System Settings → Privacy & Security and choose **Open Anyway**. An app you built yourself opens normally.
+{{FreeLoop releases aren't signed or notarized, so macOS blocks a downloaded copy the first time. Try to open it, then go to System Settings → Privacy & Security and choose **Open Anyway**. An app you built yourself opens normally.
 
-The app needs a Mac with Apple Silicon and macOS 14 or later. After each update the Keychain asks again for access to the keys the app stored. That's expected: the signature changes with every build.|Freeloop releases aren't signed, so Windows SmartScreen may stop a downloaded copy the first time. Choose **More info**, then **Run anyway**. An app you built yourself opens normally.
+The app needs a Mac with Apple Silicon and macOS 14 or later. After each update the Keychain asks again for access to the keys the app stored. That's expected: the signature changes with every build.|FreeLoop releases aren't signed, so Windows SmartScreen may stop a downloaded copy the first time. Choose **More info**, then **Run anyway**. An app you built yourself opens normally.
 
-The app needs Windows 10 version 1809 or later with the Microsoft Edge WebView2 Runtime, which Windows 11 includes and the installer offers otherwise. Commands, hooks and the terminal run through Git Bash, from Git for Windows, which a fresh Windows does not have. The first-run guide and the new-session form then offer **Install Git for Windows**: Freeloop downloads the official installer from GitHub, checks it, and installs Git for your account alone, without administrator rights. Git installed by hand from git-scm.com works the same. Either way Freeloop finds it without a restart.|The app needs WebKitGTK and GTK from your distribution. If it won't start, run it from a terminal to see what is missing, and install your distribution's WebKitGTK package.
+The app needs Windows 10 version 1809 or later with the Microsoft Edge WebView2 Runtime, which Windows 11 includes and the installer offers otherwise. Commands, hooks and the terminal run through Git Bash, from Git for Windows, which a fresh Windows does not have. The first-run guide and the new-session form then offer **Install Git for Windows**: FreeLoop downloads the official installer from GitHub, checks it, and installs Git for your account alone, without administrator rights. Git installed by hand from git-scm.com works the same. Either way FreeLoop finds it without a restart.|The app needs WebKitGTK and GTK from your distribution. If it won't start, run it from a terminal to see what is missing, and install your distribution's WebKitGTK package.
 
 Keys go to the system keyring through the Secret Service, such as GNOME Keyring or KWallet, so one needs to be running to save a key.}}
 
@@ -17,7 +17,7 @@ Keys go to the system keyring through the Secret Service, such as GNOME Keyring 
 Open Settings → Providers. Under **Agents you're signed in to**, each external agent shows **ready** or the reason it can't start.
 
 - "Is not on your login PATH" means the agent's command isn't installed, or your login shell can't find it. Install it. For an agent that runs on Node.js, its card offers **Install Node.js** when your login PATH has none or one too old; or install Node.js yourself.
-- An external agent signs in by itself, and Freeloop never sees that sign-in. When a session says the agent isn't signed in, click **Sign in** there: it runs the agent's own sign-in in a terminal tab. Or run the agent once in a terminal and sign in there, for example `claude` for Claude Code.
+- An external agent signs in by itself, and FreeLoop never sees that sign-in. When a session says the agent isn't signed in, click **Sign in** there: it runs the agent's own sign-in in a terminal tab. Or run the agent once in a terminal and sign in there, for example `claude` for Claude Code.
 - An agent preset you edited by hand refuses to start until you approve it in Settings → Permissions, under **Waiting for your approval**.
 
 If a session's environment won't start, check it too:
@@ -78,7 +78,7 @@ Then load them with `sudo apparmor_parser -r /etc/apparmor.d/bwrap /etc/apparmor
 
 ## Configuration problems and logs
 
-If a settings file can't be read, a banner appears: "Configuration problems; using defaults where needed." Each line names the file, line and field. Fix it and save. Freeloop picks up edits within a second, and the banner clears when the problem is gone. Items waiting for your approval aren't problems.
+If a settings file can't be read, a banner appears: "Configuration problems; using defaults where needed." Each line names the file, line and field. Fix it and save. FreeLoop picks up edits within a second, and the banner clears when the problem is gone. Items waiting for your approval aren't problems.
 
 The app's log is {{`~/Library/Application Support/freeloop/logs/freeloop.log`|`%AppData%\freeloop\logs\freeloop.log`|`~/.config/freeloop/logs/freeloop.log`}}. It stays on your computer. In Settings → Data, **Show logs {{in the Finder|in File Explorer|in the file manager}}** opens the folder.
 
@@ -88,7 +88,7 @@ In Settings → Data, under **Report a problem**, **Copy a report** puts a short
 
 ![Report a problem, in Settings → Data](report)
 
-The report holds Freeloop's version, this computer's system version, model, chip and memory, the agent, provider, model, mode and status of the open session (or the session last open), how far the counts kept from your transcripts are behind them, where the app's own work stands (its goroutines, by the calls they are in, without any values), and the log's last 200 lines. It leaves out your conversation, your files, session titles and your keys. Secrets the app knows are removed, and your home folder's path is written as `~`.
+The report holds FreeLoop's version, this computer's system version, model, chip and memory, the agent, provider, model, mode and status of the open session (or the session last open), how far the counts kept from your transcripts are behind them, where the app's own work stands (its goroutines, by the calls they are in, without any values), and the log's last 200 lines. It leaves out your conversation, your files, session titles and your keys. Secrets the app knows are removed, and your home folder's path is written as `~`.
 
 > Log lines can still name your projects, so read the report before you share it.
 

@@ -73,8 +73,8 @@ func (k *keeper) run(ctx context.Context, tick <-chan time.Time) {
 		if ctx.Err() != nil {
 			n = needs{}
 		}
-		set(n.noNap(), &noNap, k.noNap, "Freeloop works or answers your phone while it is hidden")
-		set(n.awake(), &awake, k.awake, "Freeloop: a session or an AFK run goes on")
+		set(n.noNap(), &noNap, k.noNap, "FreeLoop works or answers your phone while it is hidden")
+		set(n.awake(), &awake, k.awake, "FreeLoop: a session or an AFK run goes on")
 		k.held.Store(awake != nil)
 		if ctx.Err() != nil {
 			return

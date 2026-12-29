@@ -34,7 +34,7 @@ Ist der Kontext zu 80 % voll, fasst **Kontext verdichten** im Kopf das Gespräch
 
 ## Die Arbeit am Ende einer Runde prüfen
 
-Ein Projekt kann eine **Prüfung** haben: einen Befehl, der zeigt, ob die Arbeit hält, etwa `make test`. Beendet ein Agent eine Runde, in der sich Dateien geändert haben, führt Freeloop die Prüfung selbst aus. „Fertig“ ist damit mehr als das Wort des Agenten. Das ist bei jedem Agenten gleich.
+Ein Projekt kann eine **Prüfung** haben: einen Befehl, der zeigt, ob die Arbeit hält, etwa `make test`. Beendet ein Agent eine Runde, in der sich Dateien geändert haben, führt FreeLoop die Prüfung selbst aus. „Fertig“ ist damit mehr als das Wort des Agenten. Das ist bei jedem Agenten gleich.
 
 Festgelegt wird sie im Formular für neue Sitzungen eines vertrauenswürdigen Projekts, mit **Prüfung hinzufügen…**:
 
@@ -48,7 +48,7 @@ Das Gespräch zeigt jede Prüfung, wie sie ausging und das Ende ihrer Ausgabe. B
 
 Für eine einzelne Sitzung lässt sie sich im Tab **Einstellungen** des rechten Seitenbereichs ausschalten: **Nach jeder Runde ausführen, die Dateien geändert hat** abwählen.
 
-Ein Projekt kann seine eigene Prüfung in `.freeloop/check.yaml` mitbringen. Was in Freeloop festgelegt ist, hat Vorrang.
+Ein Projekt kann seine eigene Prüfung in `.freeloop/check.yaml` mitbringen. Was in FreeLoop festgelegt ist, hat Vorrang.
 
 > Eine Prüfung weiß nur, was ihr Befehl testet. Sie bemerkt keinen Test, den der Agent abgeschwächt hat, damit sie besteht; das Review eines zweiten Agenten liest die Änderungen und kann es sehen. Und sie läuft ohne Rückfrage, mit den Tests und Build-Dateien, wie der Agent sie hinterlassen hat.
 
@@ -90,8 +90,8 @@ Um die Arbeit zurückzuholen, sie committen und dann im Tab „Diff“ **Zusamme
 
 Wo die Namen der Tabs nicht nebeneinander passen, zeigt ein Tab nur sein Symbol, und der Tooltip nennt den Namen. In einem schmalen Seitenbereich zeigt **Dateien** den Baum oder die gewählte Datei; der Pfeil vor dem Dateinamen führt zurück zum Baum.
 
-Eine Markdown-Datei öffnet sich formatiert. **Bearbeiten** zeigt ihren Text zum Ändern, und **Speichern** oder ⌘S schreibt ihn; bis dahin bleibt die Datei, wie sie war, und das Getippte bleibt erhalten, wenn etwas anderes geöffnet wird. Ändert der Agent die Datei in der Zwischenzeit, fragt Freeloop, welche Fassung bleiben soll. Andere Dateien öffnet **Im Editor öffnen**.
+Eine Markdown-Datei öffnet sich formatiert. **Bearbeiten** zeigt ihren Text zum Ändern, und **Speichern** oder ⌘S schreibt ihn; bis dahin bleibt die Datei, wie sie war, und das Getippte bleibt erhalten, wenn etwas anderes geöffnet wird. Ändert der Agent die Datei in der Zwischenzeit, fragt FreeLoop, welche Fassung bleiben soll. Andere Dateien öffnet **Im Editor öffnen**.
 
 > Das Terminal läuft mit den Rechten des eigenen Benutzerkontos, ohne Freigaben, und der Agent sieht nicht, was dort getippt wird.
 
-Das Terminal öffnet sich, ohne den Agenten zu starten. Für einen Agenten, der sich mit einem eigenen Befehl anmeldet, etwa Copilot CLI, gibt es dort **Anmelden bei …**: Das führt diesen Befehl in einer neuen Shell aus, auf dem Node.js, auf dem der Agent läuft; der Agent behält seine Anmeldung, und Freeloop sieht sie nie.
+Das Terminal öffnet sich, ohne den Agenten zu starten. Für einen Agenten, der sich mit einem eigenen Befehl anmeldet, etwa Copilot CLI, gibt es dort **Anmelden bei …**: Das führt diesen Befehl in einer neuen Shell aus, auf dem Node.js, auf dem der Agent läuft; der Agent behält seine Anmeldung, und FreeLoop sieht sie nie.

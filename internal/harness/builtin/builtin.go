@@ -872,7 +872,7 @@ func instructionText(b []byte) string {
 
 var closingTag = regexp.MustCompile(`(?i)</(\s*project_instructions)`)
 
-const basePrompt = `You are the built-in coding agent of Freeloop, working in the user's project. Help with software engineering tasks: read and search code, make changes, and run commands to check your work.
+const basePrompt = `You are the built-in coding agent of FreeLoop, working in the user's project. Help with software engineering tasks: read and search code, make changes, and run commands to check your work.
 
 # Working
 

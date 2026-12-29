@@ -115,7 +115,7 @@ func (s *Server) checked(h handler) http.HandlerFunc {
 		case needMissing:
 			writeJSON(w, http.StatusForbidden, map[string]string{"passkey": needMissing, "error": "this phone has no passkey yet; add one in the phone app"})
 		case needPairAgain:
-			writeJSON(w, http.StatusForbidden, map[string]string{"passkey": needPairAgain, "error": "this phone's passkey was made for another name of the computer; remove the phone in Freeloop's Settings, Phone, and pair it again"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"passkey": needPairAgain, "error": "this phone's passkey was made for another name of the computer; remove the phone in FreeLoop's Settings, Phone, and pair it again"})
 		default:
 			writeJSON(w, http.StatusForbidden, map[string]string{"passkey": needStale, "error": "show this phone's passkey first: it is asked for again after 18 hours"})
 		}
@@ -138,11 +138,11 @@ func (s *Server) passkeyStatus(w http.ResponseWriter, r *http.Request, d config.
 func (s *Server) passkeyChallenge(w http.ResponseWriter, r *http.Request, d config.Device) {
 	rpID, _ := s.relyingParty()
 	if rpID == "" {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "set the name the phone reaches this computer by in Freeloop's Settings, Phone, first"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "set the name the phone reaches this computer by in FreeLoop's Settings, Phone, first"})
 		return
 	}
 	if s.need(d, rpID) == needPairAgain {
-		writeJSON(w, http.StatusConflict, map[string]string{"passkey": needPairAgain, "error": "this phone's passkey was made for another name of the computer; remove the phone in Freeloop's Settings, Phone, and pair it again"})
+		writeJSON(w, http.StatusConflict, map[string]string{"passkey": needPairAgain, "error": "this phone's passkey was made for another name of the computer; remove the phone in FreeLoop's Settings, Phone, and pair it again"})
 		return
 	}
 	value := make([]byte, 32)
@@ -278,7 +278,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request, d confi
 	}
 	if d.Passkey != nil {
 		s.takeChallenge(d.ID, "")
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "this phone has a passkey; for a new one, remove the phone in Freeloop's Settings, Phone, and pair it again"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this phone has a passkey; for a new one, remove the phone in FreeLoop's Settings, Phone, and pair it again"})
 		return
 	}
 	value, err := s.takeChallenge(d.ID, "webauthn.create")

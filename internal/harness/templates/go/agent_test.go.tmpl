@@ -12,7 +12,7 @@ import (
 	acp "github.com/coder/acp-go-sdk"
 )
 
-// client plays Freeloop: it collects what the agent says and serves file
+// client plays FreeLoop: it collects what the agent says and serves file
 // reads from disk.
 type client struct {
 	mu   sync.Mutex
@@ -69,7 +69,7 @@ func (c *client) take() string {
 	return s
 }
 
-// TestPrompt runs the agent over the protocol the way Freeloop does.
+// TestPrompt runs the agent over the protocol the way FreeLoop does.
 func TestPrompt(t *testing.T) {
 	ctx := context.Background()
 	toAgent, fromClient := io.Pipe()

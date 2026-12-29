@@ -64,7 +64,7 @@ type Server struct {
 func Listen(e *engine.Engine, path string) (*Server, error) {
 	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
 		c.Close()
-		return nil, errors.New("another Freeloop is serving this data folder")
+		return nil, errors.New("another FreeLoop is serving this data folder")
 	}
 	if err := config.ClearSocket(path); err != nil {
 		return nil, err

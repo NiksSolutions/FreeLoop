@@ -305,7 +305,7 @@ func (e *Engine) AddRegistryAgent(ctx context.Context, id, seen string) (Harness
 	case list[i].Digest != seen:
 		return HarnessInfo{}, fmt.Errorf("the registry changed %s since it was shown; look at it again", list[i].Name)
 	case list[i].BuiltIn:
-		return HarnessInfo{}, fmt.Errorf("%s comes with Freeloop already", list[i].Name)
+		return HarnessInfo{}, fmt.Errorf("%s comes with FreeLoop already", list[i].Name)
 	case list[i].Unavailable != "":
 		return HarnessInfo{}, fmt.Errorf("%s cannot be added: %s", list[i].Name, list[i].Unavailable)
 	}
@@ -314,7 +314,7 @@ func (e *Engine) AddRegistryAgent(ctx context.Context, id, seen string) (Harness
 	had := err == nil
 	p := config.HarnessPreset{
 		ID: a.ID, Name: a.Name, Description: a.Description, Env: a.Env,
-		Notes:    fmt.Sprintf("From the ACP agent registry, version %s. Not tried with Freeloop: it may run commands and edit files itself, without asking.", a.Version),
+		Notes:    fmt.Sprintf("From the ACP agent registry, version %s. Not tried with FreeLoop: it may run commands and edit files itself, without asking.", a.Version),
 		Registry: &config.RegistrySource{ID: a.ID, Version: a.Version},
 	}
 	switch a.How {
