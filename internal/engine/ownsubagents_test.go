@@ -142,11 +142,22 @@ func cardLink(content json.RawMessage) string {
 	return ""
 }
 
-// is fails the test unless a transcript has these lines and no others.
+// is waits until a transcript has these lines and no others: a session counts as done, and
+// says that it is idle a moment later. It says first where the lines part, since GitHub shows
+// the start of what a test says (scripts/gotest-annotate.sh).
 func (f family) is(t *testing.T, sid string, want ...string) {
 	t.Helper()
-	if got := f.lines(t, sid); !slices.Equal(got, want) {
-		t.Errorf("the transcript is\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	got := f.lines(t, sid)
+	for deadline := time.Now().Add(testWait); !slices.Equal(got, want); got = f.lines(t, sid) {
+		if time.Now().After(deadline) {
+			n := 0
+			for n < min(len(got), len(want)) && got[n] == want[n] {
+				n++
+			}
+			t.Errorf("the transcript goes on after line %d with %q, want %q; it is\n  %s", n, got[n:], want[n:], strings.Join(got, "\n  "))
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -357,9 +368,6 @@ func TestHooksOfASubagentsCalls(t *testing.T) {
 		t.Errorf("the session's transcript is\n  %s", strings.Join(theirs, "\n  "))
 	}
 	open()
-	f.has(t, sub.ID, "call A later one in_progress")
-	until(t, "the subagent to end", func() bool { return !f.e.helpers.atWork(sub.ID) })
-	f.has(t, sub.ID, "is idle")
 	f.is(t, sub.ID, "turn", "is running", "agent message: Look.", "call The subagent's in_progress", "call completed",
 		"hook post_tool_use", "notice: A post_tool_use hook objected to The subagent's: no", "ended end_turn", "is idle",
 		"turn", "is running", "call A later one in_progress", "call completed",
@@ -402,7 +410,6 @@ func TestATurnLastsAsLongAsItsSubagents(t *testing.T) {
 	if err := f.e.Cancel(sub.ID); err != nil {
 		t.Fatal(err)
 	}
-	f.has(t, sub.ID, "is idle")
 	f.is(t, sub.ID, "turn", "is running", "agent message: Watch the build.", "notice: You stopped this subagent.", "ended cancelled", "is idle")
 	if err := f.e.Cancel(other.ID); err == nil || !strings.Contains(err.Error(), "does not let the app stop this subagent alone") || !f.e.turnRunning(f.sid) {
 		t.Errorf("stopping one that takes no stop: %v; the turn runs: %v", err, f.e.turnRunning(f.sid))
