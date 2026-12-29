@@ -250,6 +250,11 @@ func (d *Docker) folder(cwd string) string {
 
 // run runs the docker CLI on the host.
 func (d *Docker) run(ctx context.Context, timeout time.Duration, env map[string]string, args ...string) (ExecResult, error) {
+	// A start that has ended asks Docker for nothing more: Exec would start the command,
+	// to kill it at once.
+	if err := ctx.Err(); err != nil {
+		return ExecResult{}, err
+	}
 	res, err := d.host.Exec(ctx, ExecSpec{Argv: d.cli(args...), Env: env, Timeout: timeout, MaxOutput: 64 << 10})
 	if err == nil && res.ExitCode != 0 {
 		err = fmt.Errorf("docker %s: %s", args[0], lastLines(res.Output, 4))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -549,5 +550,19 @@ func TestDockerSaysThatACommandRanOutOfTime(t *testing.T) {
 		if err != nil || res.TimedOut != want {
 			t.Errorf("%s: timed out %v after %s, %v", command, res.TimedOut, res.Duration, err)
 		}
+	}
+}
+
+// A start that was ended while it looked for the container does not go on to make one. It
+// ran the command for that and killed it at once, which now and then came too late: so
+// TestAnEndedStartKeepsTheContainer failed on Linux (2026-12-29). There is no such program
+// here, so running it says something else.
+func TestAnEndedStartMakesNoContainer(t *testing.T) {
+	root := Canonical(t.TempDir())
+	d := &Docker{docker: filepath.Join(root, "no-docker"), opts: DockerOptions{Container: "c", Root: root, Image: "i"}, host: &Local{root: root}}
+	ctx, end := context.WithCancel(context.Background())
+	end()
+	if _, err := d.Start(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("the start came to %v", err)
 	}
 }
