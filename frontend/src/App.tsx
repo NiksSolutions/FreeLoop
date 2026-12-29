@@ -833,7 +833,7 @@ export default function App() {
       .then((saved) => {
         const exists = (sid: string) => sessions.some((x) => x.id === sid);
         const w = ws.forget(ws.restore({ ...saved, panes: (saved.panes ?? []).map((x) => x || null) }), exists);
-        setWork(w);
+        setWork((now) => ws.comeBack(w, now));
         const active = w.panes[w.active];
         const sid = ws.isSession(active) ? active : null;
         if (active || (w.layout > 1 && sessions.length > 0)) setScreen((sc) => (sc.kind === "none" ? { kind: "session", id: sid ?? "" } : sc));

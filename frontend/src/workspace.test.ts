@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterDelete, paneScreen, withoutFailed, chooseLayout, closePane, cycle, focusPane, forget, gone, movePane, openFrom, openIn, placeIn, restore, setLayout, SINGLE, stableOrder, swapPanes, tabbed, type WorkspaceState, USAGE_PANE, isSession } from "./workspace.ts";
+import { afterDelete, comeBack, paneScreen, withoutFailed, chooseLayout, closePane, cycle, focusPane, forget, gone, movePane, openFrom, openIn, placeIn, restore, setLayout, SINGLE, stableOrder, swapPanes, tabbed, type WorkspaceState, USAGE_PANE, isSession } from "./workspace.ts";
 
 const w = (layout: 1 | 2 | 3 | 4, panes: (string | null)[], active = 0): WorkspaceState => ({ layout, panes, active });
 
@@ -179,4 +179,11 @@ test("a pane is emptied only for a session its own list no longer holds", () => 
   assert.deepEqual(gone(forked, exists(["a"]), listed), []);
   // Once listed, and then deleted, it goes.
   assert.deepEqual(gone(forked, exists(["a"]), exists(["a", "fork"])), ["fork"]);
+});
+
+test("a session opened before the panes come back is opened in them", () => {
+  const left = w(2, ["a", "b"], 1);
+  assert.equal(comeBack(left, SINGLE), left);
+  assert.deepEqual(comeBack(left, openIn(SINGLE, "c", "active")), w(2, ["a", "c"], 1));
+  assert.deepEqual(comeBack(left, openIn(SINGLE, "a", "active")), w(2, ["a", "b"], 0));
 });

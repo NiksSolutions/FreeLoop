@@ -196,6 +196,13 @@ export function restore(saved: unknown): WorkspaceState {
   return { layout, panes, active: clamp(Number(v.active) || 0, layout) };
 }
 
+// comeBack is the workspace as it was left, which the window learns a moment after it lists
+// the sessions: one opened meanwhile is opened in it.
+export function comeBack(left: WorkspaceState, now: WorkspaceState): WorkspaceState {
+  const opened = now.panes[now.active];
+  return isSession(opened) ? openIn(left, opened, "active") : left;
+}
+
 // tabbed reports whether the panes must become tabs in a workspace this wide.
 export function tabbed(w: WorkspaceState, width: number): boolean {
   return w.layout > 1 && width > 0 && width < columns(w.layout) * PANE_MIN_WIDTH;
