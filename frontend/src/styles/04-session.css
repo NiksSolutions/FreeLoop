@@ -227,7 +227,10 @@ button.ghost[aria-pressed="true"] {
   gap: 10px;
 }
 
+/* Not shrunk to fit: Chromium squeezes an item off screen into the room that is left, so a
+   short conversation of tall items had nothing to scroll for a frame, and was at its top. */
 .conversation > * {
+  flex-shrink: 0;
   width: 100%;
   max-width: 760px;
   margin-left: auto;

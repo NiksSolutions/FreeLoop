@@ -21,7 +21,7 @@ export function useConversationScroll({ view, focus, layoutBox }: { view: View; 
   const lastTop = useRef(0);
   // When the reader last touched the conversation and last moved up, and whether they
   // still are: new content waits while they do.
-  const lastInput = useRef(0);
+  const lastInput = useRef(-Infinity);
   const lastUp = useRef(-Infinity);
   const pointerDown = useRef(false);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
