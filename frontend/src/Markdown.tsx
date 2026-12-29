@@ -21,7 +21,7 @@ function Picture({ alt, name, text }: { alt: string; name: string; text: string 
   if (!src) return <p>{text}</p>;
   return (
     <figure className="md-figure">
-      <img src={src} alt={alt} loading="lazy" />
+      <img src={src} alt={alt} />
     </figure>
   );
 }

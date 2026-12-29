@@ -68,7 +68,9 @@ export default function Help({ topic, onTopic, onOpen }: { topic: string; onTopi
   const shown = useMemo(() => (current ? layout(pages[current.slug]) : { lead: "", rest: "", sections: [] }), [current, pages]);
   const picture = useMemo(() => (name: string) => SHOTS[lang]?.[name] ?? SHOTS.en?.[name], [lang]);
   // A new topic is read from its top.
-  useEffect(() => page.current?.scrollTo({ top: 0 }), [current?.slug]);
+  useEffect(() => {
+    page.current?.scrollTo({ top: 0 });
+  }, [current?.slug]);
 
   const link = (slug: string, title: string, extra?: string) => (
     <li key={slug}>

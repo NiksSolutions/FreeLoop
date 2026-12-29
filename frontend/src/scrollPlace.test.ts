@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { heightAbove, holdsPlace, readerScrolling, scrollsByKey, scrollsUpByKey, settledPlace } from "./scrollPlace.ts";
@@ -78,4 +79,15 @@ test("once the reader's input ends, the place goes by where the view is", () => 
 test("only the keys that move up pause the following", () => {
   assert.equal(scrollsUpByKey("PageUp"), true);
   assert.equal(scrollsUpByKey("PageDown"), false);
+});
+
+// Chromium, which shows the app on Windows, returns a promise from scrollTo and its like,
+// and React calls what an effect returns to clean up after it: the help crashed at the
+// second topic opened. WebKit returns nothing, and the types say so for both.
+test("no effect hands back what a scroll returns", () => {
+  const here = new URL("./", import.meta.url);
+  for (const file of readdirSync(here, { recursive: true, encoding: "utf8" })) {
+    if (!/\.tsx?$/.test(file) || /\.test\.ts$/.test(file)) continue;
+    assert.doesNotMatch(readFileSync(new URL(file, here), "utf8"), /Effect\(\s*\(\) =>\s*[^{;]*\.scroll(To|By|IntoView)?\(/, file);
+  }
 });
