@@ -409,17 +409,18 @@ func (e *Engine) RetrySetup(ctx context.Context, sid string) error {
 }
 
 // containerStarted reports a session whose container has been started, and
-// so may have changed its worktree.
-func (e *Engine) containerStarted(ctx context.Context, sid string) bool {
+// so may have changed its worktree; whole, by a start that was not ended early.
+func (e *Engine) containerStarted(ctx context.Context, sid string, whole bool) bool {
 	evs, err := e.store.Events(ctx, sid, 0)
 	if err != nil {
 		return true
 	}
 	return slices.ContainsFunc(evs, func(ev event.Event) bool {
 		var d struct {
+			Status    string `json:"status"`
 			Container string `json:"container"`
 		}
-		return ev.Type == event.EnvHealth && (json.Unmarshal(ev.Data, &d) != nil || d.Container != "")
+		return ev.Type == event.EnvHealth && (json.Unmarshal(ev.Data, &d) != nil || d.Container != "" && !(whole && d.Status == envEnded))
 	})
 }
 
@@ -440,7 +441,7 @@ func (e *Engine) scriptHost(ctx context.Context, ses session.Session) (environme
 		return nil, nil, errors.New("this session's commands run on another machine, so its scripts do not run on this computer")
 	}
 	if cfg.Kind != string(environment.KindDocker) {
-		if e.containerStarted(ctx, ses.ID) {
+		if e.containerStarted(ctx, ses.ID, false) {
 			return nil, nil, errors.New("a container has had this worktree and the session's environment is no longer Docker, so this command does not run on this computer")
 		}
 		if cfg.SandboxOn() {
@@ -502,7 +503,7 @@ func (e *Engine) runArchiveScript(ctx context.Context, ses session.Session) {
 	}
 	// A container that never started has nothing to clean up, and starting
 	// one now could mean pulling its image.
-	if c, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil && c.Kind == string(environment.KindDocker) && !e.containerStarted(ctx, ses.ID) {
+	if c, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil && c.Kind == string(environment.KindDocker) && !e.containerStarted(ctx, ses.ID, true) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, archiveTimeout+time.Minute)

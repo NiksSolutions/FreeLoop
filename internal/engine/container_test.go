@@ -3,9 +3,11 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,12 +15,12 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
+	"github.com/FinanceNik/Freeloop/internal/store"
 )
 
 // standIn is a docker whose containers are this computer: what runs in one runs here,
 // with a home folder and programs of its own first on the PATH. It keeps the state of one
-// container and the folders it is labelled with. The file bare leaves its containers their
-// own programs alone, and slow has one take a second to make.
+// container and its labels. The file bare leaves its containers their own programs alone.
 type standIn struct{ dir string }
 
 // dockerHere puts a standIn first on the PATH.
@@ -35,15 +37,22 @@ func dockerHere(t *testing.T) standIn {
 	os.WriteFile(d.path("docker"), []byte(`#!/bin/sh
 cd '`+d.dir+`'
 echo "$*" >> calls
+wait_in() { [ "$(cat hold 2>/dev/null)" != "$1" ] || { mv hold held; while [ -f held ]; do sleep 0.02; done; }; }
 case "$1" in
-inspect) [ -f state ] || exit 1; echo "$(cat state) $(cat folders)" ;;
+inspect)
+	wait_in inspect
+	[ -f state ] || exit 1
+	label=folders
+	case "$*" in *freeloop.made*) label=made ;; esac
+	echo "$(cat state) $(cat $label)" ;;
 run)
-	[ ! -f slow ] || sleep 1
+	[ ! -f state ] || { echo "the container name is already in use"; exit 125; }
 	: > folders
-	for a do case "$a" in freeloop.folders=*) echo "${a#*=}" > folders ;; esac; done
-	echo running > state ;;
+	for a do case "$a" in freeloop.folders=*) echo "${a#*=}" > folders ;; freeloop.made=*) echo "${a#*=}" > made ;; esac; done
+	echo running > state
+	wait_in run ;;
 start) echo running > state ;;
-stop) [ ! -f state ] || echo exited > state ;;
+stop) wait_in stop; [ ! -f state ] || echo exited > state ;;
 rm) rm -f state ;;
 exec)
 	export HOME="$PWD/home" PATH="$PWD/bin:$PATH"
@@ -73,6 +82,23 @@ func (d standIn) path(parts ...string) string {
 func (d standIn) calls() string {
 	b, _ := os.ReadFile(d.path("calls"))
 	return string(b)
+}
+
+// hold has docker wait the next time it is called to inspect, once it has run a container,
+// or before it stops one: held returns when it does, and letGo has it go on.
+func (d standIn) hold(what string) { os.WriteFile(d.path("hold"), []byte(what), 0o644) }
+
+func (d standIn) held(t *testing.T) {
+	t.Helper()
+	until(t, "docker to be called", func() bool { return environment.IsFile(d.path("held")) })
+}
+
+func (d standIn) letGo() { os.Remove(d.path("held")) }
+
+// state is the container's: running or exited, or "" when there is none.
+func (d standIn) state() string {
+	b, _ := os.ReadFile(d.path("state"))
+	return strings.TrimSpace(string(b))
 }
 
 // called says how often docker was called to do what: run, start, stop or rm.
@@ -284,27 +310,118 @@ func TestAnAgentsStartTakesTheFoldersATerminalDidNotHave(t *testing.T) {
 	}
 }
 
-// A session deleted while its container is being made leaves none behind, and nothing
-// opens in it after.
+// A session deleted while its container is being made leaves none behind, and none is made
+// in what is left of the deleting.
 func TestADeletedSessionLeavesNoContainer(t *testing.T) {
 	docker := dockerHere(t)
 	ctx := context.Background()
 	e, sid := boxSession(t, "", "")
-	os.WriteFile(docker.path("slow"), nil, 0o644)
+	docker.hold("run")
 	opened := make(chan error, 1)
 	go func() {
 		_, err := e.OpenTerminal(ctx, sid, 80, 24)
 		opened <- err
 	}()
-	until(t, "the container is being made", func() bool { return docker.called("run") == 1 })
+	docker.held(t)
 	if err := e.DeleteSession(ctx, sid); err != nil {
 		t.Fatal(err)
 	}
 	<-opened
-	if _, err := os.Stat(docker.path("state")); err == nil {
+	if docker.state() != "" {
 		t.Errorf("the container is still there:\n%s", docker.calls())
 	}
-	if _, err := e.OpenTerminal(ctx, sid, 80, 24); err == nil {
-		t.Error("a terminal opened in a deleted session")
+
+	e, sid = boxSession(t, "", "")
+	if err := e.removeContainer(ctx, sid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.OpenTerminal(ctx, sid, 80, 24); !errors.Is(err, store.ErrNotFound) || docker.state() != "" {
+		t.Errorf("a container was made for a session on its way out: %v", err)
+	}
+}
+
+// ENV-007: a container whose environment is unhealthy does not run on, and the session says
+// why nothing opened in it.
+func TestAnUnhealthyContainerStops(t *testing.T) {
+	docker := dockerHere(t)
+	e, sid := boxSession(t, "", "")
+	boxWith(t, e, SaveEnvironmentRequest{Health: "echo no database; exit 1"})
+	if _, err := e.OpenTerminal(context.Background(), sid, 80, 24); err == nil || !strings.Contains(err.Error(), "no database") {
+		t.Errorf("the terminal came to %v", err)
+	}
+	if docker.state() != "exited" {
+		t.Errorf("the container is %s", docker.state())
+	}
+	if got := healths(t, e, sid); !slices.Equal(got, []string{"unhealthy"}) {
+		t.Errorf("the session says of its environment: %q", got)
+	}
+}
+
+// boxWith changes the environment of boxSession.
+func boxWith(t *testing.T, e *Engine, r SaveEnvironmentRequest) {
+	t.Helper()
+	r.ID, r.Name, r.Kind, r.Image = "box", "Box", "docker", "alpine:3.20"
+	if _, err := e.SaveEnvironment(r); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// healths is what the session's transcript says of its environment, start by start.
+func healths(t *testing.T, e *Engine, sid string) (out []string) {
+	t.Helper()
+	evs, err := e.Events(context.Background(), sid, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range evs {
+		var d struct{ Status string }
+		if ev.Type == event.EnvHealth && json.Unmarshal(ev.Data, &d) == nil {
+			out = append(out, d.Status)
+		}
+	}
+	return out
+}
+
+// SKL-008: a terminal's start of the container leaves the skills of the session's agent
+// alone, which the agent's own start may be writing: both can wait for a worktree's setup,
+// and the agent then ran without them (found 2026-12-29).
+func TestATerminalLeavesTheAgentsSkillsAlone(t *testing.T) {
+	docker := dockerHere(t)
+	e, sid := boxSession(t, "skills: claude-plugin", "")
+	plugin, err := config.WriteSessionPlugin(e.dataDir, sid, map[string][]byte{"skills/a/SKILL.md": []byte("a")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.OpenTerminal(context.Background(), sid, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(plugin, "skills", "a", "SKILL.md")); err != nil || string(b) != "a" {
+		t.Errorf("the agent's skill is %q, %v", b, err)
+	}
+	if !strings.Contains(docker.calls(), "-v "+plugin+":"+plugin+":ro") {
+		t.Errorf("the container does not have the skills:\n%s", docker.calls())
+	}
+}
+
+// SES-016: a run command runs in a terminal of the session: in its container without its
+// agent, and on this computer.
+func TestTheRunCommandRunsWhereTheSessionDoes(t *testing.T) {
+	dockerHere(t)
+	ctx := context.Background()
+	e, boxed := boxSession(t, "", "session")
+	here, _ := demoSession(t, e, "here", "ask")
+	for sid, want := range map[string]string{boxed: "in the container", here.ID: "on this computer"} {
+		out, cancel := e.SubscribeTerminals()
+		info, err := e.openTerminal(ctx, sid, `[ -n "$FREELOOP_EXEC" ] && echo "in the container" || echo "on this computer"`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ended := screenFor(t, out, info.ID, ""); !ended || !strings.Contains(got, want) {
+			t.Errorf("the run command did not run %s:\n%s", want, got)
+		}
+		cancel()
+	}
+	if e.live(boxed) != nil {
+		t.Error("the run command started the agent")
 	}
 }

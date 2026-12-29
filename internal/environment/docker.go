@@ -71,8 +71,12 @@ type DockerOptions struct {
 	Folders string
 }
 
-// foldersLabel is the container's label naming the folders it was made with.
-const foldersLabel = "freeloop.folders"
+// A container's labels: foldersLabel names the folders it was made with, and madeLabel the
+// Start that made it, for undo.
+const (
+	foldersLabel = "freeloop.folders"
+	madeLabel    = "freeloop.made"
+)
 
 // remake says a container in state, made with the folders have, is made again for
 // want: one not running whose folders differ. A running one keeps its mounts until
@@ -82,22 +86,22 @@ func remake(state, have, want string) bool {
 }
 
 // inspect is the status of the container name (running, exited, created, or "" when it
-// does not exist) and the label naming the folders it was made with, "" for none.
-func inspect(ctx context.Context, docker, name string) (state, folders string) {
+// does not exist, or Docker did not say) and what it has as label, "" for nothing.
+func inspect(ctx context.Context, docker, name, label string) (state, value string) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, docker, "inspect", "-f", `{{.State.Status}} {{index .Config.Labels "`+foldersLabel+`"}}`, name)
+	cmd := exec.CommandContext(ctx, docker, "inspect", "-f", `{{.State.Status}} {{index .Config.Labels "`+label+`"}}`, name)
 	cmd.Env = baseEnv()
 	noWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", ""
 	}
-	state, folders, _ = strings.Cut(strings.TrimSpace(string(out)), " ")
-	if folders == "<no value>" {
-		folders = ""
+	state, value, _ = strings.Cut(strings.TrimSpace(string(out)), " ")
+	if value == "<no value>" {
+		value = ""
 	}
-	return state, folders
+	return state, value
 }
 
 // ContainerFolders says whether the container name exists and which folders label
@@ -107,7 +111,7 @@ func ContainerFolders(ctx context.Context, name string) (folders string, exists 
 	if err != nil {
 		return "", false
 	}
-	state, folders := inspect(ctx, docker, name)
+	state, folders := inspect(ctx, docker, name, foldersLabel)
 	return folders, state != ""
 }
 
@@ -233,7 +237,7 @@ func lastLines(s string, n int) string {
 // the transcript.
 func (d *Docker) Start(ctx context.Context) (string, error) {
 	var did []string
-	state, have := inspect(ctx, d.docker, d.opts.Container)
+	state, have := inspect(ctx, d.docker, d.opts.Container, foldersLabel)
 	// The folders it needs changed since the container was made (ENV-011).
 	if remake(state, have, d.opts.Folders) {
 		if err := d.Remove(ctx); err != nil {
@@ -271,7 +275,8 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 		if link := d.readOnlyLink(); link != "" {
 			return "", linkRefused(link)
 		}
-		args := []string{"run", "-d", "--init", "--name", d.opts.Container, "--label", "app=freeloop", "-v", bind(root, "")}
+		made := newExecID()
+		args := []string{"run", "-d", "--init", "--name", d.opts.Container, "--label", "app=freeloop", "--label", madeLabel + "=" + made, "-v", bind(root, "")}
 		if d.opts.Folders != "" {
 			args = append(args, "--label", foldersLabel+"="+d.opts.Folders)
 		}
@@ -310,14 +315,14 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 		}
 		args = append(args, "-w", containerPath(runtime.GOOS, root), image, "sleep", "infinity")
 		if _, err := d.run(ctx, MaxTimeout, nil, args...); err != nil {
-			d.undo(ctx)
+			d.undo(ctx, made)
 			return "", err
 		}
 		did = append(did, "created the container from "+image)
 		if d.opts.Setup != "" {
 			res, err := d.Exec(ctx, ExecSpec{Command: d.opts.Setup, Timeout: MaxTimeout, MaxOutput: 64 << 10})
 			if err != nil || res.ExitCode != 0 {
-				d.undo(ctx)
+				d.undo(ctx, made)
 				return "", fmt.Errorf("the setup command failed: %s", lastLines(res.Output, 6))
 			}
 			did = append(did, "ran the setup command")
@@ -349,11 +354,17 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 	return strings.Join(did, ", "), nil
 }
 
-// undo removes a container whose making was cut off, as ctx ended: one that is there
-// counts as set up, so the next start would leave out the setup command.
-func (d *Docker) undo(ctx context.Context) {
-	if ctx.Err() != nil {
-		d.Remove(context.WithoutCancel(ctx))
+// undo removes the container the Start called made was making when ctx ended: one that is
+// there counts as set up, so the next start would leave out the setup command. It removes
+// no other: inspect knows none either when it is cut off itself, and one from before has
+// the agent's login in it (found 2026-12-29).
+func (d *Docker) undo(ctx context.Context, made string) {
+	if ctx.Err() == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	if _, by := inspect(ctx, d.docker, d.opts.Container, madeLabel); by == made {
+		d.Remove(ctx)
 	}
 }
 

@@ -210,7 +210,7 @@ func (e *Engine) live(sid string) *runtime {
 
 // runtimeFor returns the live session for sid, starting it on first use:
 // environment, provider, restored history and the built-in harness.
-func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
+func (e *Engine) runtimeFor(ctx context.Context, sid string) (r *runtime, err error) {
 	if r := e.live(sid); r != nil {
 		return r, nil
 	}
@@ -219,19 +219,17 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() { err = ended(err) }()
 	// One start per session at a time: a second caller waits for the
 	// first and then finds its runtime, so a session's container starts
 	// once and its session_start hooks run once.
 	lock, _ := e.startLocks.LoadOrStore(sid, &sync.Mutex{})
 	lock.(*sync.Mutex).Lock()
 	defer lock.(*sync.Mutex).Unlock()
-	r := e.live(sid)
-	if r == nil {
-		if err = ctx.Err(); err == nil {
-			r, err = e.startRuntime(ctx, sid)
-		}
+	if r := e.live(sid); r != nil {
+		return r, nil
 	}
-	return r, ended(err)
+	return e.startRuntime(ctx, sid)
 }
 
 // startRuntime is runtimeFor for a session that has none, under its start lock.
@@ -294,7 +292,7 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 	var env environment.Environment = host
 	closeEgress, leave := func() {}, func() {}
 	if envCfg.Kind == string(environment.KindDocker) {
-		if env, leave, err = e.enterContainer(sid, true, func() (*environment.Docker, error) {
+		if env, leave, err = e.enterContainer(ctx, sid, true, func() (*environment.Docker, error) {
 			return e.dockerEnv(ctx, ses, project, envCfg, vars, host, pluginDir)
 		}); err != nil {
 			return nil, err
@@ -712,7 +710,7 @@ func (e *Engine) enqueue(ctx context.Context, sid string, q queued) (PromptResul
 // err. An unknown session has nowhere to record it, and a start ended or refused because
 // the session was archived or the app quits leaves the session as it was.
 func (e *Engine) startFailed(sid string, err error) error {
-	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errStopped) || errors.Is(err, errClosing) || e.isClosing() {
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errEnded) || errors.Is(err, errClosing) || e.isClosing() {
 		return err
 	}
 	e.emit(sid, event.Error, event.ErrorData{Message: err.Error(), SignIn: errors.Is(err, harness.ErrSignIn) && e.canSignIn(sid)})

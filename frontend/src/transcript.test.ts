@@ -442,6 +442,17 @@ test("switching the check off and on is said in the conversation (HRN-024)", () 
   );
 });
 
+test("an environment says when it is ready or unhealthy, not when its start was ended (ENV-007)", () => {
+  const ev = (seq: number, data: object) => ({ v: 1, seq, ts: "2026-12-29T10:00:00Z", sid: "s", type: "env_health", data });
+  assert.deepEqual(
+    buildView([ev(1, { status: "ended", detail: "" }), ev(2, { status: "healthy" }), ev(3, { status: "unhealthy", detail: "no database" })]).items.map((i) => (i.kind === "notice" ? [i.message, i.warn] : i.kind)),
+    [
+      ["Environment ready.", false],
+      ["Environment unhealthy: no database", true],
+    ],
+  );
+});
+
 test("the worktree setup is one card that follows its run (SES-016)", () => {
   const ev = (seq: number, data: object) => ({ v: 1, seq, ts: "2026-10-31T10:00:00Z", sid: "s", type: "worktree_setup", data });
   const v = buildView([

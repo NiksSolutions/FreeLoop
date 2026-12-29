@@ -89,10 +89,10 @@ func titleChosen(ses session.Session, events []event.Event) bool {
 }
 
 // stopRuntime cancels a session's turn and queue, waits for it and its git
-// refreshes, and forgets the live session. A start in progress is ended and waited
-// for first, so it cannot install a runtime after the stop.
+// refreshes, and forgets the live session. A start in progress is waited for first, and
+// ended when it is in a container (startCtx), so it cannot install a runtime after the stop.
 func (e *Engine) stopRuntime(sid string) {
-	e.endStarts(sid, errStopped)
+	e.endStarts(sid, errEnded)
 	e.stopRuntimeOf(sid, nil)
 }
 

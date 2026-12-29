@@ -446,6 +446,64 @@ func TestDockerMakesTheContainerAgainForOtherFolders(t *testing.T) {
 	}
 }
 
+// ENV-005: with a Docker daemon, a Start that is cut off removes the container it was
+// making, and leaves one from before as it was, with what is in it.
+func TestDockerAStartCutOffRemovesOnlyItsOwn(t *testing.T) {
+	root := dockerOrSkip(t)
+	ctx := context.Background()
+	os.WriteFile(filepath.Join(root, "a.txt"), nil, 0o644)
+	var b [3]byte
+	rand.Read(b[:])
+	opts := DockerOptions{Container: "freeloop-test-" + hex.EncodeToString(b[:]), Root: root, Image: "alpine:3.20", Setup: "touch begun; sleep 60", Guard: denyGuard{}}
+	slow, err := NewDocker(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer slow.Remove(ctx)
+	cut, end := context.WithCancel(ctx)
+	defer end()
+	started := make(chan error, 1)
+	go func() { _, err := slow.Start(cut); started <- err }()
+	for i := 0; !IsFile(filepath.Join(root, "begun")); i++ {
+		if i > 600 {
+			t.Fatal("the setup did not begin")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	end()
+	if err := <-started; err == nil {
+		t.Error("a start that was cut off was whole")
+	}
+	state := func() string { s, _ := inspect(ctx, slow.docker, opts.Container, foldersLabel); return s }
+	if got := state(); got != "" {
+		t.Errorf("the container it was making is there, %s", got)
+	}
+
+	opts.Setup = "echo in > /login"
+	d, err := NewDocker(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Start(cut); err == nil {
+		t.Error("a start that was cut off was whole")
+	}
+	if got := state(); got != "exited" {
+		t.Fatalf("the container from before is %q", got)
+	}
+	if _, err := d.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := d.Exec(ctx, ExecSpec{Command: "cat /login"}); err != nil || res.Output != "in\n" {
+		t.Errorf("what was in it: %q, %v", res.Output, err)
+	}
+}
+
 // HRN-024: a command the container's own timeout killed ran out of time, and did not fail
 // with exit code 137; one that was killed before its time did.
 func TestDockerSaysThatACommandRanOutOfTime(t *testing.T) {

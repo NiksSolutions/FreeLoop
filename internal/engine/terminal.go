@@ -77,14 +77,35 @@ const maxKept = 64
 
 // OpenTerminal starts a shell in the session's environment (shellEnv).
 func (e *Engine) OpenTerminal(ctx context.Context, sid string, cols, rows int) (TerminalInfo, error) {
+	return e.openIn(ctx, sid, e.shellEnv, func(environment.Environment) (environment.TerminalSpec, error) {
+		return environment.TerminalSpec{Cols: cols, Rows: rows}, nil
+	})
+}
+
+// openIn opens a terminal in session sid. where says in which environment, and what to call
+// when the terminal's shell has ended, and what says what runs in it there. It is a start
+// of the session's (startCtx) until the terminal is one of those closeTerminals ends.
+func (e *Engine) openIn(ctx context.Context, sid string,
+	where func(context.Context, string) (environment.Environment, func(), error),
+	what func(environment.Environment) (environment.TerminalSpec, error)) (info TerminalInfo, err error) {
 	if err := e.terminalRoom(ctx, sid); err != nil {
 		return TerminalInfo{}, err
 	}
-	env, done, err := e.shellEnv(ctx, sid)
+	ctx, ended, err := e.startCtx(ctx, sid)
 	if err != nil {
 		return TerminalInfo{}, err
 	}
-	return e.startTerminal(ctx, sid, env, done, environment.TerminalSpec{Cols: cols, Rows: rows})
+	defer func() { err = ended(err) }()
+	env, done, err := where(ctx, sid)
+	if err != nil {
+		return TerminalInfo{}, err
+	}
+	spec, err := what(env)
+	if err != nil {
+		done()
+		return TerminalInfo{}, err
+	}
+	return e.startTerminal(ctx, sid, env, done, spec)
 }
 
 // shellEnv is where a shell of session sid runs, and what to call when it has ended. On
@@ -128,36 +149,34 @@ func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environm
 // login shell so their PATH applies: on this computer in the session's runtime, whose
 // sandbox holds it.
 func (e *Engine) openTerminal(ctx context.Context, sid, command string) (TerminalInfo, error) {
-	if err := e.terminalRoom(ctx, sid); err != nil {
-		return TerminalInfo{}, err
-	}
-	env, done, err := e.shellEnv(ctx, sid)
-	if err != nil {
-		return TerminalInfo{}, err
-	}
-	if _, local := env.(*environment.Local); local {
+	where := func(ctx context.Context, sid string) (environment.Environment, func(), error) {
+		env, done, err := e.shellEnv(ctx, sid)
+		if _, local := env.(*environment.Local); err != nil || !local {
+			return env, done, err
+		}
 		r, err := e.runtimeFor(ctx, sid)
 		if err != nil {
-			return TerminalInfo{}, err
+			return nil, nil, err
 		}
-		env = r.env
+		return r.env, done, nil
 	}
-	spec, err := environment.LoginCommand(env, command)
-	if err != nil {
-		done()
-		return TerminalInfo{}, err
-	}
-	spec.Cols, spec.Rows = 100, 30
-	// The run command stays in the sandbox, or it would run what a command
-	// in it wrote. What the user types in a terminal is their own.
-	if l, ok := env.(*environment.Local); ok {
-		var vars map[string]string
-		if spec.Argv, vars, err = l.ConfineCommand(spec.Argv, environment.NetworkAll); err != nil {
-			return TerminalInfo{}, err
+	return e.openIn(ctx, sid, where, func(env environment.Environment) (environment.TerminalSpec, error) {
+		spec, err := environment.LoginCommand(env, command)
+		if err != nil {
+			return spec, err
 		}
-		maps.Copy(spec.Env, vars)
-	}
-	return e.startTerminal(ctx, sid, env, done, spec)
+		spec.Cols, spec.Rows = 100, 30
+		// The run command stays in the sandbox, or it would run what a command
+		// in it wrote. What the user types in a terminal is their own.
+		if l, ok := env.(*environment.Local); ok {
+			var vars map[string]string
+			if spec.Argv, vars, err = l.ConfineCommand(spec.Argv, environment.NetworkAll); err != nil {
+				return spec, err
+			}
+			maps.Copy(spec.Env, vars)
+		}
+		return spec, nil
+	})
 }
 
 // terminalRoom refuses a terminal in an archived session, or past maxTerminals.
@@ -187,7 +206,8 @@ func (e *Engine) terminalRoom(ctx context.Context, sid string) error {
 
 // startTerminal opens spec in env and keeps it as one of the session's terminals. The
 // terminal outlives the call: Close or the session's end stops it, and done is called
-// when it has ended, or did not open.
+// when it has ended, or did not open. It ends at once when ctx has ended or the app quits,
+// as closeTerminals may have run.
 func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.Environment, done func(), spec environment.TerminalSpec) (TerminalInfo, error) {
 	opener, ok := env.(environment.Terminals)
 	if !ok {
@@ -212,13 +232,22 @@ func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.
 	e.terms.mu.Lock()
 	e.terms.seq++
 	term := &terminal{info: TerminalInfo{ID: fmt.Sprintf("term_%d", e.terms.seq), SessionID: sid, Where: where}, t: t, done: done}
+	if err = ctx.Err(); err == nil && e.isClosing() {
+		err = errClosing
+	}
+	if err != nil {
+		e.terms.mu.Unlock()
+		t.Close()
+		e.pumpTerminal(term)
+		return TerminalInfo{}, err
+	}
 	if e.terms.open == nil {
 		e.terms.open = map[string]*terminal{}
 	}
 	e.terms.open[term.info.ID] = term
 	e.forgetEnded()
-	e.terms.mu.Unlock()
 	e.terms.pumps.Go(func() { e.pumpTerminal(term) })
+	e.terms.mu.Unlock()
 	return term.info, nil
 }
 

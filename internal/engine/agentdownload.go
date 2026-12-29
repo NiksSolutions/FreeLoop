@@ -32,13 +32,14 @@ const (
 	// would choose what runs.
 	inEmptyFolder = `d=$(mktemp -d) && cd "$d" || exit
 `
-	// npxKept succeeds when the package is there. npm writes the lockfile in it last. It
-	// does not print a cache whose path looks like a secret to it; that is where the
+	// npxKept succeeds when the package is there, whole, as npm writes the lockfile in it
+	// last, or installed globally, as in an image made for the agent: npx takes that one.
+	// npm does not print a cache whose path looks like a secret to it; that is where the
 	// variable says, or the usual place. 127 says there is no npx.
 	npxKept = `command -v npx >/dev/null || exit 127
 c=$(npm config get cache 2>/dev/null) || c=${npm_config_cache:-$HOME/.npm}
 p=$c/_npx/$2
-[ -f "$p/node_modules/.package-lock.json" ]`
+[ -f "$p/node_modules/.package-lock.json" ] || npm ls -g --depth=0 "$1" >/dev/null 2>&1`
 	// npxDownload has npx itself install the package, in a cache aside that shares the
 	// downloaded files, and moves what it made. Where there can be no such cache the
 	// agent's own npx is left to it. Half an agent goes aside too: nothing is deleted.

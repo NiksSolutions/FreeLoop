@@ -61,9 +61,6 @@ func (e *Engine) signInEnv(ctx context.Context, ses session.Session) (environmen
 // SignInAgent opens a terminal tab in the session that runs its agent's own
 // command to sign in.
 func (e *Engine) SignInAgent(ctx context.Context, sid string) (TerminalInfo, error) {
-	if err := e.terminalRoom(ctx, sid); err != nil {
-		return TerminalInfo{}, err
-	}
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
 		return TerminalInfo{}, err
@@ -78,16 +75,11 @@ func (e *Engine) SignInAgent(ctx context.Context, sid string) (TerminalInfo, err
 	if len(p.SignIn) == 0 {
 		return TerminalInfo{}, fmt.Errorf("%s has no command of its own to sign in with; %s", p.Name, p.Notes)
 	}
-	env, done, err := e.signInEnv(ctx, ses)
-	if err != nil {
-		return TerminalInfo{}, err
-	}
-	spec, err := e.signInSpec(p, env)
-	if err != nil {
-		done()
-		return TerminalInfo{}, err
-	}
-	return e.startTerminal(ctx, sid, env, done, spec)
+	return e.openIn(ctx, sid,
+		func(ctx context.Context, _ string) (environment.Environment, func(), error) {
+			return e.signInEnv(ctx, ses)
+		},
+		func(env environment.Environment) (environment.TerminalSpec, error) { return e.signInSpec(p, env) })
 }
 
 // signInSpec is the terminal that runs preset p's command to sign in, in env.

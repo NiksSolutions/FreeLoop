@@ -24,8 +24,9 @@ const (
 // installs the one of --package into the _npx folder of its cache, whose lockfile comes
 // last, and takes a folder that is there without one for installed, and fails to start
 // what is not in it. The file fails, in the container's home folder, is what npm says as a
-// download fails, and slow has one take longer than any test. It returns what npx was
-// called with, each call after the folder it ran in.
+// download fails, slow has one take longer than any test, and global says the package is
+// installed for all. It returns what npx was called with, each call after the folder it ran
+// in.
 func npxIn(t *testing.T, d standIn) (calls func() []string) {
 	t.Helper()
 	exe, err := os.Executable()
@@ -33,7 +34,11 @@ func npxIn(t *testing.T, d standIn) (calls func() []string) {
 		t.Fatal(err)
 	}
 	for name, script := range map[string]string{
-		"npm": `[ "$*" = "config get cache" ] && echo "$HOME/.npm"`,
+		"npm": `case "$*" in
+"config get cache") echo "$HOME/.npm" ;;
+"ls -g --depth=0 ` + refPackage + `") [ -f "$HOME/global" ] ;;
+*) exit 1 ;;
+esac`,
 		"npx": `echo "$PWD: $*" >> "$HOME/npx.calls"
 cache=$HOME/.npm pkg=
 for a do case "$a" in --cache=*) cache=${a#*=} ;; --package=*) pkg=${a#*=} ;; esac; done
@@ -45,7 +50,7 @@ if [ -n "$pkg" ]; then
 	touch "$at/.package-lock.json"
 	exit
 fi
-[ -f "$at/.package-lock.json" ] || { echo "sh: 1: agent: Permission denied" >&2; exit 126; }
+[ -f "$at/.package-lock.json" ] || [ -f "$HOME/global" ] || { echo "sh: 1: agent: Permission denied" >&2; exit 126; }
 [ "$3" != login ] || { echo "signing in from $PWD"; exit; }
 exec '` + exe + `'`,
 	} {
@@ -120,6 +125,26 @@ func TestAnAgentIsDownloadedBeforeItStarts(t *testing.T) {
 	// npm's downloads are kept where it looks for them, for another package's sake.
 	if _, err := os.Stat(docker.path("home", ".npm", "_cacache", "of-@ref")); err != nil {
 		t.Error(err)
+	}
+}
+
+// An image made with the agent installed in it needs no download: npx takes that one.
+func TestAnAgentOfTheImageIsNotDownloaded(t *testing.T) {
+	docker := dockerHere(t)
+	npx := npxIn(t, docker)
+	e, sid := boxSession(t, "command: npx\n"+refPreset, "")
+	ch, cancel := e.Subscribe()
+	defer cancel()
+	os.WriteFile(docker.path("home", "global"), nil, 0o644)
+	if _, err := e.Prompt(context.Background(), sid, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, e, ch, sid)
+	if calls := npx(); len(calls) != 1 || !strings.HasSuffix(calls[0], ": -y "+refPackage) {
+		t.Errorf("npx was called with\n%s", strings.Join(calls, "\n"))
+	}
+	if said := notices(t, e, sid, "Downloading"); len(said) != 0 {
+		t.Errorf("a download was announced: %q", said)
 	}
 }
 

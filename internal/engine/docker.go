@@ -61,18 +61,19 @@ func (e *Engine) sharedContainer(sid string) *sharedContainer {
 // call when that one is done there. start has it running: for the first one in, and for
 // the session's agent whoever is there already, as the agent's start looks at the
 // container's health (ENV-007) and folders (ENV-011) anew.
-func (e *Engine) enterContainer(sid string, agent bool, start func() (*environment.Docker, error)) (*environment.Docker, func(), error) {
+func (e *Engine) enterContainer(ctx context.Context, sid string, agent bool, start func() (*environment.Docker, error)) (*environment.Docker, func(), error) {
 	c := e.sharedContainer(sid)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.gone {
 		return nil, nil, store.ErrNotFound
 	}
+	// Ended while it waited for the one before it (startCtx).
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	if c.in == 0 || agent {
 		d, err := start()
-		if err == nil && e.isClosing() {
-			err = errClosing
-		}
 		if err != nil {
 			if d != nil && c.in == 0 {
 				stopContainer(d)
@@ -94,13 +95,13 @@ func (e *Engine) enterContainer(sid string, agent bool, start func() (*environme
 
 // joinContainer gets a terminal or a script into its session's container, as
 // enterContainer does.
-func (e *Engine) joinContainer(ctx context.Context, ses session.Session, cfg config.Environment) (*environment.Docker, func(), error) {
+func (e *Engine) joinContainer(ctx context.Context, ses session.Session, cfg config.Environment) (d *environment.Docker, leave func(), err error) {
 	ctx, ended, err := e.startCtx(ctx, ses.ID)
 	if err != nil {
 		return nil, nil, err
 	}
-	d, leave, err := e.enterContainer(ses.ID, false, func() (*environment.Docker, error) { return e.sessionContainer(ctx, ses, cfg) })
-	return d, leave, ended(err)
+	defer func() { err = ended(err) }()
+	return e.enterContainer(ctx, ses.ID, false, func() (*environment.Docker, error) { return e.sessionContainer(ctx, ses, cfg) })
 }
 
 func stopContainer(d *environment.Docker) {
@@ -144,11 +145,6 @@ func (e *Engine) sessionContainer(ctx context.Context, ses session.Session, cfg 
 			return nil, err
 		}
 	}
-	project := e.sessionProject(ctx, ses)
-	prof, err := e.profileFor(project, ses.ProfileID)
-	if err != nil {
-		return nil, err
-	}
 	vars, err := e.resolveEnv(cfg)
 	if err != nil {
 		return nil, err
@@ -160,11 +156,22 @@ func (e *Engine) sessionContainer(ctx context.Context, ses session.Session, cfg 
 	if err != nil {
 		return nil, err
 	}
-	_, pluginDir := e.sessionPlugin(ses.ID, preset, true, project, prof)
-	return e.dockerEnv(ctx, ses, project, cfg, vars, host, pluginDir)
+	// What is in the folder of its skills is left to the agent's start, which may be
+	// writing it.
+	pluginDir := ""
+	if preset.Skills == config.SkillsClaudePlugin {
+		if pluginDir, err = config.MakeSessionPluginDir(e.dataDir, ses.ID); err != nil {
+			return nil, err
+		}
+	}
+	return e.dockerEnv(ctx, ses, e.sessionProject(ctx, ses), cfg, vars, host, pluginDir)
 }
 
 var devcontainerFiles = []string{".devcontainer/devcontainer.json", ".devcontainer.json"}
+
+// envEnded is the env_health of a container whose start was ended early. The window does
+// not show it.
+const envEnded = "ended"
 
 // dockerEnv builds and starts the container a session of envCfg runs in,
 // and records what it did and whether the environment is healthy. One that
@@ -192,6 +199,10 @@ func (e *Engine) dockerEnv(ctx context.Context, ses session.Session, project ses
 	}
 	if err != nil {
 		health["status"], health["detail"] = "unhealthy", err.Error()
+		// Ended with its session (startCtx), it says nothing of the environment.
+		if ctx.Err() != nil {
+			health["status"], health["detail"] = envEnded, did
+		}
 		e.emit(ses.ID, event.EnvHealth, health)
 		return d, fmt.Errorf("the %s environment cannot start: %w", envCfg.Name, err)
 	}

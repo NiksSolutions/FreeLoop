@@ -21,17 +21,24 @@ func SessionPluginDir(dir, sid string) string {
 	return filepath.Join(dir, SessionSkillsDir, sid)
 }
 
+// MakeSessionPluginDir makes session sid's plugin folder when it is not there, and returns
+// it.
+func MakeSessionPluginDir(dir, sid string) (string, error) {
+	if !sessionID.MatchString(sid) {
+		return "", fmt.Errorf("session ID %q cannot name a folder", sid)
+	}
+	folder := SessionPluginDir(dir, sid)
+	return folder, os.MkdirAll(folder, 0o700)
+}
+
 // WriteSessionPlugin replaces the contents of session sid's plugin folder
 // with files, which map slash-separated paths inside it to their contents;
 // files under a scripts/ folder are made executable. The folder itself
 // stays, so a container that mounts it sees the new contents. It returns
 // the folder.
 func WriteSessionPlugin(dir, sid string, files map[string][]byte) (string, error) {
-	if !sessionID.MatchString(sid) {
-		return "", fmt.Errorf("session ID %q cannot name a folder", sid)
-	}
-	final := SessionPluginDir(dir, sid)
-	if err := os.MkdirAll(final, 0o700); err != nil {
+	final, err := MakeSessionPluginDir(dir, sid)
+	if err != nil {
 		return "", err
 	}
 	old, err := os.ReadDir(final)

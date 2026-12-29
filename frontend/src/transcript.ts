@@ -810,6 +810,8 @@ function newFold(): Fold {
         });
         break;
       case "env_health": {
+        // A start ended with its session, by an archive or by quitting, says nothing of it.
+        if (d.status === "ended") break;
         const healthy = d.status === "healthy";
         const detail = String(d.detail ?? "");
         const message = !healthy ? t("transcript.env.unhealthy", { detail }) : detail ? t("transcript.env.readyDetail", { detail }) : t("transcript.env.ready");
