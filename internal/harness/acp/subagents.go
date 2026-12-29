@@ -31,7 +31,9 @@ import (
 // A turn lasts until the subagents in it are done. Claude Code answers a prompt while one it
 // put in the background works on, and takes up its answer later by itself: a session that
 // showed as done meanwhile would be checked, handed on or closed in the middle of its work.
-// A message is not kept waiting for them (hold), and Stop stops them all (halt).
+// A message is not kept waiting for them (hold), and Stop stops them all (halt). Codex says
+// that there is one before it says that the one works, and can have answered by then, so one
+// that was introduced counts as at work for a moment (due).
 
 var (
 	// stopAgain is how often what still works is told again to stop, within cancelWait.
@@ -41,6 +43,8 @@ var (
 	quietWait = 15 * time.Minute
 	// stoppedWait is how long a stopped turn waits for that word.
 	stoppedWait = 3 * time.Second
+	// beginWait is how long a subagent that was introduced counts as about to begin.
+	beginWait = 5 * time.Second
 	// holdLook is how often a turn that goes on for subagents looks for a message.
 	holdLook = 100 * time.Millisecond
 )
@@ -84,6 +88,8 @@ type subagent struct {
 	// ends it.
 	run  context.Context
 	stop context.CancelFunc
+	// due is until when it counts as about to begin, zero once the agent has said what it does.
+	due time.Time
 
 	title, description string
 	// unshown says no session could be made for it, and told that its transcript says what
@@ -165,7 +171,8 @@ func (s *session) subagentUpdate(from sdk.SessionId, u sdk.SessionSubagentUpdate
 		return
 	}
 	sub := s.children[u.SessionId]
-	if sub == nil {
+	introduced := sub == nil
+	if introduced {
 		sub = &subagent{id: u.SessionId, in: &s.conversation, dropped: from == s.notLoaded && from != "", told: replayed}
 		if parent := s.children[from]; parent != nil {
 			sub.in, sub.dropped = &parent.conversation, parent.dropped
@@ -188,6 +195,9 @@ func (s *session) subagentUpdate(from sdk.SessionId, u sdk.SessionSubagentUpdate
 		sub.description, _ = u.Description.Value()
 	}
 	idle := replayed || sub.dropped || s.gone
+	if introduced && !idle {
+		sub.due = time.Now().Add(beginWait)
+	}
 	s.mu.Unlock()
 	if idle {
 		return
@@ -259,7 +269,7 @@ func (s *session) begin(sub *subagent) {
 	}
 	s.saying.Lock()
 	s.mu.Lock()
-	sub.run, sub.stop = run, stop
+	sub.run, sub.stop, sub.due = run, stop, time.Time{}
 	s.ran, s.atRest = true, false
 	s.mu.Unlock()
 	s.sayStatus(&sub.conversation, "")
@@ -275,6 +285,11 @@ func (s *session) begin(sub *subagent) {
 // end records that a subagent's run is over, and why; wrong is what went wrong, if anything.
 func (s *session) end(sub *subagent, why harness.StopReason, wrong string) {
 	if sub.run == nil {
+		// It never began, and nothing waits for it to any more.
+		s.mu.Lock()
+		sub.due = time.Time{}
+		s.mu.Unlock()
+		s.moved()
 		return
 	}
 	// What it asked and nobody answered is over with it, and what it started, if it was stopped.
@@ -524,10 +539,10 @@ func (s *session) halts(sub *subagent) {
 	}
 }
 
-// subagentWorks reports a subagent at work. Called with s.mu held.
+// subagentWorks reports a subagent at work, or about to be. Called with s.mu held.
 func (s *session) subagentWorks() bool {
 	for _, sub := range s.children {
-		if sub.run != nil {
+		if sub.run != nil || time.Now().Before(sub.due) {
 			return true
 		}
 	}

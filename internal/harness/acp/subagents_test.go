@@ -304,9 +304,18 @@ func steps(of ...any) []acptest.Step {
 var (
 	works = acptest.Step{State: "running"}
 	rests = acptest.Step{State: "idle"}
+	// introduced is a subagent as Codex introduces it, which does not say yet that it works.
+	introduced = acptest.Subagent("", "c1", map[string]any{"description": "Review it.", "capabilities": map[string]any{"cancel": map[string]any{}}})
 )
 
 const edits = "edit the notes" // what the reference agent does on any other prompt
+
+// waitsToBegin sets how long a subagent that was introduced counts as about to begin.
+func waitsToBegin(t *testing.T, d time.Duration) {
+	old := beginWait
+	beginWait = d
+	t.Cleanup(func() { beginWait = old })
+}
 
 // HRN-025: a subagent the agent starts by itself is a session of its own, which shows what it
 // was told, does and answers, in the order Claude Code sent it on 2026-12-28. The agent's own
@@ -410,6 +419,31 @@ func TestATurnLastsUntilItsSubagentsAreDone(t *testing.T) {
 		f.has(t, "for-c1", "turn ended")
 		u.goesOn(t, "before the agent rested")
 		u.ends(t, harness.StopEndTurn)
+	})
+	// Codex says that there is one before it says that the one works, and may have answered by
+	// then (found 2026-12-29).
+	t.Run("one of which has yet to begin", func(t *testing.T) {
+		waitsToBegin(t, time.Minute)
+		f := familyOf(t, nil, nil)
+		wait, open := acptest.Gate()
+		defer open()
+		u := f.sends(steps(introduced, acptest.Says("", "It is at work."), acptest.Step{Answer: "end_turn"}, wait,
+			acptest.Subagent("", "c1", map[string]any{"state": map[string]any{"state": "running"}}), acptest.Says("c1", "Good."), acptest.Ends("", "c1", "end_turn"))...)
+		f.has(t, "ses", "says It is at work.")
+		u.goesOn(t, "before a subagent began")
+		open()
+		u.ends(t, harness.StopEndTurn)
+		if got := f.of("ses"); !slices.Equal(got[len(got)-3:], []string{"call Review it. completed -> for-c1 | Good.", "turn ended end_turn", "is idle"}) {
+			t.Errorf("the turn ended with %q", got[len(got)-3:])
+		}
+	})
+	t.Run("one of which never begins", func(t *testing.T) {
+		f := familyOf(t, nil, nil)
+		waitsToBegin(t, time.Hour) // the agent says so
+		f.sends(introduced, acptest.Step{Answer: "end_turn"}, acptest.Step{After: 100}, acptest.Ends("", "c1", "cancelled")).ends(t, harness.StopEndTurn)
+		f = familyOf(t, nil, nil)
+		waitsToBegin(t, 200*time.Millisecond) // it does not
+		f.sends(introduced, acptest.Step{Answer: "end_turn"}).ends(t, harness.StopEndTurn)
 	})
 	t.Run("none of which there was", func(t *testing.T) {
 		f := familyOf(t, nil, nil)
@@ -517,6 +551,21 @@ func TestStopStopsSubagents(t *testing.T) {
 				t.Errorf("the session ends with %q", got[len(got)-2:])
 			}
 		})
+	}
+}
+
+// One that begins only after Stop is stopped too, and does not work on under a turn that is over.
+func TestStopStopsASubagentThatHasYetToBegin(t *testing.T) {
+	waitsToBegin(t, time.Minute)
+	f := familyOf(t, nil, nil)
+	u := f.sends(steps(introduced, acptest.Says("", "It is at work."), acptest.Step{Stopped: true}, acptest.Step{Answer: "cancelled"}, acptest.Step{After: 200},
+		acptest.Subagent("", "c1", map[string]any{"state": map[string]any{"state": "running"}}), acptest.Step{Stopped: true, On: "c1"}, acptest.Ends("", "c1", "cancelled"))...)
+	f.has(t, "ses", "says It is at work.")
+	u.stop()
+	u.ends(t, harness.StopCancelled)
+	f.is(t, "for-c1", "turn started", "is running", "turn ended cancelled", "is idle")
+	if got := f.of("ses"); !slices.Equal(got[len(got)-3:], []string{"call Review it. failed -> for-c1", "turn ended cancelled", "is idle"}) {
+		t.Errorf("the session ends with %q", got)
 	}
 }
 
