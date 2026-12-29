@@ -485,11 +485,10 @@ func TestStopStopsSubagents(t *testing.T) {
 				return acptest.Step{After: 1}
 			}
 			u := f.sends(steps(works, acptest.Starts("", "c1", "Reviews", "Review it."), acptest.Starts("", "c2", "Checks", "Check it."),
-				acptest.Step{Beside: steps(acptest.Step{On: "c1", Do: edits})},
+				acptest.Step{Beside: steps(acptest.Step{On: "c1", Do: edits}, acptest.Step{Stopped: true, On: "c1"}, acptest.Ends("", "c1", "cancelled"))},
 				acptest.Step{Beside: steps(acptest.Step{On: "c2", Do: "BG sleep 60"})},
 				answer(true),
 				acptest.Step{Stopped: true}, answer(false),
-				acptest.Step{Beside: steps(acptest.Step{Stopped: true, On: "c1"}, acptest.Ends("", "c1", "cancelled"))},
 				acptest.Step{Stopped: true, On: "c2"}, acptest.Ends("", "c2", "cancelled"),
 				acptest.Says("", "Both were stopped."), acptest.Step{Stopped: true}, rests)...)
 			f.asked(t, "Reviews")
@@ -518,6 +517,25 @@ func TestStopStopsSubagents(t *testing.T) {
 				t.Errorf("the session ends with %q", got[len(got)-2:])
 			}
 		})
+	}
+}
+
+// Codex ends the call a subagent is stopped in before it says that the subagent rests, as in the
+// test above, and Claude Code after (tried on 2026-12-29). That closes the call all the same, and
+// the subagent stays at rest.
+func TestAStoppedSubagentsCallEndsAfterIt(t *testing.T) {
+	f := familyOf(t, nil, nil)
+	call := func(update, status string) acptest.Step {
+		return acptest.Step{On: "c1", Send: map[string]any{"sessionUpdate": update, "toolCallId": "t1", "title": "sleep 60", "status": status}}
+	}
+	u := f.sends(steps(works, acptest.Starts("", "c1", "Reviews", "Review it."), call("tool_call", "in_progress"), acptest.Step{Stopped: true, On: "c1"},
+		acptest.Ends("", "c1", "cancelled"), call("tool_call_update", "failed"), acptest.Step{Answer: "cancelled"}, rests)...)
+	f.has(t, "for-c1", "call sleep 60 in_progress")
+	u.stop()
+	u.ends(t, harness.StopCancelled)
+	f.is(t, "for-c1", "turn started", "is running", "told by agent: Review it.", "call sleep 60 in_progress", "turn ended cancelled", "is idle", "call sleep 60 failed")
+	if got := f.of("ses"); !slices.Equal(got[len(got)-3:], []string{"call Reviews failed -> for-c1", "turn ended cancelled", "is idle"}) {
+		t.Errorf("the session ends with %q", got)
 	}
 }
 
