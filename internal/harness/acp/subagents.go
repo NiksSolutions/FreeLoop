@@ -305,6 +305,12 @@ func (s *session) end(sub *subagent, why harness.StopReason, wrong string) {
 		}
 		sub.own.Emit(event.TurnEnded, event.TurnEndedData{StopReason: string(why)})
 	}
+	status := "completed"
+	if why == harness.StopCancelled || why == harness.StopError {
+		status = "failed"
+	}
+	// Before it counts as done, or the turn could be over with the card still at work.
+	s.updateCard(sub, map[string]any{"status": status, "content": sub.cardContent(cmp.Or(strings.TrimSpace(sub.answer.String()), wrong))})
 	s.saying.Lock()
 	s.mu.Lock()
 	sub.run, sub.stop = nil, nil
@@ -312,11 +318,6 @@ func (s *session) end(sub *subagent, why harness.StopReason, wrong string) {
 	s.mu.Unlock()
 	s.sayStatus(&sub.conversation, "idle")
 	s.saying.Unlock()
-	status := "completed"
-	if why == harness.StopCancelled || why == harness.StopError {
-		status = "failed"
-	}
-	s.updateCard(sub, map[string]any{"status": status, "content": sub.cardContent(cmp.Or(strings.TrimSpace(sub.answer.String()), wrong))})
 	s.moved()
 }
 

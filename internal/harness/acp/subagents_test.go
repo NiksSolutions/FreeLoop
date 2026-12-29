@@ -445,6 +445,22 @@ func TestATurnLastsUntilItsSubagentsAreDone(t *testing.T) {
 		waitsToBegin(t, 200*time.Millisecond) // it does not
 		f.sends(introduced, acptest.Step{Answer: "end_turn"}).ends(t, harness.StopEndTurn)
 	})
+	// The card is done before the turn is, however long saving that takes (found 2026-12-29).
+	t.Run("and shown as done", func(t *testing.T) {
+		f := familyOf(t, nil, func(p *harness.Params, _ *family) {
+			emit := p.Emit
+			p.Emit = func(typ event.Type, data any) {
+				if typ == event.ToolCallUpdate {
+					time.Sleep(3 * holdLook)
+				}
+				emit(typ, data)
+			}
+		})
+		f.sends(steps(acptest.Starts("", "c1", "Reviews", "Review it."), acptest.Step{Answer: "end_turn"}, acptest.Ends("", "c1", "end_turn"))...).ends(t, harness.StopEndTurn)
+		if got := f.of("ses"); !slices.Equal(got[len(got)-3:], []string{"call Reviews completed -> for-c1", "turn ended end_turn", "is idle"}) {
+			t.Errorf("the turn ended with %q", got[len(got)-3:])
+		}
+	})
 	t.Run("none of which there was", func(t *testing.T) {
 		f := familyOf(t, nil, nil)
 		start := time.Now()
