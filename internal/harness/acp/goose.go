@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
-	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/harness"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 )
@@ -233,7 +232,7 @@ func (s *session) noteDelegate(input any) {
 	folder, _ := in["working_dir"].(string)
 	at, ok := "", false
 	if folder != "" {
-		if at, ok = environment.Opened(s.env.Root(), folder); ok {
+		if at, ok = s.opened(s.env.Root(), folder); ok {
 			at = s.env.Resolve(at)
 		}
 	}
@@ -264,7 +263,7 @@ func (s *session) gooseFiles(file any, subagent bool) (files []string, unsaid bo
 		s.mu.Unlock()
 	}
 	for _, folder := range folders {
-		p, ok := environment.Opened(folder, name)
+		p, ok := s.opened(folder, name)
 		if !ok {
 			return nil, true
 		}

@@ -197,7 +197,7 @@ func (h Harness) NewSession(ctx context.Context, p harness.Params) (harness.Sess
 	if err != nil {
 		return nil, s.startFailed("new session", err)
 	}
-	ns, err := s.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: meta})
+	ns, err := s.conn.NewSession(ctx, sdk.NewSessionRequest{Cwd: s.inside(s.env.Root()), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: meta})
 	if err != nil {
 		if len(init.AuthMethods) > 0 {
 			err = signInError(fmt.Sprintf("%v; %s", err, s.signInHow()))
@@ -315,7 +315,7 @@ func (s *session) additionalDirectories() []string {
 	}
 	var out []string
 	for _, f := range s.p.Folders() {
-		out = append(out, f.Path)
+		out = append(out, s.inside(f.Path))
 	}
 	return out
 }
@@ -420,7 +420,7 @@ func (s *session) load(ctx context.Context, id string) string {
 		var loaded sdk.LoadSessionResponse
 		meta, err := sdk.NewMeta(s.sessionMeta())
 		if err == nil {
-			loaded, err = s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.env.Root(), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: meta})
+			loaded, err = s.conn.LoadSession(ctx, sdk.LoadSessionRequest{SessionId: sdk.SessionId(id), Cwd: s.inside(s.env.Root()), AdditionalDirectories: s.additionalDirectories(), McpServers: s.mcpServers(), Meta: meta})
 		}
 		_, silent := unaskedOn(s.preset, loaded.ConfigOptions)
 		s.mu.Lock()
@@ -765,11 +765,11 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		s.p.Emit(event.UserMessageChunk, event.MessageChunk{Content: event.ContentBlock{Type: "resource_link", URI: r.URI, Name: r.Path}})
 		if r.Link {
 			// Every agent takes a link (ACP's baseline); it reads the file itself.
-			link := sdk.ResourceLinkBlock(r.Path, r.URI)
+			link := sdk.ResourceLinkBlock(r.Path, s.address(r))
 			link.ResourceLink.Size = sdk.Ptr(r.Size)
 			blocks = append(blocks, link)
 		} else if s.caps.PromptCapabilities.EmbeddedContext {
-			blocks = append(blocks, sdk.ResourceBlock(sdk.EmbeddedResourceResource{TextResourceContents: &sdk.TextResourceContents{Uri: r.URI, Text: r.Text}}))
+			blocks = append(blocks, sdk.ResourceBlock(sdk.EmbeddedResourceResource{TextResourceContents: &sdk.TextResourceContents{Uri: s.address(r), Text: r.Text}}))
 		} else {
 			blocks = append(blocks, sdk.TextBlock(harness.ResourceText(r)))
 		}
@@ -936,6 +936,7 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 			m["kind"] = string(permission.KindOther)
 		}
 		call = s.noteCall(c, t, m, meta)
+		s.nameHere(m)
 	}
 	if t == event.AgentMessageChunk && len(s.preset.HideText) > 0 {
 		if c, ok := m["content"].(map[string]any); ok {
@@ -1144,7 +1145,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	command := ""
 	switch {
 	case kind != permission.KindExecute:
-		title = fileTitle(title, s.env.Root(), paths)
+		title = s.titleOf(title, paths)
 	case !tool.goose.unseen():
 		command = agentCommand(in)
 	}
@@ -1152,7 +1153,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 	for _, o := range r.Options {
 		options = append(options, permission.Option{ID: string(o.OptionId), Name: o.Name, Kind: string(o.Kind)})
 	}
-	input := proposed(in, r.ToolCall)
+	input := s.proposed(in, r.ToolCall)
 	// A command a token optimizer rewrote is judged and shown as the model wrote it:
 	// that is what the user decides about and what rules name. Without this the
 	// agent would ask about every rewrite, read-only ones included.
@@ -1490,7 +1491,7 @@ func editOf(path, before, after string) fileEdit {
 
 // proposed is what an agent's request says the call does: its input, which said is, or, from
 // an agent that gives none, as Gemini CLI of an edit, the changes its content shows.
-func proposed(said any, c sdk.ToolCallUpdate) json.RawMessage {
+func (s *session) proposed(said any, c sdk.ToolCallUpdate) json.RawMessage {
 	if in, ok := said.(map[string]any); said == nil || ok && len(in) == 0 {
 		var edits []fileEdit
 		content, _ := c.Content.Value()
@@ -1500,7 +1501,7 @@ func proposed(said any, c sdk.ToolCallUpdate) json.RawMessage {
 				if d.OldText != nil {
 					before = *d.OldText
 				}
-				edits = append(edits, editOf(d.Path, before, d.NewText))
+				edits = append(edits, editOf(s.outside(d.Path), before, d.NewText))
 			}
 		}
 		switch len(edits) {

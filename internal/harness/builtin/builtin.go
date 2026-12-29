@@ -764,12 +764,13 @@ func (s *session) systemPrompt(mode permission.Mode) string {
 	if s.p.Folders != nil {
 		folders = s.p.Folders()
 	}
-	fmt.Fprintf(&sb, "\n# Environment\n\n- Project root: %s\n", s.env.Root())
+	// Folders are named as the shell tool's commands find them; the file tools take that too.
+	fmt.Fprintf(&sb, "\n# Environment\n\n- Project root: %s\n", environment.Inside(s.env, s.env.Root()))
 	if len(folders) > 0 {
 		// The user added these (ENV-011); the policy holds in them as in the project.
 		sb.WriteString("- Other folders of this session, where you read and write as in the project; give paths there in full:\n")
 		for _, f := range folders {
-			fmt.Fprintf(&sb, "  - %s\n", f.Path)
+			fmt.Fprintf(&sb, "  - %s\n", environment.Inside(s.env, f.Path))
 		}
 	}
 	fmt.Fprintf(&sb, "%s- Date: %s\n", osFacts(runtime.GOOS, s.env.Kind()), time.Now().Format("2006-01-02"))

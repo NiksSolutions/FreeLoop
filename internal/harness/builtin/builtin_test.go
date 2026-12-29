@@ -425,6 +425,28 @@ func TestOSFacts(t *testing.T) {
 	}
 }
 
+// boxed is an environment whose commands have other names for this computer's folders, as
+// those in a container on Windows do.
+type boxed struct{ *environment.Local }
+
+func (boxed) Inside(p string) string               { return "/there" + p }
+func (boxed) Outside(p string) string              { return strings.TrimPrefix(p, "/there") }
+func (boxed) Opened(_, name string) (string, bool) { return name, true }
+
+// ENV-005: the model is told the folders its commands find. In a container on Windows that was
+// C:\Users\me\p, which is no folder of the Linux it is told it runs on.
+func TestTheModelIsToldTheFoldersItsCommandsFind(t *testing.T) {
+	s := setup(t, permission.ModeAsk).sess.(*session)
+	s.env = boxed{s.env.(*environment.Local)}
+	s.p.Folders = func() []harness.Folder { return []harness.Folder{{Path: "/added"}} }
+	got := s.systemPrompt(permission.ModeAsk)
+	for _, want := range []string{"- Project root: /there" + s.env.Root() + "\n", "  - /there/added\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the prompt has no %q", want)
+		}
+	}
+}
+
 func TestProtectedPathRefusedInBypass(t *testing.T) {
 	f := setup(t, permission.ModeBypass,
 		scripted.Step{Calls: []scripted.Call{{Name: "write_file", Input: map[string]any{"path": ".git/config", "content": "x"}}}},

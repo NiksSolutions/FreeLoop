@@ -148,7 +148,7 @@ func downloadLine(argv []string) string {
 // npmSays is what went wrong by npm's own account: the first of its error lines that is
 // more than a code, or the last line of out without any.
 func npmSays(out string) string {
-	last := ""
+	last := "npm does not say why"
 	for line := range strings.Lines(out) {
 		if line = strings.TrimSpace(line); line == "" {
 			continue

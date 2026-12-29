@@ -234,7 +234,7 @@ func TestWhatNpmSays(t *testing.T) {
 		"npm warn exec The following package was not found\nnpm error code ETARGET\nnpm error notarget No matching version found for semver@99.0.0.\nnpm error notarget In most cases\n": "notarget No matching version found for semver@99.0.0.",
 		"npm ERR! code ENOSPC\nnpm ERR! syscall write\nnpm ERR! errno -28\nnpm ERR! nospc ENOSPC: no space left on device, write\n":                                                      "nospc ENOSPC: no space left on device, write",
 		"mkdir: cannot create directory: Read-only file system\n\n":                                                                                                                      "mkdir: cannot create directory: Read-only file system",
-		"": "",
+		"": "npm does not say why", // it was ended, as by a Docker that stopped
 	} {
 		if got := npmSays(out); got != want {
 			t.Errorf("npmSays(%q) = %q, want %q", out, got, want)

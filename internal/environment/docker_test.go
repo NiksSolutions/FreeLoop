@@ -312,6 +312,24 @@ func TestContainerPath(t *testing.T) {
 	}
 }
 
+// A command's folder is by its name in the container: the project's and an added folder's from
+// here, and the container's own as it is, which was looked for on this computer. There /tmp is
+// a link on a Mac, so no command ran in it.
+func TestDockerRunsInTheContainersFolder(t *testing.T) {
+	root, added := Canonical(t.TempDir()), Canonical(t.TempDir())
+	os.MkdirAll(filepath.Join(root, "sub"), 0o755)
+	d := &Docker{opts: DockerOptions{Container: "c", Root: root, Mounts: []string{added}}, host: &Local{root: root}}
+	for in, want := range map[string]string{
+		"": d.Inside(root), "sub": d.Inside(filepath.Join(root, "sub")), root: d.Inside(root), d.Inside(filepath.Join(root, "sub")): d.Inside(filepath.Join(root, "sub")),
+		added: d.Inside(added), "/tmp": "/tmp", "/home/node": "/home/node",
+	} {
+		args, _ := d.execArgs(false, in, nil, nil, "id")
+		if i := slices.Index(args, "-w"); i < 0 || args[i+1] != want {
+			t.Errorf("a command in %q runs in %q, not %q", in, args[i+1], want)
+		}
+	}
+}
+
 // Security review, 2026-11-13: a variable could steer the docker CLI on the host when
 // its name differed only in case from one the deny list knew, which Windows reads as
 // the same, or was one the list missed, such as USERPROFILE, where the CLI looks for

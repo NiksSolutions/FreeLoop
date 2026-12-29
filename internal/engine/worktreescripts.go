@@ -251,17 +251,17 @@ func (e *Engine) scriptsFor(ctx context.Context, ses session.Session) config.Wor
 	return info.Effective
 }
 
-// scriptEnv is what the scripts run with: the session environment's
-// variables and secrets, and where they are.
-func (e *Engine) scriptEnv(ses session.Session) map[string]string {
+// scriptEnv is what the scripts run with in env: the session environment's
+// variables and secrets, and where they are, by the names those folders have there.
+func (e *Engine) scriptEnv(env environment.Environment, ses session.Session) map[string]string {
 	vars := map[string]string{}
 	if c, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil {
 		if v, err := e.resolveEnv(c); err == nil {
 			vars = v
 		}
 	}
-	vars["FREELOOP_ROOT_PATH"] = ses.ProjectRoot
-	vars["FREELOOP_WORKTREE"] = ses.Worktree
+	vars["FREELOOP_ROOT_PATH"] = environment.Inside(env, ses.ProjectRoot)
+	vars["FREELOOP_WORKTREE"] = environment.Inside(env, ses.Worktree)
 	if ses.PortBase > 0 {
 		vars["FREELOOP_PORT"] = strconv.Itoa(ses.PortBase)
 	}
@@ -329,7 +329,7 @@ func (e *Engine) runSetup(ctx context.Context, ses session.Session, scripts conf
 			return fail(err)
 		}
 		defer done()
-		res, err := env.Exec(ctx, environment.ExecSpec{Command: scripts.Setup, Env: e.scriptEnv(ses), Timeout: environment.MaxTimeout, MaxOutput: 256 << 10, Network: environment.NetworkAll})
+		res, err := env.Exec(ctx, environment.ExecSpec{Command: scripts.Setup, Env: e.scriptEnv(env, ses), Timeout: environment.MaxTimeout, MaxOutput: 256 << 10, Network: environment.NetworkAll})
 		d.Output = tail(res.Output, setupOutput)
 		switch {
 		case err != nil:
@@ -514,7 +514,7 @@ func (e *Engine) runArchiveScript(ctx context.Context, ses session.Session) {
 		return
 	}
 	defer done()
-	res, err := env.Exec(ctx, environment.ExecSpec{Command: cmd, Env: e.scriptEnv(ses), Timeout: archiveTimeout, Network: environment.NetworkAll})
+	res, err := env.Exec(ctx, environment.ExecSpec{Command: cmd, Env: e.scriptEnv(env, ses), Timeout: archiveTimeout, Network: environment.NetworkAll})
 	switch {
 	case err != nil:
 		notice(err.Error(), res.Output)

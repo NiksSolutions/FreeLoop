@@ -41,6 +41,25 @@ func TestOpenedIsWhereAProgramOpensAName(t *testing.T) {
 	}
 }
 
+// A program in a container on Windows opens names as Linux does, and calls the project by the
+// container's name for it.
+func TestOpenedInAContainerOnWindows(t *testing.T) {
+	for _, c := range [][3]string{
+		{`C:\Users\a\p`, "x.txt", "/c/Users/a/p/x.txt"},
+		{`C:\Users\a\p`, "./sub//../x.txt", "/c/Users/a/p/x.txt"},
+		{`C:\Users\a\p`, "/c/Users/a/p/x.txt", "/c/Users/a/p/x.txt"},
+		{`C:\Users\a\p`, "/etc/../tmp/x.txt", "/tmp/x.txt"},
+		{`C:\Users\a\p`, "/c/../etc/x.txt", "/etc/x.txt"},
+		{`C:\Users\a\p`, `C:\x.txt`, `/c/Users/a/p/C:\x.txt`},
+		{`C:\Users\a\p`, "~/x.txt", "/c/Users/a/p/~/x.txt"},
+		{`\\server\share\p`, "x.txt", "/unc/server/share/p/x.txt"},
+	} {
+		if got := openedInside("windows", c[0], c[1]); got != c[2] {
+			t.Errorf("%s from %s opens %s, not %s", c[1], c[0], got, c[2])
+		}
+	}
+}
+
 // Windows's reading of a name is tested on every system.
 func TestOpenedOnWindows(t *testing.T) {
 	for _, c := range []struct{ dir, name, want string }{

@@ -38,6 +38,27 @@ type Environment interface {
 	FS() FileSystem
 }
 
+// Renamer is implemented by an environment in which files of this computer can have other
+// names: a container, where on Windows C:\Users\a\p is /c/Users/a/p. Resolve and FS take
+// either.
+type Renamer interface {
+	// Inside is what a program in it calls the file p of this computer.
+	Inside(p string) string
+	// Outside is the file of this computer that a program in it calls p, or p itself when
+	// this computer has no such file.
+	Outside(p string) string
+	// Opened is Opened for a program in it that works in dir, a folder of this computer.
+	Opened(dir, name string) (string, bool)
+}
+
+// Inside is what a program in env calls the file p of this computer.
+func Inside(env Environment, p string) string {
+	if r, ok := env.(Renamer); ok {
+		return r.Inside(p)
+	}
+	return p
+}
+
 // ExecSpec describes one shell command.
 type ExecSpec struct {
 	Command string

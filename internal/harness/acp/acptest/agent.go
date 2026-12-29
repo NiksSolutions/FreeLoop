@@ -164,7 +164,7 @@ type agent struct {
 	asked atomic.Int32
 	// servers are the MCP servers session/new gave, for PromptHook.
 	servers []sdk.McpServer
-	// cwd is the project session/new named.
+	// cwd is the project session/new or session/load named.
 	cwd string
 	// dirs are the additional directories session/new or session/load named.
 	dirs []string
@@ -591,6 +591,7 @@ func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.
 	a.states = asksForStates(r.Meta)
 	a.plugin, a.managed = pluginOf(r.Meta), optionsOf(r.Meta)["managedSettings"]
 	a.mcp = serversOf(r.McpServers)
+	a.cwd = r.Cwd
 	a.dirs = r.AdditionalDirectories
 	if os.Getenv(ImportVar) == "1" {
 		a.replay(ctx, r.SessionId)

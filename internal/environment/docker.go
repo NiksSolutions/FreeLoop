@@ -228,8 +228,25 @@ func (d *Docker) Contains(p string) bool      { return d.host.Contains(p) }
 func (d *Docker) FS() FileSystem              { return d.host.FS() }
 func (d *Docker) cli(args ...string) []string { return append([]string{d.docker}, args...) }
 
-// Inside is where a mounted path of this computer is in the container.
-func (d *Docker) Inside(p string) string { return containerPath(runtime.GOOS, p) }
+// Inside, Outside and Opened are the container's names for files (Renamer).
+func (d *Docker) Inside(p string) string  { return containerPath(runtime.GOOS, p) }
+func (d *Docker) Outside(p string) string { return hostPath(runtime.GOOS, p) }
+func (d *Docker) Opened(dir, name string) (string, bool) {
+	return openedInside(runtime.GOOS, dir, name), true
+}
+
+// folder is where in the container a command runs that is given cwd: where that is on this
+// computer when the container has it from here, and else in the container's own folder of
+// that name, such as /tmp.
+func (d *Docker) folder(cwd string) string {
+	at := d.Resolve(cwd)
+	for _, mounted := range slices.Concat([]string{d.Root()}, d.opts.Mounts, d.opts.ReadOnlyMounts) {
+		if LexicallyWithin(mounted, at) {
+			return d.Inside(at)
+		}
+	}
+	return cwd
+}
 
 // run runs the docker CLI on the host.
 func (d *Docker) run(ctx context.Context, timeout time.Duration, env map[string]string, args ...string) (ExecResult, error) {
@@ -406,12 +423,7 @@ func (d *Docker) execArgs(interactive bool, cwd string, env, request map[string]
 	if interactive {
 		args = append(args, "-i")
 	}
-	if cwd == "" {
-		cwd = d.Root()
-	} else {
-		cwd = d.Resolve(cwd)
-	}
-	args = append(args, "-w", containerPath(runtime.GOOS, cwd))
+	args = append(args, "-w", d.folder(cwd))
 	all := map[string]string{}
 	maps.Copy(all, d.opts.Env)
 	maps.Copy(all, env)

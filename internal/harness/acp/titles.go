@@ -69,7 +69,7 @@ func (s *session) noteCall(in *conversation, t event.Type, m, meta map[string]an
 	}
 	// A command's title is the command, whatever folder the call names.
 	if title, ok := m["title"].(string); ok && !c.execute {
-		m["title"] = fileTitle(title, s.env.Root(), c.paths)
+		m["title"] = s.titleOf(title, c.paths)
 	}
 	return c
 }
