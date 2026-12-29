@@ -239,6 +239,14 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      # First, since they take seconds: a test that fails in the engine's twenty minutes
+      # ends the job, and what comes after it says nothing.
+      - name: Frontend tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+
       - name: Vetted
         run: go vet ./internal/...
 
@@ -264,12 +272,6 @@ jobs:
             scripts/gotest-annotate.sh "$RUNNER_TEMP/gotest.log"
             exit 1
           }
-
-      - name: Frontend tests
-        working-directory: frontend
-        run: |
-          npm ci
-          npm test
 
       - name: Install wails3
         run: sh scripts/retry.sh go install github.com/wailsapp/wails/v3/cmd/wails3@$(sed -n 's/^WAILS_VERSION := //p' Makefile)
