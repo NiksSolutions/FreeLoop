@@ -51,6 +51,12 @@ Jede Sitzung bekommt ihren eigenen Container, in dem der Projektordner unter dem
 - Ein **Einrichtungsbefehl** läuft einmal, nachdem der Container erstellt wurde, und eine **Funktionsprüfung** vor jedem Sitzungsstart.
 - Nötig ist Docker Desktop oder Colima mit der docker CLI.
 
+Die meisten externen Agenten brauchen Node.js im Image, wie `node:22-bookworm` es hat. Im Container jeder Sitzung fängt ein Agent neu an:
+
+- Er wird dort einmal heruntergeladen, was einige Minuten dauern kann.
+- Er ist nicht angemeldet. Im Tab **Terminal** der Sitzung auf **Anmelden** klicken, einmal je Sitzung. Die Anmeldung bleibt im Container und wird mit ihm gelöscht. Nimmt der Agent einen API-Schlüssel, erspart einer unter den Geheimnissen der Umgebung das.
+- Codex CLI meldet sich mit einem Code an. Dafür zuerst in den Sicherheitseinstellungen von ChatGPT die Anmeldung per Gerätecode einschalten, oder die Administration des Workspace darum bitten.
+
 > Ein Container ist kein Tresor. Er hat Netzwerkzugang, läuft als Benutzer des Images (oft root) und kann alles im geteilten Projektordner ändern. Ausnahmen sind schreibgeschützt eingebunden: der `.freeloop`-Ordner des Projekts, die Devcontainer-Dateien sowie `.git/config` und die Git-Hooks des Repositorys. Der Rest von `.git` bleibt beschreibbar, daher mit einem solchen Checkout im eigenen Terminal vorsichtig umgehen.
 
 ## SSH

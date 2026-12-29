@@ -17,7 +17,7 @@ Freeloop never passes an external agent your providers' keys or a vendor login. 
 
 A subscription agent such as Claude Code signs in through its own program, in a terminal. Freeloop starts the unmodified program and never reads, stores or forwards that login.
 
-Most of these agents run on Node.js. When your login PATH has none, or one too old for an agent, its card offers **Install Node.js**: Freeloop downloads the official build from nodejs.org, keeps it only if it is the build Freeloop knows, and runs those agents on it. Nothing else on your computer uses it, and Settings → Providers removes it. When an agent says it isn't signed in, the session shows **Sign in**, which runs the agent's own sign-in in a terminal tab.
+Most of these agents run on Node.js. When your login PATH has none, or one too old for an agent, its card offers **Install Node.js**: Freeloop downloads the official build from nodejs.org, keeps it only if it is the build Freeloop knows, and runs those agents on it. Nothing else on your computer uses it, and Settings → Providers removes it. When an agent says it isn't signed in, the session shows **Sign in**, which runs the agent's own sign-in in a terminal tab. In a Docker environment the agent signs in inside the session's container, once for each session.
 
 **Settings → Providers** and the new-session form show what each agent needs:
 

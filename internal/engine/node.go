@@ -282,8 +282,8 @@ func (e *Engine) agentNode(p config.HarnessPreset) (pathFirst, missing string, n
 // agentHarness is the ACP client for preset's agent in env. An agent npx, node or npm
 // starts runs from an empty folder, not from the project: npx would take a .npmrc or a
 // package in node_modules there (security audit, 2026-12-14). On this machine that is a
-// folder of the app's own, in a container a new one: the environment's secrets are in
-// there too (2026-12-29).
+// folder of the app's own, in a container a new one: the environment's secrets and the
+// agent's login are in there too (2026-12-29).
 func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environment) (acp.Harness, error) {
 	h := acp.Harness{Preset: p, PathFirst: e.agentPath(p, env)}
 	files, err := e.agentFiles(p)

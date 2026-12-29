@@ -88,6 +88,8 @@ modes:                            # the app's modes to the agent's session modes
   accept_edits: acceptEdits
   plan: plan
 notes: Sign in once with `my-agent login` in a terminal.
+signIn: [npx, -y, my-agent@1.2.3, login] # optional: its own command to sign in, which Sign in runs in a terminal tab (HRN-022)
+signInContainer: [npx, -y, my-agent@1.2.3, login, --device-code] # optional: the one for a session's container, when signIn has the browser come back to a port, which it cannot reach there
 skills: claude-plugin             # optional: an agent on the Claude Agent SDK: it takes the session's skills as a Claude Code plugin (SKL-008) and reports tokens per model call (PRV-008)
 hideText: ["[DEBUG]"]             # optional: starts of agent messages meant for machines, left out of the conversation
 missingFileIsEmpty: true          # optional: for an agent that cannot recognize ACP's "not found" when reading a file it will create

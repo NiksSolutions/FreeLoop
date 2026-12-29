@@ -17,7 +17,7 @@ Freeloop geeft een externe agent nooit de sleutels van de aanbieders of een aanm
 
 Een agent met een abonnement, zoals Claude Code, meldt zich aan via zijn eigen programma, in een terminal. Freeloop start het ongewijzigde programma en leest, bewaart of stuurt die aanmelding nooit door.
 
-De meeste van deze agents draaien op Node.js. Ontbreekt het in het login-PATH, of is het te oud voor een agent, dan biedt de kaart van die agent **Node.js installeren** aan: Freeloop downloadt de officiële build van nodejs.org, houdt die alleen als het de build is die Freeloop kent, en laat die agents erop draaien. Verder gebruikt niets op de computer hem, en Instellingen → Aanbieders verwijdert hem weer. Meldt een agent dat hij niet is aangemeld, dan toont de sessie **Aanmelden**, dat de eigen aanmelding van de agent in een terminaltabblad uitvoert.
+De meeste van deze agents draaien op Node.js. Ontbreekt het in het login-PATH, of is het te oud voor een agent, dan biedt de kaart van die agent **Node.js installeren** aan: Freeloop downloadt de officiële build van nodejs.org, houdt die alleen als het de build is die Freeloop kent, en laat die agents erop draaien. Verder gebruikt niets op de computer hem, en Instellingen → Aanbieders verwijdert hem weer. Meldt een agent dat hij niet is aangemeld, dan toont de sessie **Aanmelden**, dat de eigen aanmelding van de agent in een terminaltabblad uitvoert. In een Docker-omgeving meldt de agent zich aan in de container van de sessie, één keer per sessie.
 
 **Instellingen → Aanbieders** en het formulier voor een nieuwe sessie tonen wat elke agent nodig heeft:
 

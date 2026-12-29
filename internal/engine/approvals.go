@@ -548,6 +548,9 @@ func describePreset(p config.HarnessPreset) string {
 	if len(p.SignIn) > 0 {
 		out += "; signs in with " + line(p.SignIn)
 	}
+	if len(p.SignInContainer) > 0 {
+		out += "; signs in in a container with " + line(p.SignInContainer)
+	}
 	return out
 }
 

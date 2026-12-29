@@ -19,8 +19,8 @@ import (
 // its own files, and the app passes nothing on (HRN-008).
 
 // canSignIn reports a session whose agent has a command of its own to sign in with
-// that the app can run for it: on this computer, as only there can it open the
-// agent's terminal before the agent has started.
+// that the app can run for it: on this computer or in the session's container, as there
+// it can open a terminal before the agent has started.
 func (e *Engine) canSignIn(sid string) bool {
 	ses, err := e.store.GetSession(context.Background(), sid)
 	if err != nil {
@@ -31,37 +31,31 @@ func (e *Engine) canSignIn(sid string) bool {
 		return false
 	}
 	envCfg, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
-	return err == nil && envCfg.Kind != string(environment.KindDocker) && !isSSH(envCfg)
+	return err == nil && !isSSH(envCfg)
 }
 
-// signInEnv is where the agent of session ses signs in: its folder on this
-// computer, with its environment's variables, outside the sandbox, since the agent
-// keeps its login in the user's home folder. It does not start the session's
-// runtime, which would start the agent that is not signed in.
-func (e *Engine) signInEnv(ses session.Session) (*environment.Local, config.HarnessPreset, error) {
-	p, err := e.runnablePreset(ses.HarnessID)
-	if err != nil {
-		return nil, p, err
-	}
-	if len(p.SignIn) == 0 {
-		return nil, p, fmt.Errorf("%s has no command of its own to sign in with; %s", p.Name, p.Notes)
-	}
+// signInEnv is where the agent of session ses signs in, and what to call when it has:
+// where the agent keeps its login. That is this computer, with the environment's
+// variables and outside the sandbox, or the session's container. It does not start the
+// session's runtime, which would start the agent that is not signed in.
+func (e *Engine) signInEnv(ctx context.Context, ses session.Session) (environment.Environment, func(), error) {
 	envCfg, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
-	if err != nil {
-		return nil, p, err
-	}
-	if envCfg.Kind == string(environment.KindDocker) || isSSH(envCfg) {
-		return nil, p, fmt.Errorf("%s runs in the %s environment and signs in there; run %s in a terminal in it", p.Name, envCfg.Name, strings.Join(p.SignIn, " "))
-	}
-	if !environment.IsDir(ses.WorkRoot()) {
-		return nil, p, missingRoot(ses)
+	switch {
+	case err != nil:
+		return nil, nil, err
+	case isSSH(envCfg):
+		return nil, nil, noAgentOverSSH(envCfg)
+	case !environment.IsDir(ses.WorkRoot()):
+		return nil, nil, missingRoot(ses)
+	case envCfg.Kind == string(environment.KindDocker):
+		return e.joinContainer(ctx, ses, envCfg)
 	}
 	vars, err := e.resolveEnv(envCfg)
 	if err != nil {
-		return nil, p, err
+		return nil, nil, err
 	}
 	env, err := e.localEnv(ses.WorkRoot(), vars)
-	return env, p, err
+	return env, func() {}, err
 }
 
 // SignInAgent opens a terminal tab in the session that runs its agent's own
@@ -77,30 +71,55 @@ func (e *Engine) SignInAgent(ctx context.Context, sid string) (TerminalInfo, err
 	if ses.Status == session.StatusArchived {
 		return TerminalInfo{}, errors.New("unarchive the session to sign in from it")
 	}
-	env, p, err := e.signInEnv(ses)
+	p, err := e.runnablePreset(ses.HarnessID)
 	if err != nil {
 		return TerminalInfo{}, err
 	}
-	words := make([]string, len(p.SignIn))
-	for i, w := range p.SignIn {
+	if len(p.SignIn) == 0 {
+		return TerminalInfo{}, fmt.Errorf("%s has no command of its own to sign in with; %s", p.Name, p.Notes)
+	}
+	env, done, err := e.signInEnv(ctx, ses)
+	if err != nil {
+		return TerminalInfo{}, err
+	}
+	spec, err := e.signInSpec(p, env)
+	if err != nil {
+		done()
+		return TerminalInfo{}, err
+	}
+	return e.startTerminal(ctx, sid, env, done, spec)
+}
+
+// signInSpec is the terminal that runs preset p's command to sign in, in env.
+func (e *Engine) signInSpec(p config.HarnessPreset, env environment.Environment) (environment.TerminalSpec, error) {
+	argv := p.SignIn
+	_, local := env.(*environment.Local)
+	if !local && len(p.SignInContainer) > 0 {
+		argv = p.SignInContainer
+	}
+	words := make([]string, len(argv))
+	for i, w := range argv {
 		words[i] = shellQuote(w)
 	}
 	command := strings.Join(words, " ")
+	if !local && usesNode(argv[0]) {
+		command = inEmptyFolder + downloadLine(argv) + command
+	}
 	// After the login shell's startup files, which may put another Node.js first.
 	if first := e.agentPath(p, env); first != "" {
 		command = environment.PathFirst(first) + command
 	}
 	spec, err := environment.LoginCommand(env, command)
 	if err != nil {
-		return TerminalInfo{}, err
+		return spec, err
 	}
-	// Not from the project: a repository's node_modules or .npmrc would choose what npx
-	// runs, outside the sandbox.
-	if usesNode(p.SignIn[0]) {
+	// Not from the project, as in a container: a repository's node_modules or .npmrc would
+	// choose what npx runs, outside the sandbox.
+	if local && usesNode(argv[0]) {
 		if spec.Cwd, err = e.agentStart(p); err != nil {
-			return TerminalInfo{}, err
+			return spec, err
 		}
 	}
 	spec.Cols, spec.Rows = 100, 30
-	return e.startTerminal(ctx, sid, env, spec)
+	return spec, nil
 }

@@ -49,6 +49,10 @@ type HarnessPreset struct {
 	// terminal tab when the agent says it is not signed in (HRN-022). The
 	// agent signs in by itself; the app passes nothing on (HRN-008).
 	SignIn []string `yaml:"signIn,omitempty" json:"signIn,omitempty"`
+	// SignInContainer runs instead of SignIn in a session's container, for an agent whose
+	// own sign-in has the browser come back to a port it listens on: the user's browser
+	// does not reach one in the container.
+	SignInContainer []string `yaml:"signInContainer,omitempty" json:"signInContainer,omitempty"`
 	// Watch is a folder whose changes restart the agent for idle sessions
 	// on their next message: the source of a custom harness (HRN-011).
 	Watch string `yaml:"watch,omitempty" json:"watch"`
@@ -250,6 +254,8 @@ func BuiltinPresets() []HarnessPreset {
 		Command:     "npx",
 		Args:        []string{"-y", "@agentclientprotocol/codex-acp@2.5.0"},
 		SignIn:      []string{"npx", "-y", "@openai/codex@0.172.0", "login"},
+		// With a code to enter in the browser, rather than a page on localhost:1455.
+		SignInContainer: []string{"npx", "-y", "@openai/codex@0.172.0", "login", "--device-auth"},
 		// Its read-only mode is the one that asks before an edit, and the app
 		// decides what to allow; its default asks only about what it finds
 		// unsafe.

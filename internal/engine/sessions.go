@@ -233,7 +233,7 @@ func (e *Engine) DeleteSession(ctx context.Context, sid string) error {
 	if err := environment.RemoveCache(e.sshSetAsideDir(sid)); err != nil {
 		log.Printf("engine: remove what deleted session %s set aside: %v", sid, err)
 	}
-	if err := environment.RemoveContainer(ctx, containerName(sid)); err != nil {
+	if err := e.removeContainer(ctx, sid); err != nil {
 		log.Printf("engine: remove the container of deleted session %s: %v", sid, err)
 	}
 	if ses.Worktree != "" {

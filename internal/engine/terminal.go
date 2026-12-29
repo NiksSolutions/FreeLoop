@@ -50,6 +50,8 @@ type TerminalOutput struct {
 type terminal struct {
 	info TerminalInfo
 	t    environment.Terminal
+	// done is called once the shell has ended: it gets it out of the session's container.
+	done func()
 
 	mu         sync.Mutex
 	scrollback []byte
@@ -73,80 +75,89 @@ type terminals struct {
 // one goes first.
 const maxKept = 64
 
-// OpenTerminal starts a shell in the session's environment (shellEnv), in a
-// Docker session in its container, which starts with the session's runtime.
+// OpenTerminal starts a shell in the session's environment (shellEnv).
 func (e *Engine) OpenTerminal(ctx context.Context, sid string, cols, rows int) (TerminalInfo, error) {
 	if err := e.terminalRoom(ctx, sid); err != nil {
 		return TerminalInfo{}, err
 	}
-	env, err := e.shellEnv(ctx, sid)
+	env, done, err := e.shellEnv(ctx, sid)
 	if err != nil {
 		return TerminalInfo{}, err
 	}
-	return e.startTerminal(ctx, sid, env, environment.TerminalSpec{Cols: cols, Rows: rows})
+	return e.startTerminal(ctx, sid, env, done, environment.TerminalSpec{Cols: cols, Rows: rows})
 }
 
-// shellEnv is where a shell of session sid runs. On this computer that is the
-// session's folder with its environment's variables, and its agent is not started:
-// a shell does not need it, and an agent that is not signed in would not start, so
-// the terminal the user signs it in from would not open either (HRN-022). The
-// shell is not confined, sandbox or not, as what the user types there is their own.
-// A container or another computer is reached through the session's runtime.
-func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environment, error) {
+// shellEnv is where a shell of session sid runs, and what to call when it has ended. On
+// this computer that is the session's folder with its environment's variables, in a
+// Docker session its container, and its agent is not started: a shell does not need it,
+// and an agent that is not signed in would not start, so the terminal the user signs it
+// in from would not open either (HRN-022). The shell is not confined, sandbox or not, as
+// what the user types there is their own. Another computer is reached through the
+// session's runtime.
+func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environment, func(), error) {
 	// A new worktree is set up before anything runs in it (SES-016).
 	if err := e.waitSetup(ctx, sid); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	envCfg, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if envCfg.Kind == string(environment.KindDocker) || isSSH(envCfg) {
+	if envCfg.Kind == string(environment.KindDocker) {
+		return e.joinContainer(ctx, ses, envCfg)
+	}
+	if isSSH(envCfg) {
 		r, err := e.runtimeFor(ctx, sid)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return r.env, nil
+		return r.env, func() {}, nil
 	}
-	r := e.live(sid)
-	if r != nil {
-		return r.host, nil
+	if r := e.live(sid); r != nil {
+		return r.host, func() {}, nil
 	}
 	host, _, err := e.hostEnv(ses, envCfg)
-	return host, err
+	return host, func() {}, err
 }
 
-// openTerminal runs command in a terminal tab instead of a shell, through
-// the user's login shell so their PATH applies, in the session's runtime.
+// openTerminal runs command in a terminal tab instead of a shell, through the user's
+// login shell so their PATH applies: on this computer in the session's runtime, whose
+// sandbox holds it.
 func (e *Engine) openTerminal(ctx context.Context, sid, command string) (TerminalInfo, error) {
 	if err := e.terminalRoom(ctx, sid); err != nil {
 		return TerminalInfo{}, err
 	}
-	r, err := e.runtimeFor(ctx, sid)
+	env, done, err := e.shellEnv(ctx, sid)
 	if err != nil {
 		return TerminalInfo{}, err
 	}
-	// The terminal outlives the call that opened it; Close or the
-	// session's end stops it.
-	spec, err := environment.LoginCommand(r.env, command)
+	if _, local := env.(*environment.Local); local {
+		r, err := e.runtimeFor(ctx, sid)
+		if err != nil {
+			return TerminalInfo{}, err
+		}
+		env = r.env
+	}
+	spec, err := environment.LoginCommand(env, command)
 	if err != nil {
+		done()
 		return TerminalInfo{}, err
 	}
 	spec.Cols, spec.Rows = 100, 30
 	// The run command stays in the sandbox, or it would run what a command
 	// in it wrote. What the user types in a terminal is their own.
-	if l, ok := r.env.(*environment.Local); ok {
+	if l, ok := env.(*environment.Local); ok {
 		var vars map[string]string
 		if spec.Argv, vars, err = l.ConfineCommand(spec.Argv, environment.NetworkAll); err != nil {
 			return TerminalInfo{}, err
 		}
 		maps.Copy(spec.Env, vars)
 	}
-	return e.startTerminal(ctx, sid, r.env, spec)
+	return e.startTerminal(ctx, sid, env, done, spec)
 }
 
 // terminalRoom refuses a terminal in an archived session, or past maxTerminals.
@@ -174,10 +185,13 @@ func (e *Engine) terminalRoom(ctx context.Context, sid string) error {
 	return nil
 }
 
-// startTerminal opens spec in env and keeps it as one of the session's terminals.
-func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.Environment, spec environment.TerminalSpec) (TerminalInfo, error) {
+// startTerminal opens spec in env and keeps it as one of the session's terminals. The
+// terminal outlives the call: Close or the session's end stops it, and done is called
+// when it has ended, or did not open.
+func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.Environment, done func(), spec environment.TerminalSpec) (TerminalInfo, error) {
 	opener, ok := env.(environment.Terminals)
 	if !ok {
+		done()
 		return TerminalInfo{}, errors.New("this session's environment has no terminal")
 	}
 	// With TERM_PROGRAM, which every terminal gets, a shell's configuration
@@ -188,6 +202,7 @@ func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.
 	spec.Env["TERM_PROGRAM_VERSION"] = AppVersion
 	t, err := opener.OpenTerminal(context.WithoutCancel(ctx), spec)
 	if err != nil {
+		done()
 		return TerminalInfo{}, err
 	}
 	where := cmp.Or(spec.Cwd, env.Root())
@@ -196,7 +211,7 @@ func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.
 	}
 	e.terms.mu.Lock()
 	e.terms.seq++
-	term := &terminal{info: TerminalInfo{ID: fmt.Sprintf("term_%d", e.terms.seq), SessionID: sid, Where: where}, t: t}
+	term := &terminal{info: TerminalInfo{ID: fmt.Sprintf("term_%d", e.terms.seq), SessionID: sid, Where: where}, t: t, done: done}
 	if e.terms.open == nil {
 		e.terms.open = map[string]*terminal{}
 	}
@@ -237,6 +252,7 @@ func (e *Engine) pumpTerminal(term *terminal) {
 	end := term.written
 	term.mu.Unlock()
 	e.publishTerminal(TerminalOutput{ID: term.info.ID, Exited: true, ExitCode: code, Offset: end})
+	term.done()
 }
 
 // publishTerminal hands out to every subscriber; a subscriber that falls a

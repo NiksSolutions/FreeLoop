@@ -217,6 +217,50 @@ func TestWhatNpmSays(t *testing.T) {
 	}
 }
 
+// HRN-022: what signs an agent in is downloaded in its terminal, where the user sees it, in
+// the same way, and starts outside the project.
+func TestSigningInDownloadsInTheTerminal(t *testing.T) {
+	docker := dockerHere(t)
+	npx := npxIn(t, docker)
+	ctx := context.Background()
+	e, sid := boxSession(t, "command: npx\n"+refPreset+"\nsignIn: [npx, -y, \""+refPackage+"\", login]", "session")
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, downloads := range []bool{true, false} {
+		out, cancel := e.SubscribeTerminals()
+		info, err := e.SignInAgent(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := screenFor(t, out, info.ID, "")
+		cancel()
+		if strings.Contains(got, "Downloading "+refPackage) != downloads || !strings.Contains(got, "signing in from ") {
+			t.Errorf("sign-in %d shows:\n%s", i+1, got)
+		}
+	}
+	for _, call := range npx() {
+		if strings.HasPrefix(call, ses.WorkRoot()) {
+			t.Errorf("npx ran in the project: %s", call)
+		}
+	}
+
+	// One that fails is over: npx on its own would download it in place.
+	os.Rename(docker.path("home", ".npm"), docker.path("home", "npm-before"))
+	os.WriteFile(docker.path("home", "fails"), []byte("npm error code ENOTFOUND\nnpm error network request failed\n"), 0o644)
+	before := len(npx())
+	out, cancel := e.SubscribeTerminals()
+	defer cancel()
+	info, err := e.SignInAgent(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := screenFor(t, out, info.ID, ""); !strings.Contains(got, "npm error network request failed") || len(npx()) != before+1 {
+		t.Errorf("a failed download, with %d calls of npx, shows:\n%s", len(npx())-before, got)
+	}
+}
+
 func TestNpxPackage(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

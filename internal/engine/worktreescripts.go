@@ -425,8 +425,7 @@ func (e *Engine) containerStarted(ctx context.Context, sid string) bool {
 
 // scriptHost returns where a session's setup and archive commands run, and
 // what to call when they end. In a Docker environment that is the session's
-// container, started for them and stopped again unless the session is using
-// it. On the Mac they would run with the environment's secrets whatever a
+// container (joinContainer). On the Mac they would run with the environment's secrets whatever a
 // command in the container wrote into the worktree, such as a Makefile: a way
 // out of the container. For the same reason they do not run on the Mac in a
 // worktree a container has had, should its environment have changed since.
@@ -458,20 +457,7 @@ func (e *Engine) scriptHost(ctx context.Context, ses session.Session) (environme
 		host, err := e.localEnv(ses.Worktree, nil)
 		return host, func() {}, err
 	}
-	d, err := e.sessionContainer(ctx, ses, cfg)
-	if err != nil {
-		return nil, nil, err
-	}
-	return d, func() {
-		e.mu.Lock()
-		inUse := e.runtimes[ses.ID] != nil || e.starting[ses.ID] != nil
-		e.mu.Unlock()
-		if !inUse {
-			sctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
-			d.Stop(sctx)
-		}
-	}, nil
+	return e.joinContainer(ctx, ses, cfg)
 }
 
 // SkipSetup lets a session whose setup failed start anyway.

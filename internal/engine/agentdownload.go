@@ -112,6 +112,19 @@ func (e *Engine) downloadAgent(ctx context.Context, sid string, p config.Harness
 	return nil
 }
 
+// downloadLine is the start of a terminal's shell line in a container that downloads what
+// npx starts for argv, where the user sees it, as downloadAgent does: closing the tab in
+// the middle leaves no half of it either. A download that fails ends the line, and npx
+// itself says that it is not there. It is "" when there is nothing to download so.
+func downloadLine(argv []string) string {
+	pkg := npxPackage(argv)
+	if pkg == "" {
+		return ""
+	}
+	return "set -- " + shellQuote(pkg) + " " + npxFolder(pkg) + "\n(" + npxKept + " || {\n" +
+		`echo "Downloading $1 into the container, which can take a few minutes."` + "\n" + npxDownload + "\n}) || [ $? = 127 ] || exit\n"
+}
+
 // npmSays is what went wrong by npm's own account: the first of its error lines that is
 // more than a code, or the last line of out without any.
 func npmSays(out string) string {

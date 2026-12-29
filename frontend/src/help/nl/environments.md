@@ -51,6 +51,12 @@ Elke sessie krijgt een eigen container, waarin de projectmap op hetzelfde pad wo
 - Een **Inrichtingsopdracht** draait één keer nadat de container is gemaakt, en een **Statuscontrole** draait voor elke start van een sessie.
 - Nodig is Docker Desktop, of Colima met de docker-CLI.
 
+De meeste externe agents hebben Node.js in de image nodig, zoals `node:22-bookworm` dat heeft. In de container van elke sessie begint een agent opnieuw:
+
+- Hij wordt daar één keer gedownload, wat enkele minuten kan duren.
+- Hij is niet aangemeld. In het tabblad **Terminal** van de sessie op **Aanmelden** klikken, één keer per sessie. De aanmelding blijft in de container en wordt samen daarmee verwijderd. Neemt de agent een API-sleutel, dan maakt er een bij de geheimen van de omgeving dat overbodig.
+- Codex CLI meldt zich aan met een code. Zet daarvoor eerst in de beveiligingsinstellingen van ChatGPT het aanmelden met een apparaatcode aan, of vraag dat aan de beheerder van de workspace.
+
 > Een container is geen kluis. Hij heeft netwerktoegang, draait als de gebruiker van de image (vaak root) en kan alles in de gedeelde projectmap wijzigen. De uitzonderingen zijn alleen-lezen gekoppeld: de `.freeloop`-map van het project, de devcontainer-bestanden, en `.git/config` en de git-hooks van de repository. De rest van `.git` blijft beschrijfbaar, dus met zo'n checkout in de eigen terminal voorzichtig zijn.
 
 ## SSH

@@ -298,6 +298,8 @@ type Engine struct {
 	starting map[string]*runtime
 	// startLocks holds a *sync.Mutex per session that serialises starts.
 	startLocks sync.Map
+	// containers holds a *sharedContainer per session that had one in this run (ENV-005).
+	containers sync.Map
 	// unrecorded holds, by session, HEAD before commits the app made for it that no
 	// git_state lists yet, as git could not be read after them (issue 114).
 	unrecorded sync.Map

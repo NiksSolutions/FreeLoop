@@ -51,6 +51,12 @@ Each session gets its own container, with the project folder shared at the same 
 - A **Setup command** runs once after the container is created, and a **Health check** runs before every session start.
 - It needs Docker Desktop, or Colima and the docker CLI.
 
+Most external agents need Node.js in the image, which `node:22-bookworm` has. An agent starts out new in each session's container:
+
+- It is downloaded there once, which can take a few minutes.
+- It isn't signed in. Click **Sign in** in the session's **Terminal** tab, once for each session. The login stays in the container and is deleted with it. For an agent that takes an API key, one among the environment's secrets saves you this.
+- Codex CLI signs in with a code. Turn on device code login in ChatGPT's security settings first, or have your workspace's admin do it.
+
 > A container is not a vault. It has network access, runs as the image's user (often root), and can change anything in the shared project folder. The exceptions are mounted read-only: the project's `.freeloop` folder, the devcontainer files, and the repository's `.git/config` and git hooks. The rest of `.git` stays writable, so treat such a checkout with care in your own terminal.
 
 ## SSH

@@ -115,6 +115,9 @@ type runtime struct {
 	cancel context.CancelFunc
 	// closeEgress stops the session's proxy to its listed hosts (ENV-010).
 	closeEgress func()
+	// leave gets the agent out of the session's container (enterContainer); nil without
+	// one.
+	leave func()
 	// handoff goes with the session's first prompt (HRN-012).
 	handoff *harness.Resource
 	// turn is the running turn's context, which Stop cancels; hooks run
@@ -159,12 +162,10 @@ func (r *runtime) halt() {
 	if r.closeEgress != nil {
 		r.closeEgress()
 	}
-	// A session's container stops with it and starts again on its next
-	// prompt.
-	if d, ok := r.env.(*environment.Docker); ok {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		d.Stop(ctx)
-		cancel()
+	// A session's container stops with it, unless a terminal is open in it, and starts
+	// again on its next prompt.
+	if r.leave != nil {
+		r.leave()
 	}
 	if s, ok := r.env.(*environment.SSH); ok {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -193,6 +194,11 @@ func (e *Engine) hostEnv(ses session.Session, envCfg config.Environment) (host *
 		NoSSHAgent: !envCfg.ShareSSHAgent(),
 	})
 	return host, vars, err
+}
+
+// noAgentOverSSH refuses an external agent in the SSH environment c.
+func noAgentOverSSH(c config.Environment) error {
+	return fmt.Errorf("the %s environment runs commands on %s, and so far only the built-in agent can work that way", c.Name, c.Host)
 }
 
 // live returns the running session for sid; nil for one that has not started.
@@ -282,16 +288,18 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 	// An external agent that takes skills gets the session's (SKL-008).
 	plugin, pluginDir := e.sessionPlugin(sid, preset, envCfg.Kind == string(environment.KindDocker), project, prof)
 	var env environment.Environment = host
-	closeEgress := func() {}
+	closeEgress, leave := func() {}, func() {}
 	if envCfg.Kind == string(environment.KindDocker) {
-		if env, err = e.dockerEnv(ctx, ses, project, envCfg, vars, host, pluginDir); err != nil {
+		if env, leave, err = e.enterContainer(sid, true, func() (*environment.Docker, error) {
+			return e.dockerEnv(ctx, ses, project, envCfg, vars, host, pluginDir)
+		}); err != nil {
 			return nil, err
 		}
 	} else if isSSH(envCfg) {
 		// An external agent would need its own login and paths over there. It is not
 		// run on this computer instead, which would be out of what the user chose.
 		if ses.HarnessID != builtin.ID {
-			return nil, fmt.Errorf("the %s environment runs commands on %s, and so far only the built-in agent can work that way", envCfg.Name, envCfg.Host)
+			return nil, noAgentOverSSH(envCfg)
 		}
 		if env, err = e.sshEnv(ctx, ses, envCfg, vars, host); err != nil {
 			return nil, err
@@ -311,7 +319,11 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 	// again instead of running on.
 	ready := false
 	defer func() {
-		if ready || e.live(sid) != nil {
+		if ready {
+			return
+		}
+		leave()
+		if e.live(sid) != nil {
 			return
 		}
 		closeEgress()
@@ -320,18 +332,13 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 			defer cancel()
 			s.Close(sctx)
 		}
-		if d, ok := env.(*environment.Docker); ok {
-			sctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
-			d.Stop(sctx)
-		}
 	}()
 	events, err := e.store.Events(ctx, sid, 0)
 	if err != nil {
 		return nil, err
 	}
 	e.rules.restore(sid, events)
-	r := &runtime{env: env, envCfg: envCfg, host: host, closeEgress: closeEgress, base: ses.BaseCommit, sid: sid, harnessID: ses.HarnessID, projectID: ses.ProjectID, profileID: ses.ProfileID, handoff: pendingHandoff(events), idleSince: time.Now()}
+	r := &runtime{env: env, envCfg: envCfg, host: host, closeEgress: closeEgress, leave: leave, base: ses.BaseCommit, sid: sid, harnessID: ses.HarnessID, projectID: ses.ProjectID, profileID: ses.ProfileID, handoff: pendingHandoff(events), idleSince: time.Now()}
 	r.keepTitle.Store(ses.ImportedFrom != "" || titleChosen(ses, events))
 	if preset.Watch != "" {
 		r.agentFiles = config.DirFingerprint(preset.Watch)
@@ -495,10 +502,11 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 		hs.Close()
 		return nil, err
 	}
-	// Installed, or another caller won the race: that one shares the container, so it stays.
+	// Installed, or another caller won the race: that one is in the container too, so it stays.
 	ready = true
 	if existing != nil {
 		hs.Close()
+		leave()
 		return existing, nil
 	}
 	// A change between the look above and here found no runtime either; one after this

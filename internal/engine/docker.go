@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
@@ -20,6 +21,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/netguard"
 	"github.com/FinanceNik/Freeloop/internal/session"
+	"github.com/FinanceNik/Freeloop/internal/store"
 )
 
 // Docker environments (ENV-005, ENV-006, ENV-007): each session of a docker
@@ -38,6 +40,80 @@ func containerName(sid string) string {
 	return "freeloop-" + strings.ReplaceAll(sid, "_", "-")
 }
 
+// sharedContainer counts what is in a session's container: its agent, the user's
+// terminals and a worktree's scripts. It runs for as long as one of them is in it, so a
+// terminal opens before the agent, to sign the agent in from (HRN-022), and stays when
+// the agent stops or does not start.
+type sharedContainer struct {
+	mu  sync.Mutex // held while the container starts or stops
+	env *environment.Docker
+	in  int
+	// gone says the session is deleted: nothing gets in again.
+	gone bool
+}
+
+func (e *Engine) sharedContainer(sid string) *sharedContainer {
+	c, _ := e.containers.LoadOrStore(sid, &sharedContainer{})
+	return c.(*sharedContainer)
+}
+
+// enterContainer gets one more into session sid's container, and returns it with what to
+// call when that one is done there. start has it running: for the first one in, and for
+// the session's agent whoever is there already, as the agent's start looks at the
+// container's health (ENV-007) and folders (ENV-011) anew.
+func (e *Engine) enterContainer(sid string, agent bool, start func() (*environment.Docker, error)) (*environment.Docker, func(), error) {
+	c := e.sharedContainer(sid)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gone {
+		return nil, nil, store.ErrNotFound
+	}
+	if c.in == 0 || agent {
+		d, err := start()
+		if err == nil && e.isClosing() {
+			err = errClosing
+		}
+		if err != nil {
+			if d != nil && c.in == 0 {
+				stopContainer(d)
+			}
+			return nil, nil, err
+		}
+		c.env = d
+	}
+	c.in++
+	d := c.env
+	return d, sync.OnceFunc(func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.in--; c.in == 0 && !c.gone {
+			stopContainer(d)
+		}
+	}), nil
+}
+
+// joinContainer gets a terminal or a script into its session's container, as
+// enterContainer does.
+func (e *Engine) joinContainer(ctx context.Context, ses session.Session, cfg config.Environment) (*environment.Docker, func(), error) {
+	return e.enterContainer(ses.ID, false, func() (*environment.Docker, error) { return e.sessionContainer(ctx, ses, cfg) })
+}
+
+func stopContainer(d *environment.Docker) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	d.Stop(ctx)
+}
+
+// removeContainer deletes a session's container for good, with an image built for it. A
+// start of it that is going on ends first.
+func (e *Engine) removeContainer(ctx context.Context, sid string) error {
+	c := e.sharedContainer(sid)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gone = true
+	return environment.RemoveContainer(ctx, containerName(sid))
+}
+
 // sessionPlugin writes the skill plugin of a session whose agent takes one
 // (SKL-008) and returns it and its folder, both empty otherwise.
 func (e *Engine) sessionPlugin(sid string, preset config.HarnessPreset, containerized bool, project session.Project, prof config.Profile) (plugin, dir string) {
@@ -52,9 +128,9 @@ func (e *Engine) sessionPlugin(sid string, preset config.HarnessPreset, containe
 	return plugin, config.SessionPluginDir(e.dataDir, sid)
 }
 
-// sessionContainer starts a session's container for work outside a turn. It
-// is the container the session's runtime uses: same options and mounts, since
-// a container keeps those for good.
+// sessionContainer starts a session's container for work outside a turn, without its
+// agent. It is the container the session's runtime uses: same options and mounts, since
+// a container keeps those for good. Call it through joinContainer.
 func (e *Engine) sessionContainer(ctx context.Context, ses session.Session, cfg config.Environment) (*environment.Docker, error) {
 	var preset config.HarnessPreset
 	if ses.HarnessID != builtin.ID {
@@ -86,7 +162,8 @@ func (e *Engine) sessionContainer(ctx context.Context, ses session.Session, cfg 
 var devcontainerFiles = []string{".devcontainer/devcontainer.json", ".devcontainer.json"}
 
 // dockerEnv builds and starts the container a session of envCfg runs in,
-// and records what it did and whether the environment is healthy.
+// and records what it did and whether the environment is healthy. One that
+// did not start is returned with the error.
 func (e *Engine) dockerEnv(ctx context.Context, ses session.Session, project session.Project, envCfg config.Environment, vars map[string]string, host *environment.Local, plugin string) (*environment.Docker, error) {
 	opts, err := e.dockerOptions(ctx, ses, project, envCfg, vars, host, plugin)
 	if err != nil {
@@ -98,6 +175,11 @@ func (e *Engine) dockerEnv(ctx context.Context, ses session.Session, project ses
 	}
 	sctx, cancel := context.WithTimeout(ctx, dockerStartTimeout)
 	defer cancel()
+	// A container keeps the folders it was made with while it runs. All that can be in
+	// this one is the session's terminals, which end with it.
+	if have, exists := environment.ContainerFolders(sctx, opts.Container); exists && have != opts.Folders {
+		d.Stop(sctx)
+	}
 	did, err := d.Start(sctx)
 	health := map[string]string{"status": "healthy", "container": opts.Container}
 	if did != "" {
@@ -106,7 +188,7 @@ func (e *Engine) dockerEnv(ctx context.Context, ses session.Session, project ses
 	if err != nil {
 		health["status"], health["detail"] = "unhealthy", err.Error()
 		e.emit(ses.ID, event.EnvHealth, health)
-		return nil, fmt.Errorf("the %s environment cannot start: %w", envCfg.Name, err)
+		return d, fmt.Errorf("the %s environment cannot start: %w", envCfg.Name, err)
 	}
 	e.emit(ses.ID, event.EnvHealth, health)
 	return d, nil

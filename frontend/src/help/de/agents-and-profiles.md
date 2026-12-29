@@ -17,7 +17,7 @@ Freeloop gibt einem externen Agenten nie die Schlüssel der Anbieter oder eine A
 
 Ein Agent mit Abonnement wie Claude Code meldet sich über sein eigenes Programm an, in einem Terminal. Freeloop startet das unveränderte Programm und liest, speichert oder überträgt diese Anmeldung nie.
 
-Die meisten dieser Agenten laufen mit Node.js. Fehlt es im Login-PATH oder ist es für einen Agenten zu alt, bietet seine Karte **Node.js installieren** an: Freeloop lädt den offiziellen Build von nodejs.org herunter, behält ihn nur, wenn es der Build ist, den Freeloop kennt, und lässt diese Agenten damit laufen. Sonst nutzt ihn nichts auf dem Computer, und Einstellungen → Anbieter entfernt ihn wieder. Meldet ein Agent, dass er nicht angemeldet ist, zeigt die Sitzung **Anmelden**, das die eigene Anmeldung des Agenten in einem Terminal-Tab ausführt.
+Die meisten dieser Agenten laufen mit Node.js. Fehlt es im Login-PATH oder ist es für einen Agenten zu alt, bietet seine Karte **Node.js installieren** an: Freeloop lädt den offiziellen Build von nodejs.org herunter, behält ihn nur, wenn es der Build ist, den Freeloop kennt, und lässt diese Agenten damit laufen. Sonst nutzt ihn nichts auf dem Computer, und Einstellungen → Anbieter entfernt ihn wieder. Meldet ein Agent, dass er nicht angemeldet ist, zeigt die Sitzung **Anmelden**, das die eigene Anmeldung des Agenten in einem Terminal-Tab ausführt. In einer Docker-Umgebung meldet sich der Agent im Container der Sitzung an, einmal je Sitzung.
 
 **Einstellungen → Anbieter** und das Formular für neue Sitzungen zeigen, was jeder Agent braucht:
 
