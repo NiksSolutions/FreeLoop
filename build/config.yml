@@ -9,7 +9,7 @@ info:
   description: "Run AI coding agents with your own models, harnesses, skills and environments"
   copyright: "Copyright 2026 The FreeLoop Authors. Apache-2.0."
   comments: ""
-  version: "1.2.1"
+  version: "1.3.0"
 
 dev_mode:
   root_path: .
