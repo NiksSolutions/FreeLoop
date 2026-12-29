@@ -950,7 +950,7 @@ export const nl = translationOf<typeof en>()({
   "session.empty": "Een taak beschrijven om te beginnen.",
   "session.toolCalls": { one: "{count} tool-aanroep", other: "{count} tool-aanroepen" },
   "session.working.setup": "Wachten tot de inrichting van de worktree klaar is…",
-  "session.working.starting": "{name} wordt gestart… De eerste start kan een minuut duren terwijl het wordt gedownload.",
+  "session.working.starting": "{name} wordt gestart… De eerste start kan enkele minuten duren terwijl het wordt gedownload.",
   "session.working.sending": "Versturen…",
   "session.working.queued": "Wachten op een vrije plek bij de aanbieder…",
   "session.earlier.show": "Eerdere berichten tonen",

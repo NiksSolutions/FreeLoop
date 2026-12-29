@@ -461,7 +461,13 @@ func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
 			e.emit(sid, event.Notice, event.NoticeData{Message: why})
 		}
 		var h acp.Harness
-		if h, err = e.agentHarness(preset, env); err == nil {
+		if d, ok := env.(*environment.Docker); ok {
+			err = e.downloadAgent(ctx, sid, preset, d)
+		}
+		if err == nil {
+			h, err = e.agentHarness(preset, env)
+		}
+		if err == nil {
 			hs, err = h.NewSession(ctx, params)
 		}
 	}

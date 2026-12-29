@@ -335,7 +335,8 @@ func TestSignInAgent(t *testing.T) {
 
 // Security audit, 2026-12-14: an agent npx starts runs from an empty folder of the
 // app's own on this machine, not from the project, whose .npmrc and node_modules npx
-// would otherwise take. Other agents, and any agent in a container, start as before.
+// would otherwise take. Other agents start as before; for one in a container see
+// TestAnAgentIsDownloadedBeforeItStarts.
 func TestAnAgentNpxStartsRunsFromTheAppsFolder(t *testing.T) {
 	t.Parallel()
 	e := openTest(t, t.TempDir())

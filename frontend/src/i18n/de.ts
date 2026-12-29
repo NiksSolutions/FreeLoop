@@ -951,7 +951,7 @@ export const de = translationOf<typeof en>()({
   "session.empty": "Für den Anfang eine Aufgabe beschreiben.",
   "session.toolCalls": { one: "{count} Werkzeugaufruf", other: "{count} Werkzeugaufrufe" },
   "session.working.setup": "Warten, bis die Einrichtung des Worktrees fertig ist…",
-  "session.working.starting": "{name} wird gestartet… Der erste Start kann eine Minute dauern, während es heruntergeladen wird.",
+  "session.working.starting": "{name} wird gestartet… Der erste Start kann einige Minuten dauern, während es heruntergeladen wird.",
   "session.working.sending": "Wird gesendet…",
   "session.working.queued": "Warten auf einen freien Platz beim Anbieter…",
   "session.earlier.show": "Frühere Nachrichten zeigen",

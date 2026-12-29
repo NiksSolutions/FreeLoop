@@ -279,10 +279,11 @@ func (e *Engine) agentNode(p config.HarnessPreset) (pathFirst, missing string, n
 	return "", missing + "; " + nodeHint(goruntime.GOOS, needs), nil
 }
 
-// agentHarness is the ACP client for preset's agent in env. On this machine an agent
-// npx, node or npm starts runs from an empty folder of the app's own, not from the
-// project: npx would take a .npmrc or a package in node_modules there (security
-// audit, 2026-12-14). In a container the project is all there is to see anyway.
+// agentHarness is the ACP client for preset's agent in env. An agent npx, node or npm
+// starts runs from an empty folder, not from the project: npx would take a .npmrc or a
+// package in node_modules there (security audit, 2026-12-14). On this machine that is a
+// folder of the app's own, in a container a new one: the environment's secrets are in
+// there too (2026-12-29).
 func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environment) (acp.Harness, error) {
 	h := acp.Harness{Preset: p, PathFirst: e.agentPath(p, env)}
 	files, err := e.agentFiles(p)
@@ -293,12 +294,16 @@ func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environmen
 	if d, ok := env.(*environment.Docker); ok {
 		h.FilesDir = d.Inside(files)
 	}
-	if _, local := env.(*environment.Local); local && usesNode(p.Command) {
-		if h.StartDir, err = e.agentStart(p); err != nil {
-			return h, err
-		}
+	if !usesNode(p.Command) {
+		return h, nil
 	}
-	return h, nil
+	switch env.(type) {
+	case *environment.Local:
+		h.StartDir, err = e.agentStart(p)
+	case *environment.Docker:
+		h.Preset.Command, h.Preset.Args = "sh", append([]string{"-c", inEmptyFolder + `exec "$0" "$@"`, p.Command}, p.Args...)
+	}
+	return h, err
 }
 
 // agentStart is the empty folder of the app's own that a program npx, node or npm starts

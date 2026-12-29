@@ -1022,7 +1022,7 @@ export const en = {
   "session.empty": "Describe a task to start.",
   "session.toolCalls": { one: "{count} tool call", other: "{count} tool calls" },
   "session.working.setup": "Waiting for the worktree setup to finish…",
-  "session.working.starting": "Starting {name}… The first start can take a minute while it downloads.",
+  "session.working.starting": "Starting {name}… The first start can take a few minutes while it downloads.",
   "session.working.sending": "Sending…",
   "session.working.queued": "Waiting for a free slot on the provider…",
   "session.earlier.show": "Show earlier messages",
