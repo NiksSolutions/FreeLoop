@@ -8,7 +8,7 @@ import { since } from "./board.ts";
 import { approvalClock, approvalKey, coveredByDialog, isTextField, keyTime, optionKind } from "./shortcuts.ts";
 import { isPlan } from "./planView.ts";
 import { hookFailedText, noRuleNote } from "./transcript.ts";
-import { DiffLines } from "./ToolView.tsx";
+import { AskedBy, DiffLines } from "./ToolView.tsx";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { basename } from "./paths.ts";
 import { PathText } from "./PathText.tsx";
@@ -218,6 +218,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
         <strong>{visibleCommand(req.title)}</strong> <span className="muted">{req.tool}</span>
         {req.createdAt && <span className="muted"> · {t("attention.waitingSince", { ago: since(req.createdAt) })}</span>}
       </div>
+      <AskedBy asker={req.subagent} />
       {req.command && <code className="attention-command">{visibleCommand(req.command)}</code>}
       {req.detail && <p className="approval-detail">{req.detail}</p>}
       {req.paths?.map((p) => (

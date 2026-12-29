@@ -163,7 +163,7 @@ func (e *Engine) subagentsOf(ctx context.Context, sid string) []session.Session 
 // else the agent text streamed after the last user message or tool call.
 func lastReply(events []event.Event) string {
 	var history string
-	var streamed strings.Builder
+	var streamed event.Said
 	for _, ev := range events {
 		switch ev.Type {
 		case event.HistoryMessage:
@@ -178,7 +178,7 @@ func lastReply(events []event.Event) string {
 		case event.AgentMessageChunk:
 			var c event.MessageChunk
 			if json.Unmarshal(ev.Data, &c) == nil {
-				streamed.WriteString(c.Content.Text)
+				streamed.Add(c)
 			}
 		}
 	}

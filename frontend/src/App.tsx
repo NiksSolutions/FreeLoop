@@ -37,7 +37,7 @@ import { formatCost, type PriceEntry } from "./cost.ts";
 import { windowSession } from "./windows.ts";
 import PaneBoundary from "./PaneBoundary.tsx";
 import * as ws from "./workspace.ts";
-import { agentChoices, agentName, allTags, LAST_USED_CHOICES, lastUsedText, sameFilter, SESSION_STATUSES, statusDot, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
+import { agentChoices, agentName, allTags, LAST_USED_CHOICES, lastUsedText, sameFilter, SESSION_STATUSES, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
 import { Palette, PaletteContext, useRegistry } from "./Palette.tsx";
 import type { PaletteItem } from "./palette.ts";
 import SessionView from "./SessionView.tsx";
@@ -80,6 +80,8 @@ import { forgetDraft, pruneDrafts, startDraft } from "./drafts.ts";
 import { pruneEdits } from "./docEdits.ts";
 import { pruneHistory } from "./history.ts";
 import SourceMark from "./SourceMark.tsx";
+import StatusDot from "./StatusDot.tsx";
+import SubagentRows from "./SubagentRows.tsx";
 import GitMark from "./GitMark.tsx";
 import { HoldMark } from "./Hold.tsx";
 import { contextHigh, contextLabel, contextTitle } from "./contextMeter.ts";
@@ -208,14 +210,6 @@ function RowProject({ session, project }: { session: Session; project?: ProjectI
   );
 }
 
-// StatusDot is a session's status as a small dot before its title, named for the
-// tooltip and screen readers; an idle session has none.
-function StatusDot({ status }: { status: string }) {
-  const { className, label } = statusDot(status);
-  if (!className) return <span className="sr-only">{label}</span>;
-  return <span className={className} role="img" aria-label={label} title={label} />;
-}
-
 // The app check counts renders and events, shortens the time a session off screen keeps
 // its events, reads how many sessions hold some and when a session's end was drawn
 // (SessionView.tsx), by setting this on the window; nothing sets it otherwise.
@@ -287,6 +281,10 @@ export default function App() {
   const waitingApproval = issues.length - problems.length;
   // The last session opened, for the rules page's session scope.
   const [lastSessionId, setLastSessionId] = useState<string | null>(null);
+  // Which rows of agents' own subagents the sidebar keeps as they are (OwnSubagents).
+  const [keyboardRow, setKeyboardRow] = useState("");
+  const [heldRows, setHeldRows] = useState<ReadonlySet<string> | null>(null);
+  const [allSubagents, setAllSubagents] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<ShownError[]>([]);
   // Sessions that finished out of sight (SES-022); see the effects below.
   const [unread, setUnread] = useState<readonly string[]>(() => {
@@ -448,6 +446,9 @@ export default function App() {
   const fetching = useRef<Map<string, boolean>>(new Map());
   // The sessions whose transcripts the window keeps (heldTranscripts.ts), set on render.
   const heldRef = useRef<ReadonlySet<string>>(new Set());
+  // The subagents of agents' own the list keeps though at rest (HRN-025): those on the
+  // screen and the one whose row has the keyboard, set on render.
+  const keptRef = useRef<ReadonlySet<string>>(new Set());
 
   const report = (err: unknown, sessionTitle?: string) => setErrors((list) => addError(list, { detail: errorText(err), session: sessionTitle }));
 
@@ -461,10 +462,18 @@ export default function App() {
     return EngineService.ListSessions()
       .then((list) => {
         if (n !== refreshCount.current) return;
-        setSessions((old) => mergeList(old, list ?? [], asked));
+        const kept = keptRef.current;
+        setSessions((old) => mergeList(old, list ?? [], asked, kept));
         setSessionsLoaded(true);
       })
       .catch(report);
+  };
+  // Subagents at rest that agents started by themselves are not in the engine's list
+  // (HRN-025): one to be shown is asked for alone, and so found, or not.
+  const findSubagents = async (sids: readonly string[]) => {
+    const found = (await Promise.all(sids.map((sid) => EngineService.GetSession(sid).catch(() => null)))).filter((s) => s?.subagent) as Session[];
+    if (found.length > 0) setSessions((list) => [...list, ...found.filter((s) => !list.some((x) => x.id === s.id))]);
+    return found;
   };
   const refreshProjects = () => reads.projects(EngineService.ListProjects(), (list) => setProjects(list ?? [])).catch(report);
   const refreshEnvironments = () => reads.environments(EngineService.ListEnvironments(), (list) => setEnvironments(list ?? [])).catch(report);
@@ -751,7 +760,8 @@ export default function App() {
     for (const ev of batch) {
       if (ev.type === "turn_ended") turnEnded = true;
       if (ev.type === "turn_started") turnStarted = true;
-      if (finishedTurn(ev)) finished.push(ev.sid);
+      // A subagent of an agent's own answers its agent, whose turn ends after it.
+      if (finishedTurn(ev) && !sessions.find((s) => s.id === ev.sid)?.subagent) finished.push(ev.sid);
       if (ev.type === "permission_requested" || ev.type === "permission_decided" || ev.type === "session_status" || ev.type === "stuck" || ev.type === "stuck_dismissed") attention = true;
     }
     if (turnEnded) refreshToday();
@@ -782,6 +792,7 @@ export default function App() {
     setWork((w) => (typeof where === "object" ? ws.openFrom(w, sid, where.from) : ws.openIn(w, sid, where)));
     setScreen({ kind: "session", id: sid, focus: seq ? { seq, n: Date.now() } : undefined });
     setLastSessionId(sid);
+    if (!idsRef.current.has(sid)) void findSubagents([sid]);
   };
   // showWork shows the workspace as next, its active pane's session first.
   const showWork = (next: ws.WorkspaceState) => {
@@ -801,6 +812,7 @@ export default function App() {
   // a while, and fetch it again when shown (NFR-PERF-004).
   heldRef.current = heldSessions({ panes: work.panes, screenSession: screen.kind === "session" ? screen.id : "", standalone: STANDALONE ?? undefined });
   const heldKey = [...heldRef.current].sort().join(" ");
+  keptRef.current = keyboardRow ? new Set([...heldRef.current, keyboardRow]) : heldRef.current;
   const unheldSince = useRef(new Map<string, number>());
   const unheldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTranscripts = useEffectEvent(() => {
@@ -830,9 +842,11 @@ export default function App() {
   // and is saved whenever a pane changes (GUI-017).
   const restoreWorkspace = useEffectEvent(() => {
     EngineService.Workspace()
-      .then((saved) => {
-        const exists = (sid: string) => sessions.some((x) => x.id === sid);
-        const w = ws.forget(ws.restore({ ...saved, panes: (saved.panes ?? []).map((x) => x || null) }), exists);
+      .then(async (saved) => {
+        const listed = (sid: string) => sessions.some((x) => x.id === sid);
+        const left = ws.restore({ ...saved, panes: (saved.panes ?? []).map((x) => x || null) });
+        const found = await findSubagents(left.panes.filter(ws.isSession).filter((sid) => !listed(sid)));
+        const w = ws.forget(left, (sid) => listed(sid) || found.some((s) => s.id === sid));
         setWork((now) => ws.comeBack(w, now));
         const active = w.panes[w.active];
         const sid = ws.isSession(active) ? active : null;
@@ -1062,6 +1076,10 @@ export default function App() {
   }, []);
 
   const selected = screen.kind === "session" ? (sessions.find((s) => s.id === screen.id) ?? null) : null;
+  // The session last opened, or for a subagent of its agent's own the one it works for,
+  // whose rules hold.
+  const lastOpened = sessions.find((s) => s.id === lastSessionId);
+  const lastSession = (lastOpened?.subagent ? sessions.find((s) => s.id === lastOpened.parentId) : lastOpened) ?? null;
 
   const openWindow = (sid: string) => EngineService.OpenSessionWindow(sid).catch(report);
   // A newer release, when the user turned the update check on (OQ-015).
@@ -1165,10 +1183,19 @@ export default function App() {
   const tagsInUse = allTags(sessions.filter((s) => s.status !== "archived"));
   // Sessions grouped under their projects (GUI-001) or by day, in the list's order, with
   // what each row looks up, built once here so no row scans the list (sidebar.ts).
-  const view = sidebarView(sessions, { projects, filter, showArchived, groupBy, collapsed: collapsedProjects, now: new Date() });
+  const own = { kept: keptRef.current, held: heldRows, all: allSubagents };
+  const view = sidebarView(sessions, { projects, filter, showArchived, groupBy, collapsed: collapsedProjects, now: new Date(), own });
   const { groups, visible, isCollapsed } = view;
   // Subagents are listed under the session that started them (HRN-014).
   const subagents = view.subagents;
+  // Those of agents' own come and go while they work: not while the pointer moves over the
+  // list, and a moment after (issue 117).
+  const releaseRows = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const holdRows = () => {
+    clearTimeout(releaseRows.current);
+    releaseRows.current = setTimeout(() => setHeldRows(null), 1500);
+    if (!heldRows) setHeldRows(view.own);
+  };
   // The agents the list offers to filter by.
   const agents = agentChoices(view.listable, harnesses, agentFilter);
   const nameAgent = (id: string) => agentName(id, harnesses);
@@ -1190,6 +1217,9 @@ export default function App() {
     }
   };
   const isIdleOrDone = (s: Session) => s.status === "idle" || s.status === "archived";
+  const shownInPanes = new Set(!STANDALONE && screen.kind === "session" ? work.panes.filter(ws.isSession) : []);
+  // A row's tooltip: what its session is doing, and more.
+  const rowTip = (s: Session, more: string[]) => [describeActivity(s.status, activities[s.id], rootsOf(s), new Date()), ...more].filter(Boolean).join(" · ");
   // ⌘1 to ⌘9 go down the sessions that can be seen.
   listedRef.current = view.shown;
   const filterChips = [
@@ -1353,7 +1383,7 @@ export default function App() {
       ...projects
         .filter((p) => p.missing)
         .map((p) => ({ id: `relink:${p.id}`, title: t("app.palette.relink", { project: p.name }), group: "Action", detail: p.root, keywords: "missing moved", run: () => relink(p) })),
-      ...sessions.map((s) => {
+      ...sessions.filter((s) => !s.subagent || s.status !== "idle").map((s) => {
         const key = digitShortcut(view.places.get(s.id));
         return {
           id: `session:${s.id}`,
@@ -1572,7 +1602,7 @@ export default function App() {
             applyFilter={applyFilter}
             saveFilters={saveFilters}
           />
-          <nav aria-label={t("sidebar.nav")}>
+          <nav aria-label={t("sidebar.nav")} onPointerMove={holdRows}>
             {groups.map((g) => (
               <section key={g.key} className="project-group">
                 <h2 className="project-name" title={g.project?.root ?? (groupBy === "date" ? undefined : g.key)}>
@@ -1581,7 +1611,8 @@ export default function App() {
                     <span>{g.name}</span>
                   </button>
                   {isCollapsed(g.key) &&
-                    statusSummary(g.sessions.flatMap((s) => [s, ...subagents(s.id)]).filter((s) => !isIdleOrDone(s))).map((c) => (
+                    // A session at work says so for its agent's own subagents.
+                    statusSummary(g.sessions.flatMap((s) => [s, ...subagents(s.id).filter((c) => !c.subagent)]).filter((s) => !isIdleOrDone(s))).map((c) => (
                       <span key={c.status} className={`badge badge-${c.status}`}>
                         {statusCount(c.status, c.count)}
                       </span>
@@ -1639,8 +1670,8 @@ export default function App() {
                         }}
                         aria-current={screen.kind === "session" && screen.id === s.id ? "true" : undefined}
                         aria-keyshortcuts={digitShortcut(view.places.get(s.id))}
-                        data-shown={!STANDALONE && screen.kind === "session" && work.panes.includes(s.id) ? "" : undefined}
-                        title={[describeActivity(s.status, activities[s.id], rootsOf(s), new Date()), s.branch, (s.tags ?? []).map((tag) => `#${tag}`).join(" "), t("sidebar.row.openBeside", { click: isMac ? t("sidebar.row.click.mac") : t("sidebar.row.click.other") })].filter(Boolean).join(" · ")}
+                        data-shown={shownInPanes.has(s.id) ? "" : undefined}
+                        title={rowTip(s, [s.branch ?? "", (s.tags ?? []).map((tag) => `#${tag}`).join(" "), t("sidebar.row.openBeside", { click: isMac ? t("sidebar.row.click.mac") : t("sidebar.row.click.other") })])}
                         draggable
                         onDragStart={(e) => {
                           e.dataTransfer.setData(SESSION_DRAG_TYPE, s.id);
@@ -1667,24 +1698,19 @@ export default function App() {
                         {(s.tags ?? []).length > 0 && <span className="sr-only">{(s.tags ?? []).map((tag) => `#${tag}`).join(" ")}</span>}
                       </button>
                       )}
-                      {subagents(s.id).length > 0 && (
-                        <ul className="subagents" aria-label={t("sidebar.row.subagents", { title: s.title })}>
-                          {subagents(s.id).map((c) => (
-                            <li key={c.id}>
-                              <button
-                                className="session-row session-child"
-                                aria-current={screen.kind === "session" && screen.id === c.id ? "true" : undefined}
-                                onClick={() => openSession(c.id)}
-                              >
-                                <SourceMark source={sourceOf(c)} detail={c.model || undefined} />
-                                <StatusDot status={c.status} />
-                                <span className="session-title">{c.title.replace(/^(Helper|Subagent): /, "")}</span>
-                                <HoldMark by={c.heldBy} />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                      <SubagentRows
+                        title={s.title}
+                        rows={subagents(s.id)}
+                        more={view.moreOwn(s.id)}
+                        all={allSubagents.has(s.id)}
+                        onAll={(all) => setAllSubagents((set) => new Set(all ? [...set, s.id] : [...set].filter((id) => id !== s.id)))}
+                        current={screen.kind === "session" ? screen.id : ""}
+                        shown={shownInPanes}
+                        sourceOf={sourceOf}
+                        tipOf={(c) => rowTip(c, [])}
+                        onOpen={(sid, where) => openSession(sid, undefined, where)}
+                        onKeyboard={setKeyboardRow}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -1923,7 +1949,7 @@ export default function App() {
                   onApplyStyle={(s, confirm) => void applyStyle(s, confirm)}
                   onChooseStyle={(style) => changeLook({ style, styleApplied: configNow.current ? lookHash(lookOf(colorsNow.current, configNow.current.ui)) : "" })}
                   onStylesChanged={refreshStyles}
-                  reportSession={sessions.find((s) => s.id === lastSessionId) ?? null}
+                  reportSession={lastSession}
                 onSaved={takeConfig} onError={report} />
               )}
               {screen.kind === "environments" && <Environments environments={environments} onChanged={() => { refreshEnvironments(); refreshSessions(); }} onError={report} />}
@@ -1934,7 +1960,7 @@ export default function App() {
               {screen.kind === "schedules" && (
                 <Schedules projects={projects} profiles={profiles} providers={providers} harnesses={harnesses} defaults={config?.defaults} onOpenSession={(id) => openSession(id)} onError={report} />
               )}
-              {screen.kind === "rules" && <Rules session={sessions.find((s) => s.id === lastSessionId) ?? null} projects={projects} version={configVersion} onError={report} />}
+              {screen.kind === "rules" && <Rules session={lastSession} projects={projects} version={configVersion} onError={report} />}
               {screen.kind === "mcp" && <MCP configVersion={configVersion} onImport={() => setScreen({ kind: "import" })} onError={report} />}
               {screen.kind === "import" && (
                 <section className="page">

@@ -72,6 +72,10 @@ test("a request in the phone's conversation shows what the summary's does", () =
     [helper?.title, helper?.detail, helper?.hookFailed, helper?.leavesSandbox, helper?.onLaptop, helper?.input],
     ["Send", "Claude Code, in plan mode: look around", "guard.sh: exit 3", true, false, { a: 1 }],
   );
+  // Who asks, when a subagent of the agent's own does (HRN-025).
+  assert.equal(helper?.subagent, undefined);
+  const theirs = viewOf(apply(emptyTranscript, events({ subagent: { sessionId: "sub", name: "Look around" } })).transcript).items.at(-1);
+  assert.equal(requestOf(theirs as Extract<Item, { kind: "tool" }>)?.subagent?.name, "Look around");
   // A plan and a form are answered on the computer, as the engine says of the summary's.
   assert.equal(of({ kind: "switch_mode" })?.onLaptop, true);
   assert.equal(of({ kind: "other", form: { server: "s", message: "m" } })?.onLaptop, true);

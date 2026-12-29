@@ -75,6 +75,18 @@ De agent van een sessie kan helpers starten: andere sessies die op de achtergron
 
 > Een helper heeft geen eigen helpers, en een sessie in een Docker-omgeving krijgt geen helpertools. Een profiel zet helpers uit met `helpers: false`.
 
+## Subagents die een agent zelf start
+
+Claude Code en Codex CLI kunnen zonder Freeloop subagents starten: als hun model dat zinvol vindt, of als erom wordt gevraagd, in welke woorden dan ook. Elke subagent krijgt hier een eigen sessie, met wat hem is gezegd, wat hij doet en wat hij antwoordt.
+
+- **Waar ze staan.** Een subagent staat in de zijbalk onder zijn sessie zolang hij werkt of op een antwoord wacht. Daarna staat hij in het tabblad **Helpers** van het paneel, en ook zijn kaart in het gesprek leidt naar hem.
+- **Wat hij vraagt, wordt hier beantwoord.** De kaart noemt de subagent. De regels en de modus zijn die van de sessie waarvoor hij werkt.
+- **Zijn sessie werkt tot hij klaar is.** **Stoppen** beëindigt de beurt en elke subagent daarin. Om er maar één te stoppen: hem openen en **Deze subagent stoppen** kiezen.
+- **Alleen zijn agent stuurt hem.** Een bericht, een modus of een model neemt hij niet aan. Daarvoor de agent een helper laten starten.
+- **Wat hij kost.** Claude Code telt zijn subagents bij de sessie mee. Codex CLI zegt niet wat zijn subagents verbruiken; de kosten van de sessie noemen ze daarom als niet gemelde beurten.
+
+> Copilot CLI, Gemini CLI en goose vertellen Freeloop niets over de subagents die ze starten; die staan er dus niet bij. OpenCode start er hier geen.
+
 ## Projectprofielen
 
 Een vertrouwd project kan profielen toevoegen in zijn map `.freeloop/profiles/`. Die verschijnen in het formulier voor een nieuwe sessie in een eigen groep.

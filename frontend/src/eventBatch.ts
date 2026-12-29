@@ -166,6 +166,10 @@ export function idsOf(list: readonly { id: string }[], before: ReadonlySet<strin
   return new Set(list.map((s) => s.id));
 }
 
+// REST_MS is how long a subagent of an agent's own that came to rest stays in the window's
+// list for nothing: the user may be about to open it.
+const REST_MS = 60_000;
+
 // mergeList is the session list after a read from the engine: the read's sessions, each
 // unless the window holds a newer state of it (events since), and the sessions created
 // after the read was asked for, which it cannot know, as the demo or a session started
@@ -176,7 +180,10 @@ export function idsOf(list: readonly { id: string }[], before: ReadonlySet<strin
 // sessions created since the read was asked for, then those the window did not list yet
 // (all of them on the first read, else a session started, forked or imported since the
 // last one) in the read's order.
-export function mergeList(old: readonly Session[], read: readonly Session[], askedAt: number): Session[] {
+// A subagent of an agent's own is in a read only while it works or waits (HRN-025). One the
+// read leaves out is at rest, and stays while it is kept, or was at work a moment ago, and
+// the session it works for is there.
+export function mergeList(old: readonly Session[], read: readonly Session[], askedAt: number, kept: ReadonlySet<string> = new Set()): Session[] {
   const held = new Map(old.map((o) => [o.id, o]));
   const fresh = new Map<string, Session>();
   const unlisted: Session[] = [];
@@ -186,12 +193,16 @@ export function mergeList(old: readonly Session[], read: readonly Session[], ask
     if (o) fresh.set(s.id, o.lastSeq <= s.lastSeq ? s : o.heldBy === s.heldBy ? o : { ...o, heldBy: s.heldBy });
     else unlisted.push(s);
   }
+  const there = new Set(read.map((s) => s.id));
+  const rests = (o: Session) => o.subagent && there.has(o.parentId) && (kept.has(o.id) || Date.parse(o.updatedAt) > askedAt - REST_MS);
   const since: Session[] = [];
   const listed: Session[] = [];
   for (const o of old) {
     const s = fresh.get(o.id);
     if (s) listed.push(s);
     else if (Date.parse(o.createdAt) >= askedAt) since.push(o);
+    // An event since the read may have started it again.
+    else if (rests(o)) listed.push(o.status === "idle" || Date.parse(o.updatedAt) >= askedAt ? o : { ...o, status: "idle" as Session["status"] });
   }
   return [...since, ...unlisted, ...listed];
 }

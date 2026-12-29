@@ -102,6 +102,8 @@ test("a new approval and a turn's end are announced, and nothing else", () => {
   const running = { waiting: 0, running: true };
   assert.equal(heardChange(running, { waiting: [call("git push")], running: true, status: "waiting_permission" }), "Approval needed: git push");
   assert.equal(heardChange({ waiting: 1, running: true }, { waiting: [call("git push"), call("rm -r build")], running: true, status: "waiting_permission" }), "Approval needed: rm -r build");
+  // A subagent of the agent's own that asks is named (HRN-025).
+  assert.equal(heardChange(running, { waiting: [{ ...call("make test"), permission: { asker: { name: "Look around" } } }], running: true, status: "waiting_permission" }), "Approval needed: Look around: make test");
   // The same request still waiting, or answered: nothing new to say.
   assert.equal(heardChange({ waiting: 1, running: true }, { waiting: [call("git push")], running: true, status: "waiting_permission" }), "");
   assert.equal(heardChange({ waiting: 1, running: true }, { waiting: [], running: true, status: "running" }), "");

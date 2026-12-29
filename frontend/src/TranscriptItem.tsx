@@ -14,7 +14,7 @@ import { CheckIcon, CopyIcon, ForkIcon, RewindIcon } from "./icons.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { locale, t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
-import { checkFollows, checkRound, checkTitle, fromApp, sentByApp } from "./turnCheck.ts";
+import { checkFollows, checkRound, checkTitle, fromApp, sentByApp, VIA_AGENT } from "./turnCheck.ts";
 
 const STOP_LABEL: Partial<Record<string, PlainKey>> = {
   end_turn: "session.stop.endTurn",
@@ -90,7 +90,7 @@ function ItemBody({
       return (
         <div className="user-turn">
           <div className="msg msg-user">
-            <h3 className="sr-only">{fromApp(item.via) ? "Freeloop" : t("session.item.you")}</h3>
+            <h3 className="sr-only">{item.via === VIA_AGENT ? t("session.item.agent") : fromApp(item.via) ? "Freeloop" : t("session.item.you")}</h3>
             {item.images && item.images.length > 0 && <AttachedImages sid={sid} images={item.images} />}
             {/* A failed check is on its card already, so what the agent got of it is folded. */}
             {item.via === "check" && (
@@ -114,7 +114,7 @@ function ItemBody({
           </div>
           <MessageActions
             text={item.text}
-            onFork={item.rewound ? undefined : () => onFork(Number(item.key))}
+            onFork={item.rewound || item.via === VIA_AGENT ? undefined : () => onFork(Number(item.key))}
             rewind={item.checkpointSeq && !item.rewound ? { filesOnly: !!item.filesOnly, run: () => onRewind(item.checkpointSeq!, fromApp(item.via) ? "" : item.text) } : undefined}
           />
         </div>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkFollows, checkOver, checkRound, checkTitle, fromApp, sentByApp } from "./turnCheck.ts";
+import { checkFollows, checkOver, checkRound, checkTitle, fromApp, sentByApp, VIA_AGENT } from "./turnCheck.ts";
 
 const facts = (over: object) => ({ status: "failed", round: 0, rounds: 3, sent: "", held: "", ...over });
 
@@ -28,4 +28,6 @@ test("the app's own messages are told from the user's", () => {
   assert.deepEqual([undefined, "", "phone:Anna", "constructor", "helpers", "check", "limit"].map(fromApp), [false, false, false, false, true, true, true]);
   assert.equal(sentByApp("limit"), "Sent by Freeloop: the limit has reset, so the session goes on");
   assert.equal(sentByApp("phone:Anna"), "");
+  // HRN-025: nor is what an agent tells its subagent the user's.
+  assert.equal(sentByApp(VIA_AGENT), "From the agent that started this subagent");
 });

@@ -10,6 +10,7 @@ package event
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -151,6 +152,8 @@ func AttachmentURI(name string) string { return "attachment:" + name }
 // MessageChunk is the payload of the three *_message_chunk / thought variants.
 type MessageChunk struct {
 	Content ContentBlock `json:"content"`
+	// MessageID is the agent's own for the message this is a piece of, "" when it gives none.
+	MessageID string `json:"messageId,omitempty"`
 	// Via says where a user's message was sent from when not this computer's
 	// window: "phone:<device>" (GUI-052), or for what the app sent it. ViaAgent is no
 	// message of the user's.
@@ -159,6 +162,35 @@ type MessageChunk struct {
 
 // ViaAgent marks what an agent told a subagent of its own (HRN-025).
 const ViaAgent = "agent"
+
+// Said joins what an agent said from its chunks. One message can follow another with nothing
+// between them, as when it goes on after its subagents: their IDs tell them apart, and a blank
+// line goes between, as in the conversation (transcript.ts).
+type Said struct {
+	text strings.Builder
+	id   string
+}
+
+// Add takes the next chunk and returns what it adds to the text.
+func (s *Said) Add(c MessageChunk) string {
+	more := c.Content.Text
+	if more == "" {
+		return ""
+	}
+	if s.Len() > 0 && c.MessageID != s.id && !strings.HasSuffix(s.String(), "\n\n") && !strings.HasPrefix(more, "\n\n") {
+		more = "\n\n" + more
+	}
+	s.id = c.MessageID
+	s.text.WriteString(more)
+	return more
+}
+
+func (s *Said) String() string { return s.text.String() }
+
+func (s *Said) Len() int { return s.text.Len() }
+
+// Reset forgets it all: what comes next begins the text.
+func (s *Said) Reset() { *s = Said{} }
 
 // SessionStatusData is the payload of session_status.
 type SessionStatusData struct {

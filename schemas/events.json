@@ -397,6 +397,7 @@
       "required": ["content"],
       "properties": {
         "content": { "$ref": "#/$defs/contentBlock" },
+        "messageId": { "type": "string", "description": "The agent's own ID of the message this is a piece of, when it gives one: another ID begins another message." },
         "via": { "type": "string", "description": "Where the message came from, when not this computer's window: phone:<device> (GUI-052), helpers for the app's report of a session's helpers (HRN-023), check for a failed check the app sends back (HRN-024), limit for the app's message to go on after an account's limit (WFL-005), or agent for what an agent told a subagent of its own (HRN-025)." }
       }
     },

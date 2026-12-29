@@ -272,6 +272,88 @@ func TestAgentTextStaysOnItsRow(t *testing.T) {
 	}
 }
 
+// HRN-025: a request says which of the agent's own subagents makes it, on a row of its own
+// all the same, and the messages the agent sends one after another are told apart.
+func TestSubagentsOnTheCommandLine(t *testing.T) {
+	dir, err := os.MkdirTemp("", "subs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	sock := filepath.Join(dir, "s")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	named := &permission.Subagent{SessionID: "ses_2", Name: "Adds\nthe file"}
+	ask := permission.Request{ID: "perm_1", SessionID: "ses_1", Title: "touch a", Subagent: named, Options: []permission.Option{{ID: "allow_once"}}}
+	ev := func(seq int64, typ event.Type, data any) event.Event {
+		b, _ := json.Marshal(data)
+		return event.Event{V: 1, Seq: seq, SID: "ses_1", Type: typ, Data: b}
+	}
+	says := func(seq int64, id, text string) event.Event {
+		return ev(seq, event.AgentMessageChunk, event.MessageChunk{MessageID: id, Content: event.ContentBlock{Type: "text", Text: text}})
+	}
+	results := map[string]any{
+		"approvals.list":  []permission.Request{ask},
+		"sessions.events": []event.Event{},
+		"sessions.wait": []event.Event{
+			says(1, "m1", "Two look."),
+			ev(2, event.ToolCall, map[string]any{"title": "Adds the file"}),
+			says(3, "m2", "The notes are "),
+			ev(4, event.PermissionRequested, map[string]any{"requestId": "perm_1", "title": "touch a", "subagent": named}),
+			says(5, "m2", "being read."),
+			says(6, "m3", "Both are "),
+			says(7, "m3", "done."),
+			ev(8, event.TurnEnded, event.TurnEndedData{StopReason: "end_turn"}),
+		},
+	}
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		dec := json.NewDecoder(c)
+		for {
+			var req struct {
+				ID     int    `json:"id"`
+				Method string `json:"method"`
+			}
+			if dec.Decode(&req) != nil {
+				return
+			}
+			result, ok := results[req.Method]
+			if !ok {
+				result = struct{}{}
+			}
+			b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+			c.Write(append(b, '\n'))
+		}
+	}()
+	client, err := rpc.Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var out strings.Builder
+	if err := command(client, []string{"approvals"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := "perm_1  ses_1  subagent \"Adds ⏎ the file\": touch a  [allow_once]\n"; out.String() != want {
+		t.Errorf("approvals printed %q, want %q", out.String(), want)
+	}
+	out.Reset()
+	if err := prompt(client, "ses_1", "hello", &out); err != nil {
+		t.Fatal(err)
+	}
+	want := "Two look.\n[Adds the file]\nThe notes are \n[waiting for approval: subagent \"Adds ⏎ the file\": touch a; freeloop approve perm_1]\nbeing read.\n\nBoth are done.\n"
+	if out.String() != want {
+		t.Errorf("prompt printed %q, want %q", out.String(), want)
+	}
+}
+
 // HRN-024: `freeloop prompt` waits for the project's check, says how it ended, and fails
 // when it did not pass.
 func TestPromptWaitsForTheCheck(t *testing.T) {

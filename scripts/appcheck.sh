@@ -118,6 +118,7 @@ prices_pid=$!
 
 (cd "$ROOT/frontend" && npm run build >/dev/null 2>&1)
 (cd "$ROOT" && go build -tags server -o "$DATA/freeloop" ./cmd/freeloop) 2>&1 | grep -v -e 'ld: warning' -e '^# ' || true
+(cd "$ROOT" && go test -c -o "$DATA/agent" ./internal/harness/acp) 2>&1 | grep -v -e 'ld: warning' -e '^# ' || true
 swiftc -O "$HERE/appcheck/drive.swift" -o "$DATA/drive" 2>&1 | grep -v warning || true
 
 APP="$DATA/freeloop"
@@ -430,8 +431,9 @@ start_app "$DATA/lived-in-index.log"
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 pid=
-lived_in_files "$FREELOOP_HOME"
+lived_in_files "$FREELOOP_HOME" "$DATA/agent"
 start_app "$DATA/lived-in.log"
+lived_in_agent_session "$APP" "$DATA/lived-in"
 echo "-- lived-in"
 stage="running the lived-in pass"
 # A slow machine prints the long session's times instead of holding them to a limit.

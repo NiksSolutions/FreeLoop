@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 )
@@ -65,6 +66,39 @@ func TestExport(t *testing.T) {
 	}
 	if err := e.ExportSession(ctx, ses.ID, ExportMarkdown, filepath.Join(e.dataDir, "x.md")); err == nil {
 		t.Error("an export was written into the app's data folder")
+	}
+}
+
+// An agent that goes on after its subagents says one message after another in a turn, and a
+// subagent may ask in the middle of one (HRN-025).
+func TestMessagesAreToldApart(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ses, _ := demoSession(t, e, "x", "ask")
+	says := func(typ event.Type, id, text string) {
+		e.write(ses.ID, typ, event.MessageChunk{MessageID: id, Content: event.ContentBlock{Type: "text", Text: text}})
+	}
+	says(event.AgentThoughtChunk, "m1", "Two look.")
+	says(event.AgentThoughtChunk, "m2", "One is back.")
+	says(event.AgentMessageChunk, "m2", "The notes are ")
+	e.write(ses.ID, event.PermissionRequested, map[string]any{"requestId": "perm_1", "title": "touch a", "subagent": map[string]any{"sessionId": "ses_2", "name": "Adds a"}})
+	says(event.AgentMessageChunk, "m2", "still being read.")
+	says(event.AgentMessageChunk, "m3", "Both are done.")
+	const want = "The notes are still being read.\n\nBoth are done."
+	if got := e.fullReply(ctx, ses.ID); got != want {
+		t.Errorf("the last reply is %q", got)
+	}
+	events, err := e.Events(ctx, ses.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lastReply(events); got != want {
+		t.Errorf("the answer is %q", got)
+	}
+	if md := renderMarkdown(ses, events); !strings.Contains(md, "Two look.\n\nOne is back.\n\n</details>") || !strings.Contains(md, "**Agent**\n\n"+want) {
+		t.Errorf("the export says:\n%s", md)
 	}
 }
 

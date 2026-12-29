@@ -83,6 +83,23 @@
   color: var(--muted);
 }
 
+/* In a subagent's session, which takes no message: why, and Stop (HRN-025). */
+.subagent-bar {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.subagent-bar p {
+  margin: 0;
+}
+
+.subagent-bar .icon-button {
+  flex: none;
+}
+
 /* A pane the user is not in keeps its conversation's room; these come back
    when they click into it. */
 .pane-split:not(.pane-active) .composer-actions,

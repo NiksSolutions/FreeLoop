@@ -75,6 +75,18 @@ Der Agent einer Sitzung kann Helfer starten: andere Sitzungen, die im Hintergrun
 
 > Ein Helfer hat keine eigenen Helfer, und eine Sitzung in einer Docker-Umgebung bekommt keine Helfer-Werkzeuge. Ein Profil schaltet Helfer mit `helpers: false` aus.
 
+## Subagenten, die ein Agent selbst startet
+
+Claude Code und Codex CLI können ohne Freeloop Subagenten starten: wenn ihr Modell es für sinnvoll hält oder wenn darum gebeten wird, egal mit welchen Worten. Jeder bekommt hier eine eigene Sitzung mit dem, was ihm gesagt wurde, was er tut und was er antwortet.
+
+- **Wo sie stehen.** Ein Subagent steht in der Seitenleiste unter seiner Sitzung, solange er arbeitet oder auf eine Antwort wartet. Danach steht er im Reiter **Helfer** des Panels, und auch seine Karte im Gespräch führt zu ihm.
+- **Was er fragt, wird hier beantwortet.** Die Karte nennt den Subagenten. Es gelten die Regeln und der Modus der Sitzung, für die er arbeitet.
+- **Seine Sitzung arbeitet, bis er fertig ist.** **Stoppen** beendet die Runde und jeden Subagenten darin. Um nur einen zu stoppen, ihn öffnen und **Diesen Subagenten stoppen** wählen.
+- **Nur sein Agent steuert ihn.** Eine Nachricht, einen Modus oder ein Modell nimmt er nicht an. Dafür den Agenten einen Helfer starten lassen.
+- **Was er kostet.** Claude Code zählt seine Subagenten bei der Sitzung mit. Codex CLI sagt nicht, was seine Subagenten verbrauchen; die Kosten der Sitzung nennen sie deshalb als nicht gemeldete Runden.
+
+> Copilot CLI, Gemini CLI und goose sagen Freeloop nichts von den Subagenten, die sie starten; diese sind daher nicht aufgeführt. OpenCode startet hier keine.
+
 ## Projektprofile
 
 Ein vertrauenswürdiges Projekt kann in seinem Ordner `.freeloop/profiles/` Profile hinzufügen. Diese erscheinen im Formular für neue Sitzungen in einer eigenen Gruppe.

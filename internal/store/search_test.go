@@ -80,6 +80,14 @@ func TestSearchIndexesAsItAppends(t *testing.T) {
 	if h := searchFor(t, s, "zanzibar"); len(h) != 1 {
 		t.Errorf("a finished message was not indexed: %+v", h)
 	}
+	// One message after another is not one text: their words stay apart.
+	for id, said := range []string{"the axolotl", "Done"} {
+		s.Append(ctx, a.ID, event.AgentMessageChunk, raw(event.MessageChunk{MessageID: fmt.Sprint("m", id), Content: event.ContentBlock{Type: "text", Text: said}}))
+	}
+	s.Append(ctx, a.ID, event.TurnEnded, raw(event.TurnEndedData{StopReason: "end_turn"}))
+	if h := searchFor(t, s, `"axolotl done"`); len(h) != 1 {
+		t.Errorf("the words where a message ends and the next begins = %+v", h)
+	}
 	sum, _ := s.Append(ctx, a.ID, event.CompactionUpdate, raw(event.CompactionData{Status: "completed", Reason: "auto", Summary: "We traced the leak to the quokka cache."}))
 	if h := searchFor(t, s, "quokka"); len(h) != 1 || h[0].Kind != HitSummary || h[0].Seq != sum.Seq {
 		t.Errorf("a compaction summary = %+v", h)

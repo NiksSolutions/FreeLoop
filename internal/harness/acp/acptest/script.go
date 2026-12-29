@@ -98,6 +98,13 @@ func Says(on, text string) Step {
 	return Step{On: on, Send: map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}}}
 }
 
+// Message is a piece of the message with this ID that a session says.
+func Message(on, id, text string) Step {
+	s := Says(on, text)
+	s.Send["messageId"] = id
+	return s
+}
+
 // own is a session's ID, the agent's own for none.
 func own(id string) string {
 	if id == "" {

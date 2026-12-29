@@ -255,6 +255,12 @@ func (s *EngineService) ListSessions(ctx context.Context) ([]session.Session, er
 	return s.eng.ListSessions(ctx)
 }
 
+// GetSession returns one session, for one that ListSessions leaves out: a subagent of an
+// agent's own that is at rest (HRN-025).
+func (s *EngineService) GetSession(ctx context.Context, sessionID string) (session.Session, error) {
+	return s.eng.GetSession(ctx, sessionID)
+}
+
 func (s *EngineService) CreateSession(ctx context.Context, req engine.CreateSessionRequest) (session.Session, error) {
 	return s.eng.CreateSession(ctx, req)
 }

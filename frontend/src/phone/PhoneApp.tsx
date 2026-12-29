@@ -327,6 +327,7 @@ function RequestCard({ req }: { req: PhoneRequest }) {
   return (
     <div className="phone-request">
       <strong>{visibleCommand(req.title || req.tool)}</strong>
+      {req.subagent && <p className="phone-muted">{t("tool.askedBy", { name: visibleCommand(req.subagent.name) })}</p>}
       {req.command && <pre>{visibleCommand(req.command)}</pre>}
       {req.detail && <pre className="phone-asks">{visibleText(req.detail)}</pre>}
       {(req.paths ?? []).length > 0 && <pre>{req.paths!.map(visibleCommand).join("\n")}</pre>}

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -170,6 +171,8 @@ type family struct {
 	*transcripts
 	broker *permission.Broker
 	root   string
+	// starts is how the agent is started.
+	starts config.HarnessPreset
 }
 
 // familyOf starts the reference agent in ask mode, with these variables and as change has it.
@@ -191,14 +194,14 @@ func familyOf(t *testing.T, env map[string]string, change func(*harness.Params, 
 	for k, v := range env {
 		vars[k] = v
 	}
-	h := Harness{Preset: config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: vars,
-		Skills: config.SkillsClaudePlugin, Modes: map[string]string{"ask": "default", "plan": "plan"}}}
+	f.starts = config.HarnessPreset{ID: "ref", Name: "Reference", Command: exe, Env: vars,
+		Skills: config.SkillsClaudePlugin, Modes: map[string]string{"ask": "default", "plan": "plan"}}
 	p := harness.Params{SessionID: "ses", Env: local, Trusted: func() bool { return true }, Broker: f.broker, Mode: permission.ModeAsk, OwnSubagents: f.transcripts,
 		Emit: func(typ event.Type, data any) { f.emit("ses", typ, data) }}
 	if change != nil {
 		change(&p, f)
 	}
-	s, err := h.NewSession(context.Background(), p)
+	s, err := Harness{Preset: f.starts}.NewSession(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -602,6 +605,53 @@ func TestASubagentsSubagent(t *testing.T) {
 	f.has(t, "ses", "asks Edit notes.txt by Checks in for-c2")
 }
 
+// What a subagent says in several messages after its last call is its answer, each apart.
+func TestASubagentsAnswerInSeveralMessages(t *testing.T) {
+	f := familyOf(t, nil, nil)
+	u := f.sends(steps(works, acptest.Starts("", "c1", "Reviews", "Review it."),
+		acptest.Message("c1", "m1", "One file "), acptest.Message("c1", "m1", "is good."), acptest.Message("c1", "m2", "So is the other."),
+		acptest.Ends("", "c1", "end_turn"), rests)...)
+	u.ends(t, harness.StopEndTurn)
+	f.has(t, "ses", "call Reviews completed -> for-c1 | One file is good.\n\nSo is the other.")
+}
+
+// PRV-008: an answer's total is of the agent's own calls, so each run of a subagent counts as a
+// turn that was not reported. An agent whose calls are seen one by one has them all counted.
+func TestWhatSubagentsTakeIsSaidToBeMissing(t *testing.T) {
+	for _, c := range []struct {
+		name, skills string
+		// want is of the turn with subagents, whose answer says nothing of the agent's own.
+		want int
+	}{{"a turn's total", "", 1 + 3}, {"each call", config.SkillsClaudePlugin, 0}} {
+		t.Run(c.name, func(t *testing.T) {
+			var missing atomic.Int32
+			f := familyOf(t, nil, func(p *harness.Params, f *family) {
+				f.starts.Skills, p.Mode = c.skills, permission.ModeBypass
+				emit := p.Emit
+				p.Emit = func(typ event.Type, data any) {
+					if d, ok := data.(event.UsageData); ok && d.Measured == event.MeasuredNone {
+						missing.Add(1)
+					}
+					emit(typ, data)
+				}
+			})
+			if _, err := f.Prompt(t.Context(), harness.Prompt{Text: "go"}); err != nil || missing.Load() != 0 {
+				t.Fatalf("a turn without subagents: %v, %d not reported", err, missing.Load())
+			}
+			again := acptest.Subagent("", "c1", map[string]any{"state": map[string]any{"state": "running"}})
+			u := f.sends(steps(works, acptest.Starts("", "c1", "Reviews", "Review it."), acptest.Starts("", "c2", "Tests", "Test it."),
+				acptest.Ends("", "c1", "end_turn"), again, acptest.Ends("", "c1", "end_turn"), acptest.Ends("", "c2", "cancelled"), rests)...)
+			u.ends(t, harness.StopEndTurn)
+			if got := int(missing.Load()); got != c.want {
+				t.Errorf("%d turns were not reported, want %d", got, c.want)
+			}
+			if _, err := f.Prompt(t.Context(), harness.Prompt{Text: "go"}); err != nil || int(missing.Load()) != c.want {
+				t.Errorf("the turn after: %v, %d not reported", err, missing.Load())
+			}
+		})
+	}
+}
+
 // When no session can be made for a subagent, what it does is shown where it was started, and
 // what it asks still names it.
 func TestASubagentWithNoSession(t *testing.T) {
@@ -904,7 +954,8 @@ func TestASubagentIsIntroducedBeforeItAsks(t *testing.T) {
 // HRN-025, HRN-007: the agents that report their subagents, at their pinned versions and on a
 // stand-in for their model, which has one run a command. What it does and asks is in a session
 // of its own, the turn lasts until it is done, also when the agent does not wait for it, and
-// Stop ends it. scripts/verify-agents.sh downloads the agents; without FREELOOP_AGENTS_DIR it
+// Stop ends it. What it takes is among the session's tokens, or said to be missing there
+// (PRV-008). scripts/verify-agents.sh downloads the agents; without FREELOOP_AGENTS_DIR it
 // skips.
 func TestAgentsReportTheirSubagents(t *testing.T) {
 	dir := os.Getenv("FREELOOP_AGENTS_DIR")
@@ -1034,7 +1085,14 @@ func realFamily(t *testing.T, a presetAgent, stands func(t *testing.T, command s
 	if stop {
 		command += "; sleep 60"
 	}
-	model := httptest.NewServer(stands(t, command, background))
+	stand := stands(t, command, background)
+	var calls, tokens, missing atomic.Int64
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/messages") {
+			calls.Add(1)
+		}
+		stand.ServeHTTP(w, r)
+	}))
 	defer model.Close()
 	if a.home != nil {
 		a.home(t, home, model.URL)
@@ -1048,8 +1106,17 @@ func realFamily(t *testing.T, a presetAgent, stands func(t *testing.T, command s
 	broker := permission.NewBroker(policy, tr.emit)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	s, err := a.harness(t).NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Trusted: func() bool { return true }, Broker: broker, Mode: permission.ModeAsk,
-		OwnSubagents: tr, Emit: func(typ event.Type, data any) { tr.emit("ses", typ, data) }})
+	h := a.harness(t)
+	s, err := h.NewSession(ctx, harness.Params{SessionID: "ses", Env: env, Trusted: func() bool { return true }, Broker: broker, Mode: permission.ModeAsk,
+		OwnSubagents: tr, Emit: func(typ event.Type, data any) {
+			if d, ok := data.(event.UsageData); ok {
+				tokens.Add(d.InputTokens)
+				if d.Measured == event.MeasuredNone {
+					missing.Add(1)
+				}
+			}
+			tr.emit("ses", typ, data)
+		}})
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -1121,5 +1188,11 @@ func realFamily(t *testing.T, a presetAgent, stands func(t *testing.T, command s
 	}
 	if has(theirs, "call "+command, "") >= 0 {
 		t.Error("what the subagent did is in the agent's own session")
+	}
+	// The stand-in says that each of Claude Code's calls had 100.
+	if all := 100 * calls.Load(); h.Preset.ReportsCalls() && (missing.Load() != 0 || !stop && tokens.Load() != all) {
+		t.Errorf("%d tokens of %d are counted, and %d turns not reported", tokens.Load(), all, missing.Load())
+	} else if !h.Preset.ReportsCalls() && missing.Load() != 1 {
+		t.Errorf("%d turns were not reported, want the subagent's", missing.Load())
 	}
 }

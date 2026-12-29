@@ -36,6 +36,7 @@ import { useConversationScroll } from "./useConversationScroll.ts";
 import Tags from "./Tags.tsx";
 import { pathsComeNatively } from "./attach.ts";
 import SessionControls from "./SessionControls.tsx";
+import SubagentBar from "./SubagentBar.tsx";
 import SourceMark from "./SourceMark.tsx";
 import GitMark from "./GitMark.tsx";
 import { HoldBadge } from "./Hold.tsx";
@@ -128,6 +129,9 @@ function panelOpenInitially(): boolean {
   return stored === null ? window.innerWidth > 1000 : stored === "1";
 }
 
+// WATCHING matches the palette's actions for the session of a subagent its agent steers.
+const WATCHING = /^(?:(?:allow|deny|show):.*|stop|report|close-pane|window|export-md|export-json|rename)$/;
+
 // ApprovalJump announces a request waiting out of view, at the conversation's upper or
 // lower edge (issue 107). It scrolls to the request's card and decides nothing.
 function ApprovalJump({ side, onShow }: { side: "above" | "below"; onShow: () => void }) {
@@ -142,6 +146,10 @@ function ApprovalJump({ side, onShow }: { side: "above" | "below"; onShow: () =>
 
 export default function SessionView({ session, transcripts, focus, prices, onForked, profiles, provider, providers, environment, harness, project, onProjectsChanged, allowBypass, configVersion, onError, onDeleted, onOpenWindow, knownTags = [], onOpenCompare, active = true, onClosePane, onPaneDrag, source, onRunAFK, onOpenModelSets, onOpenSettings, onShowRun }: Props) {
   const transcript = useSyncExternalStore(transcripts.subscribe, () => transcripts.all[session.id] ?? emptyTranscript);
+  // The session of a subagent an agent started by itself (HRN-025) is there to watch: it
+  // takes no message, mode or model, and has no panel, since its files, rules and cost are
+  // those of the session it works for.
+  const watched = session.subagent;
   // Beside other panes the panel starts closed and only the active pane shows
   // it; the remembered choice is for a session alone in the window.
   const split = !!onClosePane;
@@ -952,7 +960,9 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
   const roots = useMemo(() => [session.projectRoot, session.worktree].filter(Boolean) as string[], [session.projectRoot, session.worktree]);
   // What the session's helpers cost, priced by the engine from their own transcripts,
   // read again when one of them changes state (HRN-023).
-  const helperKey = view.panel.helpers.map((h) => h.sessionId + ":" + h.state).join(",");
+  // What a subagent of the agent's own used is among this session's own, or said to be
+  // missing there (PRV-008).
+  const helperKey = view.panel.helpers.filter((h) => !h.own).map((h) => h.sessionId + ":" + h.state).join(",");
   const [helpersCost, setHelpersCost] = useState<{ sid: string; cost: HelpersCostInfo } | null>(null);
   useEffect(() => {
     if (!helperKey) return;
@@ -1004,8 +1014,9 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
       })
       .catch(onError);
   const rewindable = view.rewindable;
+  const actionPrefix = `session:${session.id}:`;
   const act = (id: string, title: string, run: () => void, extra: Partial<PaletteItem> = {}): PaletteItem => ({
-    id: `session:${session.id}:${id}`,
+    id: actionPrefix + id,
     title,
     group: "This session",
     run,
@@ -1017,7 +1028,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
     const opt = tool.permission.options.find((o) => (kind === "reject" ? o.kind.startsWith("reject") : o.kind === kind));
     if (opt) EngineService.Decide({ requestId: tool.permission.requestId, optionId: opt.optionId, reason: "", scope: "session" }).catch(onError);
   };
-  usePaletteActions(() => !active ? [] : [
+  const actions = () => !active ? [] : [
     ...waitingTools.flatMap((tool) =>
       tool.kind !== "tool"
         ? []
@@ -1027,7 +1038,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             act(`show:${tool.toolCallId}`, t("session.palette.showRequest", { title: tool.title }), () => showTool(tool.toolCallId), { group: "Approval" }),
           ],
     ),
-    ...(view.running ? [act("stop", t("session.stopTurn"), () => EngineService.Cancel(session.id).catch(onError), { keywords: "cancel interrupt" })] : []),
+    ...(view.running ? [act("stop", t(watched ? "session.watched.stop" : "session.stopTurn"), () => EngineService.Cancel(session.id).catch(onError), { keywords: "cancel interrupt" })] : []),
     act("compose", t("session.palette.compose"), () => input.current?.focus(), { keywords: "composer prompt focus" }),
     ...commands.map((c) =>
       act(`cmd:${c.name}`, `/${c.name}`, () => chooseCommand(c), { group: "Command", detail: c.description, keywords: c.prompt ? "slash mcp prompt" : "slash" }),
@@ -1115,7 +1126,8 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
     act("archive", t(archived ? "session.palette.unarchive" : "session.palette.archive"), archive, { keywords: "hide" }),
     ...(project?.trusted ? [act("distrust", t("trust.stop"), distrust, { keywords: "untrust distrust trust revoke" })] : []),
     act("delete", t("session.palette.delete"), remove, { keywords: "remove" }),
-  ]);
+  ];
+  usePaletteActions(() => (watched ? actions().filter((a) => WATCHING.test(a.id.slice(actionPrefix.length))) : actions()));
 
   // The header's More menu closes once an action is picked.
   const moreMenu = useRef<HTMLDetailsElement>(null);
@@ -1158,7 +1170,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
   return (
     <div ref={layoutBox} className="session-layout">
       {/* Files dropped on the pane come by their paths (SES-019, cmd/freeloop). */}
-      <section className="session" data-file-drop-target="session" data-session-id={session.id}>
+      <section className="session" data-file-drop-target={watched ? undefined : "session"} data-session-id={session.id}>
         <header className="session-header" draggable={!!onPaneDrag && renaming === null && !tagging} onDragStart={onPaneDrag}>
           <div className="session-heading">
             <div className="session-titleline">
@@ -1223,13 +1235,13 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             </div>
             {session.parentId && (
               <p className="muted">
-                {t("session.header.subagent")}{" "}
+                {t(watched ? "session.header.ownSubagent" : "session.header.subagent")}{" "}
                 <button className="link" onClick={() => openSessionEvent(session.parentId)}>
                   {t("session.header.openParent")}
                 </button>
               </p>
             )}
-            <Tags tags={session.tags ?? []} known={knownTags} adding={tagging} onAdding={setTagging} onChange={setTags} />
+            {!watched && <Tags tags={session.tags ?? []} known={knownTags} adding={tagging} onAdding={setTagging} onChange={setTags} />}
             {onOpenCompare &&
               compareTags.map((tag) => (
                 <button key={tag} className="link compare-link" onClick={() => onOpenCompare(tag)}>
@@ -1248,15 +1260,17 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
                 {t("session.exported")}
               </span>
             )}
-            <button className="icon-button" aria-label={t("session.panel")} onClick={togglePanel} aria-pressed={panelOpen && (active || !split)} title={t("session.panelTip")}>
-              <PanelRightIcon />
-            </button>
+            {!watched && (
+              <button className="icon-button" aria-label={t("session.panel")} onClick={togglePanel} aria-pressed={panelOpen && (active || !split)} title={t("session.panelTip")}>
+                <PanelRightIcon />
+              </button>
+            )}
             <details className="export-menu" ref={moreMenu}>
               <summary className="icon-button" aria-label={t("session.moreLabel")} title={t("session.more")}>
                 <MoreIcon />
               </summary>
               <div className="export-options">
-                {otherProfiles.length > 0 && (
+                {otherProfiles.length > 0 && !watched && (
                   <>
                     <span className="muted export-group" title={t("session.menu.continueWithTip")}>
                       {t("session.menu.continueWith")}
@@ -1269,7 +1283,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
                     <hr />
                   </>
                 )}
-                {runCommand && (
+                {runCommand && !watched && (
                   <button title={t("session.menu.runTip", { command: runCommand })} disabled={archived} onClick={fromMenu(runApp)}>
                     {t("session.menu.run")}
                   </button>
@@ -1280,15 +1294,19 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
                 {onOpenWindow && <button onClick={fromMenu(onOpenWindow)}>{t("session.openWindow")}</button>}
                 <hr />
                 <button onClick={fromMenu(() => setRenaming(session.title))}>{t("session.menu.rename")}</button>
-                <button onClick={fromMenu(() => setTagging(true))}>{t("session.menu.tag")}</button>
+                {!watched && <button onClick={fromMenu(() => setTagging(true))}>{t("session.menu.tag")}</button>}
                 <button onClick={fromMenu(() => exportAs("markdown"))}>{t("session.exportMarkdown")}</button>
                 <button onClick={fromMenu(() => exportAs("json"))}>{t("session.exportJson")}</button>
-                <button onClick={fromMenu(archive)}>{t(archived ? "session.menu.unarchive" : "session.menu.archive")}</button>
-                {project?.trusted && <button onClick={fromMenu(distrust)}>{t("trust.stop")}</button>}
-                <hr />
-                <button className="danger" onClick={fromMenu(remove)}>
-                  {t("session.menu.delete")}
-                </button>
+                {!watched && (
+                  <>
+                    <button onClick={fromMenu(archive)}>{t(archived ? "session.menu.unarchive" : "session.menu.archive")}</button>
+                    {project?.trusted && <button onClick={fromMenu(distrust)}>{t("trust.stop")}</button>}
+                    <hr />
+                    <button className="danger" onClick={fromMenu(remove)}>
+                      {t("session.menu.delete")}
+                    </button>
+                  </>
+                )}
               </div>
             </details>
             {onClosePane && (
@@ -1298,7 +1316,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             )}
           </div>
         </header>
-        {optimizerWarning && !warningDismissed && (
+        {optimizerWarning && !warningDismissed && !watched && (
           <div className="banner optimizer-help" role="status">
             <p>{optimizerWarning}</p>
             <button className="link" onClick={() => setWarningDismissed(true)}>
@@ -1361,7 +1379,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             <button onClick={removeDemo}>{t("session.demo.remove")}</button>
           </div>
         )}
-        {untrusted && (
+        {untrusted && !watched && (
           <div className="banner warn row" role="status">
             <span title={t("trust.banner.tip")}>
               {t("trust.banner")}
@@ -1382,7 +1400,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             <button onClick={() => trustProject(false)}>{t("trust.banner.button")}</button>
           </div>
         )}
-        {mode === "auto" && (
+        {mode === "auto" && !watched && (
           <div className="banner warn banner-slim" role="status" title={t("session.auto.tip")}>
             <InfoIcon /> {t("session.auto.banner")}
           </div>
@@ -1410,7 +1428,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             </button>
           </div>
         )}
-        {mode === "bypass" && (
+        {mode === "bypass" && !watched && (
           <div className="banner error banner-slim" role="status" title={t("session.bypass.tip")}>
             <InfoIcon /> {t("session.bypass.banner")}
           </div>
@@ -1458,7 +1476,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             else requestAnimationFrame(() => (holdBottom.current = settledPlace(holdBottom.current, toTheEnd(box))));
           }}
         >
-          {view.items.length === 0 && !partial && <p className="muted empty">{t("session.empty")}</p>}
+          {view.items.length === 0 && !partial && !watched && <p className="muted empty">{t("session.empty")}</p>}
           {start > 0 ? (
             <button type="button" className="link earlier" onClick={drawEarlier}>
               {t("session.earlier.show")}
@@ -1563,6 +1581,9 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             onShowRun={onShowRun ? () => onShowRun(session.projectRoot) : undefined}
           />
         )}
+        {watched ? (
+          <SubagentBar session={session} view={view} onError={onError} />
+        ) : (
         <div
           className={dragging ? "composer composer-drop" : "composer"}
           onDragOver={(e) => {
@@ -1842,8 +1863,9 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
             </div>
           </div>
         </div>
+        )}
       </section>
-      {panelOpen && (active || !split) && (
+      {panelOpen && (active || !split) && !watched && (
         <SessionPanel
           session={session}
           tab={panelTab}

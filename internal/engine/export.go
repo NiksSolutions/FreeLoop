@@ -98,7 +98,7 @@ func renderMarkdown(ses session.Session, events []event.Event) string {
 	var blocks []mdBlock
 	tools := map[string]*mdTool{}
 	// Streamed text collects until the kind (agent or thought) changes.
-	var text strings.Builder
+	var text event.Said
 	var kind event.Type
 	flush := func() {
 		s := strings.TrimSpace(text.String())
@@ -147,7 +147,7 @@ func renderMarkdown(ses session.Session, events []event.Event) string {
 				flush()
 				kind = ev.Type
 			}
-			text.WriteString(c.Content.Text)
+			text.Add(c)
 		case event.ToolCall:
 			flush()
 			t := &mdTool{title: cmp.Or(str("title"), str("tool"), "Tool call"), kind: str("kind"), status: str("status")}

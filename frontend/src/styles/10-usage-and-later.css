@@ -814,6 +814,10 @@
   margin-right: 6px;
 }
 
+.session-child > .status-dot {
+  margin-right: 5px;
+}
+
 .session-child > .badge {
   margin-left: auto;
 }

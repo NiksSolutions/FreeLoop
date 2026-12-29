@@ -114,11 +114,15 @@ export function pickLabel(name: string, index: number, count: number): string {
 }
 
 // heardChange is what a screen reader hears when an open session changes: a new
-// request for approval, by its call's title, or the end of a turn; not every streamed
-// word. "" when nothing is worth saying.
-export function heardChange(before: { waiting: number; running: boolean }, now: { waiting: { kind: string; title: string }[]; running: boolean; status: string | null }): string {
+// request for approval, by its call's title and the subagent that asks, or the end of a
+// turn; not every streamed word. "" when nothing is worth saying.
+export function heardChange(
+  before: { waiting: number; running: boolean },
+  now: { waiting: { kind: string; title: string; permission?: { asker?: { name: string } } }[]; running: boolean; status: string | null },
+): string {
   const last = now.waiting[now.waiting.length - 1];
-  if (now.waiting.length > before.waiting && last?.kind === "tool") return t("session.announce.approval", { title: last.title });
+  const asker = last?.permission?.asker?.name;
+  if (now.waiting.length > before.waiting && last?.kind === "tool") return t("session.announce.approval", { title: asker ? `${asker}: ${last.title}` : last.title });
   if (before.running && !now.running) return t(now.status === "error" ? "session.announce.error" : "session.announce.finished");
   return "";
 }

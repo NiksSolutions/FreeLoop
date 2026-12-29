@@ -92,7 +92,7 @@ type subagent struct {
 	// card is the call that stands for its last run where it was started.
 	card string
 	// answer is what it said since its last call.
-	answer strings.Builder
+	answer event.Said
 }
 
 // name is what the subagent is called: what the agent calls it, else the start of its task.
@@ -293,6 +293,7 @@ func (s *session) end(sub *subagent, why harness.StopReason, wrong string) {
 	s.saying.Lock()
 	s.mu.Lock()
 	sub.run, sub.stop = nil, nil
+	s.runs++
 	s.mu.Unlock()
 	s.sayStatus(&sub.conversation, "idle")
 	s.saying.Unlock()
@@ -302,6 +303,20 @@ func (s *session) end(sub *subagent, why harness.StopReason, wrong string) {
 	}
 	s.updateCard(sub, map[string]any{"status": status, "content": sub.cardContent(cmp.Or(strings.TrimSpace(sub.answer.String()), wrong))})
 	s.moved()
+}
+
+// runsUncounted records that what the subagents took in a turn is not known, a run of each as
+// a turn the agent did not report (PRV-008): the usage in Codex's answer is of its own model
+// calls alone. An agent whose calls are seen one by one, as Claude Code's are, has those of
+// its subagents among them.
+func (s *session) runsUncounted() {
+	s.mu.Lock()
+	runs := s.runs
+	s.runs = 0
+	s.mu.Unlock()
+	for range runs {
+		s.p.Emit(event.UsageUpdate, event.UsageData{Measured: event.MeasuredNone})
+	}
 }
 
 // cardContent is what a subagent's card holds: the way to its session, and text.
@@ -353,7 +368,8 @@ func (s *session) passesOver(sub *subagent, t event.Type, m map[string]any) bool
 	case event.AgentMessageChunk:
 		content, _ := m["content"].(map[string]any)
 		text, _ := content["text"].(string)
-		sub.answer.WriteString(text)
+		id, _ := m["messageId"].(string)
+		sub.answer.Add(event.MessageChunk{MessageID: id, Content: event.ContentBlock{Text: text}})
 	case event.ToolCall:
 		sub.answer.Reset()
 	}
@@ -403,7 +419,7 @@ func (s *session) sessionMessage(at sdk.SessionId, u sdk.SessionUpdateSessionMes
 	case from != at && here != nil:
 		s.tell(here, text)
 	case from != at && sender != nil && strings.TrimSpace(sender.answer.String()) == "":
-		sender.answer.WriteString(text)
+		sender.answer.Add(event.MessageChunk{MessageID: string(u.MessageId), Content: event.ContentBlock{Text: text}})
 		s.updateCard(sender, map[string]any{"content": sender.cardContent(text)})
 	}
 }

@@ -195,13 +195,13 @@ func (e *Engine) fullReply(ctx context.Context, sid string) string {
 	// recorded beside a turn, a usage update or the git state after a tool call,
 	// can land among the chunks: a git state cut "done by two" to "two" (CI,
 	// 2026-11-27), and a reviewer's verdict could have been cut so.
-	var parts []string
+	var parts []event.MessageChunk
 	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
 		switch ev.Type {
 		case event.AgentMessageChunk:
 			var c event.MessageChunk
 			json.Unmarshal(ev.Data, &c)
-			parts = append(parts, c.Content.Text)
+			parts = append(parts, c)
 			return false
 		case event.UserMessageChunk, event.AgentThoughtChunk, event.ToolCall, event.TurnStarted, event.TurnEnded:
 			return len(parts) > 0
@@ -211,8 +211,11 @@ func (e *Engine) fullReply(ctx context.Context, sid string) string {
 	if err != nil {
 		return ""
 	}
-	slices.Reverse(parts)
-	return strings.TrimSpace(strings.Join(parts, ""))
+	var said event.Said
+	for _, c := range slices.Backward(parts) {
+		said.Add(c)
+	}
+	return strings.TrimSpace(said.String())
 }
 
 // KeepCompare keeps one run of a comparison and archives the others.

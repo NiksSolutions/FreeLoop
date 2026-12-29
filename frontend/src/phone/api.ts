@@ -57,6 +57,8 @@ export interface PhoneRequest {
   change?: { oldText: string; newText: string };
   // What it asks beyond the call: a helper's agent, mode and task (HRN-023).
   detail?: string;
+  // The subagent of the agent's own that asks, when one does (HRN-025).
+  subagent?: { name: string } | null;
   // The guard hook that failed, when that is why it asks (EXT-005).
   hookFailed?: string;
   leavesSandbox?: boolean;

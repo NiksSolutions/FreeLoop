@@ -8,8 +8,8 @@ import { describeRule } from "./Rules.tsx";
 import RuleCall, { AllowsMCPNote, StarNote } from "./RuleCall.tsx";
 import { isMCP, newRule } from "./rules.ts";
 import { EngineService, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
-import { panelData, type HelperInfo, type SessionView, type ToolItem } from "./transcript.ts";
-import { openSessionEvent } from "./ToolView.tsx";
+import { ownInOrder, panelData, type HelperInfo, type SessionView, type ToolItem } from "./transcript.ts";
+import { AskedBy, openSessionEvent } from "./ToolView.tsx";
 import { HOLD_PLACE } from "./scrollPlace.ts";
 import Splitter from "./Splitter.tsx";
 import { clampPanel, PANEL_MIN, panelMax, setPanelWidth } from "./sizes.ts";
@@ -142,39 +142,78 @@ const HELPER_STATE: Record<string, PlainKey> = {
   waiting: "panel.helpers.waiting",
 };
 
-// Helpers is the panel's Helpers tab: the sessions this one started to work for it,
-// in the order started, each with its state and a link to it (HRN-023).
+// OWN_SHOWN is how many subagents of the agent's own the tab lists before the user asks for
+// the rest: a long session can have hundreds.
+const OWN_SHOWN = 30;
+
+// Helpers is the panel's Helpers tab: the sessions this one started to work for it, in the
+// order started, each with its state and a link to it (HRN-023), and the subagents its
+// agent started by itself (HRN-025).
 function Helpers({ helpers }: { helpers: readonly HelperInfo[] }) {
+  const [all, setAll] = useState(false);
+  const started = helpers.filter((h) => !h.own);
+  const own = ownInOrder(helpers);
+  const listed = own.slice(0, all ? undefined : OWN_SHOWN);
   return (
     <>
-      <p className="muted">{t("panel.helpers.intro")}</p>
-      <ul className="helper-list">
-        {helpers.map((h) => (
-          <li key={h.sessionId} className="helper-row">
-            <button className="link" onClick={() => openSessionEvent(h.sessionId)}>
-              {h.name || t("panel.helpers.unnamed")}
+      {started.length > 0 && (
+        <>
+          {own.length > 0 && <h3>{t("panel.tab.helpers")}</h3>}
+          <p className="muted">{t("panel.helpers.intro")}</p>
+          <ul className="helper-list">
+            {started.map((h) => (
+              <HelperRow key={h.sessionId} h={h} />
+            ))}
+          </ul>
+        </>
+      )}
+      {own.length > 0 && (
+        <>
+          {started.length > 0 && <h3>{t("panel.helpers.own")}</h3>}
+          <p className="muted">{t("panel.helpers.ownIntro")}</p>
+          <ul className="helper-list">
+            {listed.map((h) => (
+              <HelperRow key={h.sessionId} h={h} />
+            ))}
+          </ul>
+          {listed.length < own.length && (
+            <button className="link" onClick={() => setAll(true)}>
+              {t("panel.helpers.all", { count: own.length })}
             </button>
-            <span className={`helper-state helper-${h.state}`}>
-              {Object.hasOwn(HELPER_STATE, h.state) ? t(HELPER_STATE[h.state]) : h.state}
-              {h.state !== "working" && ` · ${t(h.told ? "panel.helpers.told" : "panel.helpers.untold")}`}
-            </span>
-            {h.state === "waiting" && (
-              <button className="link" onClick={() => openSessionEvent(h.sessionId)}>
-                {t("panel.helpers.answer")}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+          )}
+        </>
+      )}
     </>
+  );
+}
+
+const atWork = (h: HelperInfo) => h.state === "working" || h.state === "waiting";
+
+function HelperRow({ h }: { h: HelperInfo }) {
+  return (
+    <li className="helper-row">
+      <button className="link" onClick={() => openSessionEvent(h.sessionId)}>
+        {h.name || t(h.own ? "panel.helpers.ownUnnamed" : "panel.helpers.unnamed")}
+      </button>
+      <span className={`helper-state helper-${h.state}`}>
+        {Object.hasOwn(HELPER_STATE, h.state) ? t(HELPER_STATE[h.state]) : h.state}
+        {h.state !== "working" && !h.own && ` · ${t(h.told ? "panel.helpers.told" : "panel.helpers.untold")}`}
+      </span>
+      {h.state === "waiting" && (
+        <button className="link" onClick={() => openSessionEvent(h.sessionId)}>
+          {t("panel.helpers.answer")}
+        </button>
+      )}
+    </li>
   );
 }
 
 export default function SessionPanel({ session, tab, onTab: setTab, view, provider, environment, configVersion, costLabel, names, modes, onOtherModel, canContinue, onContinue, onOpenSettings, onReview, terminalNonce, onSignIn, onClose, onError, onJump }: Props) {
   const data = panelData(view);
   const plans = planVersions(view.items);
-  const waitingHelpers = data.helpers.filter((h) => h.state === "waiting").length;
-  const workingHelpers = data.helpers.filter((h) => h.state === "working").length;
+  // What a subagent of the agent's own asks waits in this session itself, under Approvals.
+  const waitingHelpers = data.helpers.filter((h) => h.state === "waiting" && !h.own).length;
+  const workingHelpers = data.helpers.filter(atWork).length;
   // Uncommitted files, from the latest git state.
   const dirty = view.git?.repo && view.git.dirty > 0 ? view.git.dirty : 0;
   // The panel's width, dragged by its left edge (GUI-032). Each tab has a usual width.
@@ -477,6 +516,7 @@ const Approvals = memo(function Approvals({
                 <button className="link" onClick={() => showTool(item.toolCallId)}>
                   {visibleCommand(item.title)}
                 </button>
+                <AskedBy asker={item.permission?.asker} />
                 {item.permission?.command && <code>{visibleCommand(item.permission.command)}</code>}
                 {item.permission?.paths?.map((p) => (
                   <code key={p}>
@@ -519,6 +559,7 @@ const Approvals = memo(function Approvals({
                   </button>
                   <div className="panel-decision-how">
                     <span className={`decision decision-${d.outcome}`}>{decisionText(d.outcome, d.actor)}</span>
+                    <AskedBy asker={item.permission!.asker} />
                     {d.reason && <span className="muted">{d.reason}</span>}
                     {d.persisted && (
                       <span className="muted">

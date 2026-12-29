@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { digitShortcut, placeOfDigit, sidebarView, type SidebarChoices } from "./sidebar.ts";
+import { digitShortcut, OWN_SHOWN, placeOfDigit, sidebarView, type OwnSubagents, type SidebarChoices } from "./sidebar.ts";
 import { foldSessions } from "./eventBatch.ts";
 import { NO_FILTER } from "./filters.ts";
 import type { ProjectInfo, Session } from "./api.ts";
@@ -132,4 +132,50 @@ test("a session's row knows a helper of it waits for the user", () => {
   assert.equal(v.helperWaiting("lead"), true);
   assert.equal(v.helperWaiting("other"), false);
   assert.equal(v.helperWaiting("none"), false);
+});
+
+// HRN-025: the subagents an agent starts by itself.
+const own = (id: string, status: string, started = 0, parentId = "lead") =>
+  ses(id, { parentId, subagent: true, status: status as Session["status"], createdAt: new Date(Date.parse(TODAY) + started * 1000).toISOString() });
+const listing = (more: Partial<OwnSubagents> = {}) => choices({ own: { kept: new Set(), held: null, all: new Set(), ...more } });
+
+test("an agent's own subagents are listed while they work or wait, after the helpers and in the order started", () => {
+  const list = [own("third", "waiting_permission", 3), own("first", "running", 1), ses("lead"), ses("helper", { parentId: "lead" }), own("done", "idle", 0), own("second", "running", 2)];
+  const v = sidebarView(list, listing());
+  assert.deepEqual(ids(v.listable), ["lead"]);
+  assert.deepEqual(ids(v.subagents("lead")), ["helper", "first", "second", "third"]);
+  assert.deepEqual([...v.own].sort(), ["first", "second", "third"]);
+  // What one asks, its session waits for itself.
+  assert.equal(v.helperWaiting("lead"), false);
+  // One at rest stays while it is on the screen or its row has the keyboard.
+  assert.deepEqual(ids(sidebarView(list, listing({ kept: new Set(["done"]) })).subagents("lead")), ["helper", "done", "first", "second", "third"]);
+});
+
+test("under a moving pointer no own subagent's row comes or goes", () => {
+  const before = sidebarView([ses("lead"), own("a", "running", 1), own("b", "running", 2)], listing());
+  const later = [ses("lead"), own("a", "idle", 1), own("b", "running", 2), own("c", "running", 3)];
+  const held = listing({ held: before.own });
+  assert.deepEqual(ids(sidebarView(later, held).subagents("lead")), ["a", "b"]);
+  assert.deepEqual(ids(sidebarView(later, listing()).subagents("lead")), ["b", "c"]);
+  // One the user opens meanwhile, as from the conversation, is listed.
+  assert.deepEqual(ids(sidebarView(later, listing({ held: before.own, kept: new Set(["c"]) })).subagents("lead")), ["a", "b", "c"]);
+});
+
+test("of many own subagents the first few are listed, and those that wait or are kept", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => own(`s${i}`, i === 8 ? "waiting_permission" : "running", i));
+  const rows = (n: number, more: Partial<OwnSubagents> = {}) => {
+    const v = sidebarView([ses("lead"), ...many(n)], listing(more));
+    return [ids(v.subagents("lead")).join(" "), v.moreOwn("lead")];
+  };
+  assert.equal(OWN_SHOWN, 5);
+  assert.deepEqual(rows(5), ["s0 s1 s2 s3 s4", 0]);
+  // A line for the one left out would be as long as its own.
+  assert.deepEqual(rows(6), ["s0 s1 s2 s3 s4 s5", 0]);
+  assert.deepEqual(rows(7), ["s0 s1 s2 s3 s4", 2]);
+  assert.deepEqual(rows(10), ["s0 s1 s2 s3 s8", 5]);
+  assert.deepEqual(rows(10, { kept: new Set(["s6", "s7"]) }), ["s0 s1 s6 s7 s8", 5]);
+  assert.deepEqual(rows(10, { kept: new Set(["s4", "s5", "s6", "s7", "s9"]) }), ["s4 s5 s6 s7 s8 s9", 4]);
+  // All of them, once the user asks; how many there are beyond the first stays known, to go back.
+  assert.deepEqual(rows(7, { all: new Set(["lead"]) }), ["s0 s1 s2 s3 s4 s5 s6", 2]);
+  assert.deepEqual(rows(7, { all: new Set(["other"]) }), ["s0 s1 s2 s3 s4", 2]);
 });

@@ -132,6 +132,8 @@ type session struct {
 	// is recorded.
 	busy, ran bool
 	saying    sync.Mutex
+	// runs is how many runs of subagents ended since a turn's usage was last recorded.
+	runs int
 	// states says the agent tells whether it rests, atRest what it told last, and heard when
 	// anything was heard of it.
 	states, atRest bool
@@ -871,8 +873,11 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%s did not stop when asked to, so Freeloop stopped it.", s.preset.Name)})
 		a.err = fmt.Errorf("%w: it did not answer a cancel and was stopped", harness.ErrAgentExited)
 	}
-	if !s.endCalls() && answered {
-		s.p.Emit(event.UsageUpdate, turnUsage(a.res.Usage, s.currentModel(), s.preset.InputCountsCache))
+	if !s.endCalls() {
+		if answered {
+			s.p.Emit(event.UsageUpdate, turnUsage(a.res.Usage, s.currentModel(), s.preset.InputCountsCache))
+		}
+		s.runsUncounted()
 	}
 	s.p.Emit(event.TurnEnded, event.TurnEndedData{StopReason: string(stop)})
 	status := "idle"

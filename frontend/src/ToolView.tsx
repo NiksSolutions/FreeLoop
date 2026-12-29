@@ -5,7 +5,7 @@ import { EngineService } from "./api.ts";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { approvalHint, approvalKey, coveredByDialog, formLabel, isTextField, keyTime, optionKind, optionLabel } from "./shortcuts.ts";
 import { approvalSince, noteApprovalTarget } from "./approvalSight.ts";
-import { awaitingDecision, hookFailedText, lineDiff, noRuleNote, phoneName, type Item, type PermissionOption, type ToolContent } from "./transcript.ts";
+import { awaitingDecision, hookFailedText, lineDiff, noRuleNote, phoneName, type Asker, type Item, type PermissionOption, type ToolContent } from "./transcript.ts";
 import { planText } from "./planView.ts";
 import { agentQuestions } from "./forms.ts";
 import { proposedEdit } from "./attentionview.ts";
@@ -123,6 +123,10 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
   // An edit reads as its change (GUI-006), until the call's result brings its own diff.
   const edit = plan === null && !questions ? proposedEdit(item.toolKind, item.input) : null;
   const resultDiff = item.content.some((c) => c.type === "diff");
+  // The session that does what the call stands for, such as a subagent's (HRN-014, HRN-025),
+  // is a click away on the card's line. A call that names several has them in the card.
+  const links = item.content.map(linkedSession).filter((sid) => sid !== "");
+  const session = links.length === 1 ? links[0] : "";
   // A closed card draws its line only, and what it holds once it is opened: a long
   // conversation drew every command's input and output folded away (issue 046).
   const startsOpen = waiting || plan !== null;
@@ -142,6 +146,8 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
         <span className="sr-only">{toolStatusLabel(item.status, waiting)} </span>
         {/* What waits for a decision shows all of the command. */}
         <span className="tool-title">{visibleCommand(waiting ? item.title : quietCommand(item.title, roots))}</span>
+        {/* While it waits, the request below says who asks. */}
+        {!waiting && item.permission?.asker && <span className="muted">· {visibleCommand(item.permission.asker.name)}</span>}
         {(shownName || via) && (
           // One piece of text, so it reads "shell · via RTK" and not three apart.
           <span className="muted">{[shownName, via && `· ${t("tool.via", { name: via })}`].filter(Boolean).join(" ")}</span>
@@ -173,6 +179,7 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
             <KindIcon kind={item.toolKind} />
           </span>
         )}
+        {session && <SessionLink sid={session} />}
       </summary>
       {(startsOpen || opened) && (
         <>
@@ -209,6 +216,7 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
           {item.content
             // An external agent sends the plan again as text: once is enough.
             .filter((c) => plan === null || (c.content?.text ?? "").trim() !== plan.trim())
+            .filter((c) => !session || linkedSession(c) !== session)
             .map((c, i) => (
               <ContentView key={i} c={c} />
             ))}
@@ -223,11 +231,13 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
           )}
           {waiting && plan !== null && (
             <div className="approval plan-approval" role="group" aria-label={t("tool.approvePlan")} data-request={requestId} ref={box}>
+              <AskedBy asker={item.permission?.asker} />
               <PlanDecision sid={sid} item={item} onError={onError} />
             </div>
           )}
           {waiting && plan === null && (
             <div className="approval" role="group" aria-label={form ? t("tool.formAsks", { server: form.server }) : t("tool.approveCall")} data-request={requestId} ref={box}>
+              <AskedBy asker={item.permission?.asker} />
               {form && <McpFormView form={form} state={mcpForm} />}
               {item.permission?.detail && <p className="approval-detail">{item.permission.detail}</p>}
               {item.permission?.command && (
@@ -272,6 +282,26 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
         </>
       )}
     </details>
+  );
+}
+
+// AskedBy says which subagent of the agent's own a request is from (HRN-025), with a link
+// to its session.
+export function AskedBy({ asker }: { asker?: Asker | null }) {
+  if (!asker) return null;
+  const name = visibleCommand(asker.name) || t("panel.helpers.ownUnnamed");
+  return (
+    <p className="muted asked-by">
+      {tNodes("tool.askedBy", {
+        name: asker.sessionId ? (
+          <button className="link" onClick={() => openSessionEvent(asker.sessionId)}>
+            {name}
+          </button>
+        ) : (
+          name
+        ),
+      })}
+    </p>
   );
 }
 
@@ -326,19 +356,25 @@ function ContentView({ c }: { c: ToolContent }) {
       </pre>
     );
   }
-  // A link to another session, such as a subagent's (HRN-014).
-  if (c.content?.type === "resource_link" && c.content.uri?.startsWith(SESSION_URI)) {
-    const sid = c.content.uri.slice(SESSION_URI.length);
-    return (
-      <button className="link" onClick={() => openSessionEvent(sid)}>
-        {c.content.name || t("tool.openSession")}
-      </button>
-    );
-  }
+  const session = linkedSession(c);
+  if (session) return <SessionLink sid={session} name={c.content?.name} />;
   return <pre className="tool-output">{c.content?.text}</pre>;
 }
 
 const SESSION_URI = "freeloop://session/";
+
+// linkedSession is the session a piece of a call's content links to, "" for none.
+function linkedSession(c: ToolContent): string {
+  return c.content?.type === "resource_link" && c.content.uri?.startsWith(SESSION_URI) ? c.content.uri.slice(SESSION_URI.length) : "";
+}
+
+function SessionLink({ sid, name }: { sid: string; name?: string }) {
+  return (
+    <button className="link tool-session" onClick={() => openSessionEvent(sid)}>
+      {name || t("tool.openSession")}
+    </button>
+  );
+}
 
 // openSessionEvent asks the app to open a session, from anywhere in the
 // view.

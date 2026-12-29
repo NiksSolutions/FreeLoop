@@ -221,6 +221,9 @@ pre {
   background: var(--surface);
   min-width: 0;
 }
+.phone-request > p {
+  margin: 0;
+}
 .phone-row {
   display: flex;
   gap: 8px;

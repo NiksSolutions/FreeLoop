@@ -101,6 +101,11 @@ func oneLine(s string) string {
 	return strings.Join(strings.Fields(strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ").Replace(s)), " ")
 }
 
+// asks is a request's line when a subagent the agent started by itself makes it (HRN-025).
+func asks(subagent, title string) string {
+	return fmt.Sprintf("subagent %q: %s", oneLine(subagent), title)
+}
+
 func marker(on bool) string {
 	if on {
 		return "*"
@@ -242,7 +247,11 @@ func command(c *rpc.Client, args []string, out io.Writer) error {
 				// An external agent names its own options (audit #41).
 				opts = append(opts, oneLine(o.ID))
 			}
-			fmt.Fprintf(out, "%s  %s  %s  [%s]\n", r.ID, r.SessionID, oneLine(r.Title), strings.Join(opts, " "))
+			title := oneLine(r.Title)
+			if r.Subagent != nil {
+				title = asks(r.Subagent.Name, title)
+			}
+			fmt.Fprintf(out, "%s  %s  %s  [%s]\n", r.ID, r.SessionID, title, strings.Join(opts, " "))
 		}
 		return nil
 	case "approve", "deny":
@@ -387,6 +396,8 @@ func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 		return err
 	}
 	stop := ""
+	// What the agent said since the last line that is not its own.
+	var said event.Said
 	for deadline := time.Now().Add(time.Hour); time.Now().Before(deadline); {
 		var evs []event.Event
 		if err := c.Call("sessions.wait", map[string]any{"id": sid, "after": after, "timeoutMs": 30000}, &evs); err != nil {
@@ -400,11 +411,17 @@ func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 			case event.AgentMessageChunk:
 				var m event.MessageChunk
 				json.Unmarshal(ev.Data, &m)
-				fmt.Fprint(out, m.Content.Text)
+				fmt.Fprint(out, said.Add(m))
 			case event.ToolCall:
+				said.Reset()
 				fmt.Fprintf(out, "\n[%s]\n", oneLine(fmt.Sprint(d["title"])))
 			case event.PermissionRequested:
-				fmt.Fprintf(out, "\n[waiting for approval: %s; freeloop approve %v]\n", oneLine(fmt.Sprint(d["title"])), d["requestId"])
+				said.Reset()
+				title := oneLine(fmt.Sprint(d["title"]))
+				if sub, ok := d["subagent"].(map[string]any); ok {
+					title = asks(fmt.Sprint(sub["name"]), title)
+				}
+				fmt.Fprintf(out, "\n[waiting for approval: %s; freeloop approve %v]\n", title, d["requestId"])
 			case event.Error:
 				fmt.Fprintf(out, "\n[error: %s]\n", oneLine(fmt.Sprint(d["message"])))
 			case event.TurnEnded:

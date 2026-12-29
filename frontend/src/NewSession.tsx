@@ -214,7 +214,7 @@ export default function NewSession({ providers, projects, environments, profiles
   useEffect(() => {
     takeProject();
   }, [project?.id]);
-  const sessionsIn = (projectId: string) => sessions.filter((s) => s.projectId === projectId && s.status !== "archived").length;
+  const sessionsIn = (projectId: string) => sessions.filter((s) => s.projectId === projectId && s.status !== "archived" && !s.subagent).length;
   const others = project ? sessionsIn(project.id) : 0;
   // Trust and .freeloop/ settings of the chosen folder (SEC-006, SET-002).
   const [settings, setSettings] = useState<ProjectSettings | null>(null);

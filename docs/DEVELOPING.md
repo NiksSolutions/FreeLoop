@@ -388,6 +388,8 @@ They are not helpers: the agent starts and steers them, and the app shows them (
 
 What an agent sends about them, and in which order, is best told by a script for the reference agent: `acptest.Script(steps...)` makes a prompt it takes these steps on, with `Starts`, `Says`, `Ends` and the like for what Claude Code sends. The part of ACP is unstable, so a newer adapter can change it: `make verify-agents` has Claude Code and Codex each start one (`TestAgentsReportTheirSubagents`).
 
+The list of sessions the window reads has only those at work. So `mergeList` (`eventBatch.ts`) keeps one that comes to rest while it is on the screen, and `openSession` in `App.tsx` asks for one that is not listed. `sidebarView` (`sidebar.ts`) says which have a row, `SubagentRows.tsx` draws them, and `SubagentBar.tsx` stands where the message box is. The app check has a session on the reference agent start two (`scripts/appcheck/lived-in.js`).
+
 ## A project's check (HRN-024)
 
 A trusted project brings its check in `.freeloop/check.yaml`, a file of its own, so that a change to its worktree scripts does not hold the check back or the other way round:
@@ -406,7 +408,7 @@ An unknown key or a value out of range refuses the whole file, and the session s
 
 ## Adding an event type
 
-Add the constant to `internal/event/event.go` (in `ACPTypes` or `FreeloopTypes`) and to `schemas/events.json`, with a `$defs` entry for its data; the schema test checks both lists agree, and the store refuses unknown types. Fold it into the view in `frontend/src/transcript.ts` with a `node --test` case, and decide whether the search index (`internal/store/search.go`) and the Markdown export (`internal/engine/export.go`) should show it.
+Add the constant to `internal/event/event.go` (in `ACPTypes` or `FreeloopTypes`) and to `schemas/events.json`, with a `$defs` entry for its data; the schema test checks both lists agree, and the store refuses unknown types. Fold it into the view in `frontend/src/transcript.ts` with a `node --test` case, and decide whether the search index (`internal/store/search.go`) and the Markdown export (`internal/engine/export.go`) should show it. Code that puts an agent's text together from its chunks uses `event.Said`, which knows where one message ends and the next begins.
 
 ## Text in the interface (GUI-048)
 

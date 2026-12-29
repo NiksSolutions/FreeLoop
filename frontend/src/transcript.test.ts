@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { optimizerCounts, apply, awaitingDecision, buildView as foldOnce, emptyTranscript, transcriptFrom, viewOf, withEarlier, type SessionView, type Transcript, HELD_BY, hookFailedText, lineDiff, noRuleNote, panelData, splitMissed, toolRuns, type Item, type TranscriptEvent } from "./transcript.ts";
+import { optimizerCounts, apply, awaitingDecision, buildView as foldOnce, emptyTranscript, transcriptFrom, viewOf, withEarlier, type SessionView, type Transcript, HELD_BY, hookFailedText, lineDiff, noRuleNote, ownInOrder, panelData, splitMissed, toolRuns, type Item, type TranscriptEvent } from "./transcript.ts";
 import { setLanguage } from "./i18n.ts";
 
 // stepped folds events the way a window gets them: in batches through apply, the view
@@ -1078,6 +1078,52 @@ test("a tool call reported again while its request waits leaves no dead waiting 
   assert.equal(later.waiting.length, 0);
 });
 
+// HRN-025: what a subagent of the agent's own asks is in two transcripts. In that of the
+// session it works for, the request has a card of its own that says who asks, whatever other
+// call has its ID there; in its own it is on the call's card, as any request.
+test("a subagent's request says who asks in the session it works for", () => {
+  const asked = (sid: string, sessionId = "sub") => {
+    const e = (seq: number, type: string, data: object) => ({ v: 1, seq, ts: "2026-12-29T10:00:00Z", sid, type, data });
+    const by = { subagent: { sessionId, name: "Look around" } };
+    const request = [
+      e(1, "tool_call", { toolCallId: "t1", title: "Read a", kind: "read", status: "completed" }),
+      e(2, "permission_requested", { requestId: "r1", toolCallId: "t1", tool: "acp:execute", title: "make test", kind: "execute", options: [{ optionId: "allow_once", name: "Allow once", kind: "allow_once" }], ...by }),
+    ];
+    return { waits: buildView(request), over: buildView([...request, e(3, "permission_decided", { requestId: "r1", toolCallId: "t1", outcome: "denied", actor: "user", reason: "not now", ...by })]) };
+  };
+  const lead = asked("lead");
+  assert.deepEqual(
+    lead.waits.items.map((i) => i.kind === "tool" && [i.toolCallId, i.title, i.status, i.permission?.asker]),
+    [
+      ["t1", "Read a", "completed", undefined],
+      ["r1", "make test", "pending", { sessionId: "sub", name: "Look around" }],
+    ],
+  );
+  assert.equal(lead.waits.waiting.length, 1);
+  assert.equal(panelData(lead.waits).pending.length, 1);
+  const card = lead.over.items[1] as Extract<Item, { kind: "tool" }>;
+  assert.deepEqual([card.status, card.permission?.decided?.outcome, card.permission?.asker?.name], ["failed", "denied", "Look around"]);
+  assert.equal(lead.over.waiting.length, 0);
+  assert.deepEqual(
+    lead.over.held.map((h) => [h.what, h.reason]),
+    [["make test", "not now"]],
+  );
+
+  const own = asked("sub");
+  assert.deepEqual(
+    own.waits.items.map((i) => i.kind === "tool" && [i.toolCallId, i.permission?.requestId, i.permission?.asker]),
+    [["t1", "r1", undefined]],
+  );
+  assert.equal(own.over.items.length, 1);
+
+  // Without a session of its own, its calls are in the one it works for.
+  const none = asked("lead", "");
+  assert.deepEqual(
+    none.waits.items.map((i) => i.kind === "tool" && [i.toolCallId, i.permission?.requestId, i.permission?.asker]),
+    [["t1", "r1", { sessionId: "", name: "Look around" }]],
+  );
+});
+
 // HRN-023: the panel lists a session's helpers in the order started, each in the
 // state its last helper event says, and nothing of them shows in the conversation.
 test("helper events fold into the panel's list of helpers", () => {
@@ -1102,6 +1148,8 @@ test("helper events fold into the panel's list of helpers", () => {
     e(3, "helper", { sessionId: "h1", name: "A", state: "working" }),
   ]);
   assert.deepEqual(panelData(again).helpers, [{ sessionId: "h1", name: "A", state: "working", told: false }]);
+  // HRN-025: a subagent the agent started by itself says so.
+  assert.deepEqual(panelData(buildView([e(1, "helper", { sessionId: "h1", name: "A", state: "working", own: true })])).helpers, [{ sessionId: "h1", name: "A", state: "working", told: false, own: true }]);
   // HRN-023: whether the session has heard of a helper's state, which a new state ends.
   const told = buildView([
     e(1, "helper", { sessionId: "h1", name: "A", state: "working" }),
@@ -1119,4 +1167,56 @@ test("the report of a session's helpers is marked as the app's", () => {
   const e = (seq: number, type: string, data: object) => ({ v: 1, seq, ts: "2026-12-13T10:00:00Z", sid: "s", type, data });
   const v = buildView([e(1, "user_message_chunk", { content: { type: "text", text: "Freeloop reports on helpers you started" }, via: "helpers" })]);
   assert.equal((v.items[0] as any).via, "helpers");
+});
+
+// HRN-025: a turn goes on until the agent's subagents are done, so what it says around them is
+// several messages, and a subagent may ask while it writes one.
+test("each message of the agent is told apart, and a subagent's request cuts none in two", () => {
+  const says = (seq: number, messageId: string, text: string, type = "agent_message_chunk") => at(seq, type, { content: { type: "text", text }, ...(messageId ? { messageId } : {}) });
+  const asks = (seq: number, requestId: string, subagent: object | null = { sessionId: "sub", name: "Adds a" }) =>
+    at(seq, "permission_requested", { requestId, toolCallId: "call_1", title: "touch a", options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }], ...(subagent ? { subagent } : {}) });
+  // read folds the events one by one, as they stream in, and all at once: both say the same.
+  const read = (...evs: TranscriptEvent[]) => {
+    let tr = emptyTranscript;
+    for (const ev of evs) viewOf((tr = apply(tr, [ev]).transcript));
+    const items = viewOf(tr).items;
+    assert.deepEqual(buildView(evs).items, items);
+    return items.map((i) => (i.kind === "tool" ? `[${i.title}]` : "text" in i ? `${i.kind} ${i.key}: ${i.text}` : i.kind));
+  };
+
+  // The sentence goes on above the request, answered or not, and the next message is below it.
+  assert.deepEqual(
+    read(
+      says(1, "m1", "The notes "),
+      asks(2, "perm_1"),
+      says(3, "m1", "are still "),
+      asks(4, "perm_2"),
+      at(5, "permission_decided", { requestId: "perm_1", toolCallId: "call_1", outcome: "allowed", actor: "user", subagent: { sessionId: "sub", name: "Adds a" } }),
+      says(6, "m1", "being read."),
+      says(7, "m2", "Both "),
+      says(8, "m2", "are done."),
+    ),
+    ["agent 1: The notes are still being read.", "[touch a]", "[touch a]", "agent 7: Both are done."],
+  );
+  // With nothing between them a blank line is, but where there is one, in what it thinks too.
+  assert.deepEqual(read(says(1, "m1", "Still reading."), says(2, "m2", "Both are "), says(3, "m2", "done."), says(4, "m3", "\n\nBye.")), ["agent 1: Still reading.\n\nBoth are done.\n\nBye."]);
+  assert.deepEqual(read(says(1, "", "Warning: slow.\n\n"), says(2, "m1", ""), says(3, "m1", "Hello."), says(4, "", "Bye.")), ["agent 1: Warning: slow.\n\nHello.\n\nBye."]);
+  assert.deepEqual(read(says(1, "m1", "One.", "agent_thought_chunk"), says(2, "m2", "", "agent_thought_chunk"), says(3, "m2", "Two.", "agent_thought_chunk"), says(4, "m2", "Said.")), ["thought 1: One.\n\nTwo.", "agent 4: Said."]);
+  // An agent that gives no IDs is read as before.
+  assert.deepEqual(read(says(1, "", "One "), says(2, "", "two."), asks(3, "perm_1"), says(4, "", "three")), ["agent 1: One two.", "[touch a]", "agent 4: three"]);
+  // Its own calls and requests stand where they came, also in the middle of a message.
+  assert.deepEqual(
+    read(says(1, "m1", "Look: "), at(2, "tool_call", { toolCallId: "call_2", title: "ls", status: "completed" }), says(3, "m1", "there."), asks(4, "perm_1", null), says(5, "m1", " So.")),
+    ["agent 1: Look: ", "[ls]", "agent 3: there.", "[touch a]", "agent 5:  So."],
+  );
+  // What a subagent asks before the agent says anything is above it.
+  assert.deepEqual(read(asks(1, "perm_1"), says(2, "m1", "Hello.")), ["[touch a]", "agent 2: Hello."]);
+  assert.deepEqual(read(says(1, "m1", "Hm.", "agent_thought_chunk"), asks(2, "perm_1"), says(3, "m1", "Hello.")), ["thought 1: Hm.", "[touch a]", "agent 3: Hello."]);
+});
+
+test("the Helpers tab lists an agent's own subagents that wait first, then those at work, the last ones first (HRN-025)", () => {
+  const h = (sessionId: string, state: string, own?: boolean) => ({ sessionId, name: sessionId, state, told: false, ...(own ? { own } : {}) });
+  const list = [h("a", "done", true), h("helper", "waiting"), h("b", "working", true), h("c", "waiting", true), h("d", "stopped", true), h("e", "working", true)];
+  assert.deepEqual(ownInOrder(list).map((x) => x.sessionId), ["c", "e", "b", "d", "a"]);
+  assert.equal(list[0].sessionId, "a", "the transcript's own list stays as it is");
 });

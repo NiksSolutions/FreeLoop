@@ -75,6 +75,18 @@ A session's agent can start helpers: other sessions that work for it in the back
 
 > A helper has no helpers of its own, and a session in a Docker environment gets no helper tools. A profile turns helpers off with `helpers: false`.
 
+## Subagents an agent starts by itself
+
+Claude Code and Codex CLI can start subagents without Freeloop: when their model sees fit, or when you ask for one, in whatever words. Each gets a session of its own here, with what it was told, what it does and what it answers.
+
+- **Where they are.** A subagent is listed under its session in the sidebar while it works or waits for you. After that it is in the panel's **Helpers** tab, and its card in the conversation leads to it too.
+- **You answer what it asks.** The card names the subagent. The rules and the mode are those of the session it works for.
+- **Its session is at work until it is done.** **Stop** ends the turn and every subagent in it. To stop only one, open it and choose **Stop this subagent**.
+- **Only its agent steers it.** It takes no message, mode or model from you. For one that does, have the agent start a helper.
+- **What it costs.** Claude Code counts its subagents with the session. Codex CLI doesn't say what its subagents use, so the session's cost names them as turns not reported.
+
+> Copilot CLI, Gemini CLI and goose don't tell Freeloop about the subagents they start, so those aren't listed. OpenCode starts none here.
+
 ## Project profiles
 
 A trusted project can add profiles in its `.freeloop/profiles/` folder. They appear in the new-session form in their own group.

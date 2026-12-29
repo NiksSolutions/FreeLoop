@@ -22,7 +22,24 @@ export interface SidebarChoices {
   // The keys of the groups the user collapsed.
   collapsed: readonly string[];
   now: Date;
+  own?: OwnSubagents;
 }
+
+// OwnSubagents is which subagents that agents started by themselves (HRN-025) the list
+// shows, beside those that work or wait for the user.
+export interface OwnSubagents {
+  // Those on the screen, and the one whose row has the keyboard.
+  kept: ReadonlySet<string>;
+  // While the pointer moves over the list: those shown as it came, instead of those at
+  // work, since one that comes or goes moves every row below it (issue 117).
+  held: ReadonlySet<string> | null;
+  // The sessions whose subagents the user chose to see all of.
+  all: ReadonlySet<string>;
+}
+
+// OWN_SHOWN is how many of its agent's own subagents a session lists before the user asks
+// for the rest.
+export const OWN_SHOWN = 5;
 
 export interface SidebarView {
   // What the list holds before the filters: sessions not started by another, archived
@@ -31,8 +48,13 @@ export interface SidebarView {
   visible: Session[];
   groups: SidebarGroup[];
   isCollapsed: (key: string) => boolean;
-  // A session's subagents (HRN-014), in the list's order.
+  // What is listed under a session: its helpers (HRN-014, HRN-023), in the list's order,
+  // and then its agent's own subagents, in the order started.
   subagents: (id: string) => readonly Session[];
+  // How many of its agent's own there are beyond the first few.
+  moreOwn: (id: string) => number;
+  // The subagents of agents' own that the list shows now, for OwnSubagents.held.
+  own: ReadonlySet<string>;
   // Whether a helper of the session waits for the user (HRN-023).
   helperWaiting: (id: string) => boolean;
   project: (id: string) => ProjectInfo | undefined;
@@ -43,6 +65,19 @@ export interface SidebarView {
 }
 
 const NONE: readonly Session[] = [];
+const NO_OWN: OwnSubagents = { kept: new Set(), held: null, all: new Set() };
+
+const waits = (s: Session) => s.status === "waiting_permission" || s.status === "waiting_input";
+
+// firstOwn are the first of a session's own subagents to list: one that waits for the user
+// or is kept is never left out.
+function firstOwn(own: readonly Session[], kept: ReadonlySet<string>): readonly Session[] {
+  // A line that says there is one more would take the place of that one.
+  if (own.length <= OWN_SHOWN + 1) return own;
+  const stays = (s: Session) => waits(s) || kept.has(s.id);
+  let room = OWN_SHOWN - own.filter(stays).length;
+  return own.filter((s) => stays(s) || room-- > 0);
+}
 
 // sidebarView groups the sessions as the sidebar lists them, in the list's order: under
 // their projects, or by the day they were last used (SES-021). The list moves a session
@@ -50,15 +85,31 @@ const NONE: readonly Session[] = [];
 // Sessions from before projects existed are grouped by folder.
 export function sidebarView(sessions: readonly Session[], c: SidebarChoices): SidebarView {
   const projects = new Map(c.projects.map((p) => [p.id, p]));
+  const { kept, held, all } = c.own ?? NO_OWN;
   const children = new Map<string, Session[]>();
+  const agentsOwn = new Map<string, Session[]>();
   const listable: Session[] = [];
   for (const s of sessions) {
     if (s.parentId) {
       if (!c.showArchived && s.status === "archived") continue;
-      const siblings = children.get(s.parentId);
+      if (s.subagent && !kept.has(s.id) && !(held ? held.has(s.id) : s.status !== "idle")) continue;
+      const of = s.subagent ? agentsOwn : children;
+      const siblings = of.get(s.parentId);
       if (siblings) siblings.push(s);
-      else children.set(s.parentId, [s]);
+      else of.set(s.parentId, [s]);
     } else if (c.showArchived ? s.status === "archived" : s.status !== "archived") listable.push(s);
+  }
+  // The parent waits itself for what a subagent of its agent's own asks, so a helper alone
+  // is said to wait.
+  const waiting = new Set([...children].filter(([, list]) => list.some(waits)).map(([id]) => id));
+  const more = new Map<string, number>();
+  const own = new Set<string>();
+  for (const [id, list] of agentsOwn) {
+    list.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    const first = firstOwn(list, kept);
+    if (first.length < list.length) more.set(id, list.length - first.length);
+    children.set(id, [...(children.get(id) ?? NONE), ...(all.has(id) ? list : first)]);
+    for (const s of list) own.add(s.id);
   }
   const visible = listable.filter((s) => matches(s, c.filter, c.now));
   const groups: SidebarGroup[] = [];
@@ -87,7 +138,9 @@ export function sidebarView(sessions: readonly Session[], c: SidebarChoices): Si
     groups,
     isCollapsed,
     subagents: (id) => children.get(id) ?? NONE,
-    helperWaiting: (id) => (children.get(id) ?? NONE).some((c) => c.status === "waiting_permission" || c.status === "waiting_input"),
+    moreOwn: (id) => more.get(id) ?? 0,
+    own,
+    helperWaiting: (id) => waiting.has(id),
     project: (id) => projects.get(id),
     shown,
     places: new Map(shown.map((s, i) => [s.id, i])),

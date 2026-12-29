@@ -38,6 +38,7 @@ export function requestOf(item: Extract<Item, { kind: "tool" }>): PhoneRequest |
     input: item.input,
     change: diff && { oldText: diff.oldText ?? "", newText: diff.newText ?? "" },
     detail: p.detail,
+    subagent: p.asker,
     hookFailed: p.hookFailed,
     leavesSandbox: p.leavesSandbox,
     options: p.options,

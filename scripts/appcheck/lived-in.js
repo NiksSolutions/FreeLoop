@@ -2,9 +2,9 @@
 // user's looks after weeks of use, not a fresh one (scripts/appcheck.sh, "lived-in").
 // A default profile on an external agent, a global rule allowing shell, dozens of
 // skills with long descriptions, a default token optimizer, a hook written by hand, an
-// MCP server that cannot start, many sessions. Bugs it was written for passed the fresh
-// pass and broke here: the demo ran on the default profile's agent, and the palette
-// filled with the agent's skills. Helpers are in lib.js.
+// MCP server that cannot start, an agent of the user's own, many sessions. Bugs it was
+// written for passed the fresh pass and broke here: the demo ran on the default
+// profile's agent, and the palette filled with the agent's skills. Helpers are in lib.js.
 
 await until("the session list", () => all(".session-row").length >= 30, 20000);
 
@@ -301,6 +301,52 @@ await step("a mark is two letters, and the user's own picture shows before them"
   await sleep(800);
   document.querySelector(".settings-nav .settings-back").click();
   await sleep(200);
+});
+
+// HRN-025: the subagents an agent starts by itself have sessions of their own. They have rows
+// under its session while they work, what one asks is asked there and names it, only the agent
+// writes to them, and the Helpers tab keeps them.
+await step("an agent's own subagents show while they work", async () => {
+  openSession("Own subagents");
+  await until("Own subagents", () => activePane().querySelector(".session-titleline h2")?.textContent === "Own subagents");
+  const says = (on, messageId, text) => ({ on, send: { sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } } });
+  const is = (sessionId, state, more = {}) => ({ send: { sessionUpdate: "subagent_update", sessionId, state, ...more } });
+  const starts = (id, title) => is(id, { state: "running" }, { title, description: `The task: ${title}`, capabilities: { cancel: {} } });
+  const ends = (id) => is(id, { state: "idle", stopReason: "end_turn" });
+  const steps = [
+    starts("sub-1", "Read the tests"),
+    starts("sub-2", "Compare the prices"),
+    says("sub-1", "a", "Reading them."),
+    says("", "b", "Both are "),
+    { beside: [{ on: "sub-2", do: "go" }, says("sub-2", "c", "Two differ."), ends("sub-2"), ends("sub-1"), says("", "d", "Both are done.")] },
+    { after: 500 },
+    says("", "b", "at work."),
+  ];
+  const box = await until("the message box", () => activePane().querySelector(".composer textarea"));
+  box.focus();
+  type(box, `SCRIPT ${JSON.stringify(steps)}`);
+  await sleep(80);
+  (await until("Send", () => { const b = activePane().querySelector(".composer-send"); return b && !b.disabled && b; })).click();
+  const card = await until("the subagent's request", () => activePane().querySelector(".approval"), 20000);
+  const rows = () => all(".subagents .session-child", withText(".session-row", "Own subagents")?.closest("li") ?? document);
+  const names = () => rows().map((r) => r.querySelector(".session-title").textContent).join(", ");
+  await soon("each has a row under the session", () => names() === "Read the tests, Compare the prices", names);
+  check("the request names the one that asks", card.textContent.includes("Asked by the subagent Compare the prices"), card.textContent.slice(0, 200));
+  const sentence = () => all(".msg-agent", activePane()).find((m) => m.textContent.includes("Both are at work."));
+  await soon("the request does not cut what the agent was saying", () => sentence()?.compareDocumentPosition(activePane().querySelector(".approval")) & Node.DOCUMENT_POSITION_FOLLOWING, () => activePane().querySelector(".conversation").textContent.slice(-300));
+  rows()[1]?.click();
+  const bar = await until("its session", () => activePane().querySelector(".subagent-bar"), 8000);
+  check("only the agent writes to it, and it can be stopped", !activePane().querySelector(".composer textarea") && !!named("button", "Stop this subagent", bar), bar.textContent);
+  check("it says what the agent told it", withText(".msg-user", "From the agent that started this subagent", activePane())?.textContent.includes("The task: Compare the prices"), activePane().querySelector(".conversation").textContent.slice(0, 200));
+  withText("button", "Open the session that started it", bar).click();
+  await until("the session again", () => activePane().querySelector(".session-titleline h2")?.textContent === "Own subagents", 8000);
+  const before = endedTurns(activePane());
+  (await until("the request again", () => activePane().querySelector(".approval-buttons button.primary"), 8000)).click();
+  await until("the turn to end", () => endedTurns(activePane()) > before, 15000);
+  await soon("their rows leave once they are done", () => rows().length === 0, names, 8000);
+  (await until("the Helpers tab", () => document.querySelector(".panel-tabs .tab-helpers"))).click();
+  const kept = () => all(".helper-row").map((r) => r.textContent);
+  await soon("the Helpers tab keeps them", () => kept().length === 2 && kept().every((r) => r.includes("Done")), () => kept().join(" | "));
 });
 
 await step("every control has a name", async () => {

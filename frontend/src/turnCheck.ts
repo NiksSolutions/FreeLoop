@@ -10,15 +10,19 @@ export function checkOver(data: unknown): boolean {
   return d.status !== "running" && d.sent !== "round";
 }
 
-// What the app writes to an agent itself, by its mark: its report of helpers, a failed
-// check, and to go on after a limit of the agent's account (WFL-005).
+// VIA_AGENT marks what an agent told a subagent of its own, in that one's session (HRN-025).
+export const VIA_AGENT = "agent";
+
+// The messages an agent gets that no user wrote, by their mark. The app's are its report
+// of helpers, a failed check, and to go on after a limit of the agent's account (WFL-005).
 const SENT: Record<string, PlainKey> = {
   helpers: "session.item.fromHelpers",
   check: "session.item.fromCheck",
   limit: "session.item.fromLimit",
+  [VIA_AGENT]: "session.item.fromAgent",
 };
 
-// fromApp reports a message the app wrote.
+// fromApp reports a message that is not the user's.
 export function fromApp(via: string | undefined): boolean {
   return Object.hasOwn(SENT, via ?? "");
 }

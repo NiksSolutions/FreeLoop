@@ -303,6 +303,7 @@ const SAME_WORD = {
     "subscriptions.namePlaceholder",
     "subscriptions.times",
     "panel.tab.helpers",
+    "panel.helpers.own",
     "settings.helpers.title",
   ]),
 };

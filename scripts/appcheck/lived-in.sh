@@ -2,10 +2,19 @@
 # settings as a user has them after weeks, not a fresh install's. What the app
 # itself must add, a global allow rule, the scenario adds through the page.
 
-# lived_in_files writes the files the app reads at start into the data folder $1.
+# lived_in_files writes the files the app reads at start into the data folder $1. $2 is the
+# program of an agent of the user's own.
 lived_in_files() {
   home=$1
-  mkdir -p "$home"
+  mkdir -p "$home/presets/harnesses"
+  # The agent the tests of the agent client use, which does what a message spells out and
+  # starts subagents by itself (HRN-025).
+  cat > "$home/presets/harnesses/own-agent.yaml" <<YAML
+name: Own agent
+command: $2
+env:
+  FREELOOP_ACP_TEST_AGENT: "1"
+YAML
   # A default profile on an external agent, a default token optimizer (waiting for
   # its approval, as one chosen in a file does), a larger font, a hook written by hand.
   # And Nord chosen under an older version of the app, which held fewer of its colours
@@ -85,6 +94,14 @@ lived_in_sessions() {
       k=$((k + 1))
     done
   done
+}
+
+# lived_in_agent_session makes a session on the user's own agent, which the app takes once it
+# started with its file, in a project under $2 with the app $1. Its subagents edit notes.txt.
+lived_in_agent_session() {
+  mkdir -p "$2/projects/shop"
+  printf 'hello\n' > "$2/projects/shop/notes.txt"
+  "$1" new "$2/projects/shop" -title "Own subagents" -profile own-agent -mode ask >/dev/null
 }
 
 # lived_in_long_session makes the made-up long session (80,000 events, issue 040) in

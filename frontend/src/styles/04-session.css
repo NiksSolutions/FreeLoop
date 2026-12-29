@@ -442,6 +442,16 @@ button.ghost[aria-pressed="true"] {
   margin-bottom: 6px;
 }
 
+/* The session that does what a call stands for, at the line's end like its marks. */
+.tool > summary > .tool-session {
+  margin-left: auto;
+  font-size: calc(12rem / 14);
+}
+
+.tool > summary > .decision ~ .tool-session {
+  margin-left: 0;
+}
+
 /* A call waiting for the user carries the blue. */
 .tool-waiting {
   border-color: var(--accent);
@@ -539,7 +549,8 @@ button.ghost[aria-pressed="true"] {
   padding-top: 8px;
 }
 
-.approval p {
+.approval p,
+.asked-by {
   margin: 0;
 }
 

@@ -387,6 +387,11 @@
   font-size: calc(12rem / 14);
 }
 
+.sidebar .subagents-more {
+  padding: 4px 8px;
+  font-size: calc(12rem / 14);
+}
+
 /* Skills from git (SKL-006) */
 .skill-diff {
   max-height: 20em;

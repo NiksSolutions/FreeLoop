@@ -122,6 +122,7 @@ export interface PermissionState {
   detail?: string;
   // An MCP server's request for input (MCP-008), asked as a form.
   form?: { server: string; message: string; schema?: unknown; url?: string };
+  asker?: Asker;
   decided?: {
     outcome: string;
     actor: string;
@@ -131,6 +132,18 @@ export interface PermissionState {
     // Where the user decided when not in this computer's window (GUI-052).
     via?: string;
   };
+}
+
+// Asker is the subagent of the agent's own that a request is from (HRN-025), in the
+// transcript of the session it works for, and the session that shows it, "" for none.
+export interface Asker {
+  sessionId: string;
+  name: string;
+}
+
+function askerOf(ev: TranscriptEvent): Asker | undefined {
+  const s = (ev.data as { subagent?: Partial<Asker> | null } | null)?.subagent;
+  return s && s.sessionId !== ev.sid ? { sessionId: s.sessionId ?? "", name: s.name ?? "" } : undefined;
 }
 
 export interface ToolContent {
@@ -395,6 +408,8 @@ function newFold(): Fold {
   let plan: PlanEntry[] = [];
   let planThisTurn = false;
   let current = { providerId: "", model: "" };
+  // The agent's own ID of the message it said something of last, "" when it gives none.
+  let messageId = "";
 
   // Where the items that changed since the last view begin: the runs of tool calls and
   // the copy of items a view holds are made again from there.
@@ -523,13 +538,17 @@ function newFold(): Fold {
       case "agent_message_chunk":
       case "agent_thought_chunk": {
         const kind = ev.type === "agent_message_chunk" ? "agent" : "thought";
-        const prev = last();
         const text = d.content?.text ?? "";
-        if (prev && prev.kind === kind) {
-          put(items.length - 1, { ...prev, text: prev.text + text });
-        } else {
-          push({ kind, key, text });
-        }
+        const id = d.messageId ?? "";
+        const goesOn = id === messageId;
+        if (text) messageId = id;
+        // A subagent asks when it likes, also in the middle of what its agent says: the
+        // same message goes on above the request (HRN-025).
+        let at = items.length - 1;
+        while (id && goesOn && at >= 0 && subagentAsks(items[at])) at--;
+        const prev = items[at];
+        if (prev?.kind === kind) put(at, { ...prev, text: prev.text + (goesOn ? "" : apart(prev.text, text)) + text });
+        else push({ kind, key, text });
         break;
       }
       case "pull_request":
@@ -644,7 +663,11 @@ function newFold(): Fold {
       }
       case "permission_requested": {
         if (d.form) forms.add(d.requestId);
-        const item = tools.get(d.toolCallId)?.item;
+        // A subagent's call is in its own transcript, and here its request has a card of
+        // its own: the call's ID may be another call's here.
+        const asker = askerOf(ev);
+        const id = (!asker?.sessionId && d.toolCallId) || d.requestId;
+        const item = tools.get(id)?.item;
         const permission: PermissionState = {
           requestId: d.requestId,
           options: d.options ?? [],
@@ -656,6 +679,7 @@ function newFold(): Fold {
           noRule: d.noRule || undefined,
           detail: d.detail || undefined,
           form: d.form ?? undefined,
+          asker,
         };
         if (item) {
           replaceTool({ ...item, permission });
@@ -665,7 +689,6 @@ function newFold(): Fold {
         // reports the call, or a transcript from before the app announced what it does
         // for an agent) still has a card, made from what the request itself says: the
         // session is waiting on it, so it must be answerable here (SEC-003, GUI-017).
-        const id = d.toolCallId || d.requestId;
         if (!id) break;
         const card = {
           kind: "tool" as const,
@@ -686,7 +709,7 @@ function newFold(): Fold {
         break;
       }
       case "permission_decided": {
-        const id = d.toolCallId || d.requestId;
+        const id = (!askerOf(ev)?.sessionId && d.toolCallId) || d.requestId;
         const item = tools.get(id)?.item;
         if (d.outcome === "denied" && !forms.has(d.requestId)) {
           deny({ seq: item ? Number(item.key) : ev.seq, kind: d.actor ?? "", what: "", reason: d.reason ?? "", toolCallId: id });
@@ -731,7 +754,7 @@ function newFold(): Fold {
       case "helper":
         // The state a helper is in from here on; the panel lists them.
         if (typeof d.sessionId === "string" && d.sessionId) {
-          helpers.set(d.sessionId, { sessionId: d.sessionId, name: String(d.name ?? ""), state: String(d.state ?? ""), told: d.told === true });
+          helpers.set(d.sessionId, { sessionId: d.sessionId, name: String(d.name ?? ""), state: String(d.state ?? ""), told: d.told === true, ...(d.own === true ? { own: true } : {}) });
           panelDirty = true;
         }
         break;
@@ -987,6 +1010,15 @@ function newFold(): Fold {
   return fold;
 }
 
+// apart is what goes between two messages the agent sent with nothing between them, as when
+// it goes on after its subagents: a blank line, unless there is one.
+function apart(before: string, more: string): string {
+  return !before || !more || before.endsWith("\n\n") || more.startsWith("\n\n") ? "" : "\n\n";
+}
+
+// subagentAsks says that an item is the request of a subagent of the agent's own.
+const subagentAsks = (item: Item) => item.kind === "tool" && !!item.asked && !!item.permission?.asker;
+
 // upperBound is the index of the first element above x in a sorted list.
 function upperBound(sorted: readonly number[], x: number): number {
   let lo = 0;
@@ -1124,6 +1156,18 @@ export interface HelperInfo {
   state: string;
   // The session was given this state: a wait returned it, or the app reported it.
   told: boolean;
+  // A subagent its agent started by itself, which answers it without the app (HRN-025).
+  own?: boolean;
+}
+
+// ownInOrder is the subagents an agent started by itself as the Helpers tab lists them:
+// those that wait for the user, those at work and the rest, the last one started first.
+export function ownInOrder(helpers: readonly HelperInfo[]): HelperInfo[] {
+  const rank = (h: HelperInfo) => (h.state === "waiting" ? 0 : h.state === "working" ? 1 : 2);
+  return helpers
+    .filter((h) => h.own)
+    .reverse()
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 export interface PanelData {

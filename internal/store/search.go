@@ -94,7 +94,7 @@ type indexer struct {
 	seen   int64 // last seq fed
 	kind   string
 	start  int64 // seq of the pending message's first chunk
-	buf    strings.Builder
+	buf    event.Said
 	// calls maps tool call IDs to the seq of their tool_call, where a
 	// result is reported, so a hit points at the call in the conversation.
 	calls map[string]int64
@@ -163,7 +163,7 @@ func (x *indexer) feed(ev event.Event) (batch, int64) {
 			x.kind, x.start = kind, ev.Seq
 		}
 		if x.buf.Len() < maxIndexed {
-			x.buf.WriteString(d.Content.Text)
+			x.buf.Add(d)
 		}
 		b.rows = rows
 		return b, x.start - 1

@@ -314,6 +314,34 @@ test("a read keeps the window's order, and puts the sessions it did not list fir
   );
 });
 
+// HRN-025: the engine lists a subagent of an agent's own only while it works or waits.
+test("an own subagent a read leaves out is at rest, and stays while it is kept or was at work a moment ago", () => {
+  const asked = Date.parse("2026-12-29T10:00:00Z");
+  const ago = (seconds: number) => new Date(asked - seconds * 1000).toISOString();
+  const sub = (id: string, quiet: number, more: Partial<Session> = {}): Session =>
+    ({ ...session(id), createdAt: ago(3600), updatedAt: ago(quiet), parentId: "lead", subagent: true, status: "running", lastSeq: 1, ...more }) as unknown as Session;
+  const lead = { ...session("lead"), createdAt: ago(3600), lastSeq: 1 } as unknown as Session;
+  const old = [lead, sub("kept", 3000), sub("just", 10), sub("long", 3000), sub("again", -1), sub("orphan", 10, { parentId: "gone" }), sub("helper", 10, { subagent: false }), sub("rested", 10, { status: "idle" as Session["status"] })];
+  const got = mergeList(old, [lead], asked, new Set(["kept"]));
+  assert.deepEqual(
+    got.map((s) => [s.id, s.status]),
+    [
+      ["lead", lead.status],
+      ["kept", "idle"],
+      ["just", "idle"],
+      // An event after the read was asked for: it was started again.
+      ["again", "running"],
+      ["rested", "idle"],
+    ],
+  );
+  assert.equal(got[4], old[7]);
+  // One in the read is as the read says, like any session.
+  assert.deepEqual(
+    mergeList(old, [sub("long", 0, { lastSeq: 9 }), lead], asked).find((s) => s.id === "long")?.lastSeq,
+    9,
+  );
+});
+
 test("a read of 3,000 sessions is merged in one pass over each list", () => {
   const n = 3000;
   const reads = { n: 0 };
