@@ -2,7 +2,9 @@ package environment
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -18,6 +20,43 @@ func farPath(p string) bool {
 	p = withoutVerbatimPrefix(p, true)
 	sep := func(c byte) bool { return c == '\\' || c == '/' }
 	return len(p) >= 2 && sep(p[0]) && sep(p[1])
+}
+
+// driveFolder is a drive's folder as programs for Windows write it that take another system's
+// paths too: Git Bash's /c/Users, Cygwin's /cygdrive/c/Users, WSL's /mnt/c/Users, and
+// /C:/Users out of a file's address.
+var driveFolder = regexp.MustCompile(`(?i)^/(?:(?:(?:proc/)?cygdrive|mnt)/)?([a-z]):?(?:/|$)`)
+
+// OnDrive is p, read as a Windows path in a project at root, with the drive it leaves out.
+// \Users\me\a.txt is at the top of the drive a program is on: taken for relative, it was
+// judged as a file in the project, and an agent then changed one that is not (found
+// 2026-12-29). A drive's folder is that drive (driveFolder): what is in C:\c\Users by the
+// letter is hardly ever there, and the file on the drive is the one a rule protects. C:a.txt
+// is in the folder that drive is at, which is the project for the project's own. A path that
+// is relative, or absolute, stays as it is. It is a pure function of the strings, as farPath
+// is.
+func OnDrive(root, p string) string {
+	drive := func(p string) bool {
+		return len(p) > 1 && p[1] == ':' && (p[0]|0x20) >= 'a' && (p[0]|0x20) <= 'z'
+	}
+	slash := func(p string) bool { return p != "" && (p[0] == '\\' || p[0] == '/') }
+	p = hostPath("windows", p)
+	switch {
+	case slash(p) && !slash(p[1:]):
+		clean := path.Clean(strings.ReplaceAll(p, `\`, "/"))
+		if m := driveFolder.FindStringSubmatch(clean); m != nil {
+			return strings.ToUpper(m[1]) + `:\` + strings.ReplaceAll(clean[len(m[0]):], "/", `\`)
+		}
+		if drive(root) {
+			return root[:2] + p
+		}
+		return "C:" + p
+	case !drive(p) || slash(p[2:]):
+		return p
+	case drive(root) && strings.EqualFold(p[:2], root[:2]):
+		return root + `\` + p[2:]
+	}
+	return p[:2] + `\` + p[2:]
 }
 
 // untouchable reports whether abs is not to be looked at on this system: a far

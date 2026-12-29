@@ -270,7 +270,7 @@ type Rule struct {
     Effect  Effect   // allow | deny
     Tool    string   // shell | edit_file | write_file | mcp__github__* | skill:<name> | acp:* | *
     Command string   // shell: an exact command, or a prefix written "git *"
-    Path    string   // file tools: a glob with ** for any depth, relative to the project root (a leading ./ is dropped), or absolute
+    Path    string   // file tools: a glob with ** for any depth, relative to the project root (a leading ./ is dropped), or absolute; on Windows /x is relative, and in a deny rule also C:/x
     Literal bool     // the command or path is matched as written; "Allow always" sets it
     Scope   Scope    // global | environment | profile | project | session
     Source  string   // where the rule came from

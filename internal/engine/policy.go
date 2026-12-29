@@ -268,10 +268,7 @@ func (e *Engine) CheckPolicy(ctx context.Context, q PolicyQuery) (PolicyCheck, e
 		if strings.HasPrefix(p, "~/") {
 			p = filepath.Join(e.home, p[2:])
 		}
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(sc.root, p)
-		}
-		p = filepath.Clean(p)
+		p = environment.Named(sc.root, p)
 		// As the agent's tools hand it to the broker on this computer: with the links on
 		// its way resolved, as a folder added to the session is kept (ENV-011).
 		if sc.env.Kind == "" || sc.env.Kind == string(environment.KindLocal) {

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"testing"
 )
 
@@ -196,6 +197,30 @@ func TestRulePathSeparators(t *testing.T) {
 	} {
 		if got := rulePath(c.goos, c.pattern, c.literal); got != c.want {
 			t.Errorf("rulePath(%s, %q, %v) = %q, want %q", c.goos, c.pattern, c.literal, got, c.want)
+		}
+	}
+}
+
+// Found 2026-12-29: on Windows a deny rule for a place from the top of the drive, as Claude
+// Code's Read(//c/Users/me/keys/**) becomes, held only for such a place in the project.
+func TestADenyRuleFromTheTopOfTheDrive(t *testing.T) {
+	for _, c := range []struct {
+		goos string
+		rule Rule
+		want []string
+	}{
+		{"windows", Rule{Effect: Deny, Path: "/Users/me/keys/**"}, []string{"/Users/me/keys/**", "C:/Users/me/keys/**"}},
+		{"windows", Rule{Effect: Deny, Path: `\Users\me\keys\**`}, []string{"/Users/me/keys/**", "C:/Users/me/keys/**"}},
+		{"windows", Rule{Effect: Deny, Path: "/d/keys/**"}, []string{"/d/keys/**", "D:/keys/**"}},
+		{"windows", Rule{Effect: Deny, Path: "/Users/me/a[1].txt", Literal: true}, []string{"/Users/me/a[1].txt", "C:/Users/me/a[1].txt"}},
+		{"windows", Rule{Effect: Deny, Path: "src/**"}, []string{"src/**"}},
+		{"windows", Rule{Effect: Deny, Path: "./src/**"}, []string{"src/**"}},
+		{"windows", Rule{Effect: Deny, Path: `D:\keys\**`}, []string{"D:/keys/**"}},
+		{"windows", Rule{Effect: Allow, Path: "/Users/me/keys/**"}, []string{"/Users/me/keys/**"}},
+		{"linux", Rule{Effect: Deny, Path: "/home/me/keys/**"}, []string{"/home/me/keys/**"}},
+	} {
+		if got := c.rule.paths(c.goos, `C:\Users\me\p`); !slices.Equal(got, c.want) {
+			t.Errorf("on %s %s names %q, not %q", c.goos, c.rule, got, c.want)
 		}
 	}
 }

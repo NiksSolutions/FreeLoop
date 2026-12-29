@@ -113,8 +113,17 @@ func (l *Local) named(p string) string {
 			p = filepath.Join(home, strings.TrimPrefix(p, "~"))
 		}
 	}
+	return Named(l.root, p)
+}
+
+// Named is the file that p names for a program on this computer that works in root: absolute
+// and clean, with no link resolved.
+func Named(root, p string) string {
+	if runtime.GOOS == "windows" {
+		p = OnDrive(root, p)
+	}
 	if !filepath.IsAbs(p) {
-		p = filepath.Join(l.root, p)
+		p = filepath.Join(root, p)
 	}
 	return filepath.Clean(p)
 }

@@ -413,8 +413,8 @@ func (e *Engine) ProtectPath(ctx context.Context, sid, p string, global bool) (p
 	root := ses.WorkRoot()
 	// A relative path is the session folder's, joined before it is resolved, which
 	// would otherwise read it from the app's own working folder.
-	if p != "~" && !strings.HasPrefix(p, "~/") && !filepath.IsAbs(p) {
-		p = filepath.Join(root, p)
+	if p != "~" && !strings.HasPrefix(p, "~/") {
+		p = environment.Named(root, p)
 	}
 	r := permission.ProtectRule(expandHome(environment.Canonical(e.home), p), root)
 	if global {

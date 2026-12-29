@@ -155,6 +155,23 @@ func containerPath(goos, p string) string {
 	return strings.ReplaceAll(p, `\`, "/")
 }
 
+// hostPath is the reverse of containerPath: the file of this computer that is p in the
+// container, and p itself for one that only the container has.
+func hostPath(goos, p string) string {
+	if goos != "windows" || !strings.HasPrefix(p, "/") {
+		return p
+	}
+	first, rest, _ := strings.Cut(p[1:], "/")
+	rest = strings.ReplaceAll(rest, "/", `\`)
+	switch {
+	case first == "unc" && rest != "":
+		return `\\` + rest
+	case len(first) == 1 && first[0] >= 'a' && first[0] <= 'z':
+		return strings.ToUpper(first) + `:\` + rest
+	}
+	return p
+}
+
 // FindDocker returns the docker CLI's path.
 func FindDocker() (string, error) {
 	if p, err := exec.LookPath("docker"); err == nil {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -845,5 +846,50 @@ func TestTheAppsOwnHelperToolsAreNotAskedAbout(t *testing.T) {
 	broker.SetRules(rules, rules)
 	if got := answered(claude(harness.HelperServer, "start_helper")); got != "no" {
 		t.Errorf("under a deny rule: %s", got)
+	}
+}
+
+// SEC-003, SEC-005: a path is judged where the agent opens it. On Windows one may leave out its
+// drive, \Users\me\x or /Users/me/x, and was taken for a file in the project (found
+// 2026-12-29): accept-edits mode let an edit of it through unasked, and a deny rule for it did
+// not hold. Elsewhere there is no drive to leave out.
+func TestAPathWithoutItsDriveIsJudgedWhereItIs(t *testing.T) {
+	bare := func(p string) string { return strings.TrimPrefix(p, filepath.VolumeName(p)) }
+	spelled := map[string]func(string) string{
+		"without its drive": bare,
+		"with slashes":      func(p string) string { return filepath.ToSlash(bare(p)) },
+	}
+	if runtime.GOOS == "windows" {
+		spelled["as Git Bash does"] = func(p string) string { return "/" + strings.ToLower(p[:1]) + filepath.ToSlash(bare(p)) }
+		spelled["with the drive's folder in capitals"] = func(p string) string { return "/" + strings.ToUpper(p[:1]) + filepath.ToSlash(bare(p)) }
+	}
+	call := func(kind sdk.ToolKind, p string) sdk.ToolCallUpdate {
+		return sdk.ToolCallUpdate{ToolCallId: "t1", Kind: sdk.PatchSet(kind), Locations: sdk.PatchSet([]sdk.ToolCallLocation{{Path: p}})}
+	}
+	for how, spell := range spelled {
+		s, broker, root := agentRequests(t, permission.ModeAcceptEdits, nil)
+		saved := &savedRules{}
+		broker.SetRules(saved, saved)
+		file := filepath.Join(filepath.Dir(root), "outside.txt")
+		for _, kind := range []sdk.ToolKind{sdk.ToolKindEdit, sdk.ToolKindRead} {
+			if _, option := answered(t, s, broker, call(kind, spell(file))); option != "no" {
+				t.Errorf("%s: a call to %s %s was let through", how, kind, spell(file))
+			}
+		}
+		if asked, option := answered(t, s, broker, call(sdk.ToolKindEdit, spell(filepath.Join(root, "inside.txt")))); asked || option != "ok" {
+			t.Errorf("%s: an edit in the project was asked about: %v, answered %q", how, asked, option)
+		}
+		// Reading it is let through in bypass mode, but for a deny rule, which may leave the
+		// drive out too.
+		s.mode = permission.ModeBypass
+		if asked, option := answered(t, s, broker, call(sdk.ToolKindRead, spell(file))); asked || option != "ok" {
+			t.Errorf("%s: in bypass mode, asked %v and answered %q", how, asked, option)
+		}
+		for _, rule := range []string{filepath.ToSlash(file), filepath.ToSlash(bare(file)), filepath.ToSlash(bare(filepath.Dir(file))) + "/*.txt"} {
+			saved.rules = []permission.Rule{denies("read_file", "", rule)}
+			if asked, option := answered(t, s, broker, call(sdk.ToolKindRead, spell(file))); asked || option != "no" {
+				t.Errorf("%s: with a deny rule for %s, asked %v and answered %q", how, rule, asked, option)
+			}
+		}
 	}
 }

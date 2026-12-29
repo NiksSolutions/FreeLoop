@@ -300,6 +300,15 @@ func TestContainerPath(t *testing.T) {
 		if got := containerPath(c.goos, c.in); got != c.want {
 			t.Errorf("containerPath(%s, %q) = %q, want %q", c.goos, c.in, got, c.want)
 		}
+		if got := hostPath(c.goos, c.want); got != c.in {
+			t.Errorf("hostPath(%s, %q) = %q, want %q", c.goos, c.want, got, c.in)
+		}
+	}
+	// What only the container has, and what is a path of this computer already.
+	for _, p := range []string{"/etc/hosts", "/tmp", "/", "/C/Users/a", "/unc", "/unc/", "//server/share", "a/b", "", `C:\p`, `\\server\p`} {
+		if got := hostPath("windows", p); got != p {
+			t.Errorf("hostPath(windows, %q) = %q", p, got)
+		}
 	}
 }
 

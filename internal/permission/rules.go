@@ -1160,7 +1160,10 @@ func (r Rule) matchPath(root, p string) bool {
 	// Both spelled without macOS's data volume name, which is another spelling of the
 	// same place (SEC-005).
 	p = environment.Unaliased(filepath.Clean(p))
-	pattern := environment.Unaliased(TrimDotSlash(rulePath(goruntime.GOOS, r.Path, r.Literal)))
+	return slices.ContainsFunc(r.paths(goruntime.GOOS, root), func(pattern string) bool { return r.matchPattern(pattern, root, p) })
+}
+
+func (r Rule) matchPattern(pattern, root, p string) bool {
 	if r.Literal {
 		if filepath.IsAbs(pattern) {
 			return environment.FoldPath(filepath.Clean(pattern)) == environment.FoldPath(p)
@@ -1189,6 +1192,21 @@ func (r Rule) matchPath(root, p string) bool {
 		}
 	}
 	return false
+}
+
+// paths is what r's path names in a session rooted at root, as matching reads it on goos: one
+// place, but for a deny rule that starts with a slash on Windows. /Users/me/x was
+// Users/me/x in the project there. It stays that, and is also C:/Users/me/x, where a program
+// finds it (environment.OnDrive). An allow rule covers no more than it did.
+func (r Rule) paths(goos, root string) []string {
+	read := func(p string) string { return environment.Unaliased(TrimDotSlash(rulePath(goos, p, r.Literal))) }
+	out := []string{read(r.Path)}
+	if goos == "windows" && r.Effect == Deny {
+		if p := read(environment.OnDrive(root, r.Path)); p != out[0] {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // rulePath is a rule's path as matching reads it on goos. On Windows a backslash
@@ -1240,16 +1258,17 @@ func absSpellings(pattern string) []string {
 // PathSpellings are the absolute paths, with slashes and with the rule's wildcards, that its
 // path stands for in a session rooted at root: under each spelling of the folders on the way.
 func (r Rule) PathSpellings(root string) []string {
-	pattern := environment.Unaliased(TrimDotSlash(rulePath(goruntime.GOOS, r.Path, r.Literal)))
 	var out []string
-	if filepath.IsAbs(pattern) {
-		for _, p := range absSpellings(pattern) {
-			out = append(out, filepath.ToSlash(p))
+	for _, pattern := range r.paths(goruntime.GOOS, root) {
+		if filepath.IsAbs(pattern) {
+			for _, p := range absSpellings(pattern) {
+				out = append(out, filepath.ToSlash(p))
+			}
+			continue
 		}
-		return out
-	}
-	for _, rt := range canonical(root) {
-		out = append(out, filepath.ToSlash(filepath.Join(rt, filepath.FromSlash(pattern))))
+		for _, rt := range canonical(root) {
+			out = append(out, filepath.ToSlash(filepath.Join(rt, filepath.FromSlash(pattern))))
+		}
 	}
 	return out
 }
