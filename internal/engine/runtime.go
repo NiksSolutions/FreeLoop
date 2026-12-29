@@ -211,27 +211,31 @@ func (e *Engine) live(sid string) *runtime {
 // runtimeFor returns the live session for sid, starting it on first use:
 // environment, provider, restored history and the built-in harness.
 func (e *Engine) runtimeFor(ctx context.Context, sid string) (*runtime, error) {
-	e.mu.Lock()
-	if r, ok := e.runtimes[sid]; ok {
-		e.mu.Unlock()
+	if r := e.live(sid); r != nil {
 		return r, nil
 	}
 	// Nothing new starts while the app quits.
-	if e.closing {
-		e.mu.Unlock()
-		return nil, errClosing
+	ctx, ended, err := e.startCtx(ctx, sid)
+	if err != nil {
+		return nil, err
 	}
 	// One start per session at a time: a second caller waits for the
 	// first and then finds its runtime, so a session's container starts
 	// once and its session_start hooks run once.
 	lock, _ := e.startLocks.LoadOrStore(sid, &sync.Mutex{})
-	e.mu.Unlock()
 	lock.(*sync.Mutex).Lock()
 	defer lock.(*sync.Mutex).Unlock()
-	if r := e.live(sid); r != nil {
-		return r, nil
+	r := e.live(sid)
+	if r == nil {
+		if err = ctx.Err(); err == nil {
+			r, err = e.startRuntime(ctx, sid)
+		}
 	}
+	return r, ended(err)
+}
 
+// startRuntime is runtimeFor for a session that has none, under its start lock.
+func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error) {
 	// A new worktree is set up before its session starts (SES-016).
 	if err := e.waitSetup(ctx, sid); err != nil {
 		return nil, err
@@ -705,10 +709,10 @@ func (e *Engine) enqueue(ctx context.Context, sid string, q queued) (PromptResul
 }
 
 // startFailed records a session that could not start, as an error in it, and returns
-// err. An unknown session has nowhere to record it, and a start refused because the
-// app quits leaves the session as it was.
+// err. An unknown session has nowhere to record it, and a start ended or refused because
+// the session was archived or the app quits leaves the session as it was.
 func (e *Engine) startFailed(sid string, err error) error {
-	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errClosing) || e.isClosing() {
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errStopped) || errors.Is(err, errClosing) || e.isClosing() {
 		return err
 	}
 	e.emit(sid, event.Error, event.ErrorData{Message: err.Error(), SignIn: errors.Is(err, harness.ErrSignIn) && e.canSignIn(sid)})

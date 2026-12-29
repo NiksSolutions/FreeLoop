@@ -95,7 +95,12 @@ func (e *Engine) enterContainer(sid string, agent bool, start func() (*environme
 // joinContainer gets a terminal or a script into its session's container, as
 // enterContainer does.
 func (e *Engine) joinContainer(ctx context.Context, ses session.Session, cfg config.Environment) (*environment.Docker, func(), error) {
-	return e.enterContainer(ses.ID, false, func() (*environment.Docker, error) { return e.sessionContainer(ctx, ses, cfg) })
+	ctx, ended, err := e.startCtx(ctx, ses.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	d, leave, err := e.enterContainer(ses.ID, false, func() (*environment.Docker, error) { return e.sessionContainer(ctx, ses, cfg) })
+	return d, leave, ended(err)
 }
 
 func stopContainer(d *environment.Docker) {

@@ -298,6 +298,8 @@ type Engine struct {
 	starting map[string]*runtime
 	// startLocks holds a *sync.Mutex per session that serialises starts.
 	startLocks sync.Map
+	// going are the starts going on (startCtx).
+	going map[*goingStart]struct{}
 	// containers holds a *sharedContainer per session that had one in this run (ENV-005).
 	containers sync.Map
 	// unrecorded holds, by session, HEAD before commits the app made for it that no
@@ -362,6 +364,7 @@ func Open(opts Options) (*Engine, error) {
 		afkKick:       make(chan struct{}, 1),
 		runtimes:      map[string]*runtime{},
 		starting:      map[string]*runtime{},
+		going:         map[*goingStart]struct{}{},
 		streams:       map[string]*streamBuf{},
 	}
 	if len(opts.ReleaseKeys) > 0 {
@@ -461,6 +464,7 @@ func (e *Engine) Close() error {
 	e.mu.Lock()
 	e.closing = true
 	e.mu.Unlock()
+	e.endStarts("", errClosing)
 	e.cancelSchedule()
 	close(e.stopSchedules)
 	e.scheduling.Wait()

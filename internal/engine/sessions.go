@@ -89,9 +89,12 @@ func titleChosen(ses session.Session, events []event.Event) bool {
 }
 
 // stopRuntime cancels a session's turn and queue, waits for it and its git
-// refreshes, and forgets the live session. A start in progress is waited
+// refreshes, and forgets the live session. A start in progress is ended and waited
 // for first, so it cannot install a runtime after the stop.
-func (e *Engine) stopRuntime(sid string) { e.stopRuntimeOf(sid, nil) }
+func (e *Engine) stopRuntime(sid string) {
+	e.endStarts(sid, errStopped)
+	e.stopRuntimeOf(sid, nil)
+}
 
 // retire stops r, which its session may have replaced already: a runtime started
 // since is left alone. It returns once r has stopped, whoever stops it.

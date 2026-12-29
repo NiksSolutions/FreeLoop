@@ -310,12 +310,14 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 		}
 		args = append(args, "-w", containerPath(runtime.GOOS, root), image, "sleep", "infinity")
 		if _, err := d.run(ctx, MaxTimeout, nil, args...); err != nil {
+			d.undo(ctx)
 			return "", err
 		}
 		did = append(did, "created the container from "+image)
 		if d.opts.Setup != "" {
 			res, err := d.Exec(ctx, ExecSpec{Command: d.opts.Setup, Timeout: MaxTimeout, MaxOutput: 64 << 10})
 			if err != nil || res.ExitCode != 0 {
+				d.undo(ctx)
 				return "", fmt.Errorf("the setup command failed: %s", lastLines(res.Output, 6))
 			}
 			did = append(did, "ran the setup command")
@@ -345,6 +347,14 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 		}
 	}
 	return strings.Join(did, ", "), nil
+}
+
+// undo removes a container whose making was cut off, as ctx ended: one that is there
+// counts as set up, so the next start would leave out the setup command.
+func (d *Docker) undo(ctx context.Context) {
+	if ctx.Err() != nil {
+		d.Remove(context.WithoutCancel(ctx))
+	}
 }
 
 // Stop stops the container; Remove deletes it.

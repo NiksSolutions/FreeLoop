@@ -227,7 +227,7 @@ These callers still read a whole transcript, each for a reason:
 | Caller | Why |
 |---|---|
 | `export.go`, `fork.go`, `handoff.go` | They copy or render the whole transcript. |
-| `runtime.go` `runtimeFor` | Starting a session replays it: rules, history for the built-in loop (`builtin.Restore`), pending handoff. |
+| `runtime.go` `startRuntime` | Starting a session replays it: rules, history for the built-in loop (`builtin.Restore`), pending handoff. |
 | `runcost.go` `planningCost` | Only for a run recorded before 1.0.2, which kept no planning rows (`AFKRun.PlanningUsage`): its planning ends when the run began, which usage by day cannot tell from the session's later calls that day. Read the first time the app is asked about the run, then kept in memory, since nothing before the start changes. A newer run's parts all come from the usage by day. |
 | `subagents.go` | A subagent's last reply, once when its task ends; its transcript is short. |
 | `stuck.go` `HandOff` | The user's last message across turns, on the user's asking. |
@@ -263,7 +263,7 @@ The templates live in `internal/harness/templates` as `.tmpl` files; their tests
 
 - Every file access goes through the `Guard` the engine passes in (`Policy.Guard`), so protected paths hold whatever the harness does. `Local` is the reference; `Docker` shows how a remote kind keeps files on the host and runs processes elsewhere.
 - `Exec` honours `ExecSpec`: the timeout (and ends the process tree when it fires or the context is cancelled), the output cap, `Stdin` and `SeparateStderr` (hooks rely on both), and variables passed without exposing values on a command line.
-- Add the kind to `config.Environment.Validate`, build it in `Engine.runtimeFor` (`internal/engine/runtime.go`, see `dockerEnv`), and stop or remove what it starts with the session.
+- Add the kind to `config.Environment.Validate`, build it in `Engine.startRuntime` (`internal/engine/runtime.go`, see `dockerEnv`), and stop or remove what it starts with the session.
 - Keep the app's own git commands on the host (`runtime.host`), and keep anything the host reads and acts on (the project's `.freeloop/`, `.git/config`, hooks) out of the reach of commands in the environment.
 - Run git through `git`, `gitOK` or `gitRun` (`internal/engine/git.go`, `changes.go`), whose environment (`gitEnv`) has git read every path literally (`GIT_LITERAL_PATHSPECS`): a file an agent named `*.bak` or `:^x` is only itself. A call that needs pathspec magic such as `:(exclude)`, or runs `check-ignore`, which refuses the literal setting, adds `gitPatterns` and says why; it then names only the app's own paths, or keeps a project's names from being read as patterns (the SSH sync puts `./` before each).
 
