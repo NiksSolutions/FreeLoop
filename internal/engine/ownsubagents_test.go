@@ -733,6 +733,42 @@ func TestASubagentsTroubleIsItsAgents(t *testing.T) {
 	}
 }
 
+// HRN-025: a subagent that waits for the user is at work, so its session is not idle, but as
+// with a helper that waits nothing goes on until they answer, unless another works.
+func TestASubagentThatWaitsDoesNotWork(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e, ses := stuckSession(t, "")
+	r := putIdleRuntime(e, ses.ID)
+	one, two := must(ownSubagents{e, r}.Open("c1", "Fix"))(t), must(ownSubagents{e, r}.Open("c2", "Look"))(t)
+	is := func(status session.Status) event.SessionStatusData {
+		return event.SessionStatusData{Status: string(status)}
+	}
+	for _, c := range []struct {
+		does   string
+		in     harness.OwnSubagent
+		typ    event.Type
+		data   any
+		works  bool
+		atWork bool
+	}{
+		{"one starts", one, event.TurnStarted, event.TurnStartedData{}, true, true},
+		{"one asks", one, event.SessionStatus, is(session.StatusWaitingPermission), false, true},
+		{"two starts", two, event.TurnStarted, event.TurnStartedData{}, true, true},
+		{"two ends", two, event.TurnEnded, event.TurnEndedData{StopReason: "end_turn"}, false, true},
+		{"one is answered", one, event.SessionStatus, is(session.StatusRunning), true, true},
+		{"one ends", one, event.TurnEnded, event.TurnEndedData{StopReason: "end_turn"}, false, false},
+	} {
+		c.in.Emit(c.typ, c.data)
+		if works, atWork := e.helpersWorking(ctx, ses.ID), e.subagentsWork(ses.ID); works != c.works || atWork != c.atWork {
+			t.Errorf("%s: something works: %v, want %v; at work: %v, want %v", c.does, works, c.works, atWork, c.atWork)
+		}
+	}
+	if e.helpersWorking(ctx, "another") {
+		t.Error("another session's subagents count")
+	}
+}
+
 // HRN-012 with HRN-025: the user's note on a subagent's plan goes to the session's agent,
 // which is told whose plan it is about.
 func TestFeedbackOnASubagentsPlan(t *testing.T) {

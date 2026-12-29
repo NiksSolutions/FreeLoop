@@ -187,6 +187,19 @@ func (w *helperWatch) ownAtWork(sid string) (out []*ownSubagent) {
 	return out
 }
 
+// ownWorks reports a subagent of session sid's agent that works, and does not wait for the
+// user.
+func (w *helperWatch) ownWorks(sid string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, t := range w.of {
+		if t.own != nil && t.parent == sid && t.state == harness.HelperWorking {
+			return true
+		}
+	}
+	return false
+}
+
 // subagentsWork reports a subagent of session sid's agent at work.
 func (e *Engine) subagentsWork(sid string) bool { return len(e.helpers.ownAtWork(sid)) > 0 }
 

@@ -1061,9 +1061,11 @@ func (e *Engine) HelperProfiles(ctx context.Context, sid string) ([]harness.Help
 	return s.Profiles(ctx), nil
 }
 
-// helpersWorking reports a helper of session sid at work, which may be changing files.
+// helpersWorking reports a helper of session sid, or a subagent of its agent's own (HRN-025),
+// that works, and may be changing files. One that waits for the user does not.
 func (e *Engine) helpersWorking(ctx context.Context, sid string) bool {
-	return e.helpers.hasHelpers(sid) && slices.ContainsFunc(e.helpersOf(ctx, sid), func(h harness.Helper) bool { return h.State == harness.HelperWorking })
+	return e.helpers.ownWorks(sid) ||
+		e.helpers.hasHelpers(sid) && slices.ContainsFunc(e.helpersOf(ctx, sid), func(h harness.Helper) bool { return h.State == harness.HelperWorking })
 }
 
 // helpersPending reports a helper of session sid that is not done with: one that works
