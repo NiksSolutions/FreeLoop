@@ -225,8 +225,10 @@ type Engine struct {
 	bg sync.WaitGroup
 	// voice is voice input's download and dictations (GUI-050).
 	voice *voice
-	// node is the Node.js the app downloads for agents (HRN-022).
+	// node is the Node.js the app downloads for agents (HRN-022), and npx what is known of
+	// those npx keeps.
 	node *nodeDownload
+	npx  npxHere
 	// git is the app's install of Git for Windows (OQ-043).
 	git *gitInstall
 	// notifying is the notice goroutine, which ends when the bus closes.

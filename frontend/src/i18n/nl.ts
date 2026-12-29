@@ -3215,7 +3215,7 @@ export const nl = translationOf<typeof en>()({
   "sessionImport.looking": "Zoeken…",
   "sessionImport.lookAgain": "Opnieuw zoeken",
   "sessionImport.find": "Sessies zoeken",
-  "sessionImport.starting": "De agent wordt gestart. De eerste keer moet hij misschien worden gedownload, wat even duurt.",
+  "sessionImport.starting": "De agent wordt gestart. De eerste keer moet hij misschien worden gedownload, wat een paar minuten kan duren.",
   "sessionImport.none": "De agent heeft hier geen sessies.",
   "sessionImport.filterLabel": "Sessies filteren",
   "sessionImport.filter": "Filteren",

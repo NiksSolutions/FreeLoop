@@ -77,7 +77,16 @@ func (e *Engine) SignInAgent(ctx context.Context, sid string) (TerminalInfo, err
 	}
 	return e.openIn(ctx, sid,
 		func(ctx context.Context, _ string) (environment.Environment, func(), error) {
-			return e.signInEnv(ctx, ses)
+			env, done, err := e.signInEnv(ctx, ses)
+			if err != nil {
+				return nil, nil, err
+			}
+			ended, err := e.npxSignIn(ctx, p, env)
+			if err != nil {
+				done()
+				return nil, nil, err
+			}
+			return env, func() { ended(); done() }, nil
 		},
 		func(env environment.Environment) (environment.TerminalSpec, error) { return e.signInSpec(p, env) })
 }

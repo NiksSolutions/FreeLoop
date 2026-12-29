@@ -3224,7 +3224,7 @@ export const de = translationOf<typeof en>()({
   "sessionImport.looking": "Wird gesucht…",
   "sessionImport.lookAgain": "Erneut suchen",
   "sessionImport.find": "Sitzungen suchen",
-  "sessionImport.starting": "Der Agent wird gestartet. Beim ersten Mal muss er womöglich heruntergeladen werden, was einen Moment dauert.",
+  "sessionImport.starting": "Der Agent wird gestartet. Beim ersten Mal muss er womöglich heruntergeladen werden, was einige Minuten dauern kann.",
   "sessionImport.none": "Der Agent hat hier keine Sitzungen.",
   "sessionImport.filterLabel": "Sitzungen filtern",
   "sessionImport.filter": "Filtern",

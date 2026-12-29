@@ -484,9 +484,7 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 			e.emit(sid, event.Notice, event.NoticeData{Message: why})
 		}
 		var h acp.Harness
-		if d, ok := env.(*environment.Docker); ok {
-			err = e.downloadAgent(ctx, sid, preset, d)
-		}
+		err = e.downloadAgent(ctx, preset, env, func(what string) { e.emit(sid, event.Notice, event.NoticeData{Message: what}) })
 		if err == nil {
 			h, err = e.agentHarness(preset, env)
 		}

@@ -3606,7 +3606,7 @@ export const en = {
   "sessionImport.looking": "Looking…",
   "sessionImport.lookAgain": "Look again",
   "sessionImport.find": "Find sessions",
-  "sessionImport.starting": "Starting the agent. The first time, it may have to be downloaded, which takes a moment.",
+  "sessionImport.starting": "Starting the agent. The first time, it may have to be downloaded, which can take a few minutes.",
   "sessionImport.none": "The agent has no sessions here.",
   "sessionImport.filterLabel": "Filter the sessions",
   "sessionImport.filter": "Filter",

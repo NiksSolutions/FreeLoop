@@ -100,9 +100,8 @@ func TestQuittingWaitsForAContainerToStop(t *testing.T) {
 	<-sent
 }
 
-// On this computer a start is left to itself. npx downloads the agent there into the place
-// every session's comes from, and stopped in the middle it leaves half an agent that starts
-// in none of them (found 2026-12-29).
+// On this computer the start of an agent that npx does not start is left to itself: what its
+// program leaves when it is stopped, as half of what it was downloading, nobody would mend.
 func TestAStartOnThisComputerIsNotEnded(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		t.Skip("the stand-in agent is a shell script")

@@ -17,6 +17,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -67,6 +68,19 @@ func (e *Engine) importProfile(id string) (config.Profile, config.HarnessPreset,
 	return prof, preset, err
 }
 
+// browseAgent starts the agent of preset in env to read its sessions. The dialog says as it
+// waits that the agent may have to be downloaded.
+func (e *Engine) browseAgent(ctx context.Context, preset config.HarnessPreset, env environment.Environment, trusted bool) (*acp.Browser, error) {
+	if err := e.downloadAgent(ctx, preset, env, func(string) {}); err != nil {
+		return nil, err
+	}
+	h, err := e.agentHarness(preset, env)
+	if err != nil {
+		return nil, err
+	}
+	return h.Browse(ctx, env, trusted)
+}
+
 // AgentSessions lists an agent's sessions, newest first: those in folder, or with
 // no folder those it finds by itself and those in every project here, since an
 // agent may not find a session without being told its folder.
@@ -79,12 +93,8 @@ func (e *Engine) AgentSessions(ctx context.Context, profileID, folder string) ([
 	if err != nil {
 		return nil, err
 	}
-	h, err := e.agentHarness(preset, env)
-	if err != nil {
-		return nil, err
-	}
 	// Only lists, from the home folder: it loads no session, so no project's hooks.
-	b, err := h.Browse(ctx, env, true)
+	b, err := e.browseAgent(ctx, preset, env, true)
 	if err != nil {
 		return nil, err
 	}
@@ -200,11 +210,7 @@ func (e *Engine) ImportAgentSession(ctx context.Context, req ImportSessionReques
 	if err != nil {
 		return session.Session{}, err
 	}
-	h, err := e.agentHarness(preset, env)
-	if err != nil {
-		return session.Session{}, err
-	}
-	b, err := h.Browse(ctx, env, project.Trusted)
+	b, err := e.browseAgent(ctx, preset, env, project.Trusted)
 	if err != nil {
 		return session.Session{}, err
 	}
