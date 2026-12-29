@@ -2,6 +2,7 @@ package config
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -56,6 +57,9 @@ func TestBuiltinPrices(t *testing.T) {
 		model         string
 		input, output float64
 	}{
+		{"claude-fable-5-2", 8, 40},
+		{"claude-opus-5-6", 4, 20},
+		{"claude-sonnet-5-6", 2, 10},
 		{"claude-opus-5-5", 4, 20},
 		{"claude-opus-4-5-20251101", 5, 25},
 		{"claude-opus-4-20250514", 15, 75},
@@ -64,13 +68,17 @@ func TestBuiltinPrices(t *testing.T) {
 		{"claude-3-5-haiku-20241022", 0.8, 4},
 		{"claude-haiku-5-5", 0.1, 0.5},
 		{"claude-haiku-5-5 (long prompt)", 0.5, 2.5},
+		{"gpt-6.3-astra", 8, 40},
+		{"gpt-6.3-astra (long prompt)", 16, 60},
 		{"gpt-6.2-sol", 2, 10},
 		{"gpt-6.2-sol (long prompt)", 4, 15},
 		{"gpt-5", 1.25, 10},
 		{"gpt-5-mini", 0.25, 2},
 		{"gpt-5-2025-08-07", 1.25, 10},
 		{"gpt-5.5-2026-04-23 (long prompt)", 10, 45},
-		{"gemini-2.5-pro (long prompt)", 2.5, 15},
+		{"gemini-3.1-pro-preview (long prompt)", 4, 18},
+		{"gemini-4-neon", 3, 15},
+		{"gemini-helium", 1.5, 7.5},
 	} {
 		p, ok := FindPrice(prices, "", c.model)
 		if !ok || p.Input != c.input || p.Output != c.output {
@@ -173,11 +181,32 @@ func TestPriceHoldsFromADay(t *testing.T) {
 	if _, ok := FindPriceOn(prices[:1], "", "m", "2026-11-30"); ok {
 		t.Error("a price that has not begun applied")
 	}
-	// The built-in table's change of a price is dated too.
-	before, _ := FindPriceOn(builtinPrices, "", "gemini-4-argon", "2026-11-30")
-	after, _ := FindPriceOn(builtinPrices, "", "gemini-4-argon", "2026-12-01")
-	if before.Input != 2 || after.Input != 4 {
-		t.Errorf("gemini-4-argon: %v before, %v after", before.Input, after.Input)
+	// The built-in table's changes of a price are dated too.
+	for _, c := range []struct {
+		model, day string
+		input      float64
+	}{
+		{"gemini-4-argon", "2026-11-30", 2}, {"gemini-4-argon", "2026-12-01", 4},
+		{"gemini-4-carbon", "2026-11-30", 2}, {"gemini-4-carbon", "2026-12-01", 4},
+		{"gpt-5.6-sol", "2026-11-29", 4}, {"gpt-5.6-sol", "2026-11-30", 5},
+		{"gpt-5.6-sol (long prompt)", "2026-11-29", 8}, {"gpt-5.6-sol (long prompt)", "2026-11-30", 10},
+		{"gemini-3.8-flash", "2026-12-31", 0.75}, {"gemini-3.8-flash", "2027-01-01", 1.5},
+		{"gemini-2.5-pro", "2026-11-30", 1.25}, {"gemini-2.5-pro", "2026-12-01", 0.75}, {"gemini-2.5-pro", "2027-01-01", 1.5},
+		{"gemini-2.5-pro (long prompt)", "2026-11-30", 2.5}, {"gemini-2.5-pro (long prompt)", "2026-12-01", 0.75},
+	} {
+		if p, ok := FindPriceOn(builtinPrices, "", c.model, c.day); !ok || p.Input != c.input {
+			t.Errorf("%s on %s: %+v, %v; want %v", c.model, c.day, p, ok, c.input)
+		}
+	}
+	// A long prompt's price changes on the day its model's does.
+	days := map[string][]string{}
+	for _, l := range listPrices {
+		days[l.model] = append(days[l.model], l.from)
+	}
+	for _, l := range listPrices {
+		if long := l.model + LongPromptSuffix; l.longOver > 0 && !slices.Equal(days[long], days[l.model]) {
+			t.Errorf("%s has prices from %q, and for a long prompt from %q", l.model, days[l.model], days[long])
+		}
 	}
 	c := Default()
 	c.Prices = []Price{{Model: "ok", From: "soon", Input: 1}, {Model: "ok", From: "2026-12-01", Input: 1}}

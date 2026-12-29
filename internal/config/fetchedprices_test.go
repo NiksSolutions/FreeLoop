@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // publicFile is a public price list with the entries given and enough others to be
@@ -44,6 +45,17 @@ func chat(vendor string, input, output float64, more map[string]any) map[string]
 	return e
 }
 
+// daysOn is the day n days after the built-in list's, which has the last word over a fetch
+// before it.
+func daysOn(t *testing.T, n int) string {
+	t.Helper()
+	day, err := time.Parse(time.DateOnly, PricesAsOf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return day.AddDate(0, 0, n).Format(time.DateOnly)
+}
+
 // PRV-018: a new model is priced on every day; a changed price holds from the day it
 // was fetched; what is the same stays as it is, and so does all of it the next time.
 func TestFetchedPrices(t *testing.T) {
@@ -57,7 +69,8 @@ func TestFetchedPrices(t *testing.T) {
 		"gemini-3.5-flash-lite":   chat("vertex_ai-language-models", 9, 9, nil),
 		"gemini/gemini-new-flash": chat("gemini", 1, 3, nil),
 	})
-	f, added, changed := MergePublicPrices(FetchedPrices{}, list, "2026-12-24")
+	before, fetched, later := daysOn(t, 0), daysOn(t, 1), daysOn(t, 2)
+	f, added, changed := MergePublicPrices(FetchedPrices{}, list, fetched)
 	added = slices.DeleteFunc(added, func(s string) bool { return s[:6] == "filler" })
 	if !slices.Equal(added, []string{"claude-new-9", "gemini-new-flash"}) || !slices.Equal(changed, []string{"gpt-4.1"}) {
 		t.Fatalf("added %v, changed %v", added, changed)
@@ -68,25 +81,25 @@ func TestFetchedPrices(t *testing.T) {
 		input, output, read float64
 	}{
 		{"claude-new-9", "2026-01-01", 4, 20, 0.2},
-		{"claude-new-9-20261220", "2026-12-24", 4, 20, 0.2},
-		{"claude-new-9 (long prompt)", "2026-12-24", 8, 30, 0},
-		{"gpt-4.1", "2026-12-23", 2, 8, 0.5},
+		{"claude-new-9-20261220", fetched, 4, 20, 0.2},
+		{"claude-new-9 (long prompt)", fetched, 8, 30, 0},
+		{"gpt-4.1", before, 2, 8, 0.5},
 		// The file gives no price for a cache read, so the one known stays.
-		{"gpt-4.1", "2026-12-24", 3, 9, 0.5},
-		{"gpt-4.1-2025-04-14", "2026-12-24", 3, 9, 0.5},
-		{"claude-opus-4-20250514", "2026-12-24", 15, 75, 1.5},
-		{"gemini-3.5-flash-lite", "2026-12-24", 0.3, 2.5, 0.03},
+		{"gpt-4.1", fetched, 3, 9, 0.5},
+		{"gpt-4.1-2025-04-14", fetched, 3, 9, 0.5},
+		{"claude-opus-4-20250514", fetched, 15, 75, 1.5},
+		{"gemini-3.5-flash-lite", fetched, 0.3, 2.5, 0.03},
 	} {
 		p, ok := FindPriceOn(prices, "", c.model, c.day)
 		if !ok || p.Input != c.input || p.Output != c.output || p.CacheRead != c.read {
 			t.Errorf("%s on %s: %+v, %v", c.model, c.day, p, ok)
 		}
 	}
-	if p, _ := FindPriceOn(prices, "", "claude-new-9", "2026-12-24"); p.CacheWrite != 5 || p.CacheWrite1h != 8 || p.LongPromptOver != 100_000 {
+	if p, _ := FindPriceOn(prices, "", "claude-new-9", fetched); p.CacheWrite != 5 || p.CacheWrite1h != 8 || p.LongPromptOver != 100_000 {
 		t.Errorf("claude-new-9 = %+v", p)
 	}
-	again, added, changed := MergePublicPrices(f, list, "2026-12-25")
-	if len(added)+len(changed) != 0 || len(again.Prices) != len(f.Prices) || again.AsOf != "2026-12-25" {
+	again, added, changed := MergePublicPrices(f, list, later)
+	if len(added)+len(changed) != 0 || len(again.Prices) != len(f.Prices) || again.AsOf != later {
 		t.Errorf("a second time: added %v, changed %v", added, changed)
 	}
 }

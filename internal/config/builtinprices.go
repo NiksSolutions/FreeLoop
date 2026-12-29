@@ -8,7 +8,7 @@ import (
 
 // PricesAsOf is the day builtinPrices was copied from the vendors' price lists
 // (OQ-023). A newer list is fetched only when the user asks (PRV-018).
-const PricesAsOf = "2026-11-03"
+const PricesAsOf = "2026-12-29"
 
 // listPrice is one model's standard rate, per million tokens.
 type listPrice struct {
@@ -26,21 +26,26 @@ type listPrice struct {
 //
 // Not counted, since a call's usage does not say: Claude's fast mode and US-only
 // inference, batch rates, Gemini's audio rates and hourly cache storage, OpenAI's
-// cache writes. Claude on Bedrock or Vertex has other prices and other names.
+// cache writes, and Gemini 4's, which are charged from 2027-01-12. Claude on Bedrock
+// or Vertex has other prices and other names.
 //
 // A price that changes on a known day gets a row with that day as its from, above
-// the row it replaces, so the usage before is still priced as it was (PRV-008):
-// gemini-4-argon doubles on 2026-12-01. Due to change and not yet entered:
-// gemini-3.8-flash and gemini-3.6-flash on 2027-01-01, and gemini-2.5-pro and
-// gemini-2.5-flash, which go elsewhere on 2026-12-01.
+// the row it replaces, so the usage before is still priced as it was (PRV-008). A
+// model that is no longer served keeps its row for the same reason. Since 2026-12-01
+// Google answers gemini-2.5-pro with gemini-3.8-flash, at that one's price, which a
+// long prompt pays too, and gemini-2.5-flash with gemini-3.5-flash-lite, which costs
+// the same.
 //
 // A long prompt's row comes first: the pattern of its model's dated names would
 // match it too.
 var listPrices = []listPrice{
+	{model: "claude-fable-5-2", input: 8, output: 40, read: 0.2, write: 10, write1h: 16},
+	{model: "claude-mythos-5-2", input: 8, output: 40, read: 0.2, write: 10, write1h: 16},
 	{model: "claude-fable-5-1", input: 10, output: 50, read: 0.25, write: 12.5, write1h: 20},
 	{model: "claude-mythos-5-1", input: 10, output: 50, read: 0.25, write: 12.5, write1h: 20},
 	{model: "claude-fable-5", input: 10, output: 50, read: 1, write: 12.5, write1h: 20},
 	{model: "claude-mythos-5", input: 10, output: 50, read: 1, write: 12.5, write1h: 20},
+	{model: "claude-opus-5-6", input: 4, output: 20, read: 0.2, write: 5, write1h: 8},
 	{model: "claude-opus-5-5", input: 4, output: 20, read: 0.2, write: 5, write1h: 8},
 	{model: "claude-opus-5", input: 5, output: 25, read: 0.5, write: 6.25, write1h: 10},
 	{model: "claude-opus-4-8", input: 5, output: 25, read: 0.5, write: 6.25, write1h: 10},
@@ -50,6 +55,7 @@ var listPrices = []listPrice{
 	{model: "claude-opus-4-1", input: 15, output: 75, read: 1.5, write: 18.75, write1h: 30},
 	{model: "claude-opus-4-0", input: 15, output: 75, read: 1.5, write: 18.75, write1h: 30},
 	{model: "claude-opus-4", input: 15, output: 75, read: 1.5, write: 18.75, write1h: 30},
+	{model: "claude-sonnet-5-6", input: 2, output: 10, read: 0.1, write: 2.5, write1h: 4},
 	{model: "claude-sonnet-5-5", input: 2, output: 10, read: 0.1, write: 2.5, write1h: 4},
 	{model: "claude-sonnet-5", input: 2, output: 10, read: 0.2, write: 2.5, write1h: 4},
 	{model: "claude-sonnet-4-6", input: 3, output: 15, read: 0.3, write: 3.75, write1h: 6},
@@ -61,8 +67,10 @@ var listPrices = []listPrice{
 	{model: "claude-haiku-4-5", input: 1, output: 5, read: 0.1, write: 1.25, write1h: 2},
 	{model: "claude-3-5-haiku", input: 0.8, output: 4, read: 0.08, write: 1, write1h: 1.6},
 
-	// gpt-6.2-sol was added on 2026-12-09 from OpenAI's list, where it costs what
-	// gpt-6.1-sol does; the other rows are as of PricesAsOf.
+	{model: "gpt-6.3-astra" + LongPromptSuffix, input: 16, output: 60, read: 0.8},
+	{model: "gpt-6.3-astra", input: 8, output: 40, read: 0.4, longOver: 272_000},
+	{model: "gpt-6.2-astra" + LongPromptSuffix, input: 16, output: 60, read: 0.8},
+	{model: "gpt-6.2-astra", input: 8, output: 40, read: 0.4, longOver: 272_000},
 	{model: "gpt-6.2-sol" + LongPromptSuffix, input: 4, output: 15, read: 0.2},
 	{model: "gpt-6.2-sol", input: 2, output: 10, read: 0.1, longOver: 272_000},
 	{model: "gpt-6-astra" + LongPromptSuffix, input: 20, output: 75, read: 2},
@@ -75,6 +83,8 @@ var listPrices = []listPrice{
 	{model: "gpt-6-luna", input: 0.1, output: 0.5, read: 0.01, longOver: 272_000},
 	{model: "gpt-6-sol" + LongPromptSuffix, input: 4, output: 15, read: 0.4},
 	{model: "gpt-6-sol", input: 2, output: 10, read: 0.2, longOver: 272_000},
+	{model: "gpt-5.6-sol" + LongPromptSuffix, from: "2026-11-30", input: 10, output: 45, read: 1},
+	{model: "gpt-5.6-sol", from: "2026-11-30", input: 5, output: 30, read: 0.5, longOver: 272_000},
 	{model: "gpt-5.6-sol" + LongPromptSuffix, input: 8, output: 30, read: 0.8},
 	{model: "gpt-5.6-sol", input: 4, output: 20, read: 0.4, longOver: 272_000},
 	{model: "gpt-5.6-terra" + LongPromptSuffix, input: 4, output: 18, read: 0.4},
@@ -108,9 +118,16 @@ var listPrices = []listPrice{
 	{model: "o3", input: 2, output: 8, read: 0.5},
 	{model: "chat-latest", input: 5, output: 30, read: 0.5},
 
+	{model: "gemini-4-carbon", from: "2026-12-01", input: 4, output: 20, read: 0.2},
+	{model: "gemini-4-carbon", input: 2, output: 10, read: 0.1},
+	{model: "gemini-4-neon", input: 3, output: 15, read: 0.15},
+	{model: "gemini-4-hydrogen", input: 1.5, output: 7.5, read: 0.075},
+	{model: "gemini-helium", input: 1.5, output: 7.5, read: 0.075},
 	{model: "gemini-4-argon", from: "2026-12-01", input: 4, output: 20, read: 0.2},
 	{model: "gemini-4-argon", input: 2, output: 10, read: 0.1},
+	{model: "gemini-3.8-flash", from: "2027-01-01", input: 1.5, output: 7.5, read: 0.15},
 	{model: "gemini-3.8-flash", input: 0.75, output: 3.75, read: 0.075},
+	{model: "gemini-3.6-flash", from: "2027-01-01", input: 1.5, output: 7.5, read: 0.15},
 	{model: "gemini-3.6-flash", input: 0.75, output: 3.75, read: 0.075},
 	{model: "gemini-3.5-flash-lite", input: 0.3, output: 2.5, read: 0.03},
 	{model: "gemini-3.1-flash-lite", input: 0.25, output: 1.5, read: 0.025},
@@ -119,6 +136,10 @@ var listPrices = []listPrice{
 	{model: "gemini-3.1-pro-preview-customtools" + LongPromptSuffix, input: 4, output: 18, read: 0.4},
 	{model: "gemini-3.1-pro-preview-customtools", input: 2, output: 12, read: 0.2, longOver: 200_000},
 	{model: "gemini-3-flash-preview", input: 0.5, output: 3, read: 0.05},
+	{model: "gemini-2.5-pro" + LongPromptSuffix, from: "2027-01-01", input: 1.5, output: 7.5, read: 0.15},
+	{model: "gemini-2.5-pro", from: "2027-01-01", input: 1.5, output: 7.5, read: 0.15, longOver: 200_000},
+	{model: "gemini-2.5-pro" + LongPromptSuffix, from: "2026-12-01", input: 0.75, output: 3.75, read: 0.075},
+	{model: "gemini-2.5-pro", from: "2026-12-01", input: 0.75, output: 3.75, read: 0.075, longOver: 200_000},
 	{model: "gemini-2.5-pro" + LongPromptSuffix, input: 2.5, output: 15, read: 0.25},
 	{model: "gemini-2.5-pro", input: 1.25, output: 10, read: 0.125, longOver: 200_000},
 	{model: "gemini-2.5-flash", input: 0.3, output: 2.5, read: 0.03},
