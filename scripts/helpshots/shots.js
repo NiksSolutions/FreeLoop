@@ -156,6 +156,7 @@ await step("a check", async () => {
     return document.querySelector(".check-card.check-passed");
   }, 60000);
   const [failed, passed] = [document.querySelector(".check-card.check-failed"), document.querySelector(".check-card.check-passed")];
+  failed.style.scrollMarginTop = "12px"; // Room for the picture's margin where a long text lets it scroll to the top.
   failed.scrollIntoView({ block: "start" });
   await settle();
   const from = box(failed);

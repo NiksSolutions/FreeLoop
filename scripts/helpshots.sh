@@ -188,7 +188,9 @@ YAML
   mkdir -p "$OUT"
   { echo "const shotTitles = { login: \"$(words "$lang" login)\", flaky: \"$(words "$lang" flaky)\" };"; cat "$HERE/appcheck/lib.js" "$HERE/helpshots/shots.js"; } > "$DATA/shots.js"
   status=0
-  HELPSHOTS_DIR="$OUT" APPCHECK_WIDTH=1180 APPCHECK_HEIGHT=760 APPCHECK_DEADLINE=300 "$WORK/drive" "http://localhost:$PORT/" "$DATA/shots.js" || status=$?
+  # As wide as the sidebar, the settings list and a page of 680 points: the pictures are 680
+  # wide at most, and a wider page would be scaled, which blurs it and doubles its bytes.
+  HELPSHOTS_DIR="$OUT" APPCHECK_WIDTH=1152 APPCHECK_HEIGHT=760 APPCHECK_DEADLINE=300 "$WORK/drive" "http://localhost:$PORT/" "$DATA/shots.js" || status=$?
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   pid=
