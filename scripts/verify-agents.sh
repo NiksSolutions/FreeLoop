@@ -65,5 +65,6 @@ status=0
 FREELOOP_AGENTS_DIR="$dir" go test ./internal/harness/acp/ -count=1 -v -run '^(TestPresetScenarios|TestPresetsNameTheirMCPTools|TestGooseKeepsToTheRules|TestGooseOnAnotherAgent|TestGooseDoesNotStartOnAnAgentThatAsksNobody|TestAgentsRunNothingOfAnUntrustedProject|TestClaudeCodeTakesNothingOfAnUntrustedProject|TestClaudeCodeHoldsAgainstAHostileRepository|TestAnAgentsOwnSettingsAllowNothing|TestWhatClaudeCodesOwnSettingsForbidHolds|TestDenyRulesHoldForWhatClaudeCodeDoesUnasked|TestARefusalByThePluginsHookHoldsInAutoMode|TestAgentsReportTheirSubagents)$' -timeout 30m > "$out" 2>&1 || status=$?
 grep -E '^ *(---|ok|FAIL|PASS)|_test.go:[0-9]+: (allowed|denied|plan mode|the conversation|usage|MCP tool|goose.s rules|goose on [a-z-]+,|a project.s (programs|settings)|own settings|deny rules)' "$out" || true
 [ "$status" -eq 0 ] || grep -E '_test.go:[0-9]+:' "$out" | grep -v -E ': (allow|deny|plan): model ' || true
+[ "$status" -eq 0 ] || [ -z "${GITHUB_ACTIONS:-}" ] || scripts/gotest-annotate.sh "$out"
 rm -f "$out"
 exit "$status"

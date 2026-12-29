@@ -190,3 +190,83 @@ esac`
 		})
 	}
 }
+
+// What a failed test said is read on the run's page, by anyone; the job's log needs the
+// repository's admin. The real agents' tests run with -v, where a test speaks first and its
+// result comes last, among what the tests beside it say.
+func TestCISaysWhatAFailedTestSaid(t *testing.T) {
+	const plain = `--- FAIL: TestOne (1.67s)
+    one_test.go:363: the transcript is
+          100% idle
+--- FAIL: TestMany (0.10s)
+    --- FAIL: TestMany/of_them (0.10s)
+        many_test.go:7: no
+FAIL
+FAIL	example/one	2.1s
+ok  	example/two	0.1s
+`
+	const verbose = `=== RUN   TestGood
+    good_test.go:8: well
+--- PASS: TestGood (0.00s)
+=== RUN   TestAgents
+=== RUN   TestAgents/codex
+=== PAUSE TestAgents/codex
+=== RUN   TestAgents/goose
+=== PAUSE TestAgents/goose
+=== CONT  TestAgents/codex
+    agents_test.go:1: 1
+    agents_test.go:1: 2
+    agents_test.go:1: 3
+    agents_test.go:1: 4
+    agents_test.go:1: 5
+=== CONT  TestAgents/goose
+    agents_test.go:1: of no use here
+=== NAME  TestAgents/codex
+    agents_test.go:1: 6
+    agents_test.go:2: the transcript is
+          100% idle
+=== NAME  TestAgents/goose
+    agents_test.go:1: of no use here
+=== NAME  TestAgents/codex
+    agents_test.go:1: 7
+--- FAIL: TestAgents (0.00s)
+    --- FAIL: TestAgents/codex (0.04s)
+    --- PASS: TestAgents/goose (0.04s)
+=== RUN   TestAlone
+    alone_test.go:3: no
+--- FAIL: TestAlone (0.00s)
+FAIL
+FAIL	example/agents	0.3s
+FAIL
+`
+	for _, c := range []struct {
+		name, output string
+		want         []string
+	}{
+		{"a test, and one of a table", plain, []string{
+			"TestOne (1.67s)%0Aone_test.go:363: the transcript is%0A100%25 idle",
+			"TestMany/of_them (0.10s)%0Amany_test.go:7: no",
+		}},
+		{"with -v, the last lines of each", verbose, []string{
+			"TestAgents/codex (0.04s)%0Aagents_test.go:1: 2%0Aagents_test.go:1: 3%0Aagents_test.go:1: 4%0Aagents_test.go:1: 5%0Aagents_test.go:1: 6%0Aagents_test.go:2: the transcript is%0A100%25 idle%0Aagents_test.go:1: 7",
+			"TestAlone (0.00s)%0Aalone_test.go:3: no",
+		}},
+		{"with -v, a program that stopped", "=== RUN   TestOne\n    one_test.go:1: so far\npanic: it is gone\n\tat one.go:3\nFAIL\texample/one\t0.1s\n", []string{
+			"panic: it is gone%0A\tat one.go:3",
+		}},
+		{"a package that does not build", "FAIL\texample/one [build failed]\n", []string{"FAIL\texample/one [build failed]"}},
+		{"nothing is said", "", []string{"it failed, and no test said so; the job's log says why"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env, notes := standIns(t, nil)
+			log := filepath.Join(notes, "log")
+			if err := os.WriteFile(log, []byte(c.output), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			want := "::error title=Go test::" + strings.Join(c.want, "\n::error title=Go test::") + "\n"
+			if status, said := run(t, env, "sh", filepath.Join(root, "scripts/gotest-annotate.sh"), log); status != 0 || said != want {
+				t.Errorf("status %d, it says\n%s\nwant\n%s", status, said, want)
+			}
+		})
+	}
+}
