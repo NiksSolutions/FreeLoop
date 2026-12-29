@@ -190,7 +190,7 @@ func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.
 	if err != nil {
 		return TerminalInfo{}, err
 	}
-	where := env.Root()
+	where := cmp.Or(spec.Cwd, env.Root())
 	if _, docker := env.(*environment.Docker); docker {
 		where = "container · " + where
 	}

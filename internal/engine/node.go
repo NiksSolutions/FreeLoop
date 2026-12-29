@@ -294,13 +294,21 @@ func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environmen
 		h.FilesDir = d.Inside(files)
 	}
 	if _, local := env.(*environment.Local); local && usesNode(p.Command) {
-		dir, err := environment.AppDir(e.appCache("agents", "start"))
-		if err != nil {
-			return h, fmt.Errorf("make a folder to start %s in: %w", p.Name, err)
+		if h.StartDir, err = e.agentStart(p); err != nil {
+			return h, err
 		}
-		h.StartDir = dir
 	}
 	return h, nil
+}
+
+// agentStart is the empty folder of the app's own that a program npx, node or npm starts
+// for an agent of preset p runs from on this computer: the agent and its sign-in.
+func (e *Engine) agentStart(p config.HarnessPreset) (string, error) {
+	dir, err := environment.AppDir(e.appCache("agents", "start"))
+	if err != nil {
+		return "", fmt.Errorf("make a folder to start %s in: %w", p.Name, err)
+	}
+	return dir, nil
 }
 
 // agentFiles writes the files an agent of preset p is started with and returns their folder,

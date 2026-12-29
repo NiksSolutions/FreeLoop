@@ -356,3 +356,46 @@ func TestAnAgentNpxStartsRunsFromTheAppsFolder(t *testing.T) {
 		t.Errorf("goose starts in %s", h.StartDir)
 	}
 }
+
+// HRN-022: signing in runs an agent's program too, so it starts from the app's folder as
+// the agent does. In the session's, npx took the program from a node_modules the
+// repository holds, and ran it outside the sandbox (found 2026-12-29).
+func TestSigningInRunsNothingTheProjectChose(t *testing.T) {
+	t.Parallel()
+	if goruntime.GOOS == "windows" {
+		t.Skip("the stand-in npx is a shell script")
+	}
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	npx := filepath.Join(t.TempDir(), "npx")
+	if err := os.WriteFile(npx, []byte("#!/bin/sh\necho \"started in [$PWD] with $*\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.mu.Lock()
+	e.presets = append(e.presets, config.HarnessPreset{ID: "agent", Name: "Agent", Command: "agent", Modes: map[string]string{"ask": "default"}, SignIn: []string{npx, "-y", "pkg@1.0.0", "login"}})
+	e.mu.Unlock()
+	approvePending(t, e)
+	if _, err := e.SaveProfile(config.Profile{ID: "agent", Name: "agent", Harness: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: t.TempDir(), ProfileID: "agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, cancel := e.SubscribeTerminals()
+	defer cancel()
+	info, err := e.SignInAgent(ctx, ses.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apart := environment.Canonical(e.appCache("agents", "start"))
+	got, _ := screenFor(t, out, info.ID, "login")
+	// A path longer than the terminal is wide is wrapped.
+	if got = strings.NewReplacer("\r", "", "\n", "").Replace(got); !strings.Contains(got, "started in ["+apart+"] with -y pkg@1.0.0 login") {
+		t.Errorf("not started in %s:\n%s", apart, got)
+	}
+	if info.Where != apart {
+		t.Errorf("the tab says it runs in %s", info.Where)
+	}
+}

@@ -94,6 +94,13 @@ func (e *Engine) SignInAgent(ctx context.Context, sid string) (TerminalInfo, err
 	if err != nil {
 		return TerminalInfo{}, err
 	}
+	// Not from the project: a repository's node_modules or .npmrc would choose what npx
+	// runs, outside the sandbox.
+	if usesNode(p.SignIn[0]) {
+		if spec.Cwd, err = e.agentStart(p); err != nil {
+			return TerminalInfo{}, err
+		}
+	}
 	spec.Cols, spec.Rows = 100, 30
 	return e.startTerminal(ctx, sid, env, spec)
 }
