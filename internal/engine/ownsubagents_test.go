@@ -718,12 +718,14 @@ func TestASubagentsTroubleIsItsAgents(t *testing.T) {
 		t.Errorf("it works for %s, and its session for %s", got, e.worksFor(ses.ID))
 	}
 	e.storageFailed(own.SessionID(), errors.New("disk full"))
-	e.mu.Lock()
-	stopped := e.storageStopped[ses.ID] && len(e.storageStopped) == 1
-	e.mu.Unlock()
-	if !stopped {
-		t.Error("its session goes on though its events are not saved")
+	if n := waitEvent(t, e, ses.ID, event.Notice); n == nil || !strings.Contains(string(n.Data), "You stopped the subagents of this session.") {
+		t.Errorf("its session goes on though its events are not saved: %+v", n)
 	}
+	// Saving that showed that events save again. One of the subagent's shows it too.
+	e.mu.Lock()
+	e.storageStopped = map[string]bool{ses.ID: true}
+	e.mu.Unlock()
+	e.storageFailing.Store(true)
 	e.storageRecovered(own.SessionID())
 	if e.storageFailing.Load() {
 		t.Error("the storage still counts as failing")

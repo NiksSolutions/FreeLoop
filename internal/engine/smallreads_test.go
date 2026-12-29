@@ -184,10 +184,15 @@ func TestSmallQuestionsDoNotReadWholeTranscripts(t *testing.T) {
 	// The first fold of a session's activity and usage reads what is there; the
 	// polls after it are what must stay small.
 	turns := func() int64 {
-		rep, err := e.ActivityReport(ctx, 7)
-		if err != nil || rep.Pending != 0 {
-			t.Fatalf("report: %+v, %v", rep, err)
-		}
+		var rep ActivityReport
+		// A report stops folding after a while (activityBudget), and the next goes on.
+		until(t, "every session to be counted", func() bool {
+			var err error
+			if rep, err = e.ActivityReport(ctx, 7); err != nil {
+				t.Fatal(err)
+			}
+			return rep.Pending == 0
+		})
 		var n int64
 		for _, r := range rep.Rows {
 			if r.Kind == activityTurn && r.SessionID == done.ID {
