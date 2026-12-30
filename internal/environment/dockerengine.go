@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+	"path"
 	"runtime"
 	"strings"
 	"time"
@@ -44,7 +44,7 @@ func dockerEngineAt(goos, home, host string, there func(string) bool, link func(
 			return dockerEngine{name: title, start: []string{"/usr/bin/open", "-g", "-j", "-a", name}}
 		}
 		colima := func(profile string) dockerEngine {
-			for _, p := range []string{"/opt/homebrew/bin/colima", "/usr/local/bin/colima", filepath.Join(home, ".local", "bin", "colima")} {
+			for _, p := range []string{"/opt/homebrew/bin/colima", "/usr/local/bin/colima", path.Join(home, ".local", "bin", "colima")} {
 				if there(p) {
 					return dockerEngine{name: "Colima", start: []string{"/usr/bin/env", macPath, p, "start", "--profile", profile}}
 				}
@@ -74,7 +74,7 @@ func dockerEngineAt(goos, home, host string, there func(string) bool, link func(
 				return app(a[0], a[1])
 			}
 		}
-		if there(filepath.Join(home, ".colima")) {
+		if there(path.Join(home, ".colima")) {
 			return colima("default")
 		}
 		if there("/Applications/Rancher Desktop.app") {
