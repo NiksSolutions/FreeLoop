@@ -15,7 +15,7 @@ A host for coding agents: a desktop app for macOS, Windows and Linux that keeps 
 - put every agent under one permission policy: what an agent asks to do is decided by your modes and rules, and no file of a repository you have not trusted can loosen them ("How far the claim goes" below says what has been tested and where it ends);
 - see one bill: tokens and estimated cost by agent, model and project;
 - choose the agent: any external agent that speaks ACP, with presets for Claude Code, Gemini CLI, Codex CLI, Goose, OpenCode, Copilot CLI and Cortex Code, or the built-in agent, which needs no vendor: it is configured by declarative profiles and runs on models you bring through API keys or local runtimes (Anthropic, OpenAI, Google, OpenRouter, Ollama, LM Studio, llama.cpp, vLLM, any OpenAI-compatible endpoint);
-- define the environment an agent runs in: a local folder, a native sandbox on a Mac and on Linux, a Docker container, or another machine over SSH, each with its own tools, permissions, env vars and secrets;
+- define the environment an agent runs in: a local folder, a sandbox that holds any agent, a Docker container of your own, or another machine over SSH, each with its own tools, permissions, env vars and secrets;
 - install and author skills in the Agent Skills format and manage MCP servers once; MCP servers are handed to every harness, skills to the built-in agent and, of the external ones, to Claude Code so far;
 - run all your sessions across all your repos from one window with one approval inbox, and follow them from a phone you paired.
 
@@ -63,7 +63,7 @@ In one sentence: your policy and your bill over every agent you run. Every codin
 
 1. **One approval inbox across sessions and repos.** None of the orchestrators looked at on 2026-11-04 did this; whether the ACP clients read on 2026-11-12 do was not checked. Every permission request from every harness lands in one queue with inline approve and a jump to context.
 2. **Any model and any harness under one permission model.** The GUI never special-cases a harness. The built-in agent, which needs no vendor, and external ACP agents render the same, are approved the same and are logged the same, and their tokens and estimated cost are counted in one place.
-3. **Environments are first-class.** Tools, secrets and permission policy belong to the environment, not the agent. A session runs in a folder, under a native sandbox on a Mac and on Linux, in a Docker container, or with its commands on another machine over SSH.
+3. **Environments are first-class.** Tools, secrets and permission policy belong to the environment, not the agent. A session runs in a folder, in a sandbox whichever agent it has, in a Docker container of the user's, or with its commands on another machine over SSH.
 4. **Harness switching by profile, harness creation in any language.** Switching is a dropdown. Writing a new harness is a template that speaks ACP, in Python or Go or anything else, running out of process.
 5. **Local-first and honest.** No telemetry, no account, no service of ours in between, no token tricks. Everything the app stores is a readable file or a SQLite database you can open.
 

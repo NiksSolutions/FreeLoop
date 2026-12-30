@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"regexp"
-	goruntime "runtime"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +18,7 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness"
+	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
 	"github.com/FinanceNik/Freeloop/internal/store"
@@ -142,8 +143,11 @@ type AFKPlan struct {
 	ReviewOff       bool   `json:"reviewOff"`
 	EnvironmentID   string `json:"environmentId"`
 	EnvironmentNote string `json:"environmentNote"`
-	Mode            string `json:"mode"`
-	MaxIssues       int    `json:"maxIssues"`
+	// Outside says, by harness, why its agent would run outside the sandbox of the run's
+	// environment (ENV-012).
+	Outside   map[string]string `json:"outside"`
+	Mode      string            `json:"mode"`
+	MaxIssues int               `json:"maxIssues"`
 	// AtOnce is how many issues a run works on at once unless told otherwise: the
 	// workflow's number (AtOnceWorkflow, 1 unless its file says more), brought down
 	// to AtOnceMax, the most a run can be told: the queue's limit (WFL-007).
@@ -294,22 +298,74 @@ func example(pattern string) string {
 }
 
 // afkEnvironment is where a run's sessions go: the sandboxed environment when the
-// workflow asks for it and the project's sessions run locally, else the project's.
-func (e *Engine) afkEnvironment(project session.Project, w config.Workflow) (string, string) {
-	envID := cmp.Or(project.DefaultEnvironmentID, e.Config().Defaults.EnvironmentID, DefaultEnvironmentID)
+// workflow asks for it and the project's sessions run locally, else the project's. outside
+// says, by harness, why an agent stays outside the sandbox there. Nobody is there to sign one
+// in, or to see that a project's tools are missing in the sandbox's container, so where only
+// the workflow asks for a sandbox an agent gets that container once it has worked in one in
+// this project (ENV-012). In a project whose sessions are sandboxed no agent leaves it.
+func (e *Engine) afkEnvironment(ctx context.Context, project session.Project, w config.Workflow) (envID, note string, outside map[string]string) {
+	outside = map[string]string{}
+	envID = e.projectEnvironment(project)
+	const sandboxed = "Sandboxed: commands write only in the run's worktree, and reach only the hosts the sandbox lets them."
+	if env, err := e.environment(envID); err == nil && env.SandboxOn() {
+		return envID, sandboxed, outside
+	}
 	if !w.AFK.Sandbox {
-		return envID, "Not sandboxed: the workflow does not ask for it."
+		return envID, "Not sandboxed: the workflow does not ask for it.", outside
 	}
-	if envID != DefaultEnvironmentID && envID != SandboxedEnvironmentID {
-		return envID, "Not sandboxed: the project's sessions run in " + envID + "."
+	if envID != DefaultEnvironmentID {
+		return envID, "Not sandboxed: the project's sessions run in " + envID + ".", outside
 	}
-	if e.confiner == nil {
-		return envID, "Not sandboxed: " + noSandboxReason(goruntime.GOOS) + "."
+	env, err := e.usableEnvironment(SandboxedEnvironmentID)
+	if err == nil && !env.SandboxOn() {
+		err = errors.New("it is switched off in the settings of the environment " + env.Name + ".")
 	}
-	if _, err := e.usableEnvironment(SandboxedEnvironmentID); err != nil {
-		return envID, "Not sandboxed: " + err.Error()
+	if err != nil {
+		return envID, "Not sandboxed: " + err.Error(), outside
 	}
-	return SandboxedEnvironmentID, "Sandboxed: the built-in agent's commands write only in the run's worktree and reach no network. An external agent runs its own commands outside the sandbox."
+	worked := e.workedInBox(ctx, project.ID)
+	for _, h := range e.ListHarnesses() {
+		if !e.boxed(env, h.ID, false).Boxed {
+			continue
+		}
+		why := "it has not worked in the sandbox in this project yet, and nobody is there to sign it in. Start a session with it in the " + env.Name + " environment once, and the next run has it in there"
+		if worked[h.ID] {
+			s, err := e.SandboxFor(ctx, env.ID, h.ID, project.Root)
+			if err == nil && s.Missing == "" {
+				continue
+			}
+			why = cmp.Or(s.Missing, "the sandbox could not be looked up")
+		}
+		name := h.Name
+		if h.ID == builtin.ID {
+			name = "The built-in agent"
+		}
+		outside[h.ID] = name + " runs its commands outside the sandbox, with your full access: " + why + "."
+	}
+	return SandboxedEnvironmentID, sandboxed, outside
+}
+
+// workedInBox are the harnesses whose agents have ended a turn by themselves in the sandbox's
+// container in the project: they are signed in there, and the container starts.
+func (e *Engine) workedInBox(ctx context.Context, projectID string) map[string]bool {
+	worked, looked := map[string]bool{}, map[string]int{}
+	list, _ := e.store.ListSessions(ctx)
+	for _, ses := range list {
+		h := ses.HarnessID
+		if ses.ProjectID != projectID || worked[h] || looked[h] == 10 {
+			continue
+		}
+		if cfg, err := e.environmentOf(ses); err != nil || !cfg.Boxed {
+			continue
+		}
+		looked[h]++
+		e.store.ScanBack(ctx, ses.ID, func(ev event.Event) bool {
+			var d event.TurnEndedData
+			worked[h] = ev.Type == event.TurnEnded && json.Unmarshal(ev.Data, &d) == nil && d.StopReason == string(harness.StopEndTurn)
+			return worked[h]
+		})
+	}
+	return worked
 }
 
 // PrepareAFK says what a run of the project's backlog would do, without starting it.
@@ -338,7 +394,7 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 	}
 	plan.ProfileID = e.afkProfile(project, w.AFK.Profile)
 	plan.ReviewProfileID = e.afkProfile(project, cmp.Or(w.Review.Profile, plan.ProfileID))
-	plan.EnvironmentID, plan.EnvironmentNote = e.afkEnvironment(project, w)
+	plan.EnvironmentID, plan.EnvironmentNote, plan.Outside = e.afkEnvironment(ctx, project, w)
 	if q, err := e.Queue(); err == nil {
 		plan.QueuePaused, plan.AtOnceMax = q.Paused, q.RunLimit()
 	}
@@ -405,7 +461,7 @@ func (e *Engine) PrepareAFK(ctx context.Context, root, workflowID string) (AFKPl
 		}
 		seen[c] = true
 		cmd := AFKCommand{Command: c, From: from}
-		check, err := e.CheckPolicy(ctx, PolicyQuery{ProjectRoot: project.Root, ProfileID: plan.ProfileID, EnvironmentID: plan.EnvironmentID, Mode: plan.Mode, Tool: "shell", Command: example(c)})
+		check, err := e.CheckPolicy(ctx, PolicyQuery{ProjectRoot: project.Root, ProfileID: plan.ProfileID, EnvironmentID: plan.EnvironmentID, outside: slices.Collect(maps.Keys(plan.Outside)), Mode: plan.Mode, Tool: "shell", Command: example(c)})
 		if err == nil {
 			cmd.Outcome, cmd.Reason = check.Outcome, check.Reason
 		}
@@ -611,7 +667,7 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		ModelLabel:      modelLabel,
 		PlanningSession: planning,
 		ID:              fmt.Sprintf("afk_%d", time.Now().UnixNano()), WorkflowID: plan.WorkflowID, ProjectID: project.ID, ProjectRoot: project.Root,
-		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Mode: plan.Mode, Allow: allow,
+		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Outside: slices.Sorted(maps.Keys(plan.Outside)), Mode: plan.Mode, Allow: allow,
 		MaxIssues: plan.MaxIssues, Issues: chosen, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, PlanningUsage: planned, StartedAt: started,
 	}
 	if run.Approved, err = e.grantMark(run.ProjectRoot, run.Mode, run.Allow); err != nil {

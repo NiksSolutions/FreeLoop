@@ -700,8 +700,20 @@ export const en = {
   "hold.networkNone": "They have no network.",
   "hold.leaving": "Leaving the sandbox always asks you.",
   "hold.notCovered": "MCP servers and your own terminal are not in it.",
+  // The sandbox of an agent that runs its commands itself is a container (ENV-012), which each
+  // "it" here is. {folders} are the environment's besides the session's.
+  "hold.boxAgent": "{agent} and its commands run in a container made for this session.",
+  "hold.boxCommands": "Commands run in a container made for this session.",
+  "hold.boxSees": "It sees the session's folders, not your other files.",
+  "hold.boxSeesAlso": "It sees the session's folders and {folders}, not your other files.",
+  "hold.boxWrites": "It can write in {folders} too.",
+  "hold.boxHosts": "It reaches {hosts}, nothing else, not even this computer.",
+  "hold.boxNoNetwork": "It has no network.",
+  "hold.boxAsks": "Commands in it run without asking. Your deny rules still hold.",
+  "hold.boxServers": "MCP servers and the session's terminal run in it too.",
+  "hold.boxNoServers": "The session's terminal runs in it too; MCP servers do not.",
   "hold.outsideWhy": "{agent} runs its own commands, outside this environment's sandbox and with your full access. Your rules and approvals still apply.",
-  "hold.useDocker": "To confine the agent, use a Docker environment.",
+  "hold.outsideNew": "A new session in this environment has the agent in the sandbox.",
   "hold.containerSees": "Commands and external agents run in a container of the session's own. It sees the project and the image, not your other files.",
   "hold.containerNetwork": "It normally reaches the internet.",
   "hold.remoteRuns": "Commands run on {host}, in a copy of the project that is kept in sync.",
@@ -1114,6 +1126,9 @@ export const en = {
   "session.check.lastRound": "That was the last round, so it is not sent back again.",
   // The agent's to-do list, folded to one line.
   "session.todo": "To-do · {done} of {total} done",
+  // The button beside a host the sandbox kept a program from (ENV-012).
+  "session.allowHost": "Allow {host}",
+  "session.allowHost.tip": "Puts it on this environment's list of hosts, for every session in the environment",
 
   // What the conversation writes itself (transcript.ts). A tool call without a title.
   "transcript.toolCall": "Tool call",
@@ -1148,6 +1163,9 @@ export const en = {
   "transcript.env.ready": "Environment ready.",
   "transcript.env.readyDetail": "Environment ready: {detail}.",
   "transcript.env.unhealthy": "Environment unhealthy: {detail}",
+  // {host} is a host's name, such as registry.npmjs.org.
+  "transcript.hostRefused": "The sandbox kept a program from reaching {host}, which is not on its list of hosts.",
+  "transcript.hostAllowed": "{host} is allowed now, for every session in this environment.",
   // {effort} is the agent's name for the effort, such as high.
   "transcript.effort": "Effort set to {effort}. It applies from the next model call.",
   "transcript.optimizer.set": "Token optimizer set to {name}. It applies from the next command.",
@@ -1509,6 +1527,7 @@ export const en = {
   "preview.empty": "Enter the port your app runs on. A session with its own worktree starts on its FREELOOP_PORT.",
   "preview.notListening":
     "Nothing is listening on port {port} yet. Start your app, with the session's Run button or in the Terminal tab; the preview loads it when it comes up.",
+  "preview.apart": "This session's commands run in a container or on another machine. What they start there cannot be opened here.",
   "preview.frameTitle": "Preview of {url}",
   // Why an address typed does not load.
   "preview.error.empty": "Enter a port or a localhost address.",
@@ -2523,8 +2542,8 @@ export const en = {
     other: "One fresh session per unblocked AFK issue, one at a time, in a worktree of the run's own, in {mode} mode, at most {count} issues a run.",
   },
   "workflows.afk.planSandboxed": {
-    one: "One fresh session per unblocked AFK issue, one at a time, in a worktree of the run's own, in {mode} mode, sandboxed where your system offers it, at most {count} issue a run.",
-    other: "One fresh session per unblocked AFK issue, one at a time, in a worktree of the run's own, in {mode} mode, sandboxed where your system offers it, at most {count} issues a run.",
+    one: "One fresh session per unblocked AFK issue, one at a time, in a worktree of the run's own, in {mode} mode, sandboxed where possible, at most {count} issue a run.",
+    other: "One fresh session per unblocked AFK issue, one at a time, in a worktree of the run's own, in {mode} mode, sandboxed where possible, at most {count} issues a run.",
   },
   // {atOnce} is how many issues a run works on at once; {count} the most it takes on.
   "workflows.afk.planSeveral": {
@@ -2532,8 +2551,8 @@ export const en = {
     other: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, at most {count} issues a run.",
   },
   "workflows.afk.planSeveralSandboxed": {
-    one: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, sandboxed where your system offers it, at most {count} issue a run.",
-    other: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, sandboxed where your system offers it, at most {count} issues a run.",
+    one: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, sandboxed where possible, at most {count} issue a run.",
+    other: "One fresh session per unblocked AFK issue, up to {atOnce} at a time unless you say otherwise when starting it, each in a worktree of its own, in {mode} mode, sandboxed where possible, at most {count} issues a run.",
   },
   "workflows.afk.review": "Each finished issue is reviewed by a second agent before it waits for your QA.",
   "workflows.afk.noReview": "Finished issues are not reviewed.",
@@ -2858,9 +2877,20 @@ export const en = {
   "newSession.environmentSecrets": { one: "{name} ({count} secret)", other: "{name} ({count} secrets)" },
   "newSession.environment.fromProject": "{name} · suggested by this project's .freeloop/",
   "newSession.sandboxed": "The built-in agent's commands run without asking, and can only write in the project. Leaving the sandbox always asks.",
-  "newSession.unsandboxed": "Commands ask each time, and run with your full access. Choose a sandboxed environment to confine them to the project.",
-  "newSession.sandboxedOutside": "This environment's sandbox doesn't cover {agent}: it runs its own commands, with your full access. To confine it, choose a Docker environment.",
-  "newSession.unsandboxedAgent": "{agent} runs its commands with your full access, after your rules and approvals. To confine it, choose a Docker environment.",
+  "newSession.unsandboxed": "Commands ask each time, and run with your full access.",
+  "newSession.unsandboxedAgent": "{agent} runs its commands with your full access, after your rules and approvals.",
+  "newSession.useSandbox": "Use the sandbox",
+  // The sandbox of an agent that runs its commands itself is a container (ENV-012).
+  "newSession.boxedAgent":
+    "{agent} and its commands run in a container FreeLoop makes for this session. It sees the project and none of your other files, and reaches only the hosts it needs, so commands run without asking.",
+  "newSession.boxed": "Commands run in a container FreeLoop makes for this session. It sees the project and none of your other files, so they run without asking.",
+  // {tools} are what the project needs, such as Go or Java (Maven); {image} is a Docker image.
+  "newSession.boxedTools": "It has {tools} for this project, from the image {image}.",
+  // {reason} is the engine's, in English.
+  "newSession.boxedMissing": "The sandbox cannot start here: {reason}.",
+  "newSession.boxedDocker": "Docker is not running; FreeLoop starts it.",
+  "newSession.boxedFirst": "The first start makes its image, which takes a few minutes.",
+  "newSession.boxedSignIn": "Signing in to {agent} once is enough for all its sandboxes.",
   "newSession.optimizer": "Token optimizer",
   "newSession.optimizerWaits": "Off, until you approve the file's choice in Settings",
   "newSession.off": "Off",
@@ -3081,13 +3111,14 @@ export const en = {
   "environments.sshAgentNote":
     "With it, an approved command can use your SSH keys, for example to {command} or log in to a server. Without it, git over SSH needs another way in, such as HTTPS.",
   "environments.sandbox": "Sandbox",
-  "environments.sandboxOn": "Run commands in a sandbox",
+  "environments.sandboxOn": "Run agents and commands in a sandbox",
   "environments.sandboxNote":
-    "The built-in agent's commands then run without asking, because they can only write in the project and read little outside it. Leaving the sandbox always asks. An external agent's own tools are not covered; for those, use a Docker environment.",
+    "Commands then run without asking, because they can only write in the project and read little outside it. The built-in agent's commands run in your system's own sandbox, and leaving it always asks. An agent that runs its commands itself, such as Claude Code, runs whole in a container made for its session, for which Docker has to be installed. Where the system has no sandbox, as on Windows, every agent gets a container.",
   "environments.network": "Network",
   "environments.network.localhost": "This computer only: tests and dev servers work, and so does anything else listening here",
   "environments.network.hosts": "This computer and the hosts listed here",
   "environments.network.none": "None",
+  "environments.networkContainer": "A container never reaches this computer. Besides any hosts listed here, it reaches those its agent needs.",
   "environments.hosts": "Hosts",
   "environments.hostsHint": "(one per line, such as registry.npmjs.org or *.github.com; add :port for a port other than 80 and 443)",
   "environments.hostsNote": "A tool has to use the proxy the sandbox sets up, as npm, pip, Go, git over https and curl do. Anything else gets no connection.",
@@ -3096,6 +3127,13 @@ export const en = {
   "environments.readFoldersHint": "(one per line, absolute or under ~/)",
   "environments.writeFolders": "More folders it can write",
   "environments.writeFoldersHint": "(one per line)",
+  "environments.sandboxImage": "Container image",
+  "environments.sandboxImageHint": "(empty: FreeLoop chooses it by the project; your own has to be built on Debian or Ubuntu)",
+  // The agents with a place for their login in the sandbox (ENV-012); {agent} is one's name.
+  "environments.logins": "Logins in the sandbox",
+  "environments.loginsNote": "You sign an agent in once for all its sandboxes. Its login is kept in a Docker volume that only the agent reads, so FreeLoop cannot tell whether it is signed in.",
+  "environments.signOut": "Sign out",
+  "environments.signOutAsk": "Sign {agent} out of the sandbox? Its next session there asks you to sign in again.",
   "environments.container": "Container",
   "environments.containerNote":
     "Each session gets its own container with its folder shared at the same path. Commands and external agents run inside it, so they see the project and the image, not the rest of your files. Needs Docker Desktop, or Colima and the docker CLI.",

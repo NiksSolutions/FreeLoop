@@ -1180,6 +1180,16 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 		MCPTool: tool.mcp, ToolUnsaid: !tool.said && (kind == permission.KindOther || tool.goose.script || tool.goose == passedOn),
 		PathUnsaid: pathUnsaid, Detail: detail,
 	}
+	// The agent is in there itself, with every command it runs (ENV-012). What a tool of an
+	// MCP server's does need not be.
+	if kind == permission.KindExecute && environment.Boxed(s.env) && req.MCPTool == "" && !req.ToolUnsaid {
+		req.Contained = permission.ContainedProject
+		// Nothing holds it to reading there, so while the agent plans it runs what writes
+		// nothing: Codex reads every file with a command.
+		if s.Mode() == permission.ModePlan && permission.OnlyReads(command) {
+			req.Contained = permission.ContainedReadOnly
+		}
+	}
 	// A call of the app's own helper tools reaches only the engine, which asks for
 	// what it does itself (HRN-023): the agent's question is judged as a think call,
 	// which a deny rule for the tool still refuses.
@@ -1428,12 +1438,15 @@ func (s *session) ReadTextFile(ctx context.Context, r sdk.ReadTextFileRequest) (
 		return sdk.ReadTextFileResponse{}, errBrowsing
 	}
 	path, c := s.env.Resolve(r.Path), s.talk(r.SessionId)
+	if err := s.outOfContainer(r.Path, path); err != nil {
+		return sdk.ReadTextFileResponse{}, err
+	}
 	if !s.covered(c, []permission.Kind{permission.KindRead, permission.KindEdit}, path, "", false) {
 		if err := s.ask(ctx, c, permission.Request{Kind: permission.KindRead, Title: "Read " + filepath.Base(path), Paths: []string{path}}); err != nil {
 			return sdk.ReadTextFileResponse{}, err
 		}
 	}
-	b, err := s.env.FS().ReadFile(path)
+	b, err := environment.Judged(s.env.FS()).ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if s.preset.MissingFileIsEmpty {
 			return sdk.ReadTextFileResponse{}, nil
@@ -1467,13 +1480,26 @@ func (s *session) WriteTextFile(ctx context.Context, r sdk.WriteTextFileRequest)
 		return sdk.WriteTextFileResponse{}, errBrowsing
 	}
 	path, c := s.env.Resolve(r.Path), s.talk(r.SessionId)
+	if err := s.outOfContainer(r.Path, path); err != nil {
+		return sdk.WriteTextFileResponse{}, err
+	}
 	if !s.covered(c, []permission.Kind{permission.KindEdit, permission.KindDelete, permission.KindMove}, path, "", true) {
 		input, _ := json.Marshal(editOf(path, s.textNow(path), r.Content))
 		if err := s.ask(ctx, c, permission.Request{Kind: permission.KindEdit, Title: "Write " + filepath.Base(path), Paths: []string{path}, Input: input}); err != nil {
 			return sdk.WriteTextFileResponse{}, err
 		}
 	}
-	return sdk.WriteTextFileResponse{}, s.env.FS().WriteFile(path, []byte(r.Content))
+	return sdk.WriteTextFileResponse{}, environment.Judged(s.env.FS()).WriteFile(path, []byte(r.Content))
+}
+
+// outOfContainer refuses a file that the agent asks the app for, as name, and does not have
+// itself, since it runs in a container that was not given path: such a request is no way out
+// of there, whoever would allow it (ENV-006).
+func (s *session) outOfContainer(name, path string) error {
+	if environment.Has(s.env, path) {
+		return nil
+	}
+	return fmt.Errorf("%s is not in a folder that this session's container has from this computer, and FreeLoop opens no other file for it; a command reads what is in the container alone", name)
 }
 
 // fileEdit is a change to a file as a request's input says it, in the words of the built-in
@@ -1533,7 +1559,7 @@ func (s *session) textNow(path string) string {
 		if rel, err := filepath.Rel(folder, path); err != nil || environment.SecretPath(filepath.ToSlash(rel)) {
 			return ""
 		}
-		b, _ := s.env.FS().ReadFile(path)
+		b, _ := environment.Judged(s.env.FS()).ReadFile(path)
 		return string(b)
 	}
 	return ""
@@ -1632,14 +1658,16 @@ func (s *session) CreateTerminal(ctx context.Context, r sdk.CreateTerminalReques
 		line = "cd " + shellWord(*r.Cwd) + " && " + line
 	}
 	// This command runs here, so the sandbox can hold it, unlike the ones an
-	// agent runs itself after session/request_permission (ENV-009).
+	// agent runs itself after session/request_permission (ENV-009). The sandbox that
+	// the agent is in as well (ENV-012) holds no single command to reading.
 	var contained permission.Containment
 	readOnly := false
-	if environment.IsSandboxed(s.env) {
+	switch plan := s.Mode() == permission.ModePlan; {
+	case !environment.IsSandboxed(s.env), plan && environment.Boxed(s.env):
+	case plan:
+		contained, readOnly = permission.ContainedReadOnly, true
+	default:
 		contained = permission.ContainedProject
-		if s.Mode() == permission.ModePlan {
-			contained, readOnly = permission.ContainedReadOnly, true
-		}
 	}
 	c := s.talk(r.SessionId)
 	if !s.covered(c, []permission.Kind{permission.KindExecute}, "", line, true) {

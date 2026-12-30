@@ -103,14 +103,8 @@ func TestProgramNamesAndFolders(t *testing.T) {
 // OQ-044: Windows has no native sandbox; the form says so, and so does a session.
 func TestNoSandboxOnWindows(t *testing.T) {
 	t.Parallel()
-	if why := sandboxRefusal("windows", false); !strings.Contains(why, "Windows has no native sandbox") || !strings.Contains(why, "Docker") {
-		t.Errorf("sandboxRefusal(windows) = %q", why)
-	}
-	if why := sandboxRefusal("windows", true); why != "" {
-		t.Errorf("a Windows confiner was refused: %q", why)
-	}
-	if why := sandboxRefusal("linux", false); why != "" {
-		t.Errorf("sandboxRefusal(linux) = %q", why)
+	if !strings.Contains(noSandboxReason("windows"), "Windows has no sandbox") {
+		t.Error(noSandboxReason("windows"))
 	}
 	if !strings.Contains(noSandboxReason("linux"), "no sandbox") {
 		t.Error(noSandboxReason("linux"))

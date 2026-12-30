@@ -100,3 +100,96 @@ func TestAnAgentsReadIsJudgedOnThePathOpened(t *testing.T) {
 		t.Error("the read outside the project was not asked about")
 	}
 }
+
+// contained is an environment whose programs have only the project of this computer's files.
+type contained struct{ *environment.Local }
+
+func (c contained) Has(p string) bool { return environment.LexicallyWithin(c.Root(), p) }
+
+// An agent in a container asks the app for a file that the container was not given: nobody is
+// asked and nothing is opened, in any mode, since the request would be a way out of there
+// (ENV-006, ENV-012).
+func TestAContainersAgentGetsNoFileOfThisComputer(t *testing.T) {
+	home := environment.Canonical(t.TempDir())
+	root, other := filepath.Join(home, "repo"), filepath.Join(home, "other")
+	writeFile(t, filepath.Join(root, "notes.txt"), "hello")
+	writeFile(t, filepath.Join(other, ".env"), "PRIVATE")
+	os.Symlink(other, filepath.Join(root, "out"))
+	policy := permission.NewPolicy(home, filepath.Join(home, "appdata"))
+	local, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.Guard(root)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []permission.Mode{permission.ModeAsk, permission.ModePlan, permission.ModeAcceptEdits, permission.ModeBypass} {
+		rec := &recorder{}
+		broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
+		s := &session{p: harness.Params{SessionID: "x", Broker: broker, Emit: rec.emit}, env: contained{local}, mode: mode, terms: map[string]*terminal{}}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		for _, path := range []string{filepath.Join(other, ".env"), filepath.Join(root, "..", "other", ".env"), filepath.Join(root, "out", ".env"), "/tmp/none.txt", "~/.zsh_history"} {
+			if res, err := s.ReadTextFile(ctx, sdk.ReadTextFileRequest{Path: path}); err == nil || !strings.Contains(err.Error(), "container") || res.Content != "" {
+				t.Errorf("%s: %s was read: %q, %v", mode, path, res.Content, err)
+			}
+			if _, err := s.WriteTextFile(ctx, sdk.WriteTextFileRequest{Path: path, Content: "x"}); err == nil || !strings.Contains(err.Error(), "container") {
+				t.Errorf("%s: %s was written: %v", mode, path, err)
+			}
+		}
+		if res, err := s.ReadTextFile(ctx, sdk.ReadTextFileRequest{Path: filepath.Join(root, "notes.txt")}); err != nil || res.Content != "hello" {
+			t.Errorf("%s: a file of the project: %q, %v", mode, res.Content, err)
+		}
+		if ctx.Err() != nil || strings.Contains(rec.text(event.PermissionRequested), "other") {
+			t.Errorf("%s: somebody was asked: %s", mode, rec.text(event.PermissionRequested))
+		}
+		cancel()
+	}
+	if b, _ := os.ReadFile(filepath.Join(other, ".env")); string(b) != "PRIVATE" {
+		t.Errorf("the file is %q now", b)
+	}
+}
+
+// A folder that becomes a link while the agent's request is judged leads past no deny rule,
+// in the project or in a folder added to the session, and no other project's file is read or
+// written through one (SEC-003, ENV-011).
+func TestAnAgentsRequestIsForTheFileThatWasJudged(t *testing.T) {
+	home := environment.Canonical(t.TempDir())
+	root, added, other := filepath.Join(home, "repo"), filepath.Join(home, "added"), filepath.Join(home, "other")
+	os.MkdirAll(root, 0o755)
+	policy, rec := permission.NewPolicy(home, filepath.Join(home, "appdata")), &recorder{}
+	env, err := environment.NewLocal(environment.LocalOptions{Root: root, Guard: policy.GuardFolders(root, func() []string { return []string{added} })})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := &savedRules{rules: []permission.Rule{denies("read_file", "", "closed/**"), denies("edit_file", "", "closed/**")}}
+	for _, folder := range []string{root, added} {
+		for _, to := range []string{filepath.Join(root, "closed"), filepath.Join(added, "closed"), other} {
+			swapped := filepath.Join(folder, "conf")
+			os.RemoveAll(swapped)
+			for _, dir := range []string{root, added} {
+				writeFile(t, filepath.Join(dir, "closed", "a.txt"), "PRIVATE")
+			}
+			writeFile(t, filepath.Join(other, "a.txt"), "PRIVATE")
+			broker := permission.NewBroker(policy, func(_ string, typ event.Type, data any) { rec.emit(typ, data) })
+			broker.SetRules(rules, rules)
+			broker.SetHooks(swapHook{func() {
+				os.RemoveAll(swapped)
+				os.Symlink(to, swapped)
+			}})
+			s := &session{p: harness.Params{SessionID: "x", Broker: broker, Emit: rec.emit,
+				Folders: func() []harness.Folder { return []harness.Folder{{Path: added}} }}, env: env, mode: permission.ModeBypass, terms: map[string]*terminal{}}
+			fresh := func() {
+				os.RemoveAll(swapped)
+				writeFile(t, filepath.Join(swapped, "a.txt"), "public")
+			}
+			fresh()
+			if res, err := s.ReadTextFile(context.Background(), sdk.ReadTextFileRequest{Path: filepath.Join(swapped, "a.txt")}); err == nil {
+				t.Errorf("%s swapped for a link to %s: read %q", swapped, to, res.Content)
+			}
+			fresh()
+			if _, err := s.WriteTextFile(context.Background(), sdk.WriteTextFileRequest{Path: filepath.Join(swapped, "a.txt"), Content: "x"}); err == nil {
+				t.Errorf("%s swapped for a link to %s: written", swapped, to)
+			}
+			if b, _ := os.ReadFile(filepath.Join(to, "a.txt")); string(b) != "PRIVATE" {
+				t.Errorf("%s holds %q now", to, b)
+			}
+		}
+	}
+}

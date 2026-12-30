@@ -180,9 +180,9 @@ func TestCheckPolicyHoldsThroughTheDataVolume(t *testing.T) {
 	}
 }
 
-// Security review, 2026-11-13: where no sandbox can run (Windows, OQ-044), a sandboxed
-// environment's command is not said to be held by it, since the session would not
-// start there; the check and the overview judged by the file alone.
+// ENV-012: where the system has no sandbox (Windows, OQ-044) a sandboxed environment's session
+// is held by a container. That holds a command to the project and not to reading, so in plan
+// mode it is not said to be held.
 func TestCheckPolicyWithoutAConfiner(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -192,18 +192,20 @@ func TestCheckPolicyWithoutAConfiner(t *testing.T) {
 		t.Fatal("the test engine has a sandbox")
 	}
 	root := gitRepo(t)
-	got, err := e.CheckPolicy(ctx, PolicyQuery{ProjectRoot: root, EnvironmentID: SandboxedEnvironmentID, Tool: "shell", Command: "ls", Mode: "plan"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Actor == permission.ActorSandbox || got.Outcome == "allowed" {
-		t.Errorf("with no sandbox: %s by %s (%s)", got.Outcome, got.Actor, got.Reason)
+	for mode, contained := range map[string]bool{"plan": false, "ask": true} {
+		got, err := e.CheckPolicy(ctx, PolicyQuery{ProjectRoot: root, EnvironmentID: SandboxedEnvironmentID, Tool: "shell", Command: "make thing", Mode: mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if held := got.Actor == permission.ActorSandbox && got.Outcome == "allowed"; held != contained {
+			t.Errorf("in %s mode: %s by %s (%s)", mode, got.Outcome, got.Actor, got.Reason)
+		}
 	}
 	o, err := e.PolicyOverview(ctx, PolicyQuery{ProjectRoot: root, EnvironmentID: SandboxedEnvironmentID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Sandboxed {
-		t.Error("the overview says the session is sandboxed")
+	if !o.Sandboxed {
+		t.Error("the overview does not say the session is sandboxed")
 	}
 }

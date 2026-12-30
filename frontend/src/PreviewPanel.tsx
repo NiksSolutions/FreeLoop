@@ -18,9 +18,23 @@ export default function PreviewPanel({ session, onError }: { session: Session; o
   const [shown, setShown] = useState(initial);
   const [reloads, setReloads] = useState(0);
   const [listening, setListening] = useState<boolean | null>(null);
+  // A container and another machine have a localhost of their own.
+  const [apart, setApart] = useState(false);
   const address = parseAddress(shown, window.location.origin);
   const url = "error" in address ? "" : address.url;
   const port = "error" in address ? 0 : address.port;
+
+  useEffect(() => {
+    let live = true;
+    EngineService.SessionHold(session.id)
+      .then((h) => {
+        if (live) setApart(h.container || h.by === "container" || h.by === "remote");
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [session.id]);
 
   useEffect(() => {
     setListening(null);
@@ -69,8 +83,9 @@ export default function PreviewPanel({ session, onError }: { session: Session; o
           {t("preview.openInBrowser")}
         </button>
       </form>
-      {"error" in address && <p className="muted preview-note">{shown ? address.error : t("preview.empty")}</p>}
-      {url && listening === false && <p className="muted preview-note">{t("preview.notListening", { port: String(port) })}</p>}
+      {apart && <p className="muted preview-note">{t("preview.apart")}</p>}
+      {"error" in address && (shown || !apart) && <p className="muted preview-note">{shown ? address.error : t("preview.empty")}</p>}
+      {url && listening === false && !apart && <p className="muted preview-note">{t("preview.notListening", { port: String(port) })}</p>}
       {url && listening && (
         <iframe
           key={`${url}#${reloads}`}

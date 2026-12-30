@@ -43,8 +43,13 @@ func (e *Engine) SessionFolders(ctx context.Context, sid string) (SessionFolders
 	if p, err := e.store.GetProject(ctx, ses.ProjectID); err == nil {
 		out.Remembered = p.Folders
 	}
-	if env, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil && env.Kind == string(environment.KindDocker) {
-		have, exists := environment.ContainerFolders(ctx, containerName(sid))
+	if env, err := e.environmentOf(ses); err == nil && env.Kind == string(environment.KindDocker) {
+		have, exists := "", false
+		if !env.Boxed {
+			have, exists = environment.ContainerFolders(ctx, containerName(sid))
+		} else if f := e.sharedContainer(sid).folders.Load(); f != nil {
+			have, exists = *f, true
+		}
 		out.NextStart = exists && have != e.containerFolders(ses.HarnessID, e.addedFolders(sid))
 	}
 	return out, nil
@@ -193,7 +198,8 @@ func (e *Engine) folderToAdd(ses session.Session, path string) (string, error) {
 			return "", fmt.Errorf("%s is in %s, which is never read", folder, never)
 		}
 	}
-	if env, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil && env.Kind == string(environment.KindDocker) {
+	// A box has what is never read in it covered.
+	if env, err := e.environmentOf(ses); err == nil && env.Kind == string(environment.KindDocker) && !env.Boxed {
 		if err := e.mountable(folder); err != nil {
 			return "", err
 		}

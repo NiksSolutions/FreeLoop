@@ -172,7 +172,7 @@ func readFile() *tool {
 		}) (*call, error) {
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "Read " + in.Path, paths: []string{abs}, run: func(context.Context, permission.Decision) (result, error) {
-				b, err := s.env.FS().ReadFile(abs)
+				b, err := environment.Judged(s.env.FS()).ReadFile(abs)
 				if err != nil {
 					return result{}, err
 				}
@@ -211,7 +211,7 @@ func listDir() *tool {
 			in.Path = cmp.Or(in.Path, ".")
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "List " + in.Path, paths: []string{abs}, run: func(context.Context, permission.Decision) (result, error) {
-				entries, err := s.env.FS().ReadDir(abs)
+				entries, err := environment.Judged(s.env.FS()).ReadDir(abs)
 				if err != nil {
 					return result{}, err
 				}
@@ -244,7 +244,7 @@ func globTool() *tool {
 			in.Path = cmp.Or(in.Path, ".")
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "Find " + in.Pattern, paths: []string{abs}, run: func(ctx context.Context, _ permission.Decision) (result, error) {
-				paths, err := s.env.FS().Glob(ctx, abs, in.Pattern, 200)
+				paths, err := environment.Judged(s.env.FS()).Glob(ctx, abs, in.Pattern, 200)
 				if err != nil {
 					return result{}, err
 				}
@@ -300,7 +300,7 @@ func grepTool() *tool {
 				if !named && d.Actor != permission.ActorRule && d.Actor != permission.ActorMode {
 					opts = append(opts, environment.SkipSecrets(&left))
 				}
-				matches, err := s.env.FS().Grep(ctx, abs, in.Pattern, in.Include, in.IgnoreCase, 200, opts...)
+				matches, err := environment.Judged(s.env.FS()).Grep(ctx, abs, in.Pattern, in.Include, in.IgnoreCase, 200, opts...)
 				if err != nil {
 					return result{}, err
 				}
@@ -373,11 +373,11 @@ func writeFile() *tool {
 			}
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "Write " + in.Path, paths: []string{abs}, run: func(context.Context, permission.Decision) (result, error) {
-				old, err := s.env.FS().ReadFile(abs)
+				old, err := environment.Judged(s.env.FS()).ReadFile(abs)
 				if err != nil && !errors.Is(err, fs.ErrNotExist) {
 					return result{}, err
 				}
-				if err := s.env.FS().WriteFile(abs, []byte(in.Content)); err != nil {
+				if err := environment.Judged(s.env.FS()).WriteFile(abs, []byte(in.Content)); err != nil {
 					return result{}, err
 				}
 				return result{
@@ -420,7 +420,7 @@ func editFile() *tool {
 			}
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "Edit " + in.Path, paths: []string{abs}, run: func(context.Context, permission.Decision) (result, error) {
-				b, err := s.env.FS().ReadFile(abs)
+				b, err := environment.Judged(s.env.FS()).ReadFile(abs)
 				if err != nil {
 					return result{}, err
 				}
@@ -434,7 +434,7 @@ func editFile() *tool {
 					return result{}, fmt.Errorf("old_string occurs %d times in %s; add context to make it unique or set replace_all", n, in.Path)
 				}
 				updated := strings.Replace(old, from, to, map[bool]int{true: -1, false: 1}[in.ReplaceAll])
-				if err := s.env.FS().WriteFile(abs, []byte(updated)); err != nil {
+				if err := environment.Judged(s.env.FS()).WriteFile(abs, []byte(updated)); err != nil {
 					return result{}, err
 				}
 				return result{
@@ -489,9 +489,9 @@ func shellTool() *tool {
 		}) (*call, error) {
 			c := &call{title: in.Command, command: in.Command}
 			spec := environment.ExecSpec{Command: in.Command, Timeout: time.Duration(in.Timeout) * time.Second}
-			sandboxed := environment.IsSandboxed(s.env)
+			sandboxed, boxed := environment.IsSandboxed(s.env), environment.Boxed(s.env)
 			switch {
-			case sandboxed && in.Outside:
+			case sandboxed && in.Outside && !boxed:
 				// Once only: no rule or "always" covers leaving the sandbox.
 				c.leaves, spec.OutsideSandbox = true, true
 				c.options = []permission.Option{
@@ -502,6 +502,7 @@ func shellTool() *tool {
 				if in.Why != "" {
 					c.title += " (" + in.Why + ")"
 				}
+			case boxed && s.Mode() == permission.ModePlan: // it cannot be held to reading
 			case sandboxed && s.Mode() == permission.ModePlan:
 				c.contained, spec.ReadOnly = permission.ContainedReadOnly, true
 			case sandboxed:
@@ -534,6 +535,10 @@ func shellTool() *tool {
 				}
 				if c.contained != "" && res.ExitCode != 0 && sandboxRefusal(res.Output) {
 					sb.WriteString(sandboxNote)
+					if !boxed {
+						sb.WriteString(sandboxWayOut)
+					}
+					sb.WriteString("]")
 				}
 				output := map[string]any{"type": "terminal_output", "exitCode": res.ExitCode, "output": res.Output}
 				if via != "" {
@@ -546,22 +551,29 @@ func shellTool() *tool {
 	}
 }
 
-// sandboxedShellSpec is the shell tool as a sandboxed session sees it.
-func sandboxedShellSpec(reach string) provider.ToolSpec {
+// sandboxedShellSpec is the shell tool as a sandboxed session sees it. leaves says the user
+// can let a command out of the sandbox.
+func sandboxedShellSpec(reach string, leaves bool) provider.ToolSpec {
+	in := map[string]any{
+		"command":         str("The command line."),
+		"timeout_seconds": num("Timeout in seconds. Default 120, maximum 600."),
+		"raw":             flag("Run the command exactly as written, with its complete output. Use it when an optimizer the user chose has shortened output you need in full."),
+	}
+	if leaves {
+		in["outside_sandbox"] = map[string]any{"type": "boolean", "description": "Ask the user to run this one command outside the sandbox, only after the sandbox has refused something it really needs, such as installing a package."}
+		in["why"] = str("With outside_sandbox: why it needs to, for the user.")
+	}
 	return provider.ToolSpec{
 		Name:        "shell",
 		Description: "Run a shell command in the project root (login shell), in a sandbox: it can write only in the project, read little outside it, and reach " + reach + ". Returns the exit code and combined output, capped at 30 KB.",
-		InputSchema: schema([]string{"command"}, map[string]any{
-			"command":         str("The command line."),
-			"timeout_seconds": num("Timeout in seconds. Default 120, maximum 600."),
-			"outside_sandbox": map[string]any{"type": "boolean", "description": "Ask the user to run this one command outside the sandbox, only after the sandbox has refused something it really needs, such as installing a package."},
-			"why":             str("With outside_sandbox: why it needs to, for the user."),
-			"raw":             flag("Run the command exactly as written, with its complete output. Use it when an optimizer the user chose has shortened output you need in full."),
-		}),
+		InputSchema: schema([]string{"command"}, in),
 	}
 }
 
-const sandboxNote = "\n[This ran in a sandbox, which may have refused it. If it really needs the internet or files outside the project, call shell again with outside_sandbox: true and why; the user decides.]"
+const (
+	sandboxNote   = "\n[This ran in a sandbox, which may have refused it."
+	sandboxWayOut = " If it really needs the internet or files outside the project, call shell again with outside_sandbox: true and why; the user decides."
+)
 
 // sandboxRefusal reports output that looks like the sandbox said no.
 func sandboxRefusal(output string) bool {

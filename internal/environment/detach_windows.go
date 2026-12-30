@@ -10,9 +10,9 @@ import (
 )
 
 // StartDetached starts a program that outlives the app: with no console and
-// in no job, so it is not among what the app stops when it ends. It is for
-// one thing, starting the new copy of the app after an update in place
-// (SET-008), and nothing an agent or a session asks for goes through it.
+// in no job, so it is not among what the app stops when it ends. It is for two
+// things, starting the new copy of the app after an update in place (SET-008)
+// and the user's Docker (ENV-012), and no command of an agent's goes through it.
 func StartDetached(argv []string) error {
 	if len(argv) == 0 || argv[0] == "" {
 		return errors.New("environment: no command to start")

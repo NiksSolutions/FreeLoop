@@ -144,10 +144,11 @@ type SandboxOptions struct {
 // Sandboxed reports whether this environment confines its commands.
 func (l *Local) Sandboxed() bool { return l.sandbox != nil }
 
-// IsSandboxed reports whether env confines its commands.
+// IsSandboxed reports whether env confines its commands: with the system's sandbox, which a
+// command can be let out of, or as a box (Boxed), which none is.
 func IsSandboxed(env Environment) bool {
 	l, ok := env.(*Local)
-	return ok && l.Sandboxed()
+	return ok && l.Sandboxed() || Boxed(env)
 }
 
 // confined wraps argv for spec, and says which variables go with it.
@@ -195,6 +196,9 @@ func (l *Local) confined(spec ExecSpec, argv []string) ([]string, map[string]str
 func SandboxReach(env Environment) string {
 	if l, ok := env.(*Local); ok && l.sandbox != nil && l.sandbox.Reach != "" {
 		return l.sandbox.Reach
+	}
+	if d, ok := env.(*Docker); ok && d.opts.Box != nil && d.opts.Box.Reach != "" {
+		return d.opts.Box.Reach
 	}
 	return "only this computer's localhost"
 }
@@ -316,6 +320,12 @@ func InstallTool(path string, data []byte) error {
 		return fmt.Errorf("environment: %w", err)
 	}
 	return nil
+}
+
+// Exists reports that something is at path, a link that leads nowhere too.
+func Exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }
 
 // IsFile reports a regular file at path.

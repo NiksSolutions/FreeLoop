@@ -35,7 +35,7 @@ import (
 const SandboxedEnvironmentID = "sandboxed"
 
 func sandboxedEnvironment() config.Environment {
-	return config.Environment{ID: SandboxedEnvironmentID, Name: "Local, sandboxed", Kind: "local", Sandbox: &config.Sandbox{Enabled: true}}
+	return config.Environment{ID: SandboxedEnvironmentID, Name: "Sandbox", Kind: "local", Sandbox: &config.Sandbox{Enabled: true}}
 }
 
 // sandboxTools are the folders under home a confined command can read: what a
@@ -76,24 +76,14 @@ func appCacheBase(goos, home, localAppData string) string {
 	return filepath.Join(home, ".cache", "freeloop")
 }
 
-// noSandboxReason says why goos has no native sandbox, for a system whose
-// platform layer offers no Confiner (OQ-044).
+// noSandboxReason says that goos has no sandbox of its own the app can use, for one whose
+// platform layer offers no Confiner (OQ-044). The sandbox is a container for every agent
+// there (ENV-012).
 func noSandboxReason(goos string) string {
 	if goos == "windows" {
-		return "Windows has no native sandbox yet; use the Docker environment for a confined one"
+		return "Windows has no sandbox of its own that FreeLoop can use"
 	}
-	return "this system has no sandbox FreeLoop can use; use the Docker environment for a confined one"
-}
-
-// sandboxRefusal says why a sandboxed local environment cannot be saved on goos,
-// or "". Windows has no sandbox at all (OQ-044), so the form says so when one is
-// saved rather than when a session first fails; elsewhere a missing sandbox is a
-// fault the session's own check reports.
-func sandboxRefusal(goos string, haveConfiner bool) string {
-	if goos == "windows" && !haveConfiner {
-		return noSandboxReason(goos)
-	}
-	return ""
+	return "this system has no sandbox of its own that FreeLoop can use"
 }
 
 // sandboxProtected are the project's files that something outside the sandbox
@@ -147,15 +137,16 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 		reach = "nothing, not even localhost"
 	case "hosts":
 		c.Network, c.Certificates = environment.NetworkLocalhost, true
-		sid := ses.ID
-		egress, err := netguard.StartEgress(cfg.Sandbox.Hosts, func(h string) {
-			e.emit(sid, event.Notice, event.NoticeData{Message: fmt.Sprintf("A command tried to reach %s, which the sandbox's list of hosts does not include. Add it in the environment's settings to allow it.", h)})
-		})
+		egress, err := netguard.StartEgress(cfg.Sandbox.Hosts, func(r netguard.Refused) { e.tellRefused(ses.ID, r) })
 		if err != nil {
 			return nil, nil, err
 		}
 		e.remember(egress.Token())
-		closeEgress = egress.Close
+		e.egresses.Store(ses.ID, egress)
+		closeEgress = func() {
+			e.egresses.CompareAndDelete(ses.ID, egress)
+			egress.Close()
+		}
 		// bubblewrap's commands may not reach this loopback; a socket mounted in
 		// does (OQ-037).
 		if goruntime.GOOS == "linux" {
@@ -166,7 +157,7 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 				err = egress.ServeUnix(sock)
 			}
 			if err != nil {
-				egress.Close()
+				closeEgress()
 				return nil, nil, err
 			}
 			c.ProxySocket, c.ProxyPort = sock, egress.Port()
@@ -186,33 +177,7 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 	}
 	// What the app downloaded for token optimizers, to run and not to change.
 	c.Read = append(c.Read, e.toolsDir())
-	for _, p := range cfg.Sandbox.Read {
-		c.Read = append(c.Read, expandHome(home, p))
-	}
-	e.protectFolder(ctx, host, &c, false)
-	// The folders the environment lets commands write besides the session's keep
-	// what it keeps (issue 092).
-	for _, p := range cfg.Sandbox.Write {
-		dir := expandHome(home, p)
-		extra, err := e.localEnv(dir, nil)
-		if err != nil {
-			// Not there yet: a command may make it, so what it would hold is closed
-			// as it would be, its .git entirely.
-			dir = environment.Canonical(dir)
-			c.Write = append(c.Write, dir)
-			c.Protected = append(c.Protected, filepath.Join(dir, ".git"))
-			folderPatterns(dir, &c, true)
-			continue
-		}
-		c.Write = append(c.Write, extra.Root())
-		e.protectFolder(ctx, extra, &c, true)
-	}
-	// A harness of the user's runs from its folder on this computer, outside any
-	// sandbox, and starts again when the folder changes: a command that could write
-	// it would have its code run unconfined (audit #54).
-	c.Protected = append(c.Protected, e.harnessFolders()...)
-	// What is read in any folder, there too, but not in installed code (OQ-060).
-	c.ProtectedNames, c.Installed = permission.ReadFromSubfolders, environment.InstalledDirs
+	e.sandboxFolders(ctx, cfg, host, &c)
 	sid := ses.ID
 	allVars, loginGitConfig := e.loginVars(ctx, host)
 	// Git's own config is closed to confined commands, so they get only the user's
@@ -244,19 +209,8 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 			Live: func(c *environment.Confinement) {
 				// The folders the user added, from the next command on (issue 096).
 				added.apply(c)
-				rules, err := e.rules.Rules(sid)
-				if err != nil {
-					return // the broker then asks about every command
-				}
-				read, write := permission.DeniedPathPatterns(rules, root)
-				c.NoAccessPatterns = append(c.NoAccessPatterns, read...)
-				c.ProtectedPatterns = append(c.ProtectedPatterns, write...)
-				// A denied path and the folders above it keep their names, or the
-				// rule would hold only until one was renamed (SEC-022, issue 101).
-				c.NoMovePatterns = append(c.NoMovePatterns, permission.DeniedPathMoves(rules, root, append(append([]string{}, c.Write...), c.Scratch...))...)
-				// A ** stands for any folder: the folders above what such a rule names keep
-				// their names where it is found (OQ-064, issue 124).
-				c.NoMoveFinds = append(c.NoMoveFinds, permission.DeniedPathFinds(rules, root)...)
+				// Of rules that cannot be read the broker asks about every command.
+				e.sandboxDenies(sid, root, c)
 			},
 		},
 	})
@@ -265,6 +219,148 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 		return nil, nil, err
 	}
 	return env, closeEgress, nil
+}
+
+// sandboxFolders adds to c what a session in cfg has besides its own folder, host, and what
+// stays read-only in them all, whichever kind of sandbox it is.
+func (e *Engine) sandboxFolders(ctx context.Context, cfg config.Environment, host *environment.Local, c *environment.Confinement) {
+	home := environment.Canonical(e.home)
+	for _, p := range cfg.Sandbox.Read {
+		c.Read = append(c.Read, expandHome(home, p))
+	}
+	e.protectFolder(ctx, host, c, false)
+	// The folders the environment lets commands write besides the session's keep
+	// what it keeps (issue 092).
+	for _, p := range cfg.Sandbox.Write {
+		dir := expandHome(home, p)
+		extra, err := e.localEnv(dir, nil)
+		if err != nil {
+			// Not there yet: a command may make it, so what it would hold is closed
+			// as it would be, its .git entirely.
+			dir = environment.Canonical(dir)
+			c.Write = append(c.Write, dir)
+			c.Protected = append(c.Protected, filepath.Join(dir, ".git"))
+			folderPatterns(dir, c, true)
+			continue
+		}
+		c.Write = append(c.Write, extra.Root())
+		e.protectFolder(ctx, extra, c, true)
+	}
+	// A harness of the user's runs from its folder on this computer, outside any
+	// sandbox, and starts again when the folder changes: a command that could write
+	// it would have its code run unconfined (audit #54).
+	c.Protected = append(c.Protected, e.harnessFolders()...)
+	// What is read in any folder, there too, but not in installed code (OQ-060).
+	c.ProtectedNames, c.Installed = permission.ReadFromSubfolders, environment.InstalledDirs
+}
+
+// sandboxDenies adds to c what the deny rules on paths of session sid, in root, close.
+func (e *Engine) sandboxDenies(sid, root string, c *environment.Confinement) error {
+	rules, err := e.rules.Rules(sid)
+	if err != nil {
+		return err
+	}
+	read, write := permission.DeniedPathPatterns(rules, root)
+	c.NoAccessPatterns = append(c.NoAccessPatterns, read...)
+	c.ProtectedPatterns = append(c.ProtectedPatterns, write...)
+	// A denied path and the folders above it keep their names, or the
+	// rule would hold only until one was renamed (SEC-022, issue 101).
+	c.NoMovePatterns = append(c.NoMovePatterns, permission.DeniedPathMoves(rules, root, append(append([]string{}, c.Write...), c.Scratch...))...)
+	// A ** stands for any folder: the folders above what such a rule names keep
+	// their names where it is found (OQ-064, issue 124).
+	c.NoMoveFinds = append(c.NoMoveFinds, permission.DeniedPathFinds(rules, root)...)
+	return nil
+}
+
+// tellRefused says in session sid which host its sandbox kept a program from, and that the
+// user may allow it (AllowHost) where the environment has a list for it.
+func (e *Engine) tellRefused(sid string, r netguard.Refused) {
+	var n event.NoticeData
+	switch _, err := e.hostList(context.Background(), sid); {
+	case r.Private:
+		n.Message = fmt.Sprintf("The sandbox kept a program from reaching %s, which leads to an address on this computer or its network. The sandbox reaches public addresses only.", r.Listed())
+	case r.Hidden:
+		n.Message = fmt.Sprintf("The sandbox ended a program's connection to %s, as the program hid which site it wants there: one server can have many. A browser hides it with ECH, which can be turned off in it.", r.Listed())
+	default:
+		n.Message = fmt.Sprintf("The sandbox kept a program from reaching %s, which is not on its list of hosts.", r.Listed())
+		if err == nil && config.ValidHost(r.Listed()) {
+			n.Host = r.Listed()
+		}
+	}
+	if r.Last {
+		n.Message += " There have been many by now, so FreeLoop says nothing of more until the list changes."
+	}
+	e.emit(sid, event.Notice, n)
+}
+
+// hostList is session sid's environment, when the user may add to its list of hosts.
+func (e *Engine) hostList(ctx context.Context, sid string) (config.Environment, error) {
+	ses, err := e.store.GetSession(ctx, sid)
+	if err != nil {
+		return config.Environment{}, err
+	}
+	c, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
+	switch {
+	case err != nil:
+	case !c.SandboxOn() || c.Sandbox.Network == "none":
+		err = fmt.Errorf("%s has no list of hosts; change what its sandbox reaches in Settings, Environments", c.Name)
+	case !e.environmentApproved(c):
+		err = fmt.Errorf("%s was changed in its file and waits for your approval in Settings, Environments", c.Name)
+	}
+	return c, err
+}
+
+// AllowHost puts host on the list of session sid's environment, as the user chose where the
+// sandbox kept a program from it. That holds for every session in the environment, and at
+// once for those that run.
+func (e *Engine) AllowHost(ctx context.Context, sid, host string) error {
+	next, err := e.hostList(ctx, sid)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(next.Sandbox.Hosts, host) {
+		sandbox := *next.Sandbox
+		sandbox.Network, sandbox.Hosts = "hosts", append(slices.Clone(sandbox.Hosts), host)
+		next.Sandbox = &sandbox
+		if err := next.Validate(); err != nil {
+			return err
+		}
+		if err := e.writeEnvironment(next, true); err != nil {
+			return err
+		}
+	}
+	e.emit(sid, event.Notice, event.NoticeData{Message: fmt.Sprintf("You allowed %s for every session in the environment %s.", host, next.Name), Host: host, Allowed: true})
+	return nil
+}
+
+// hostsChanged has the sandboxes that run reach the hosts their environments list now.
+// Nothing has to start again for that.
+func (e *Engine) hostsChanged() {
+	environmentFor := func(sid any) (ses session.Session, cfg config.Environment, ok bool) {
+		ses, err := e.store.GetSession(context.Background(), sid.(string))
+		if err == nil {
+			cfg, err = e.usableEnvironmentOf(ses)
+		}
+		return ses, cfg, err == nil
+	}
+	e.containers.Range(func(sid, c any) bool {
+		if egress := c.(*sharedContainer).egress.Load(); egress != nil {
+			if ses, cfg, ok := environmentFor(sid); ok && cfg.Boxed {
+				egress.SetHosts(e.boxHosts(context.Background(), ses, cfg))
+			}
+		}
+		return true
+	})
+	e.egresses.Range(func(sid, egress any) bool {
+		if _, cfg, ok := environmentFor(sid); ok && cfg.SandboxOn() {
+			hosts := cfg.Sandbox.Hosts
+			if cfg.Sandbox.Network != "hosts" {
+				hosts = nil
+			}
+			egress.(*netguard.Egress).SetHosts(hosts)
+		}
+		return true
+	})
 }
 
 // addedSandbox gives a sandboxed session's commands the folders the user added to it
@@ -322,7 +418,7 @@ func (e *Engine) protectFolder(ctx context.Context, host *environment.Local, c *
 // folderPatterns are protectFolder's paths and patterns for the folder root, for
 // the folder its .git aside.
 func folderPatterns(root string, c *environment.Confinement, wide bool) {
-	quoted := regexp.QuoteMeta(root)
+	quoted := regexp.QuoteMeta(filepath.ToSlash(root))
 	for _, p := range sandboxProtected {
 		// A name by its start, such as .huskyrc.*, is a pattern.
 		if strings.Contains(p, "*") {
@@ -421,7 +517,7 @@ func (e *Engine) gitProtected(ctx context.Context, host *environment.Local, c *e
 		out = append(out, worktrees)
 	} else {
 		// A worktree session writes its own folder, not the others'.
-		siblings := "^" + regexp.QuoteMeta(worktrees) + "/[^/]+"
+		siblings := "^" + regexp.QuoteMeta(filepath.ToSlash(worktrees)) + "/[^/]+"
 		c.ProtectedPatterns = append(c.ProtectedPatterns, siblings+"/("+strings.Join(gitActive, "|")+")(/.*)?$")
 		c.NoMovePatterns = append(c.NoMovePatterns, siblings+"$")
 	}

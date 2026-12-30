@@ -206,7 +206,8 @@ type ItemKinds =
   // A stage of the session's workflow starting (WFL-008).
   | { kind: "stage"; key: string; command: string; title: string }
   | { kind: "model"; key: string; model: string }
-  | { kind: "notice"; key: string; message: string; warn: boolean; optimizer?: string }
+  // host: one the session's sandbox kept a program from, which the window can allow (ENV-012).
+  | { kind: "notice"; key: string; message: string; warn: boolean; optimizer?: string; host?: string }
   | { kind: "cache_resend"; key: string; tokens: number }
   | { kind: "compaction"; key: string; reason: string; before: number; after: number; summary: string }
   | { kind: "handoff"; key: string; fromTitle: string; summary: string; generated: boolean }
@@ -848,11 +849,22 @@ function newFold(): Fold {
           lastCallContext = 0;
         }
         break;
-      case "notice":
-        // Another session's rewind put back this folder's files (SES-014): said in the
-        // window's language; any other notice as given.
-        push({ kind: "notice", key, message: d.rewoundBy ? t("transcript.rewoundBy", { title: String(d.rewoundBy.title ?? "") }) : (d.message ?? ""), warn: true });
+      case "notice": {
+        const host = String(d.host ?? "");
+        if (host && d.allowed) {
+          items.forEach((item, i) => {
+            if (item.kind === "notice" && item.host === host) put(i, { ...item, host: undefined });
+          });
+          push({ kind: "notice", key, message: t("transcript.hostAllowed", { host }), warn: false });
+        } else if (host) {
+          push({ kind: "notice", key, message: t("transcript.hostRefused", { host }), warn: true, host });
+        } else {
+          // Another session's rewind put back this folder's files (SES-014): said in the
+          // window's language; any other notice as given.
+          push({ kind: "notice", key, message: d.rewoundBy ? t("transcript.rewoundBy", { title: String(d.rewoundBy.title ?? "") }) : (d.message ?? ""), warn: true });
+        }
         break;
+      }
       case "hook_ran": {
         // Hooks that pass stay quiet; one that blocked or failed says so
         // (EXT-005).

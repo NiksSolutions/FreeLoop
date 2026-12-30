@@ -370,7 +370,7 @@ func (e *Engine) TypeOptimizerInstall(ctx context.Context, sid, id string) (Term
 const remoteReason = "Token optimizers are not available here: this session's commands run on another machine."
 
 func (e *Engine) onOtherMachine(ses session.Session) bool {
-	cfg, err := e.environment(ses.EnvironmentID)
+	cfg, err := e.environmentOf(ses)
 	return err == nil && isSSH(cfg)
 }
 
@@ -384,7 +384,7 @@ func (e *Engine) sessionTakesOptimizer(ses session.Session) bool {
 	if ses.HarnessID == builtin.ID {
 		return true
 	}
-	cfg, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
+	cfg, err := e.environmentOf(ses)
 	return err == nil && e.agentTakesOptimizer(ses.HarnessID, cfg)
 }
 
@@ -439,7 +439,7 @@ func notInstalledReason(o config.Optimizer) string {
 // inContainer reports a session whose commands run in a container, which only
 // one of its commands can look into.
 func (e *Engine) inContainer(ses session.Session) bool {
-	cfg, err := e.environment(ses.EnvironmentID)
+	cfg, err := e.environmentOf(ses)
 	return err == nil && cfg.Kind == string(environment.KindDocker)
 }
 

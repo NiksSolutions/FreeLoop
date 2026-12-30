@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atOnceOf, checkRounds, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, planProblem, runCostLine, runLine, stepLabel, stepWaits, waitingStep } from "./afk.ts";
+import { atOnceOf, checkRounds, chosenIssues, commandFrom, commandsFor, mergedHow, commandOutcome, costAmount, defaultAllow, issueCostLine, outsideNotes, planProblem, runCostLine, runLine, stepLabel, stepWaits, waitingStep } from "./afk.ts";
 import { setLanguage } from "./i18n.ts";
 
 test("a run offers to allow what would ask, never what is denied", () => {
@@ -84,6 +84,16 @@ test("a run's branch not merged yet is said in each language", () => {
   assert.equal(new Set(said).size, 3);
   assert.match(said[0], /^Merge freeloop\/afk-1-abc first/);
   assert.equal(planProblem({ problem: "No AFK issue is ready: each is done, blocked, or for a person.", unmerged: "" }), "No AFK issue is ready: each is done, blocked, or for a person.");
+});
+
+// ENV-012: only the agents chosen for the run are said to run outside the sandbox.
+test("the start dialog says which chosen agents run outside the sandbox", () => {
+  const plan = { outside: { "claude-code": "Claude Code runs its commands outside the sandbox.", builtin: "The built-in agent does." } };
+  const profiles = [{ id: "cc", harness: "claude-code" }, { id: "cc2", harness: "claude-code" }, { id: "default", harness: "" }, { id: "codex", harness: "codex" }];
+  assert.deepEqual(outsideNotes(plan, profiles, ["cc", "cc2"]), [plan.outside["claude-code"]]);
+  assert.deepEqual(outsideNotes(plan, profiles, ["cc", "default"]), [plan.outside["claude-code"], plan.outside.builtin]);
+  assert.deepEqual(outsideNotes(plan, profiles, ["codex"]), []);
+  assert.deepEqual(outsideNotes({ outside: null }, profiles, ["cc"]), []);
 });
 
 // HRN-024: the start dialog says in each language that the project's own check waits for

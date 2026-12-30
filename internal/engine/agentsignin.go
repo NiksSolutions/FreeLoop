@@ -1,11 +1,12 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
+	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
@@ -30,16 +31,17 @@ func (e *Engine) canSignIn(sid string) bool {
 	if err != nil || len(p.SignIn) == 0 {
 		return false
 	}
-	envCfg, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
+	envCfg, err := e.usableEnvironmentOf(ses)
 	return err == nil && !isSSH(envCfg)
 }
 
 // signInEnv is where the agent of session ses signs in, and what to call when it has:
 // where the agent keeps its login. That is this computer, with the environment's
-// variables and outside the sandbox, or the session's container. It does not start the
-// session's runtime, which would start the agent that is not signed in.
+// variables, or the session's container, which its sandbox is too when the agent is in it
+// (ENV-012). It does not start the session's runtime, which would start the agent that is
+// not signed in.
 func (e *Engine) signInEnv(ctx context.Context, ses session.Session) (environment.Environment, func(), error) {
-	envCfg, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
+	envCfg, err := e.usableEnvironmentOf(ses)
 	switch {
 	case err != nil:
 		return nil, nil, err
@@ -86,7 +88,17 @@ func (e *Engine) SignInAgent(ctx context.Context, sid string) (TerminalInfo, err
 				done()
 				return nil, nil, err
 			}
-			return env, func() { ended(); done() }, nil
+			return env, func() {
+				ended()
+				if d, ok := env.(*environment.Docker); ok {
+					ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+					defer cancel()
+					if err := d.KeepLogin(ctx, true); err != nil {
+						log.Printf("session %s: %v", sid, err)
+					}
+				}
+				done()
+			}, nil
 		},
 		func(env environment.Environment) (environment.TerminalSpec, error) { return e.signInSpec(p, env) })
 }
@@ -98,12 +110,18 @@ func (e *Engine) signInSpec(p config.HarnessPreset, env environment.Environment)
 	if !local && len(p.SignInContainer) > 0 {
 		argv = p.SignInContainer
 	}
+	// A box has the agent in its image, and no way to download another program.
+	d, _ := env.(*environment.Docker)
+	boxed := environment.Boxed(env) && p.Sandbox != nil && len(p.Sandbox.SignIn) > 0
+	if boxed {
+		argv = append([]string{d.Agent()}, p.Sandbox.SignIn...)
+	}
 	words := make([]string, len(argv))
 	for i, w := range argv {
 		words[i] = shellQuote(w)
 	}
 	command := strings.Join(words, " ")
-	if !local && usesNode(argv[0]) {
+	if !local && (boxed || usesNode(argv[0])) {
 		command = inEmptyFolder + downloadLine(argv) + command
 	}
 	// After the login shell's startup files, which may put another Node.js first.

@@ -31,6 +31,8 @@ type PolicyQuery struct {
 	Tool    string `json:"tool"`
 	Command string `json:"command"`
 	Path    string `json:"path"`
+	// outside is CreateSessionRequest's, for a session a run would make.
+	outside []string
 }
 
 // PolicyCheck is what the broker would do with the call, and what else holds.
@@ -100,7 +102,7 @@ type policyScene struct {
 
 func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, error) {
 	var sc policyScene
-	envID, profileID, mode := q.EnvironmentID, q.ProfileID, q.Mode
+	envID, profileID, mode, outside := q.EnvironmentID, q.ProfileID, q.Mode, false
 	if q.SessionID != "" {
 		ses, err := e.store.GetSession(ctx, q.SessionID)
 		if err != nil {
@@ -108,7 +110,7 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 		}
 		sc.sid, sc.project = ses.ID, e.sessionProject(ctx, ses)
 		sc.root = cmp.Or(ses.Worktree, ses.ProjectRoot)
-		envID, profileID, mode = cmp.Or(envID, ses.EnvironmentID), cmp.Or(profileID, ses.ProfileID), cmp.Or(mode, ses.Mode)
+		envID, profileID, mode, outside = cmp.Or(envID, ses.EnvironmentID), cmp.Or(profileID, ses.ProfileID), cmp.Or(mode, ses.Mode), ses.Outside
 	} else {
 		if q.ProjectRoot == "" {
 			return sc, errors.New("name a session or a project folder")
@@ -124,7 +126,7 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 			sc.project = p
 		}
 		sc.root = root
-		envID = cmp.Or(envID, sc.project.DefaultEnvironmentID)
+		envID = cmp.Or(envID, e.projectEnvironment(sc.project))
 		profileID = cmp.Or(profileID, sc.project.DefaultProfileID, e.Config().Defaults.ProfileID)
 	}
 	env, err := e.environment(cmp.Or(envID, DefaultEnvironmentID))
@@ -135,6 +137,8 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 	if err != nil {
 		return sc, err
 	}
+	sc.harness = cmp.Or(prof.Harness, builtin.ID)
+	env = e.boxed(env, sc.harness, outside || slices.Contains(q.outside, sc.harness))
 	sc.env, sc.profile = env, prof
 	if mode == "" {
 		// As a new session starts: never in a mode only the user chooses (SEC-001).
@@ -147,7 +151,6 @@ func (e *Engine) policyScene(ctx context.Context, q PolicyQuery) (policyScene, e
 	if !sc.mode.Valid() {
 		return sc, fmt.Errorf("no mode %q; the modes are ask, accept_edits, plan, auto and bypass", mode)
 	}
-	sc.harness = cmp.Or(prof.Harness, builtin.ID)
 	if sc.harness != builtin.ID {
 		if p, err := e.preset(sc.harness); err == nil {
 			sc.preset = &p
@@ -231,10 +234,10 @@ var toolKinds = map[string]struct {
 	"fetch": {"fetch", permission.KindFetch}, "web_fetch": {"web_fetch", permission.KindFetch},
 }
 
-// confines reports whether a session in c would run its commands in the sandbox, as
-// the runtime decides: a local environment that asks for it, on a system with one.
-// Where there is none (Windows, OQ-044) such a session does not start, so nothing is
-// said to be held by it.
+// confines reports whether a session in c would run its commands in the system's sandbox,
+// as the runtime decides: a local environment that asks for it, on a system with one. Where
+// there is none (Windows, OQ-044) the sandbox is a box, as it is for an agent that runs its
+// commands itself (boxed).
 func (e *Engine) confines(c config.Environment) bool {
 	return c.SandboxOn() && e.confiner != nil && c.Kind != string(environment.KindDocker) && !isSSH(c)
 }
@@ -271,7 +274,7 @@ func (e *Engine) CheckPolicy(ctx context.Context, q PolicyQuery) (PolicyCheck, e
 		p = environment.Named(sc.root, p)
 		// As the agent's tools hand it to the broker on this computer: with the links on
 		// its way resolved, as a folder added to the session is kept (ENV-011).
-		if sc.env.Kind == "" || sc.env.Kind == string(environment.KindLocal) {
+		if sc.env.Kind == "" || sc.env.Kind == string(environment.KindLocal) || sc.env.Boxed {
 			if host, err := e.localEnv(sc.root, nil); err == nil {
 				p = host.Resolve(p)
 			}
@@ -280,12 +283,20 @@ func (e *Engine) CheckPolicy(ctx context.Context, q PolicyQuery) (PolicyCheck, e
 	} else if req.Kind.Files() && req.Kind != permission.KindSearch {
 		return PolicyCheck{}, errors.New("name the path to check")
 	}
-	// Only a command Freeloop runs itself can be held in the sandbox; an external
-	// agent runs the commands it asked about in its own process (ENV-009).
-	if req.Kind == permission.KindExecute && sc.harness == builtin.ID && e.confines(sc.env) {
-		req.Contained = permission.ContainedProject
-		if sc.mode == permission.ModePlan {
+	// The system's sandbox holds only a command Freeloop runs itself (ENV-009), and can hold
+	// it to reading. A box has the whole agent in it (ENV-012), and cannot, so while an
+	// external agent plans it runs what writes nothing.
+	if req.Kind == permission.KindExecute {
+		switch plan := sc.mode == permission.ModePlan; {
+		case sc.env.Boxed && !plan:
+			req.Contained = permission.ContainedProject
+		case sc.env.Boxed && sc.harness != builtin.ID && permission.OnlyReads(req.Command):
 			req.Contained = permission.ContainedReadOnly
+		case sc.harness != builtin.ID || !e.confines(sc.env):
+		case plan:
+			req.Contained = permission.ContainedReadOnly
+		default:
+			req.Contained = permission.ContainedProject
 		}
 	}
 	inForce := slices.DeleteFunc(slices.Clone(sc.rules), e.rules.pending)

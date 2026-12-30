@@ -24,7 +24,7 @@ Startet die Umgebung einer Sitzung nicht, auch diese prüfen:
 
 - Docker braucht ein laufendes Docker, und eine fehlschlagende **Funktionsprüfung** blockiert die Sitzung.
 - SSH lehnt einen unbekannten Host-Schlüssel ab. Einmal in einem Terminal per `ssh` zum Host verbinden und den Fingerabdruck prüfen.
-- Eine Umgebung mit Sandbox führt keinen Befehl aus, wenn sich die Sandbox nicht anwenden lässt.
+- Eine Umgebung mit Sandbox führt nichts aus, wenn sich die Sandbox nicht anwenden lässt, und sagt, warum.
 
 ## Ein Anbieter zeigt einen Fehler
 
@@ -44,9 +44,19 @@ Um stattdessen in derselben Sitzung weiterzumachen, das Banner mit seinem **×**
 
 > **Auf … fortfahren** nennt das Profil, das auf der Seite **Profile** unter **Wenn eine Sitzung nicht vorankommt** für diesen Agenten gewählt ist. Ist ein Kontolimit erreicht und setzt das Profil der Sitzung `onLimit`, sagt das Banner, dass es nach dem Ende der Runde auf diesem Profil weitergeht, und das geschieht ohne Rückfrage; das Schließen des Banners hält es nicht auf.
 
+## Der Container der Sandbox startet nicht
+
+Ein Agent, der seine Befehle selbst ausführt, etwa Claude Code, hat als Sandbox einen Docker-Container.
+
+- „The docker command is not installed“ heißt, dass Docker fehlt. Docker Desktop, OrbStack oder Colima installieren und die Sitzung neu starten.
+- Der erste Start lädt das Image des Containers. Dafür braucht es das Internet, und der Nur-lokal-Modus muss aus sein.
+- Ein eigenes Image muss auf Debian oder Ubuntu aufbauen. Unter Alpine läuft Node.js nicht.
+- „The sandbox was stopped“ sagt, was ein Programm darin getan hat, etwa eine Datei geändert, nach der git handelt. Die Änderung ist rückgängig gemacht, und die nächste Nachricht startet die Sandbox wieder. Eine Docker-Umgebung sagt dafür „the container was stopped“. Auch ein anderer eigener Container, der Dateien des Projekts ändert, kann das auslösen, weil FreeLoop ihn nicht von dem des Agenten unterscheiden kann.
+- „The sandbox's guard does not see what changes“ heißt auf einem Mac, dass Docker die Ordner auf eine ältere Art teilt, bei der ein Schreibschutz nicht hält. In den Einstellungen von Docker Desktop oder Rancher Desktop VirtioFS wählen. Colima braucht dafür eine neue Maschine: `colima delete`, dann `colima start --vm-type vz --mount-type virtiofs`. Das kann die eigenen Container und Images löschen.
+
 ## Die Sandbox startet unter Linux nicht
 
-Unter Linux führt **Local, sandboxed** Befehle unter bubblewrap aus. Meldet die Sitzung, dass es fehlt, das Paket `bubblewrap` installieren.
+Unter Linux führt die Sandbox die Befehle des eingebauten Agenten unter bubblewrap aus. Meldet die Sitzung, dass es fehlt, das Paket `bubblewrap` installieren.
 
 Bubblewrap braucht unprivilegierte User-Namespaces, ebenso pasta aus dem Paket `passt`, das Befehlen in der Sandbox ihr Netzwerk gibt. Ubuntu 24.04 und neuer verweigert sie über AppArmor allen Programmen ohne eigenes Profil, deshalb meldet die Sitzung, dass die Sandbox nicht starten würde. Um bubblewrap ein Profil zu geben, Folgendes als `/etc/apparmor.d/bwrap` speichern:
 

@@ -236,6 +236,17 @@ func (e *Engine) suggestedEnvironment(p session.Project, s config.ProjectSetting
 // told from no choice, and a suggestion may take its place.
 func chosenEnvironment(id string) bool { return id != "" && id != DefaultEnvironmentID }
 
+// projectEnvironment is the environment a session in project p starts in unless told
+// otherwise: the one the user chose for the project or in Settings, else Local.
+func (e *Engine) projectEnvironment(p session.Project) string {
+	for _, id := range []string{p.DefaultEnvironmentID, e.Config().Defaults.EnvironmentID} {
+		if chosenEnvironment(id) {
+			return id
+		}
+	}
+	return DefaultEnvironmentID
+}
+
 // AgentConfigFile is one file a repository brings for an agent, with what matters in
 // it for the user deciding whether to trust the project.
 type AgentConfigFile struct {

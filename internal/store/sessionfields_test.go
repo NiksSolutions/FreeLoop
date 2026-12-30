@@ -134,3 +134,47 @@ func TestAProjectRemembersFolders(t *testing.T) {
 		t.Error("folders for a project that does not exist were saved")
 	}
 }
+
+// ENV-012: of the sessions an earlier build made, those whose agent has begun a conversation
+// in an environment with a sandbox stay outside it. A later look changes none.
+func TestSettleOutside(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	want := map[string]bool{}
+	for _, c := range []struct {
+		harness, external, env string
+		earlier, outside       bool
+	}{
+		{"claude-code", "x", "sandboxed", true, true}, {"claude-code", "", "sandboxed", true, false}, {"claude-code", "x", "local", true, false},
+		{"builtin", "x", "sandboxed", true, false}, {"claude-code", "x", "sandboxed", false, false},
+	} {
+		ses, err := s.CreateSession(ctx, session.Session{HarnessID: c.harness, ExternalID: c.external, EnvironmentID: c.env, ProjectRoot: "/tmp/p"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.earlier {
+			if _, err := s.db.Exec(`UPDATE sessions SET outside = -1 WHERE id = ?`, ses.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want[ses.ID] = c.outside
+	}
+	for _, sandboxed := range [][]string{{"sandboxed", "another"}, {"local"}} {
+		if err := s.SettleOutside(ctx, sandboxed, "builtin"); err != nil {
+			t.Fatal(err)
+		}
+		list, err := s.ListSessions(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ses := range list {
+			if ses.Outside != want[ses.ID] {
+				t.Errorf("%s with %q in %s: outside is %v", ses.HarnessID, ses.ExternalID, ses.EnvironmentID, ses.Outside)
+			}
+		}
+	}
+}

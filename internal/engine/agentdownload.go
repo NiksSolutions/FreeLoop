@@ -61,24 +61,30 @@ npx -y --cache="$a" --package="$1" -c true || exit
 
 // npxSpec is a package of the registry as npx takes one: its name, with or without a
 // version.
-var npxSpec = regexp.MustCompile(`^(@[a-z0-9~][a-z0-9._~-]*/)?[a-z0-9~][a-z0-9._~-]*(@[A-Za-z0-9._+~^-]+)?$`)
+var npxSpec = regexp.MustCompile(`^(@[a-z0-9~][a-z0-9._~-]*/)?([a-z0-9~][a-z0-9._~-]*)(@[A-Za-z0-9._+~^-]+)?$`)
 
 // npxPackage is the package npx starts for argv; "" for another program, or for what the
 // app does not download in advance.
 func npxPackage(argv []string) string {
+	pkg, _ := npxRun(argv)
+	return pkg
+}
+
+// npxRun is npxPackage with the arguments the package's program gets.
+func npxRun(argv []string) (pkg string, args []string) {
 	if len(argv) == 0 || argv[0] != "npx" {
-		return ""
+		return "", nil
 	}
-	for _, a := range argv[1:] {
+	for i, a := range argv[1:] {
 		switch {
 		case a == "-y" || a == "--yes":
 		case npxSpec.MatchString(a):
-			return a
+			return a, argv[i+2:]
 		default:
-			return ""
+			return "", nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // npxFolder is the folder of npm's cache that npx keeps package in.
@@ -96,6 +102,10 @@ func (e *Engine) downloadAgent(ctx context.Context, p config.HarnessPreset, env 
 	}
 	switch env := env.(type) {
 	case *environment.Docker:
+		// A box has its agent in its image.
+		if environment.Boxed(env) {
+			return nil
+		}
 		return downloadInto(ctx, p, pkg, env, say)
 	case *environment.Local:
 		return e.downloadHere(ctx, p, pkg, env, say)

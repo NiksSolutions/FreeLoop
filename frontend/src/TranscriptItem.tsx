@@ -164,7 +164,12 @@ function ItemBody({
     case "model":
       return <div className="turn-end">{t("session.item.model", { model: item.model })}</div>;
     case "notice":
-      return <div className={item.warn ? "turn-end turn-end-warn" : "turn-end"}>{item.message}</div>;
+      return (
+        <div className={item.warn ? "turn-end turn-end-warn" : "turn-end"}>
+          {item.message}
+          {item.host && <AllowHost sid={sid} host={item.host} onError={onError} />}
+        </div>
+      );
     case "setup":
       return <SetupCard sid={sid} item={item} onError={onError} />;
     case "check":
@@ -314,6 +319,23 @@ function SetupCard({ sid, item, onError }: { sid: string; item: Extract<Item, { 
         </div>
       )}
     </div>
+  );
+}
+
+// AllowHost lets the user allow a host the session's sandbox kept a program from, where the
+// conversation says so (ENV-012).
+function AllowHost({ sid, host, onError }: { sid: string; host: string; onError: (err: unknown) => void }) {
+  const [busy, setBusy] = useState(false);
+  const allow = () => {
+    setBusy(true);
+    EngineService.AllowHost(sid, host)
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <button type="button" className="link allow-host" disabled={busy} title={t("session.allowHost.tip")} onClick={allow}>
+      {t("session.allowHost", { host })}
+    </button>
   );
 }
 

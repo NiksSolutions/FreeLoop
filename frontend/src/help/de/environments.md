@@ -2,21 +2,21 @@
 
 Festlegen, wo die Befehle einer Sitzung laufen und was jede Wahl zurückhält.
 
-Eine Umgebung ist das, womit die Befehle einer Sitzung laufen: Variablen, Geheimnisse, die Werkzeuge, die der Agent nutzen darf, und der Modus, in dem neue Sitzungen starten. Verwaltet werden Umgebungen unter Einstellungen → Umgebungen mit **Umgebung hinzufügen**, **Bearbeiten** und **Löschen** (**Zurücksetzen** bei einer eingebauten). Eingebaut sind „Local“ und „Local, sandboxed“.
+Eine Umgebung ist das, womit die Befehle einer Sitzung laufen: Variablen, Geheimnisse, die Werkzeuge, die der Agent nutzen darf, und der Modus, in dem neue Sitzungen starten. Verwaltet werden Umgebungen unter Einstellungen → Umgebungen mit **Umgebung hinzufügen**, **Bearbeiten** und **Löschen** (**Zurücksetzen** bei einer eingebauten). Eingebaut sind „Local“ und „Sandbox“.
 
 ## Eine Umgebung wählen
 
-- Für eine einzelne Sitzung das Menü **Umgebung** im Formular für neue Sitzungen nutzen. Es zeigt an, ob Befehle auf diesem Computer nachfragen oder in einer Sandbox laufen, und wann die Sandbox nicht für den Agenten gilt.
+- Für eine einzelne Sitzung das Menü **Umgebung** im Formular für neue Sitzungen nutzen. Es sagt, was den Agenten dort einschränkt, und bietet die Sandbox an, wo nichts es tut.
 - Als Vorgabe beginnt das Formular mit der Standardumgebung des Projekts oder, bei Projekten ohne eigene, mit der unter Einstellungen → Sitzungen gewählten.
 - **Startmodus neuer Sitzungen** legt den Modus fest, in dem Sitzungen beginnen. Ein Profil mit eigenem Modus hat Vorrang.
 
 Ein vertrautes Projekt kann in `.freeloop/settings.yaml` eine der eingerichteten Umgebungen vorschlagen, mit einer Zeile wie `environment: sandboxed`. Das Formular beginnt dann mit ihr, als Vorschlag des Projekts gekennzeichnet, außer eine selbst gewählte Standardumgebung gilt. Es bleibt ein Vorschlag: Eine Sitzung, die anders startet, etwa aus der Warteschlange, einem Zeitplan oder einem AFK-Lauf, behält die eingestellten Vorgaben. Eine Umgebung, die es nicht gibt, die auf Freigabe wartet oder die hier nicht laufen kann, erscheint stattdessen unter den Problemen des Projekts.
 
-Eine Sitzung zeigt neben ihrem Titel und in der Seitenleiste, was sie einschränkt: **Sandbox**, **Docker** oder **SSH**. Ein Klick darauf zeigt, was die Sitzung erreicht. **Agent nicht in der Sandbox** heißt, dass die Umgebung eine Sandbox hat, der Agent seine eigenen Befehle aber außerhalb ausführt. Eine Sitzung ohne Zeichen läuft auf diesem Computer mit allen Rechten des Benutzerkontos.
+Eine Sitzung zeigt neben ihrem Titel und in der Seitenleiste, was sie einschränkt: **Sandbox**, **Docker** oder **SSH**. Ein Klick darauf zeigt, was die Sitzung erreicht. **Agent nicht in der Sandbox** heißt, dass die Umgebung eine Sandbox hat und der Agent dieser Sitzung außerhalb läuft: Sie begann, bevor FreeLoop ihn hineinbringen konnte, oder in einem AFK-Lauf, der es nicht konnte. Eine Sitzung ohne Zeichen läuft auf diesem Computer mit allen Rechten des Benutzerkontos.
 
 ![Die Seite Umgebungen](environments)
 
-Den stärksten Halt bei einem Repository, dem nicht zu trauen ist, bietet Docker. Für eine schnelle, ruhigere Sitzung am eigenen Code passt Local, sandboxed.
+Für ein Repository, dem nicht zu trauen ist, oder einen Agenten, der ohne Rückfrage bei jedem Befehl arbeiten soll, passt „Sandbox“.
 
 ## Local
 
@@ -28,28 +28,60 @@ Standardmäßig können Befehle, Agenten und Terminals einer lokalen Umgebung de
 
 Um das zu verhindern, in der Umgebung **Befehle und Agenten dürfen den eigenen SSH-Agenten nutzen** abwählen. Git über SSH braucht dann einen anderen Zugang, etwa HTTPS.
 
-## Local, sandboxed
+## Sandbox
 
-Befehle laufen unter {{der macOS-Sandbox|einer Sandbox, die Windows noch nicht hat: Unter Windows weist diese Umgebung darauf hin und führt nichts aus, für eingeschränkte Befehle also eine Docker-Umgebung nehmen|bubblewrap (siehe Fehlerbehebung, falls es nicht startet)}}. Sie können nur im Projekt schreiben und außerhalb wenig lesen, daher laufen die Befehle des eingebauten Agenten ohne Rückfrage, und Verbotsregeln haben weiterhin Vorrang. Vor dem Verlassen der Sandbox kommt jedes Mal eine Rückfrage. Lässt sich die Sandbox nicht anwenden, läuft der Befehl nicht.
+In der Sandbox kann ein Befehl nur im Projekt schreiben und außerhalb wenig lesen. Deshalb laufen Befehle ohne Rückfrage, und Verbotsregeln haben weiterhin Vorrang. Lässt sich die Sandbox nicht anwenden, läuft nichts. Woraus sie besteht, hängt vom Agenten ab:
 
-Darin gilt für Befehle:
+- **Der eingebaute Agent** lässt FreeLoop seine Befehle ausführen. Sie laufen {{unter der macOS-Sandbox|ebenfalls in einem Container, denn Windows hat keine Sandbox, die FreeLoop nutzen kann|unter bubblewrap (siehe Fehlerbehebung, falls es nicht startet)}}.
+- **Jeder andere Agent**, etwa Claude Code oder Codex CLI, führt seine Befehle selbst aus. FreeLoop macht für die Sitzung einen Docker-Container und startet den Agenten darin.
+
+### Agenten im Container
+
+Der Agent, seine Befehle, seine MCP-Server und das Terminal der Sitzung laufen im Container. Er:
+
+- sieht die Ordner der Sitzung und sonst nichts von diesem Computer: keine anderen Dateien, SSH-Schlüssel, Anmeldungen oder Einstellungen von Agenten
+- kann dort keine Dateien ändern, nach denen andere Werkzeuge handeln, etwa `.git/config`, Git-Hooks, `CLAUDE.md` oder `.vscode`. Ändert ein Programm trotzdem eine, hält FreeLoop die Sandbox an und stellt die Datei wieder her
+- erreicht nur die Hosts, die der Agent braucht, und die in der Umgebung aufgeführten. Wird ein Programm von einem anderen ferngehalten, sagt es die Unterhaltung, mit einer Schaltfläche, um ihn zu **erlauben**
+
+**Docker.** Docker Desktop, OrbStack, Colima oder ein anderes Docker muss installiert sein; FreeLoop startet es. Die erste Sitzung eines Agenten baut das Image des Containers, das dauert einige Minuten. Danach startet eine Sitzung in Sekunden.
+
+**Anmelden.** In der ersten Sitzung auf **Anmelden** klicken. Von da an ist der Agent für alle seine Sandboxes angemeldet. Die Anmeldung liegt in einem Docker-Volume, das nur der Agent liest; **Abmelden** unter Einstellungen → Umgebungen entfernt sie. Ein API-Schlüssel unter den Geheimnissen der Umgebung geht auch, und Gemini CLI braucht einen.
+
+**Werkzeuge.** Jeder Container hat git, Node.js und Python. Ein Projekt in Go, Rust, Java, .NET, Ruby, PHP, Elixir oder Swift bekommt das offizielle Image dafür. Für alles andere unter **Image des Containers** ein Image nennen, das auf Debian oder Ubuntu aufbaut. goose und Cortex Code brauchen eines, in dem sie installiert sind.
+
+**Pakete.** npm, pip und die anderen Paketquellen sind erst erreichbar, wenn sie erlaubt sind, in der Unterhaltung oder unter **Netzwerk** in der Umgebung.
+
+Einiges ist darin anders:
+
+- Der Container ist ein Linux. Darin installierte Pakete, etwa `node_modules`, sind für Linux und laufen auf diesem Computer womöglich nicht. In einem eigenen Worktree hält eine Sitzung sie getrennt.
+- Ein darin gestarteter Server öffnet sich nicht im Browser, und `git push` über SSH geht nicht.
+- Ein AFK-Lauf hat einen Agenten in der Sandbox, sobald dieser dort im Projekt gearbeitet hat. Bleibt einer draußen, sagt es der Dialog des Laufs.
+
+### Die Befehle des eingebauten Agenten
+
+{{Unter der macOS-Sandbox|Im Container|Unter bubblewrap}} gilt für Befehle:
 
 - Schreiben nur im Projekt, in seinen Caches und in temporären Dateien
 - kein Lesen des Home-Ordners (außer gängiger Toolchains), von Shell-Startdateien oder der eigenen Konfiguration von git
 - kein Schreiben in `.git/config`, Git-Hooks, verschachtelte `.git`- oder `.freeloop`-Ordner oder andere Dateien, nach denen Werkzeuge später handeln
-- standardmäßig nur das Netzwerk dieses Computers selbst erreichbar
+- standardmäßig nur {{das Netzwerk dieses Computers selbst|die in der Umgebung aufgeführten Hosts|das Netzwerk dieses Computers selbst}} erreichbar
 
-**Netzwerk** lässt sich auf **Nur dieser Computer**, **Dieser Computer und die hier aufgeführten Hosts** oder **Keines** stellen. Mit einer Host-Liste muss ein Werkzeug den Proxy nutzen, den die Sandbox einrichtet. Außerdem lassen sich weitere Ordner zum Lesen oder Schreiben hinzufügen.
+{{Vor dem Verlassen der Sandbox kommt jedes Mal eine Rückfrage.|Aus dem Container kommt nichts heraus.|Vor dem Verlassen der Sandbox kommt jedes Mal eine Rückfrage.}} MCP-Server laufen außerhalb.
 
-> Die Sandbox deckt weder die eigenen Werkzeuge eines externen Agenten noch MCP-Server noch Eingaben im Terminal einer Sitzung ab. Darin ist Lesen außerhalb des Home-Ordners offen, `/tmp` wird geteilt, und Nur dieser Computer erreicht weiterhin alles andere, was auf diesem Computer lauscht. Ein Befehl kann weiterhin eine Datei schreiben, die später von Hand ausgeführt wird, etwa ein `Makefile`.
+### Netzwerk und Ordner
+
+**Netzwerk** lässt sich auf **Nur dieser Computer**, **Dieser Computer und die hier aufgeführten Hosts** oder **Keines** stellen. Mit einer Host-Liste muss ein Werkzeug den Proxy nutzen, den die Sandbox einrichtet. Ein Container erreicht diesen Computer nie, was auch eingestellt ist. Außerdem lassen sich weitere Ordner zum Lesen oder Schreiben hinzufügen.
+
+> Keine Sandbox ist vollkommen. Ein Befehl kann weiterhin eine Datei schreiben, die später von Hand ausgeführt wird, etwa ein `Makefile`, daher den Diff lesen. Ein Agent, der in die Irre geführt wird, kann an die Hosts, die er erreicht, schicken, was er gelesen hat, und dort seine Anmeldung nutzen; daher nur wenige erlauben. Manche Hosts führen weiter, als FreeLoop sehen kann: Die Server von Google, PyPI und crates.io antworten auch für andere Websites. {{Außerhalb eines Containers erreicht Nur dieser Computer weiterhin alles andere, was auf diesem Computer lauscht.|Ein Container ist ein Linux, das sich alle Container dieses Computers teilen.|Ein Container teilt sich den Kernel dieses Computers, und außerhalb eines Containers erreicht Nur dieser Computer weiterhin alles andere, was auf diesem Computer lauscht.}}
 
 ## Docker
 
-Jede Sitzung bekommt ihren eigenen Container, in dem der Projektordner unter demselben Pfad geteilt ist. Befehle und externe Agenten laufen darin, sehen also das Projekt und das Image, nicht die übrigen eigenen Dateien. Ein Ordner, in dem etwas liegt, das FreeLoop nie liest, etwa der Home-Ordner mit seinen SSH-Schlüsseln, lässt sich in Docker nicht verwenden.
+Für einen Devcontainer oder eine eigene Einrichtung. Jede Sitzung bekommt ihren eigenen Container, in dem der Projektordner unter demselben Pfad geteilt ist. Anders als „Sandbox“ erreicht er das ganze Internet, und seine Befehle fragen nach. Befehle und externe Agenten laufen darin, sehen also das Projekt und das Image, nicht die übrigen eigenen Dateien. Ein Ordner, in dem etwas liegt, das FreeLoop nie liest, etwa der Home-Ordner mit seinen SSH-Schlüsseln, lässt sich in Docker nicht verwenden.
 
 - Ein Image angeben oder die `.devcontainer/devcontainer.json` des Projekts nutzen; dafür muss das Projekt vertrauenswürdig sein.
 - Ein **Einrichtungsbefehl** läuft einmal, nachdem der Container erstellt wurde, und eine **Funktionsprüfung** vor jedem Sitzungsstart.
 - Nötig ist Docker Desktop oder Colima mit der docker CLI.
+- Ein kleiner Container daneben bewacht die Dateien, die darin schreibgeschützt sind. Sein Image, auf dem auch die Sandbox aufbaut, wird einmal heruntergeladen, etwa 450 MB.
 
 Die meisten externen Agenten brauchen Node.js im Image, wie `node:22-bookworm` es hat. Im Container jeder Sitzung fängt ein Agent neu an:
 
@@ -57,7 +89,7 @@ Die meisten externen Agenten brauchen Node.js im Image, wie `node:22-bookworm` e
 - Er ist nicht angemeldet. Im Tab **Terminal** der Sitzung auf **Anmelden** klicken, einmal je Sitzung. Die Anmeldung bleibt im Container und wird mit ihm gelöscht. Nimmt der Agent einen API-Schlüssel, erspart einer unter den Geheimnissen der Umgebung das.
 - Codex CLI meldet sich mit einem Code an. Dafür zuerst in den Sicherheitseinstellungen von ChatGPT die Anmeldung per Gerätecode einschalten, oder die Administration des Workspace darum bitten.
 
-> Ein Container ist kein Tresor. Er hat Netzwerkzugang, läuft als Benutzer des Images (oft root) und kann alles im geteilten Projektordner ändern. Ausnahmen sind schreibgeschützt eingebunden: der `.freeloop`-Ordner des Projekts, die Devcontainer-Dateien sowie `.git/config` und die Git-Hooks des Repositorys. Der Rest von `.git` bleibt beschreibbar, daher mit einem solchen Checkout im eigenen Terminal vorsichtig umgehen.
+> Ein Container ist kein Tresor. Er hat Netzwerkzugang, läuft als Benutzer des Images (oft root) und kann alles im geteilten Projektordner ändern. Schreibgeschützt sind der `.freeloop`-Ordner des Projekts, die Devcontainer-Dateien sowie `.git/config` und die Git-Hooks des Repositorys. Ändert ein Programm eine davon trotzdem, hält FreeLoop den Container an und meldet es. Die Datei wird wiederhergestellt, und was in einem Ordner dazukam, wird herausgenommen. Der Rest von `.git` bleibt beschreibbar, ebenso Hooks, die ein Projekt bei seinen Dateien hat, etwa in `.husky`; daher mit einem solchen Checkout im eigenen Terminal vorsichtig umgehen.
 
 ## SSH
 

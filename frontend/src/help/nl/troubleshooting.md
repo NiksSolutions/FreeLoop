@@ -24,7 +24,7 @@ Start de omgeving van een sessie niet, dan ook die controleren:
 
 - Docker moet draaien, en een mislukte **Statuscontrole** blokkeert de sessie.
 - SSH weigert een onbekende hostsleutel. Eén keer in een terminal met `ssh` naar de host verbinden en de vingerafdruk controleren.
-- Een omgeving met sandbox voert geen enkele opdracht uit als de sandbox niet kan worden toegepast.
+- Een omgeving met sandbox voert niets uit als de sandbox niet kan worden toegepast, en zegt waarom.
 
 ## Een aanbieder geeft een fout
 
@@ -44,9 +44,19 @@ Om in plaats daarvan in dezelfde sessie verder te werken, de banner sluiten met 
 
 > **Verdergaan op …** noemt het profiel dat op de pagina **Profielen** onder **Als een sessie niet verder komt** voor die agent is gekozen. Is een accountlimiet bereikt en stelt het profiel van de sessie `onLimit` in, dan zegt de banner dat het na het einde van de beurt op dat profiel verdergaat, en dat gebeurt zonder te vragen; het sluiten van de banner houdt dat niet tegen.
 
+## De container van de sandbox start niet
+
+Een agent die zijn opdrachten zelf uitvoert, zoals Claude Code, heeft als sandbox een Docker-container.
+
+- „The docker command is not installed” betekent dat Docker ontbreekt. Docker Desktop, OrbStack of Colima installeren en de sessie opnieuw starten.
+- De eerste start downloadt de image van de container. Daarvoor is internet nodig, en de Alleen-lokaal-modus moet uit staan.
+- Een eigen image moet op Debian of Ubuntu zijn gebouwd. Op Alpine draait Node.js niet.
+- „The sandbox was stopped” zegt wat een programma erin deed, zoals een bestand wijzigen waar git naar handelt. De wijziging is teruggedraaid, en het volgende bericht start de sandbox weer. Een Docker-omgeving zegt daarvoor „the container was stopped”. Ook een andere eigen container die bestanden van het project wijzigt, kan dit veroorzaken, omdat FreeLoop hem niet van die van de agent kan onderscheiden.
+- „The sandbox's guard does not see what changes” betekent op een Mac dat Docker de mappen op een oudere manier deelt, waarbij alleen-lezen niet standhoudt. In de instellingen van Docker Desktop of Rancher Desktop VirtioFS kiezen. Colima heeft er een nieuwe machine voor nodig: `colima delete`, daarna `colima start --vm-type vz --mount-type virtiofs`. Dat kan de eigen containers en images verwijderen.
+
 ## De sandbox start niet op Linux
 
-Op Linux voert **Local, sandboxed** opdrachten uit onder bubblewrap. Het pakket `bubblewrap` installeren als de sessie meldt dat het ontbreekt.
+Op Linux voert de sandbox de opdrachten van de ingebouwde agent uit onder bubblewrap. Het pakket `bubblewrap` installeren als de sessie meldt dat het ontbreekt.
 
 Bubblewrap heeft user namespaces zonder privileges nodig, en pasta uit het pakket `passt`, dat opdrachten in de sandbox hun netwerk geeft, ook. Ubuntu 24.04 en later onthoudt die via AppArmor aan programma's zonder eigen profiel, dus meldt de sessie dat de sandbox niet zou starten. Om bubblewrap een profiel te geven, dit opslaan als `/etc/apparmor.d/bwrap`:
 

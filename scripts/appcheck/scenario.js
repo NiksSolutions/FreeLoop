@@ -2105,10 +2105,10 @@ await step("a session's header has the git mark", async () => {
   check("the header has the git mark, after the title", at.left >= title.right - 1 && at.width > 0 && at.width <= 16, `${Math.round(at.left)} after ${Math.round(title.right)}, ${Math.round(at.width)} px wide`);
 });
 
-await step("a session in a sandbox shows it, and one whose agent is not in it shows that", async () => {
+await step("a session in a sandbox shows it, and what the sandbox is for its agent", async () => {
   const mark = (title) => withText(".session-row", title)?.querySelector(".hold-mark");
   check("the sidebar marks the session in the sandbox", mark("Check sandbox")?.getAttribute("aria-label") === "Commands run in a sandbox", mark("Check sandbox")?.outerHTML.slice(0, 120));
-  check("and the one whose agent runs outside it, in another shape and colour", mark("Check outside")?.getAttribute("aria-label") === "The sandbox doesn't cover this agent" && mark("Check outside").innerHTML !== mark("Check sandbox").innerHTML && getComputedStyle(mark("Check outside")).color !== getComputedStyle(mark("Check sandbox")).color);
+  check("and the one whose agent runs its commands itself", mark("Check boxed")?.getAttribute("aria-label") === "Commands run in a sandbox", mark("Check boxed")?.outerHTML.slice(0, 120));
   check("a session on the open computer has no mark", !!withText(".session-row", "Check alpha") && !mark("Check alpha"));
   const shows = async (title) => {
     openSession(title);
@@ -2126,12 +2126,20 @@ await step("a session in a sandbox shows it, and one whose agent is not in it sh
   check("inside the pane, over the conversation", r.left >= p.left && r.right <= p.right && r.bottom <= innerHeight && said.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 8)), JSON.stringify([r.left, r.right, r.bottom]));
   said.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await soon("and Escape closes it", () => !badge.open);
-  const outside = await shows("Check outside");
-  check("an agent the sandbox does not hold is said to be out of it", outside?.querySelector("summary").textContent === "Agent not sandboxed", outside?.textContent);
-  outside.querySelector("summary").click();
-  await soon("and the badge says why, and what would hold it", () => /runs its own commands, outside this environment's sandbox/.test(outside.textContent) && /Docker/.test(outside.textContent), () => outside.textContent, 5000);
-  outside.querySelector("summary").click();
-  // The new-session form says so before there is a session.
+  const boxed = await shows("Check boxed");
+  check("an agent that runs its commands itself is in the sandbox too", boxed?.querySelector("summary").textContent === "Sandbox", boxed?.textContent);
+  boxed.querySelector("summary").click();
+  await soon("which is a container that reaches what the agent needs", () => /Claude Code and its commands run in a container/.test(boxed.textContent) && /It reaches .*api\.anthropic\.com.*, nothing else/.test(boxed.textContent), () => boxed.textContent, 5000);
+  boxed.querySelector("summary").click();
+  // A host it was kept from is allowed where the conversation says so (ENV-012).
+  const allow = await until("the refused host", () => activePane().querySelector(".allow-host"));
+  check("the conversation says which host the sandbox refused", /kept a program from reaching registry\.npmjs\.org/.test(allow.parentElement.textContent) && allow.textContent === "Allow registry.npmjs.org", allow.parentElement.textContent);
+  allow.click();
+  await soon("one click allows it", () => !activePane().querySelector(".allow-host") && /registry\.npmjs\.org is allowed now/.test(activePane().textContent), () => activePane().textContent.slice(-300), 5000);
+  boxed.querySelector("summary").click();
+  await soon("and the sandbox reaches it", () => /It reaches .*registry\.npmjs\.org/.test(boxed.textContent), () => boxed.textContent, 5000);
+  boxed.querySelector("summary").click();
+  // The new-session form says all that before there is a session.
   named(".sidebar header button", "New session").click();
   const pick = (name) => all("main.main form label").find((l) => l.firstChild?.textContent?.trim() === name)?.querySelector("select");
   const choose = (el, value) => {
@@ -2140,7 +2148,12 @@ await step("a session in a sandbox shows it, and one whose agent is not in it sh
   };
   choose(await until("the profile", () => pick("Profile")), "claude-code");
   choose(await until("the environment", () => pick("Environment")), "sandboxed");
-  await soon("the new-session form warns that the sandbox does not hold the agent", () => /sandbox doesn't cover Claude Code/.test(pick("Environment").closest("label").querySelector(".warn-text")?.textContent ?? ""), () => pick("Environment").closest("label").textContent);
+  const environment = () => pick("Environment").closest("label").textContent;
+  await soon("the new-session form says the agent gets a container", () => /Claude Code and its commands run in a container/.test(environment()), environment);
+  choose(pick("Environment"), "local");
+  await soon("and that nothing holds it on the open computer", () => /Claude Code runs its commands with your full access/.test(environment()), environment);
+  withText("main.main form button.link", "Use the sandbox").click();
+  await soon("with the sandbox a click away", () => pick("Environment").value === "sandboxed" && /run in a container/.test(environment()), environment);
   openSession("Check alpha");
 });
 

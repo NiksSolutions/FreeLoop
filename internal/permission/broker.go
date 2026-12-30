@@ -136,9 +136,9 @@ type Request struct {
 	// so neither a rule nor the policy can say that it stays where it may write.
 	PathUnsaid bool   `json:"pathUnsaid,omitempty"`
 	Command    string `json:"command,omitempty"`
-	// Contained says the caller will run this command in the sandbox, and so
-	// it needs no approval (ENV-009). Only a caller that runs the command
-	// itself can promise that; an ACP agent's own request never can.
+	// Contained says this command runs in the sandbox, and so it needs no
+	// approval (ENV-009). Only a caller that runs the command itself can promise
+	// that, or one whose agent is in the sandbox whole, with all it runs (ENV-012).
 	Contained Containment `json:"contained,omitempty"`
 	// RewrittenReadOnly says the command is one the agent would not have asked
 	// about before a token optimizer rewrote it, and that only reads (HRN-019). Only
@@ -190,7 +190,8 @@ type Containment string
 const (
 	// ContainedProject can write the project.
 	ContainedProject Containment = "project"
-	// ContainedReadOnly cannot, so plan mode can run it too.
+	// ContainedReadOnly cannot, or is a command that does not (OnlyReads), so plan mode can
+	// run it too.
 	ContainedReadOnly Containment = "read_only"
 )
 

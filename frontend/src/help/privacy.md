@@ -37,6 +37,7 @@ Besides what you configure or ask for, such as providers, MCP servers, agents, S
 - The public price list is fetched only when you click **Update prices** in Settings → Costs. It is a file the LiteLLM project keeps on GitHub, and the request says nothing about you or your usage. Local-only mode refuses it.
 - The npm registry is contacted when a session starts with an agent that is started through `npx`: Claude Code, Gemini CLI, Codex CLI, OpenCode and Copilot CLI. `npx` fetches the agent's package at the version FreeLoop pins and keeps it, so a later start may not need to. It is `npx` that connects, not FreeLoop itself, so local-only mode doesn't stop it.
 - The MCP registry is contacted only when you search it from **Browse a registry…** on the MCP servers page. It sends your search words to the registry address you chose.
+- The sandbox's container, and the one that guards a Docker environment's files, are made of images that Docker downloads when a session first needs one: from Docker Hub, and for a .NET project from Microsoft. Debian's or Ubuntu's servers and the npm registry have the rest. Local-only mode refuses it.
 - The ACP agent registry is read only when you open **Browse the agent registry** in Settings → Profiles, from the address you chose. Adding an agent from it that is a program downloads that program from its publisher, at the version listed, and keeps it only when it matches the registry's SHA-256. Local-only mode refuses both.
 - A phone's notification goes to that phone's push service (Apple's, Google's or Mozilla's, whichever its browser uses), and only for a phone where you turned on **Notify me**. The message is encrypted so that only that phone can read it and holds only what happened and a session's ID, never its content. The push service sees that a message was sent and when. Local-only mode sends none.
 
@@ -54,7 +55,7 @@ In Settings → Network, **Local only: the app connects to nothing but this comp
 - Each blocked attempt is listed on the same page.
 - Docker containers created while it is on have no network.
 
-> It doesn't cover programs the app starts, such as commands, external agents and stdio MCP servers. They run as you. Use a Docker environment for those.
+> It doesn't cover programs the app starts, such as commands, external agents and stdio MCP servers. They run as you. Use the sandbox for those.
 
 ## Backups, exports and reports
 

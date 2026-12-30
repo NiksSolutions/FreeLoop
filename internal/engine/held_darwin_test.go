@@ -99,12 +99,21 @@ func TestWhatHoldsARunningSession(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An external agent's session is in a container (ENV-012), but for one from before the app
+	// had that.
 	ext, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: repo, ProfileID: "ref", EnvironmentID: SandboxedEnvironmentID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if one, err := e.GetSession(ctx, ext.ID); listed(ext.ID) != HeldOutside || ext.HeldBy != HeldOutside || err != nil || one.HeldBy != HeldOutside {
-		t.Errorf("an external agent's session is made as %q, listed as %q and read as %q, %v", ext.HeldBy, listed(ext.ID), one.HeldBy, err)
+	if listed(ext.ID) != HeldSandbox || ext.HeldBy != HeldSandbox {
+		t.Errorf("an external agent's session is made as %q and listed as %q", ext.HeldBy, listed(ext.ID))
+	}
+	ext.ID, ext.Outside = "", true
+	if ext, err = e.store.CreateSession(ctx, ext); err != nil {
+		t.Fatal(err)
+	}
+	if one, err := e.GetSession(ctx, ext.ID); listed(ext.ID) != HeldOutside || err != nil || one.HeldBy != HeldOutside {
+		t.Errorf("one from before is listed as %q and read as %q, %v", listed(ext.ID), one.HeldBy, err)
 	}
 	if _, err := e.Prompt(ctx, ext.ID, "READ "+notes); err != nil {
 		t.Fatal(err)

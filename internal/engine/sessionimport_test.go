@@ -247,6 +247,15 @@ func TestImportAgentSessionRefuses(t *testing.T) {
 	if _, err := e.ImportAgentSession(ctx, ImportSessionRequest{ProfileID: "plain", Folder: root, ID: "old-1"}); err == nil || !strings.Contains(err.Error(), "cannot list") {
 		t.Errorf("an agent that cannot list: %v", err)
 	}
+	// Its sessions are on this computer, where one in a sandbox's container has none (ENV-012).
+	settings := e.Config()
+	settings.Defaults.EnvironmentID = SandboxedEnvironmentID
+	if _, err := e.SaveSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ImportAgentSession(ctx, ImportSessionRequest{ProfileID: "ref", Folder: root, ID: "old-1"}); err == nil || !strings.Contains(err.Error(), "is a container") {
+		t.Errorf("into a sandboxed project: %v", err)
+	}
 	if n := count(); n != 0 {
 		t.Errorf("%d sessions", n)
 	}

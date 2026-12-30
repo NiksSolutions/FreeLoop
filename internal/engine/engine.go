@@ -5,6 +5,7 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
@@ -304,8 +305,12 @@ type Engine struct {
 	startLocks sync.Map
 	// going are the starts going on (startCtx).
 	going map[*goingStart]struct{}
-	// containers holds a *sharedContainer per session that had one in this run (ENV-005).
+	// containers holds a *sharedContainer per session that had one in this run (ENV-005), and
+	// swept says the boxes of deleted sessions were looked for in it (ENV-012). egresses holds
+	// the *netguard.Egress of each session in the system's sandbox with a list of hosts.
 	containers sync.Map
+	swept      sync.Once
+	egresses   sync.Map
 	// unrecorded holds, by session, HEAD before commits the app made for it that no
 	// git_state lists yet, as git could not be read after them (issue 114).
 	unrecorded sync.Map
@@ -428,6 +433,10 @@ func Open(opts Options) (*Engine, error) {
 		e.store.Close()
 		return nil, err
 	}
+	if err := e.settleOutside(context.Background()); err != nil {
+		e.store.Close()
+		return nil, err
+	}
 	e.adoptExistingCommands()
 	e.rememberStoredSecrets()
 	e.recover(context.Background())
@@ -481,10 +490,13 @@ func (e *Engine) Close() error {
 	for _, r := range running {
 		e.stopTurn(r.sid, "Stopped because FreeLoop quit.")
 	}
-	// Stopped outside e.mu: a finishing turn still records events.
+	// Stopped outside e.mu: a finishing turn still records events. At the same time, since a
+	// container takes a second or more.
+	var stopping sync.WaitGroup
 	for _, r := range running {
-		r.stop()
+		stopping.Go(func() { r.stop() })
 	}
+	stopping.Wait()
 	e.closeTerminals("")
 	e.terms.pumps.Wait()
 	e.mcp.StopAll()
@@ -1041,7 +1053,8 @@ func (e *Engine) GetSession(ctx context.Context, sid string) (session.Session, e
 type CreateSessionRequest struct {
 	Title       string `json:"title"`
 	ProjectRoot string `json:"projectRoot"`
-	// EnvironmentID defaults to the project's default environment.
+	// EnvironmentID defaults to the project's default environment, then to the one in
+	// Settings.
 	EnvironmentID string `json:"environmentId"`
 	// ProfileID defaults to the project's default profile, then to the
 	// default profile; the profile fills in provider, model and mode when
@@ -1078,6 +1091,9 @@ type CreateSessionRequest struct {
 	// id is the session's ID when the caller saved it before (a queued task,
 	// SES-025); empty for a new one.
 	id string
+	// outside are the harnesses whose agents stay outside the environment's sandbox, where
+	// that is a container (ENV-012).
+	outside []string
 }
 
 // CreateSession creates an idle session and records its initial status as
@@ -1096,13 +1112,7 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 	if err != nil {
 		return session.Session{}, err
 	}
-	envID := req.EnvironmentID
-	if envID == "" {
-		envID = project.DefaultEnvironmentID
-	}
-	if envID == "" {
-		envID = DefaultEnvironmentID
-	}
+	envID := cmp.Or(req.EnvironmentID, e.projectEnvironment(project))
 	envCfg, err := e.usableEnvironment(envID)
 	if err != nil {
 		return session.Session{}, err
@@ -1185,7 +1195,15 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 			}
 		}
 	}
-	optimizer, err := e.chooseOptimizer(ctx, req, prof, harnessID, envCfg)
+	outside := slices.Contains(req.outside, harnessID) && e.boxed(envCfg, harnessID, false).Boxed
+	if outside && e.confiner == nil {
+		// The commands FreeLoop runs for it have no sandbox here either.
+		outside, envID = false, DefaultEnvironmentID
+		if envCfg, err = e.usableEnvironment(envID); err != nil {
+			return session.Session{}, err
+		}
+	}
+	optimizer, err := e.chooseOptimizer(ctx, req, prof, harnessID, e.boxed(envCfg, harnessID, outside))
 	if err != nil {
 		return session.Session{}, err
 	}
@@ -1219,7 +1237,7 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 	ses, err := e.store.CreateSession(ctx, session.Session{
 		ID: req.id, Optimizer: optimizer, Workflow: e.chooseWorkflow(req, prof), Title: title, HarnessID: harnessID, ProjectID: project.ID, ProjectRoot: project.Root, EnvironmentID: envID,
 		BaseCommit: git.BaseCommit, Branch: git.Branch, ProviderID: req.ProviderID, Model: model, Mode: string(mode), ProfileID: prof.ID, Effort: planEffort,
-		Worktree: worktree, WorktreeBranch: worktreeBranch, ParentID: req.parent, PortBase: portBase,
+		Worktree: worktree, WorktreeBranch: worktreeBranch, ParentID: req.parent, PortBase: portBase, Outside: outside,
 	})
 	if err != nil {
 		// The worktree and branch made for it go too; a shared one is another session's.

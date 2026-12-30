@@ -18,6 +18,7 @@ import {
   type ProjectInfo,
   type ProjectSettings,
   type ProviderInfo,
+  type SandboxInfo,
   type Session,
   type OptimizerStatus,
   type WorkflowInfo,
@@ -26,7 +27,7 @@ import {
 import { chosenOrInherited, foldedChoice, inheritedLabel, OPTIMIZER_OFF } from "./optimizers.ts";
 import { orderModels } from "./models.ts";
 import { folderPlaceholder } from "./platform.ts";
-import { profileGroups, startingEnvironment, startingModel, startingProfile, suggestedEnvironment } from "./newSession.ts";
+import { isSandboxed, profileGroups, sandboxedEnvironment, startingEnvironment, startingModel, startingProfile, suggestedEnvironment } from "./newSession.ts";
 import { trustLines } from "./trust.ts";
 import type { Defaults } from "../bindings/github.com/FinanceNik/Freeloop/internal/config/models";
 import { t, type PlainKey } from "./i18n.ts";
@@ -267,6 +268,30 @@ export default function NewSession({ providers, projects, environments, profiles
   const builtinProfile = [...profiles, ...projectProfiles].find((p) => harnesses.find((h) => h.id === (p.harness || "builtin"))?.usesProvider);
   const env = environments.find((e) => e.id === (environmentId || "local"));
 
+  // What the environment's sandbox is for the chosen agent and project. One that runs its
+  // commands itself goes into a container with them (ENV-012).
+  const sandboxed = isSandboxed(env);
+  const [sandbox, setSandbox] = useState<SandboxInfo | null>(null);
+  const harnessId = harness?.id ?? "";
+  useEffect(() => {
+    setSandbox(null);
+    if (!sandboxed) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      EngineService.SandboxFor(environmentId, harnessId, root.trim())
+        .then((s) => current && setSandbox(s))
+        .catch(() => {});
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [sandboxed, environmentId, harnessId, root]);
+  const boxed = sandboxed && (sandbox?.container ?? !!harness?.ownCommands);
+  // In a container the agent is the image's, so what this computer lacks for it is no matter.
+  const agentMissing = boxed ? !!sandbox?.missing : !!harness?.missing;
+  const offeredSandbox = sandboxedEnvironment(environments);
+
   // Favorites and hidden models (PRV-003).
   const current = providers.find((p) => p.id === providerId);
   const favorites = current?.favorites ?? [];
@@ -318,6 +343,8 @@ export default function NewSession({ providers, projects, environments, profiles
       .then(() => loadCaps(false))
       .catch(onError);
 
+  const takesOptimizer = usesProvider || (!!harness?.takesOptimizer && !boxed);
+
   const choose = () =>
     EngineService.ChooseFolder()
       .then((p) => p && setRoot(p))
@@ -328,7 +355,7 @@ export default function NewSession({ providers, projects, environments, profiles
     if (extra.length > 0) return compare();
     setBusy(true);
     const own = worktree && !!settings?.trusted;
-    EngineService.CreateSession({ title, projectRoot: root, environmentId, profileId, providerId: usesProvider ? providerId : "", model: usesProvider ? model.trim() : "", mode, worktree: own, optimizer: usesProvider || harness?.takesOptimizer ? optimizer : "", workflow })
+    EngineService.CreateSession({ title, projectRoot: root, environmentId, profileId, providerId: usesProvider ? providerId : "", model: usesProvider ? model.trim() : "", mode, worktree: own, optimizer: takesOptimizer ? optimizer : "", workflow })
       .then(async (s) => {
         if (rememberWorktree && s.projectId) await EngineService.SetProjectWorktreeDefault(s.projectId, own ? "always" : "never").catch(onError);
         if (makeDefault && s.projectId) await EngineService.SetProjectProfile(s.projectId, profileId).catch(onError);
@@ -402,7 +429,7 @@ export default function NewSession({ providers, projects, environments, profiles
   );
 
   const showsModel = (!harness || harness.usesProvider) && providers.length > 0;
-  const showsOptimizer = (usesProvider || harness?.takesOptimizer) && extra.length === 0;
+  const showsOptimizer = takesOptimizer && extra.length === 0;
   // An optimizer that waits for approval leaves the session without one.
   const optimizerOn = !optimizer && waits?.optimizer ? "" : chosenOrInherited(optimizer, profile?.optimizer, defaults?.optimizer);
   const folded = [
@@ -535,14 +562,11 @@ export default function NewSession({ providers, projects, environments, profiles
           )}
         </label>
         <GitOffer onError={onError} />
-        {harness?.node ? (
-          <NodeOffer need={harness.node} node={node} />
-        ) : (
-          harness?.missing && (
-            <p className="error-text" role="alert">
-              {t("newSession.harness.missing", { name: harness.name, reason: harness.missing })}
-            </p>
-          )
+        {!boxed && harness?.node && <NodeOffer need={harness.node} node={node} />}
+        {!boxed && !harness?.node && harness?.missing && (
+          <p className="error-text" role="alert">
+            {t("newSession.harness.missing", { name: harness.name, reason: harness.missing })}
+          </p>
         )}
         {harness && !harness.usesProvider && (
           <p className="muted harness-note">
@@ -692,15 +716,24 @@ export default function NewSession({ providers, projects, environments, profiles
               );
             })}
           </select>
-          {/* The sandbox holds what the app runs, not an agent that runs its own commands (GUI-058). */}
-          {env?.sandbox?.enabled ? (
-            harness?.ownCommands ? (
-              <span className="warn-text">{t("newSession.sandboxedOutside", { agent: harness.name })}</span>
-            ) : (
-              <span className="muted">{t("newSession.sandboxed")}</span>
-            )
-          ) : (
-            env?.kind === "local" && <span className="muted">{harness?.ownCommands ? t("newSession.unsandboxedAgent", { agent: harness.name }) : t("newSession.unsandboxed")}</span>
+          {boxed && <SandboxNote agent={harness?.ownCommands ? harness.name : ""} sandbox={sandbox} />}
+          {sandboxed && !boxed && <span className="muted">{t("newSession.sandboxed")}</span>}
+          {env?.kind === "local" && !sandboxed && (
+            <span className="muted">
+              {harness?.ownCommands ? t("newSession.unsandboxedAgent", { agent: harness.name }) : t("newSession.unsandboxed")}{" "}
+              {offeredSandbox && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    chose.current.environment = true;
+                    setEnvironmentId(offeredSandbox.id);
+                  }}
+                >
+                  {t("newSession.useSandbox")}
+                </button>
+              )}
+            </span>
           )}
         </label>
         <label>
@@ -839,7 +872,7 @@ export default function NewSession({ providers, projects, environments, profiles
           />
         )}
         <div className="row">
-          <button type="submit" className="primary" disabled={busy || !root || !!harness?.missing || (usesProvider && (!model.trim() || (blocked && caps?.source !== "unknown")))}>
+          <button type="submit" className="primary" disabled={busy || !root || agentMissing || (usesProvider && (!model.trim() || (blocked && caps?.source !== "unknown")))}>
             {busy ? t("newSession.starting") : extra.length > 0 ? t("newSession.startRuns", { count: extra.length + 1 }) : t("newSession.start")}
           </button>
           {onImport && (
@@ -850,5 +883,29 @@ export default function NewSession({ providers, projects, environments, profiles
         </div>
       </form>
     </section>
+  );
+}
+
+// SandboxNote says what a session gets whose sandbox is a container, and what its start will
+// ask of the user (ENV-012). agent is the name of an agent that runs its commands itself.
+function SandboxNote({ agent, sandbox }: { agent: string; sandbox: SandboxInfo | null }) {
+  return (
+    <>
+      <span className="muted">
+        {agent ? t("newSession.boxedAgent", { agent }) : t("newSession.boxed")}
+        {sandbox?.tools && ` ${t("newSession.boxedTools", { tools: sandbox.tools, image: sandbox.image })}`}
+      </span>
+      {sandbox?.missing ? (
+        <span className="error-text" role="alert">
+          {t("newSession.boxedMissing", { reason: sandbox.missing })}
+        </span>
+      ) : (
+        sandbox && (sandbox.startsDocker || sandbox.first || sandbox.signIn) && (
+          <span className="muted">
+            {[sandbox.startsDocker && t("newSession.boxedDocker"), sandbox.first && t("newSession.boxedFirst"), sandbox.signIn && t("newSession.boxedSignIn", { agent })].filter(Boolean).join(" ")}
+          </span>
+        )
+      )}
+    </>
   );
 }

@@ -1,14 +1,16 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { secretStore } from "./platform.ts";
 import { ask } from "./ask.ts";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
-import { EngineService, modeName, STARTING_MODES, type EnvironmentInfo } from "./api.ts";
+import { EngineService, modeName, STARTING_MODES, type EnvironmentInfo, type SandboxLogin } from "./api.ts";
 import { Options } from "./Options.tsx";
 import { SaveRow } from "./SaveRow.tsx";
 
 interface Props {
   environments: EnvironmentInfo[];
+  // The one new sessions start in.
+  defaultId: string;
   onChanged: () => void;
   onError: (err: unknown) => void;
 }
@@ -32,8 +34,9 @@ interface Form {
   health: string;
   // Whether commands may use the user's SSH agent (SSH_AUTH_SOCK).
   sshAgent: boolean;
-  // The native sandbox (ENV-009).
+  // The sandbox (ENV-009, ENV-012), sandboxImage that of its containers.
   sandbox: boolean;
+  sandboxImage: string;
   sandboxNetwork: string;
   sandboxRead: string; // one path per line
   sandboxWrite: string;
@@ -62,6 +65,7 @@ function toForm(e?: EnvironmentInfo): Form {
     health: e?.health ?? "",
     sshAgent: e?.sshAgent ?? true,
     sandbox: e?.sandbox?.enabled ?? false,
+    sandboxImage: e?.sandbox?.image ?? "",
     sandboxNetwork: e?.sandbox?.network || "localhost",
     sandboxRead: (e?.sandbox?.read ?? []).join("\n"),
     sandboxWrite: (e?.sandbox?.write ?? []).join("\n"),
@@ -146,7 +150,7 @@ function summary(env: EnvironmentInfo): string {
     .join(" · ");
 }
 
-export default function Environments({ environments, onChanged, onError }: Props) {
+export default function Environments({ environments, defaultId, onChanged, onError }: Props) {
   const [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -179,7 +183,7 @@ export default function Environments({ environments, onChanged, onError }: Props
       host: form.host,
       remoteDir: form.remoteDir,
       sshAgent: form.kind === "local" && !form.sshAgent ? false : null,
-      sandbox: form.kind === "local" && form.sandbox ? { enabled: true, network: form.sandboxNetwork, read: lines(form.sandboxRead), write: lines(form.sandboxWrite), hosts: form.sandboxNetwork === "hosts" ? lines(form.sandboxHosts) : [] } : null,
+      sandbox: form.kind === "local" && form.sandbox ? { enabled: true, image: form.sandboxImage.trim(), network: form.sandboxNetwork, read: lines(form.sandboxRead), write: lines(form.sandboxWrite), hosts: form.sandboxNetwork === "hosts" ? lines(form.sandboxHosts) : [] } : null,
     })
       .then(() => {
         setForm(null);
@@ -206,7 +210,7 @@ export default function Environments({ environments, onChanged, onError }: Props
         {environments.map((env) => (
           <li key={env.id} className="card">
             <div>
-              <strong>{env.name}</strong> <span className="muted">{env.id === "local" ? t("environments.default") : env.builtin ? t("environments.builtIn") : env.id}</span>
+              <strong>{env.name}</strong> <span className="muted">{[env.builtin ? t("environments.builtIn") : env.id, env.id === defaultId && t("environments.default")].filter(Boolean).join(" · ")}</span>
               <div className="muted">
                 {summary(env)}
               </div>
@@ -318,6 +322,7 @@ export default function Environments({ environments, onChanged, onError }: Props
                       <option value="hosts">{t("environments.network.hosts")}</option>
                       <option value="none">{t("environments.network.none")}</option>
                     </select>
+                    <span className="muted">{t("environments.networkContainer")}</span>
                   </label>
                   {form.sandboxNetwork === "hosts" && (
                     <label>
@@ -338,6 +343,10 @@ export default function Environments({ environments, onChanged, onError }: Props
                   <label>
                     {t("environments.writeFolders")} <span className="muted">{t("environments.writeFoldersHint")}</span>
                     <textarea rows={2} value={form.sandboxWrite} onChange={(e) => setForm({ ...form, sandboxWrite: e.target.value })} />
+                  </label>
+                  <label>
+                    {t("environments.sandboxImage")} <span className="muted">{t("environments.sandboxImageHint")}</span>
+                    <input value={form.sandboxImage} onChange={(e) => setForm({ ...form, sandboxImage: e.target.value })} placeholder={"node:22-bookworm"} autoCapitalize="off" spellCheck={false} />
                   </label>
                 </>
               )}
@@ -408,6 +417,43 @@ export default function Environments({ environments, onChanged, onError }: Props
           <SaveRow busy={busy} onCancel={() => setForm(null)} />
         </form>
       )}
+      <SandboxLogins onError={onError} />
     </section>
+  );
+}
+
+// SandboxLogins lists the agents the sandbox has a place for the login of, with a way to sign
+// each out of all its containers (ENV-012). Whether one is signed in nobody but the agent can
+// tell. Without one there is nothing to show.
+function SandboxLogins({ onError }: { onError: (err: unknown) => void }) {
+  const [logins, setLogins] = useState<SandboxLogin[]>([]);
+  const refresh = () =>
+    EngineService.SandboxLogins()
+      .then((l) => setLogins(l ?? []))
+      .catch(onError);
+  const refreshNow = useEffectEvent(refresh);
+  useEffect(() => {
+    refreshNow();
+  }, []);
+  const signOut = async (login: SandboxLogin) => {
+    if (!(await ask(t("environments.signOutAsk", { agent: login.name })))) return;
+    EngineService.ForgetSandboxLogin(login.agent).then(refresh).catch(onError);
+  };
+  if (logins.length === 0) return null;
+  return (
+    <>
+      <h3>{t("environments.logins")}</h3>
+      <p className="muted">{t("environments.loginsNote")}</p>
+      <ul className="provider-list">
+        {logins.map((login) => (
+          <li key={login.agent} className="card">
+            <strong>{login.name}</strong>
+            <button type="button" onClick={() => signOut(login)}>
+              {t("environments.signOut")}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

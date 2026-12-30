@@ -523,10 +523,10 @@ func (s *session) toolSpecs(mode permission.Mode) []provider.ToolSpec {
 			continue
 		}
 		plan := t.kind == permission.KindSwitchMode
-		// In a sandbox the shell can run read-only, so plan mode has it too.
-		shell := t.spec.Name == "shell" && environment.IsSandboxed(s.env)
-		if shell {
-			out = append(out, sandboxedShellSpec(environment.SandboxReach(s.env)))
+		// In the system's sandbox the shell can run read-only, so plan mode has it too.
+		boxed := environment.Boxed(s.env)
+		if t.spec.Name == "shell" && environment.IsSandboxed(s.env) && !(boxed && mode == permission.ModePlan) {
+			out = append(out, sandboxedShellSpec(environment.SandboxReach(s.env), !boxed))
 			continue
 		}
 		if (mode == permission.ModePlan && (t.readOnly || plan)) || (mode != permission.ModePlan && !plan) {
@@ -784,8 +784,14 @@ func (s *session) systemPrompt(mode permission.Mode) string {
 	case permission.ModeBypass:
 		sb.WriteString("\n# Mode: bypass\n\nTool calls run without asking the user. Be careful with destructive commands.\n")
 	}
-	if environment.IsSandboxed(s.env) {
-		fmt.Fprintf(&sb, "\n# Sandbox\n\nShell commands run in a sandbox and need no approval: they can write in the project, read little outside it, and reach %s. Temp files and caches work. Anything needing to go further will fail; if a command really needs that, call shell with outside_sandbox: true and why, and the user decides. Do not try to get around the sandbox.\n", environment.SandboxReach(s.env))
+	switch boxed := environment.Boxed(s.env); {
+	case boxed && mode == permission.ModePlan: // no commands, so nothing to say of them
+	case environment.IsSandboxed(s.env):
+		further := "Anything needing to go further will fail"
+		if !boxed {
+			further += "; if a command really needs that, call shell with outside_sandbox: true and why, and the user decides"
+		}
+		fmt.Fprintf(&sb, "\n# Sandbox\n\nShell commands run in a sandbox and need no approval: they can write in the project, read little outside it, and reach %s. Temp files and caches work. %s. Do not try to get around the sandbox.\n", environment.SandboxReach(s.env), further)
 		if mode == permission.ModePlan {
 			sb.WriteString("In plan mode shell commands are read-only too, so you can inspect the project with them.\n")
 		}

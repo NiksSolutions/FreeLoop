@@ -10,6 +10,7 @@ import (
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 )
@@ -77,12 +78,14 @@ func envInfo(c config.Environment) EnvironmentInfo {
 	return info
 }
 
-// envInfo is envInfo for this engine: a sandboxed local environment on a system
-// with no sandbox says why it cannot run, as a docker one without Docker does.
+// envInfo is envInfo for this engine: a sandboxed environment on a system with no
+// sandbox of its own needs Docker for every agent (ENV-012), as a docker one does.
 func (e *Engine) envInfo(c config.Environment) EnvironmentInfo {
 	info := envInfo(c)
-	if c.Sandbox != nil && c.Sandbox.Enabled && (c.Kind == "" || c.Kind == string(environment.KindLocal)) && e.confiner == nil {
-		info.Missing = noSandboxReason(goruntime.GOOS)
+	if e.boxed(c, builtin.ID, false).Boxed {
+		if _, err := environment.FindDocker(); err != nil {
+			info.Missing = noSandboxReason(goruntime.GOOS) + ", so the sandbox is a container, and " + err.Error()
+		}
 	}
 	return info
 }
@@ -95,13 +98,16 @@ func (e *Engine) loadEnvironments() {
 	if !slices.ContainsFunc(envs, func(c config.Environment) bool { return c.ID == DefaultEnvironmentID }) {
 		envs = append([]config.Environment{defaultEnvironment()}, envs...)
 	}
-	if !slices.ContainsFunc(envs, func(c config.Environment) bool { return c.ID == SandboxedEnvironmentID }) {
+	if i := slices.IndexFunc(envs, func(c config.Environment) bool { return c.ID == SandboxedEnvironmentID }); i < 0 {
 		envs = slices.Insert(envs, 1, sandboxedEnvironment())
+	} else if envs[i].Name == "Local, sandboxed" { // as it was called before ENV-012
+		envs[i].Name = sandboxedEnvironment().Name
 	}
 	e.mu.Lock()
 	e.envs = envs
 	e.issues[issueEnvironments] = issues
 	e.mu.Unlock()
+	e.hostsChanged()
 }
 
 // usableEnvironment returns an environment whose settings may apply.
@@ -214,10 +220,8 @@ func (e *Engine) SaveEnvironment(req SaveEnvironmentRequest) (EnvironmentInfo, e
 		next.Setup, next.Health = strings.TrimSpace(req.Setup), strings.TrimSpace(req.Health)
 	} else {
 		if req.Sandbox != nil && req.Sandbox.Enabled {
-			if why := sandboxRefusal(goruntime.GOOS, e.confiner != nil); why != "" {
-				return EnvironmentInfo{}, errors.New(why)
-			}
 			next.Sandbox = req.Sandbox
+			next.Sandbox.Image = strings.TrimSpace(next.Sandbox.Image)
 		}
 		if req.SSHAgent != nil && !*req.SSHAgent {
 			next.SSHAgent = req.SSHAgent
@@ -267,8 +271,17 @@ func (e *Engine) SaveEnvironment(req SaveEnvironmentRequest) (EnvironmentInfo, e
 			}
 		}
 	}
-	if err := config.SaveEnvironment(e.dataDir, next); err != nil {
+	if err := e.writeEnvironment(next, approved); err != nil {
 		return EnvironmentInfo{}, err
+	}
+	return e.envInfo(next), nil
+}
+
+// writeEnvironment saves next as the user has it, approved unless what it takes the place of
+// still waits for that.
+func (e *Engine) writeEnvironment(next config.Environment, approved bool) error {
+	if err := config.SaveEnvironment(e.dataDir, next); err != nil {
+		return err
 	}
 	if approved {
 		mark, err := e.approvalMark(next.Fingerprint())
@@ -276,11 +289,11 @@ func (e *Engine) SaveEnvironment(req SaveEnvironmentRequest) (EnvironmentInfo, e
 			err = e.addApprovals([]string{mark})
 		}
 		if err != nil {
-			return EnvironmentInfo{}, err
+			return err
 		}
 	}
 	e.loadEnvironments()
-	return e.envInfo(next), nil
+	return nil
 }
 
 // DeleteEnvironment removes an environment and its secrets. Deleting the

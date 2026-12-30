@@ -48,6 +48,10 @@ type Environment struct {
 	Health       string `yaml:"health,omitempty" json:"health"`
 	// Sandbox confines a local environment's commands to the project (ENV-009).
 	Sandbox *Sandbox `yaml:"sandbox,omitempty" json:"sandbox"`
+	// Boxed says a session's sandbox is a container the app makes, with its agent inside
+	// (ENV-012), and Kind is docker then. The engine sets it on the copy a session goes by;
+	// no file does.
+	Boxed bool `yaml:"-" json:"-"`
 	// SSH: the machine, as ssh knows it, and the folder there that holds each
 	// session's working copy; Setup and Health run there too (ENV-008).
 	Host      string `yaml:"host,omitempty" json:"host"`
@@ -85,7 +89,9 @@ func (e Environment) Fingerprint() string {
 	}{e.ID, e.Kind, e.DefaultMode, e.Image, e.Setup, e.Health, e.Devcontainer, e.Env, e.Secrets, e.Sandbox, !e.ShareSSHAgent()})
 }
 
-// Sandbox is how a local environment's commands are confined.
+// Sandbox is how a local environment's commands are confined: by the system's own sandbox
+// (ENV-009), or in a container the app makes for an agent that runs its commands itself
+// (ENV-012).
 type Sandbox struct {
 	Enabled bool `yaml:"enabled" json:"enabled"`
 	// Network is localhost (the default), none, or hosts: localhost and the
@@ -98,6 +104,11 @@ type Sandbox struct {
 	// under ~/. The never-readable locations stay closed whatever these say.
 	Read  []string `yaml:"read,omitempty" json:"read"`
 	Write []string `yaml:"write,omitempty" json:"write"`
+	// Image is what that container is made from, for the tools a project needs, such as
+	// golang:1.27; empty has the app choose one by the project (ProjectImages). The app puts
+	// the agent on top of it. Left out of JSON when empty, so that an environment approved
+	// before the field keeps its approval.
+	Image string `yaml:"image,omitempty" json:"image,omitempty"`
 }
 
 // SandboxOn reports whether the environment confines its commands.
@@ -106,6 +117,10 @@ func (e Environment) SandboxOn() bool { return e.Sandbox != nil && e.Sandbox.Ena
 // sandboxHost is a name with at least two labels, or a wildcard over one; a
 // wildcard alone would be no list at all.
 var sandboxHost = regexp.MustCompile(`^(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]{1,5})?$`)
+
+// sandboxImage is an image's name as Docker takes it, with a tag or digest. It ends up in a
+// Dockerfile, so it is one word.
+var sandboxImage = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,254}$`)
 
 var varName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -135,11 +150,11 @@ func (e Environment) Validate() error {
 			return fmt.Errorf("sandbox: network %q must be localhost, none or hosts", e.Sandbox.Network)
 		case e.Sandbox.Network == "hosts" && len(e.Sandbox.Hosts) == 0:
 			return errors.New("sandbox: network hosts needs at least one host")
+		case e.Sandbox.Image != "" && !sandboxImage.MatchString(e.Sandbox.Image):
+			return fmt.Errorf("sandbox: image %q must be the name of a Docker image, such as golang:1.27", e.Sandbox.Image)
 		}
-		for _, h := range e.Sandbox.Hosts {
-			if !sandboxHost.MatchString(h) {
-				return fmt.Errorf("sandbox: %q is not a host name such as registry.npmjs.org or *.github.com", h)
-			}
+		if err := validHosts(e.Sandbox.Hosts); err != nil {
+			return fmt.Errorf("sandbox: %w", err)
 		}
 		for _, p := range slices.Concat(e.Sandbox.Read, e.Sandbox.Write) {
 			if p == "/" || p == "~" || p == "~/" || (!strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~/")) {
@@ -170,6 +185,18 @@ func (e Environment) Validate() error {
 	}
 	return nil
 }
+
+func validHosts(hosts []string) error {
+	for _, h := range hosts {
+		if !ValidHost(h) {
+			return fmt.Errorf("%q is not a host name such as registry.npmjs.org or *.github.com", h)
+		}
+	}
+	return nil
+}
+
+// ValidHost reports a name that a sandbox's list of hosts can have.
+func ValidHost(h string) bool { return sandboxHost.MatchString(h) }
 
 func environmentsDir(dir string) string { return filepath.Join(dir, EnvironmentsDir) }
 

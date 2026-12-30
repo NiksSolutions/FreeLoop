@@ -291,8 +291,13 @@ func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environmen
 		return h, err
 	}
 	h.FilesDir = filepath.ToSlash(files)
+	command, args := p.Command, p.Args
 	if d, ok := env.(*environment.Docker); ok {
 		h.FilesDir = d.Inside(files)
+		// A box has the agent in its image.
+		if pkg, given := npxRun(append([]string{command}, args...)); pkg != "" && environment.Boxed(d) {
+			command, args = d.Agent(), given
+		}
 	}
 	if !usesNode(p.Command) {
 		return h, nil
@@ -301,7 +306,7 @@ func (e *Engine) agentHarness(p config.HarnessPreset, env environment.Environmen
 	case *environment.Local:
 		h.StartDir, err = e.agentStart(p)
 	case *environment.Docker:
-		h.Preset.Command, h.Preset.Args = "sh", append([]string{"-c", inEmptyFolder + `exec "$0" "$@"`, p.Command}, p.Args...)
+		h.Preset.Command, h.Preset.Args = "sh", append([]string{"-c", inEmptyFolder + `exec "$0" "$@"`, command}, args...)
 	}
 	return h, err
 }

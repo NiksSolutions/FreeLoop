@@ -51,6 +51,13 @@ type Renamer interface {
 	Opened(dir, name string) (string, bool)
 }
 
+// Has reports whether what runs in env has the file p of this computer, named as Resolve
+// does: in a container only the folders it was given are there.
+func Has(env Environment, p string) bool {
+	c, ok := env.(interface{ Has(p string) bool })
+	return !ok || c.Has(p)
+}
+
 // Inside is what a program in env calls the file p of this computer.
 func Inside(env Environment, p string) string {
 	if r, ok := env.(Renamer); ok {
@@ -181,6 +188,21 @@ type Match struct {
 type Guard interface {
 	CheckRead(path string) error
 	CheckWrite(path string) error
+}
+
+// FolderGuard is a Guard that knows the session's folders, its own and those added to it.
+type FolderGuard interface{ Folders() []string }
+
+// Judged is files, as an Environment's FS gives them, for a call the permission broker judged
+// by the paths Resolve gave. Where one of those leads somewhere else by now, through a link
+// that a process racing the call put there, it is not opened: another rule may hold there.
+func Judged(files FileSystem) FileSystem {
+	if f, ok := files.(*localFS); ok {
+		judged := *f
+		judged.judged = true
+		return &judged
+	}
+	return files
 }
 
 // ErrProtected wraps a Guard refusal.

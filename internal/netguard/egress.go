@@ -8,12 +8,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,37 +25,105 @@ import (
 // lets its commands reach only this computer, and this proxy on this computer forwards to
 // the hosts an environment lists and refuses the rest. So a command that ignores
 // the proxy variables gets no connection at all: it fails closed. TLS passes
-// through untouched, since the proxy sees only the host a client asks for.
+// through untouched, and the proxy sees only the site a client asks for (tunnel).
 type Egress struct {
-	hosts     []string
 	token     string
-	onBlocked func(host string)
+	onBlocked func(Refused)
 	srv       *http.Server
 	addr      string
+	// relayed takes the connections of a container's relay, and closed ends with the proxy.
+	relayed chan relayedConn
+	closed  chan struct{}
+	end     sync.Once
 	// allowPrivate is for tests, whose servers are on loopback.
 	allowPrivate bool
 
-	mu   sync.Mutex
-	seen map[string]bool
+	mu    sync.Mutex
+	hosts []string
+	seen  map[string]bool
+	// passes are the passwords with which a command reaches any public host (Pass).
+	passes map[string]bool
 }
 
-// proxyUser names the proxy's only client in its URL.
-const proxyUser = "freeloop"
+// Refused is a host the proxy refused. Private says it is on the list and leads to this
+// computer or its network, where the proxy lets nobody, and Hidden that it is on the list and
+// the program did not say in the open which of its sites it wants. Last says that the proxy
+// tells of no more until it goes by another list.
+type Refused struct {
+	Host                  string
+	Port                  int
+	Private, Hidden, Last bool
+}
+
+// Listed is how a list of hosts names the one refused: with its port, unless it is the web's.
+func (r Refused) Listed() string {
+	if r.Port == 80 || r.Port == 443 {
+		return r.Host
+	}
+	return net.JoinHostPort(r.Host, strconv.Itoa(r.Port))
+}
+
+const (
+	// proxyUser names the proxy's only client in its URL.
+	proxyUser = "freeloop"
+	// mostTold is how many refused hosts are told of: a program can make up any number.
+	mostTold = 50
+	// maxHeaders is what a request may bring besides its body. A program can send a thousand
+	// at a time.
+	maxHeaders = 64 << 10
+)
 
 // StartEgress starts a proxy on loopback for the listed hosts. A password in its
 // URL keeps other programs on this computer, sandboxed sessions included, from
 // borrowing its list. onBlocked hears once of each host it refuses.
-func StartEgress(hosts []string, onBlocked func(host string)) (*Egress, error) {
+func StartEgress(hosts []string, onBlocked func(Refused)) (*Egress, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("the egress proxy: %w", err)
 	}
-	var b [16]byte
-	rand.Read(b[:])
-	e := &Egress{hosts: hosts, token: hex.EncodeToString(b[:]), onBlocked: onBlocked, addr: ln.Addr().String(), seen: map[string]bool{}}
-	e.srv = &http.Server{Handler: e, ReadHeaderTimeout: 30 * time.Second}
+	e := NewEgress(hosts, onBlocked)
+	e.addr = ln.Addr().String()
 	go e.srv.Serve(ln)
 	return e, nil
+}
+
+// NewEgress is StartEgress for a container without a network (ENV-012): the proxy listens
+// nowhere on this computer, and the container's relay leads to it (ServeRelay).
+func NewEgress(hosts []string, onBlocked func(Refused)) *Egress {
+	e := &Egress{hosts: slices.Clone(hosts), token: password(), onBlocked: onBlocked, seen: map[string]bool{}, passes: map[string]bool{},
+		relayed: make(chan relayedConn), closed: make(chan struct{})}
+	e.srv = &http.Server{Handler: e, ReadHeaderTimeout: 30 * time.Second, MaxHeaderBytes: maxHeaders, ConnContext: markRelayed}
+	go e.srv.Serve(relayedListener{e})
+	return e
+}
+
+func password() string {
+	var b [16]byte
+	rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// SetHosts has the proxy go by another list from the next connection on. Of a host it
+// refuses it says so again.
+func (e *Egress) SetHosts(hosts []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.hosts, e.seen = slices.Clone(hosts), map[string]bool{}
+}
+
+// Pass returns a user and password with which a command reaches any public host until end
+// is called: one of the user's own, such as the setup of a worktree, as it does in the
+// system's sandbox (NetworkAll).
+func (e *Egress) Pass() (user *url.Userinfo, end func()) {
+	pass := password()
+	e.mu.Lock()
+	e.passes[pass] = true
+	e.mu.Unlock()
+	return url.UserPassword(proxyUser, pass), func() {
+		e.mu.Lock()
+		delete(e.passes, pass)
+		e.mu.Unlock()
+	}
 }
 
 // URL is the proxy's address for a command's environment.
@@ -85,45 +154,100 @@ func (e *Egress) ServeUnix(path string) error {
 func (e *Egress) Token() string { return e.token }
 
 // Close stops the proxy and every connection through it.
-func (e *Egress) Close() { e.srv.Close() }
-
-func (e *Egress) authorized(r *http.Request) bool {
-	want := "Basic " + base64.StdEncoding.EncodeToString([]byte(proxyUser+":"+e.token))
-	return subtle.ConstantTimeCompare([]byte(r.Header.Get("Proxy-Authorization")), []byte(want)) == 1
+func (e *Egress) Close() {
+	e.end.Do(func() { close(e.closed) })
+	e.srv.Close()
 }
 
-func (e *Egress) refuse(w http.ResponseWriter, host, why string) {
-	e.mu.Lock()
-	first := !e.seen[host]
-	e.seen[host] = true
-	e.mu.Unlock()
-	if first && e.onBlocked != nil {
-		e.onBlocked(host)
+// authorized reports a request this proxy is for, and whether a Pass lets it reach any
+// public host.
+func (e *Egress) authorized(r *http.Request) (ok, any bool) {
+	given := []byte(r.Header.Get("Proxy-Authorization"))
+	is := func(pass string) bool {
+		want := "Basic " + base64.StdEncoding.EncodeToString([]byte(proxyUser+":"+pass))
+		return subtle.ConstantTimeCompare(given, []byte(want)) == 1
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for pass := range e.passes {
+		if is(pass) {
+			return true, true
+		}
+	}
+	return r.Context().Value(relayedKey{}) != nil || is(e.token), false
+}
+
+// refuse answers a request for a host that is not to be reached, and tells of it.
+func (e *Egress) refuse(w http.ResponseWriter, r Refused, why string) {
+	e.tell(r)
 	http.Error(w, why, http.StatusForbidden)
 }
 
+// tell tells of a host that was refused, once.
+func (e *Egress) tell(r Refused) {
+	what := fmt.Sprint(r.Listed(), r.Private, r.Hidden)
+	e.mu.Lock()
+	tell := !e.seen[what] && len(e.seen) < mostTold
+	if tell {
+		e.seen[what] = true
+		r.Last = len(e.seen) == mostTold
+	}
+	e.mu.Unlock()
+	if tell && e.onBlocked != nil {
+		e.onBlocked(r)
+	}
+}
+
+// listed reports whether the list has host now.
+func (e *Egress) listed(host string, port int) bool {
+	e.mu.Lock()
+	hosts := e.hosts
+	e.mu.Unlock()
+	return HostAllowed(hosts, host, port)
+}
+
+// errPrivate is a listed host that leads to this computer or its network.
+var errPrivate = errors.New("resolves to a private address")
+
+// failed answers a request for a listed host that was not reached. Only one that leads to
+// this computer or its network was refused; no other is told of, as when the computer is
+// offline, and its program says so itself.
+func (e *Egress) failed(w http.ResponseWriter, host string, port int, err error) {
+	if errors.Is(err, errPrivate) {
+		e.refuse(w, Refused{Host: host, Port: port, Private: true}, err.Error())
+		return
+	}
+	http.Error(w, err.Error(), http.StatusBadGateway)
+}
+
 func (e *Egress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !e.authorized(r) {
+	ok, any := e.authorized(r)
+	if !ok {
 		w.Header().Set("Proxy-Authenticate", `Basic realm="freeloop"`)
 		http.Error(w, "this proxy is for one session", http.StatusProxyAuthRequired)
 		return
 	}
+	e.answer(w, r, any)
+}
+
+// answer has a request reach the host it is for, when the list has that, or with any
+// whichever it is.
+func (e *Egress) answer(w http.ResponseWriter, r *http.Request, any bool) {
 	host, port, err := target(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if !HostAllowed(e.hosts, host, port) {
-		e.refuse(w, host, host+" is not on this environment's list of hosts")
+	if !any && !e.listed(host, port) {
+		e.refuse(w, Refused{Host: host, Port: port}, host+" is not on this environment's list of hosts")
 		return
 	}
 	if LocalOnly() {
-		e.refuse(w, host, "the app is set to connect to nothing but this computer")
+		http.Error(w, "the app is set to connect to nothing but this computer", http.StatusForbidden)
 		return
 	}
 	if r.Method == http.MethodConnect {
-		e.tunnel(w, r, host, port)
+		e.tunnel(w, r, host, port, any)
 		return
 	}
 	(&httputil.ReverseProxy{
@@ -133,10 +257,8 @@ func (e *Egress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.Out.Header.Del("Proxy-Authorization")
 			p.Out.Header.Del("Proxy-Connection")
 		},
-		Transport: &http.Transport{DialContext: e.dial, DisableKeepAlives: true},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
-			e.refuse(w, host, err.Error())
-		},
+		Transport:    &http.Transport{DialContext: e.dial, DisableKeepAlives: true},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) { e.failed(w, host, port, err) },
 	}).ServeHTTP(w, r)
 }
 
@@ -152,14 +274,29 @@ func target(r *http.Request) (string, int, error) {
 	}
 	host, p, err := net.SplitHostPort(authority)
 	if err != nil {
-		host, p = authority, map[string]string{"https": "443", "http": "80"}[scheme]
+		host, p = strings.Trim(authority, "[]"), map[string]string{"https": "443", "http": "80"}[scheme]
 	}
 	port, err := strconv.Atoi(p)
 	if err != nil {
 		return "", 0, fmt.Errorf("not a port: %q", p)
 	}
-	return strings.ToLower(strings.TrimSuffix(host, ".")), port, nil
+	if host = strings.ToLower(strings.TrimSuffix(host, ".")); !plainHost(host) {
+		return "", 0, fmt.Errorf("not a host: %.100q", host)
+	}
+	return host, port, nil
 }
+
+// plainHost reports a DNS name, or an address without a zone. The list judges a host by how
+// it ends, and anything may stand in a zone: ::ffff:203.0.113.5%x.example.com is an address
+// that ends as the names under example.com do.
+func plainHost(h string) bool {
+	if ip, err := netip.ParseAddr(h); err == nil {
+		return ip.Zone() == ""
+	}
+	return len(h) <= 253 && dnsName.MatchString(h)
+}
+
+var dnsName = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*$`)
 
 // HostAllowed reports whether a list of hosts covers host and port: "example.com"
 // the name itself, "*.example.com" names under it. The web's two ports are
@@ -236,7 +373,7 @@ func (e *Egress) dial(ctx context.Context, network, addr string) (net.Conn, erro
 	var last error = fmt.Errorf("%s has no address", host)
 	for _, ip := range ips {
 		if PrivateAddr(ip) && !e.allowPrivate {
-			last = fmt.Errorf("%s resolves to a private address", host)
+			last = fmt.Errorf("%s %w", host, errPrivate)
 			continue
 		}
 		c, err := (&net.Dialer{Timeout: 30 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
@@ -246,36 +383,4 @@ func (e *Egress) dial(ctx context.Context, network, addr string) (net.Conn, erro
 		last = err
 	}
 	return nil, last
-}
-
-func (e *Egress) tunnel(w http.ResponseWriter, r *http.Request, host string, port int) {
-	upstream, err := e.dial(r.Context(), "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
-	if err != nil {
-		e.refuse(w, host, err.Error())
-		return
-	}
-	defer upstream.Close()
-	hj, ok := w.(http.Hijacker)
-	if !ok {
-		http.Error(w, "this connection cannot be tunnelled", http.StatusInternalServerError)
-		return
-	}
-	client, buf, err := hj.Hijack()
-	if err != nil {
-		return
-	}
-	defer client.Close()
-	if _, err := client.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n")); err != nil {
-		return
-	}
-	done := make(chan struct{}, 2)
-	go func() {
-		io.Copy(upstream, buf)
-		done <- struct{}{}
-	}()
-	go func() {
-		io.Copy(client, upstream)
-		done <- struct{}{}
-	}()
-	<-done
 }

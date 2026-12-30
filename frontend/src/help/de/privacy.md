@@ -37,6 +37,7 @@ Neben dem, was eingerichtet oder angefordert wird, etwa Anbieter, MCP-Server, Ag
 - Die öffentliche Preisliste wird nur beim Klick auf **Preise aktualisieren** unter Einstellungen → Kosten geladen. Sie ist eine Datei, die das Projekt LiteLLM auf GitHub pflegt, und die Anfrage sagt nichts über Person oder Nutzung. Der Nur-lokal-Modus lehnt sie ab.
 - Das npm-Verzeichnis wird kontaktiert, wenn eine Sitzung mit einem Agenten startet, der über `npx` gestartet wird: Claude Code, Gemini CLI, Codex CLI, OpenCode und Copilot CLI. `npx` lädt das Paket des Agenten in der Version, die FreeLoop festlegt, und behält es, sodass ein späterer Start es nicht erneut laden muss. Die Verbindung baut `npx` auf, nicht FreeLoop selbst, deshalb hält der Nur-lokal-Modus sie nicht auf.
 - Das MCP-Verzeichnis wird nur kontaktiert, wenn es über **Ein Verzeichnis durchsuchen…** auf der Seite MCP-Server durchsucht wird. Es erhält die Suchbegriffe an der gewählten Verzeichnisadresse.
+- Der Container der Sandbox und der, der die Dateien einer Docker-Umgebung bewacht, bestehen aus Images, die Docker lädt, wenn eine Sitzung sie zum ersten Mal braucht: von Docker Hub und für ein .NET-Projekt von Microsoft. Den Rest haben die Server von Debian oder Ubuntu und das npm-Verzeichnis. Der Nur-lokal-Modus lehnt es ab.
 - Die ACP-Agenten-Registry wird nur gelesen, wenn **Die Agenten-Registry durchsuchen** unter Einstellungen → Profile geöffnet wird, von der gewählten Adresse. Wird daraus ein Agent hinzugefügt, der ein Programm ist, wird dieses Programm von seinem Herausgeber in der aufgeführten Version geladen und nur behalten, wenn es zur SHA-256 der Registry passt. Der Nur-lokal-Modus lehnt beides ab.
 - Die Benachrichtigung für ein Telefon geht an dessen Push-Dienst (den von Apple, Google oder Mozilla, je nachdem, welchen sein Browser nutzt), und nur für ein Telefon, bei dem **Benachrichtige mich** an ist. Die Nachricht ist so verschlüsselt, dass nur dieses Telefon sie lesen kann, und enthält nur, was geschehen ist, und die ID einer Sitzung, nie ihren Inhalt. Der Push-Dienst sieht, dass eine Nachricht gesendet wurde und wann. Der Nur-lokal-Modus sendet keine.
 
@@ -54,7 +55,7 @@ Unter Einstellungen → Netzwerk beschränkt **Nur lokal: Die App verbindet sich
 - Jeder blockierte Versuch wird auf derselben Seite aufgeführt.
 - Docker-Container, die währenddessen erstellt werden, haben kein Netzwerk.
 
-> Programme, die die App startet, etwa Befehle, externe Agenten und stdio-MCP-Server, sind nicht abgedeckt. Diese Programme laufen mit dem eigenen Benutzerkonto. Für sie eignet sich eine Docker-Umgebung.
+> Programme, die die App startet, etwa Befehle, externe Agenten und stdio-MCP-Server, sind nicht abgedeckt. Diese Programme laufen mit dem eigenen Benutzerkonto. Für sie eignet sich die Sandbox.
 
 ## Sicherungen, Exporte und Berichte
 

@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -195,12 +194,13 @@ func (e *Engine) ImportAgentSession(ctx context.Context, req ImportSessionReques
 	if err != nil {
 		return session.Session{}, err
 	}
-	envCfg, err := e.usableEnvironment(cmp.Or(project.DefaultEnvironmentID, DefaultEnvironmentID))
+	envCfg, err := e.usableEnvironment(e.projectEnvironment(project))
 	if err != nil {
 		return session.Session{}, err
 	}
+	envCfg = e.boxed(envCfg, prof.Harness, false)
 	if envCfg.Kind == string(environment.KindDocker) {
-		return session.Session{}, fmt.Errorf("the environment %s is a container, which cannot see the agent's sessions; set a local environment for this project first", envCfg.Name)
+		return session.Session{}, fmt.Errorf("the environment %s is a container, which cannot see the agent's sessions on this computer; to import one, choose Local as the default environment in Settings → Sessions first", envCfg.Name)
 	}
 	vars, err := e.resolveEnv(envCfg)
 	if err != nil {

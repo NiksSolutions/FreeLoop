@@ -334,10 +334,12 @@ func TestProjectSettingsSuggestAnEnvironment(t *testing.T) {
 			t.Errorf("%q = %q, %q", body, st.Environment, issues(st))
 		}
 	}
-	// Nor does one that cannot run here: the sandbox, where the engine has none.
+	// Nor does one that cannot run here: the sandbox, where the system has none and there is
+	// no Docker for the container it is then (ENV-012).
 	if e.confiner == nil {
-		if st := suggest("environment: sandboxed\n"); st.Environment != "" || !strings.Contains(issues(st), "cannot run here") {
-			t.Errorf("sandboxed without a sandbox = %q, %q", st.Environment, issues(st))
+		_, err := environment.FindDocker()
+		if st := suggest("environment: sandboxed\n"); err != nil && (st.Environment != "" || !strings.Contains(issues(st), "cannot run here")) || err == nil && st.Environment != "sandboxed" {
+			t.Errorf("the sandbox, with Docker %v = %q, %q", err == nil, st.Environment, issues(st))
 		}
 	}
 

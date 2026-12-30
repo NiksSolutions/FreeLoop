@@ -112,8 +112,9 @@ func (e *Engine) openIn(ctx context.Context, sid string,
 // this computer that is the session's folder with its environment's variables, in a
 // Docker session its container, and its agent is not started: a shell does not need it,
 // and an agent that is not signed in would not start, so the terminal the user signs it
-// in from would not open either (HRN-022). The shell is not confined, sandbox or not, as
-// what the user types there is their own. Another computer is reached through the
+// in from would not open either (HRN-022). The system's sandbox does not confine the
+// shell, as what the user types there is their own; a sandbox that is a container
+// (ENV-012) is entered as any container. Another computer is reached through the
 // session's runtime.
 func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environment, func(), error) {
 	// A new worktree is set up before anything runs in it (SES-016).
@@ -124,7 +125,7 @@ func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environm
 	if err != nil {
 		return nil, nil, err
 	}
-	envCfg, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
+	envCfg, err := e.usableEnvironmentOf(ses)
 	if err != nil {
 		return nil, nil, err
 	}

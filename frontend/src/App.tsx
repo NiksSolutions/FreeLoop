@@ -1453,6 +1453,7 @@ export default function App() {
       setScreen((s) => ws.afterDelete(s, left));
     }
     refreshSessions();
+    refreshAttention();
   };
   // A session row's right-click menu, and renaming in the row.
   const [sidebarWidth, setSidebarWidth] = useState<number | null>(storedSidebar);
@@ -1952,7 +1953,7 @@ export default function App() {
                   reportSession={lastSession}
                 onSaved={takeConfig} onError={report} />
               )}
-              {screen.kind === "environments" && <Environments environments={environments} onChanged={() => { refreshEnvironments(); refreshSessions(); }} onError={report} />}
+              {screen.kind === "environments" && <Environments environments={environments} defaultId={config?.defaults?.environmentId || "local"} onChanged={() => { refreshEnvironments(); refreshSessions(); }} onError={report} />}
               {screen.kind === "optimizers" && config && <Optimizers config={config} version={configVersion} onSaved={takeConfig} onError={report} />}
               {screen.kind === "voice" && config && <Voice config={config} onError={report} />}
               {screen.kind === "phone" && config && <Phone config={config} onError={report} />}

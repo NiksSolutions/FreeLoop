@@ -1,6 +1,7 @@
 package environment
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -30,6 +31,9 @@ type SpawnSpec struct {
 	// the Node.js the app downloaded for an agent (HRN-022). On this computer
 	// only; a container has its own.
 	PathFirst string
+	// Lines, if set, is called with each line the process writes to stderr. One that it
+	// returns false for is Stderr's.
+	Lines func(line string) bool
 }
 
 // Process is a spawned process.
@@ -129,6 +133,9 @@ func (l *Local) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	cmd.Stdout = w
 	p := &proc{cmd: cmd, stdin: stdin, stdout: stdout, stderr: &tail{limit: 4096}, done: make(chan struct{})}
 	cmd.Stderr = p.stderr
+	if spec.Lines != nil {
+		cmd.Stderr = &lines{take: spec.Lines, rest: p.stderr}
+	}
 	err = cmd.Start()
 	// The process has its own copy of the pipe's end; once it and what it started
 	// close theirs, the reader sees the end.
@@ -200,6 +207,35 @@ func (o *output) Close() error {
 // closeAfter closes the pipe after d, unless it is closed by then.
 func (o *output) closeAfter(d time.Duration) {
 	time.AfterFunc(d, func() { o.Close() })
+}
+
+// lines hands take each line written to it, and rest what take does not want.
+type lines struct {
+	take func(line string) bool
+	rest io.Writer
+	buf  []byte
+}
+
+// longestLine is more than one with a path can have.
+const longestLine = 1 << 20
+
+func (l *lines) Write(b []byte) (int, error) {
+	l.buf = append(l.buf, b...)
+	for {
+		i := bytes.IndexByte(l.buf, '\n')
+		if i < 0 {
+			break
+		}
+		if !l.take(string(l.buf[:i])) {
+			l.rest.Write(l.buf[:i+1])
+		}
+		l.buf = l.buf[i+1:]
+	}
+	if len(l.buf) > longestLine {
+		l.rest.Write(l.buf)
+		l.buf = nil
+	}
+	return len(b), nil
 }
 
 // tail keeps the last limit bytes written to it.

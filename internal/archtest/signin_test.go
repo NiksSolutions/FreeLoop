@@ -27,11 +27,22 @@ var loginPlacesNamed = map[string]string{
 	"internal/permission/policy.go": "it lists them among the paths nothing may read, in any mode (SEC-013)",
 }
 
+// The file that lists the hosts an agent's own program reaches from its sandbox's container
+// (ENV-012), and the name of one it signs in at. The app sends nothing there, so the name
+// alone may stand there, and no address on it.
+const (
+	agentHostsNamed = "internal/config/presets.go"
+	agentSignInHost = `"auth.openai.com"`
+)
+
 // signInHandling returns the lines of one source file that look like handling a
 // vendor's sign-in; rel is its slash-separated path from the repository root.
 func signInHandling(rel string, src []byte) []string {
 	var out []string
 	for i, line := range strings.Split(string(src), "\n") {
+		if rel == agentHostsNamed {
+			line = strings.ReplaceAll(line, agentSignInHost, "")
+		}
 		for _, m := range signInMarkers {
 			if !m.re.MatchString(line) {
 				continue
@@ -107,6 +118,11 @@ func TestSignInHandlingIsDetected(t *testing.T) {
 		if len(signInHandling("internal/engine/x.go", []byte(line))) != 1 {
 			t.Errorf("not found: %s", line)
 		}
+	}
+	hosts := []byte(`Hosts: []string{"api.openai.com", ` + agentSignInHost + `},`)
+	if len(signInHandling("internal/engine/x.go", hosts)) != 1 || len(signInHandling(agentHostsNamed, hosts)) != 0 ||
+		len(signInHandling(agentHostsNamed, []byte(`"https://auth.openai.com/oauth/token"`))) != 1 {
+		t.Error("a host an agent signs in at may stand only among those its sandbox reaches")
 	}
 	for _, line := range []string{
 		`{urls: []string{"https://claude.ai/apple-touch-icon.png"}}`,

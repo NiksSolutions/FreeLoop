@@ -420,6 +420,37 @@ jobs:
       - name: Real agents hold the policy
         run: make verify-agents
 
+  # The sandbox's container on Linux (ENV-012): what gets past its mounts is seen, ends it
+  # and is undone. Weekly, on tags and in a dry run also each preset's real agent in it, on
+  # a stand-in model. Those are programs from elsewhere, so it keeps no cache and its
+  # checkout no token, as in the job agents.
+  sandbox:
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Dependencies match their checksums
+        run: make verify-deps
+
+      - name: The container holds
+        env:
+          TARGET: ${{ (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && 'test-sandbox' || 'test-box' }}
+        run: |
+          set -o pipefail
+          make "$TARGET" 2>&1 | tee "$RUNNER_TEMP/gotest.log" || {
+            scripts/gotest-annotate.sh "$RUNNER_TEMP/gotest.log"
+            exit 1
+          }
+
   # The Windows installers and zips (amd64, arm64), cross-compiled on Linux, where NSIS
   # is a package away; kept as an artifact the release job adds to the release. Like every
   # job that builds release files it restores no cache, which another job could have
@@ -508,18 +539,18 @@ jobs:
   # the files it lists. `release` starts only once the packages are built, the
   # reproducibility check has passed and every check above has passed, here or in the dry
   # run of the same commit `proven` found: the tests on Linux and Windows, the build and
-  # lint, the app check and the real agents. Nothing is published until someone reads the
+  # lint, the app check, the real agents and the sandbox. Nothing is published until someone reads the
   # draft and presses Publish. A dry run from the Actions page builds the same files and
   # keeps them as an artifact, unsigned, instead.
   release:
-    needs: [proven, test, windows, build, appcheck, agents, repro, package-windows, package-linux]
+    needs: [proven, test, windows, build, appcheck, agents, sandbox, repro, package-windows, package-linux]
     if: >-
       !cancelled()
       && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.dry_run))
       && needs.package-windows.result == 'success' && needs.package-linux.result == 'success' && needs.repro.result == 'success'
       && (needs.proven.outputs.run != ''
         || (needs.test.result == 'success' && needs.windows.result == 'success' && needs.build.result == 'success'
-          && needs.appcheck.result == 'success' && needs.agents.result == 'success'))
+          && needs.appcheck.result == 'success' && needs.agents.result == 'success' && needs.sandbox.result == 'success'))
     runs-on: macos-15
     outputs:
       version: ${{ steps.version.outputs.version }}

@@ -81,6 +81,9 @@ type Session struct {
 	// ImportedFrom names the agent's session this one was imported from
 	// (SES-020), as harness:session; empty for any other.
 	ImportedFrom string `json:"importedFrom"`
+	// Outside says the session's agent stays outside its environment's sandbox: it had begun
+	// its conversation there before the app could put an agent in one (ENV-012).
+	Outside bool `json:"outside,omitempty"`
 	// PortBase is the first of ten ports a worktree session's commands
 	// get as FREELOOP_PORT (SES-016); 0 for none.
 	PortBase int `json:"portBase"`

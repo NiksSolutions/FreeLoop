@@ -46,10 +46,14 @@ func proxied(t *testing.T, hosts []string, allowPrivate bool) (*Egress, *http.Cl
 	t.Helper()
 	var mu sync.Mutex
 	blocked := &[]string{}
-	e, err := StartEgress(hosts, func(h string) {
+	e, err := StartEgress(hosts, func(r Refused) {
 		mu.Lock()
-		*blocked = append(*blocked, h)
-		mu.Unlock()
+		defer mu.Unlock()
+		name := r.Host
+		if r.Private {
+			name += " (private)"
+		}
+		*blocked = append(*blocked, name)
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -268,6 +268,19 @@ func (e *Engine) scriptEnv(env environment.Environment, ses session.Session) map
 	return vars
 }
 
+// scriptNetwork is the network a script gets in env. They are the user's own commands, but
+// one in a box may run what the agent in there has changed, and gets no more than the agent
+// does once that has worked (ENV-012).
+func (e *Engine) scriptNetwork(ctx context.Context, env environment.Environment, ses session.Session) environment.Network {
+	if environment.Boxed(env) {
+		events, err := e.store.Events(ctx, ses.ID, 0)
+		if err != nil || slices.ContainsFunc(events, func(ev event.Event) bool { return ev.Type == event.TurnStarted }) {
+			return ""
+		}
+	}
+	return environment.NetworkAll
+}
+
 // startSetup copies the files and runs the setup command of a new worktree
 // session in the background; its first prompt waits for them.
 func (e *Engine) startSetup(ses session.Session) {
@@ -329,7 +342,7 @@ func (e *Engine) runSetup(ctx context.Context, ses session.Session, scripts conf
 			return fail(err)
 		}
 		defer done()
-		res, err := env.Exec(ctx, environment.ExecSpec{Command: scripts.Setup, Env: e.scriptEnv(env, ses), Timeout: environment.MaxTimeout, MaxOutput: 256 << 10, Network: environment.NetworkAll})
+		res, err := env.Exec(ctx, environment.ExecSpec{Command: scripts.Setup, Env: e.scriptEnv(env, ses), Timeout: environment.MaxTimeout, MaxOutput: 256 << 10, Network: e.scriptNetwork(ctx, env, ses)})
 		d.Output = tail(res.Output, setupOutput)
 		switch {
 		case err != nil:
@@ -431,7 +444,7 @@ func (e *Engine) containerStarted(ctx context.Context, sid string, whole bool) b
 // out of the container. For the same reason they do not run on the Mac in a
 // worktree a container has had, should its environment have changed since.
 func (e *Engine) scriptHost(ctx context.Context, ses session.Session) (environment.Environment, func(), error) {
-	cfg, err := e.usableEnvironment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID))
+	cfg, err := e.usableEnvironmentOf(ses)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -503,7 +516,7 @@ func (e *Engine) runArchiveScript(ctx context.Context, ses session.Session) {
 	}
 	// A container that never started has nothing to clean up, and starting
 	// one now could mean pulling its image.
-	if c, err := e.environment(cmp.Or(ses.EnvironmentID, DefaultEnvironmentID)); err == nil && c.Kind == string(environment.KindDocker) && !e.containerStarted(ctx, ses.ID, true) {
+	if c, err := e.environmentOf(ses); err == nil && c.Kind == string(environment.KindDocker) && !e.containerStarted(ctx, ses.ID, true) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, archiveTimeout+time.Minute)
@@ -514,7 +527,7 @@ func (e *Engine) runArchiveScript(ctx context.Context, ses session.Session) {
 		return
 	}
 	defer done()
-	res, err := env.Exec(ctx, environment.ExecSpec{Command: cmd, Env: e.scriptEnv(env, ses), Timeout: archiveTimeout, Network: environment.NetworkAll})
+	res, err := env.Exec(ctx, environment.ExecSpec{Command: cmd, Env: e.scriptEnv(env, ses), Timeout: archiveTimeout, Network: e.scriptNetwork(ctx, env, ses)})
 	switch {
 	case err != nil:
 		notice(err.Error(), res.Output)

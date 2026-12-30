@@ -276,11 +276,7 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 	} else if preset, err = e.runnablePreset(ses.HarnessID); err != nil {
 		return nil, err
 	}
-	envID := ses.EnvironmentID
-	if envID == "" {
-		envID = DefaultEnvironmentID
-	}
-	envCfg, err := e.usableEnvironment(envID)
+	envCfg, err := e.usableEnvironmentOf(ses)
 	if err != nil {
 		return nil, err
 	}
@@ -300,8 +296,8 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 	var env environment.Environment = host
 	closeEgress, leave := func() {}, func() {}
 	if envCfg.Kind == string(environment.KindDocker) {
-		if env, leave, err = e.enterContainer(ctx, sid, true, func() (*environment.Docker, error) {
-			return e.dockerEnv(ctx, ses, project, envCfg, vars, host, pluginDir)
+		if env, leave, err = e.enterContainer(ctx, sid, true, func(c *sharedContainer) (*environment.Docker, error) {
+			return e.dockerEnv(ctx, c, ses, project, envCfg, vars, host, pluginDir)
 		}); err != nil {
 			return nil, err
 		}
@@ -481,7 +477,8 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 			defer r.mu.Unlock()
 			return len(r.queue) > 0
 		}
-		if why := e.signInWarning(preset); why != "" {
+		// A box has none of the user's own settings for the agent.
+		if why := e.signInWarning(preset); why != "" && !envCfg.Boxed {
 			e.emit(sid, event.Notice, event.NoticeData{Message: why})
 		}
 		var h acp.Harness

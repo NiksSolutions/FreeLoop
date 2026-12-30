@@ -257,8 +257,10 @@ func (e *Engine) DeleteSession(ctx context.Context, sid string) error {
 	if err := e.removeSSHCopy(ctx, ses); err != nil {
 		log.Printf("engine: remove the working copy of deleted session %s: %s", sid, e.redactText(err.Error()))
 	}
-	if err := environment.RemoveCache(e.sshSetAsideDir(sid)); err != nil {
-		log.Printf("engine: remove what deleted session %s set aside: %v", sid, err)
+	for _, dir := range []string{e.sshSetAsideDir(sid), e.boxAsideDir(sid)} {
+		if err := environment.RemoveCache(dir); err != nil {
+			log.Printf("engine: remove what deleted session %s set aside: %v", sid, err)
+		}
 	}
 	if err := e.removeContainer(ctx, sid); err != nil {
 		log.Printf("engine: remove the container of deleted session %s: %v", sid, err)

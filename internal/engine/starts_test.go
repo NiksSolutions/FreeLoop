@@ -271,7 +271,7 @@ func TestNothingOpensOnceItsStartHasEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	end()
-	if _, _, err := e.enterContainer(ctx, sid, true, func() (*environment.Docker, error) {
+	if _, _, err := e.enterContainer(ctx, sid, true, func(*sharedContainer) (*environment.Docker, error) {
 		t.Error("the container was started for it")
 		return nil, errors.New("not here")
 	}); !errors.Is(err, context.Canceled) {

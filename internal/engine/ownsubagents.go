@@ -86,7 +86,7 @@ func (e *Engine) createSubagent(ctx context.Context, sid, external, name string)
 		ParentID: parent.ID, Subagent: true, ExternalID: external, Title: SubagentTitle + name,
 		HarnessID: parent.HarnessID, ProfileID: parent.ProfileID, Mode: parent.Mode,
 		ProjectID: parent.ProjectID, ProjectRoot: parent.ProjectRoot, EnvironmentID: parent.EnvironmentID,
-		BaseCommit: parent.BaseCommit, Branch: parent.Branch, Worktree: parent.Worktree, WorktreeBranch: parent.WorktreeBranch,
+		BaseCommit: parent.BaseCommit, Branch: parent.Branch, Worktree: parent.Worktree, WorktreeBranch: parent.WorktreeBranch, Outside: parent.Outside,
 	})
 }
 

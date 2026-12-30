@@ -25,10 +25,18 @@ export function holdLook(by: string | undefined): HoldLook | null {
   return Object.hasOwn(LOOKS, by ?? "") ? LOOKS[by!] : null;
 }
 
-// holdLines says what h lets the session do, one sentence a line.
+// holdLines says what h lets the session do, one sentence a line. agent is the name of an
+// agent that runs its commands itself, or "" for the app's own.
 export function holdLines(h: SessionHold, agent: string): string[] {
   const lines: string[] = [];
-  if (h.by === "sandbox") {
+  if (h.by === "sandbox" && h.container) {
+    const more = [...(h.read ?? []), ...(h.write ?? [])];
+    lines.push(agent ? t("hold.boxAgent", { agent }) : t("hold.boxCommands"));
+    lines.push(more.length > 0 ? t("hold.boxSeesAlso", { folders: more.join(", ") }) : t("hold.boxSees"));
+    if ((h.write ?? []).length > 0) lines.push(t("hold.boxWrites", { folders: (h.write ?? []).join(", ") }));
+    lines.push(h.network === "none" ? t("hold.boxNoNetwork") : t("hold.boxHosts", { hosts: (h.hosts ?? []).join(", ") }));
+    lines.push(t("hold.boxAsks"), agent ? t("hold.boxServers") : t("hold.boxNoServers"));
+  } else if (h.by === "sandbox") {
     const folders = h.write ?? [];
     lines.push(folders.length > 0 ? t("hold.writeAlso", { folders: folders.join(", ") }) : t("hold.write"));
     if (h.network === "none") lines.push(t("hold.networkNone"));
@@ -36,7 +44,7 @@ export function holdLines(h: SessionHold, agent: string): string[] {
     else lines.push(t("hold.networkLocal"));
     lines.push(t("hold.leaving"), t("hold.notCovered"));
   } else if (h.by === "outside") {
-    lines.push(t("hold.outsideWhy", { agent }), t("hold.useDocker"));
+    lines.push(t("hold.outsideWhy", { agent }), t("hold.outsideNew"));
   } else if (h.by === "container") {
     lines.push(t("hold.containerSees"), t("hold.containerNetwork"));
   } else if (h.by === "remote") {

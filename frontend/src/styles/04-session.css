@@ -635,6 +635,11 @@ button.ghost[aria-pressed="true"] {
   color: var(--warn);
 }
 
+.turn-end .allow-host {
+  margin-inline-start: 6px;
+  font-size: inherit;
+}
+
 .working {
   font-size: calc(12rem / 14);
   color: var(--link);

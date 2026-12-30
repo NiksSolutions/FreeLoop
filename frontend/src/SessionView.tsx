@@ -1213,7 +1213,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
                   />
                 </form>
               )}
-              <HoldBadge sessionId={session.id} by={session.heldBy} agent={harness?.name ?? source.name} onOpenSettings={onOpenSettings && (() => onOpenSettings("environments"))} />
+              <HoldBadge sessionId={session.id} by={session.heldBy} agent={harness && !harness.ownCommands ? "" : (harness?.name ?? source.name)} onOpenSettings={onOpenSettings && (() => onOpenSettings("environments"))} />
               {(view.git?.repo || session.branch) && <GitMark branch={view.git?.repo ? view.git.branch : session.branch} />}
               <span
                 className="muted session-sub"

@@ -494,6 +494,10 @@ func (e *Engine) startHelper(ctx context.Context, parentID string, hr harness.He
 		Title: HelperTitle + name, ProjectRoot: parent.ProjectRoot, EnvironmentID: parent.EnvironmentID,
 		ProfileID: profileID, parent: parent.ID,
 	}
+	if parent.Outside {
+		// With the user's full access, as the one that started it has (ENV-012).
+		req.outside = []string{cmp.Or(prof.Harness, builtin.ID)}
+	}
 	mode, model := next.Mode, next.Model
 	if profileID == own {
 		// The session's own agent, on what the user chose for its helpers, else its own.

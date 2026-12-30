@@ -91,10 +91,14 @@ func hostOutput(argv ...string) (string, error) {
 	return res.Output, err
 }
 
-// linuxDocker is the docker command, or skips when no daemon runs here or it runs
-// Windows containers, as on a Windows runner, which has no image of alpine.
+// linuxDocker is the docker command for a test that starts a session's container, or skips
+// where that is not wanted, since the first one downloads the image of what looks after them,
+// where no daemon runs, and where it runs Windows containers.
 func linuxDocker(t *testing.T) string {
 	t.Helper()
+	if os.Getenv("FREELOOP_TEST_BOX") == "" {
+		t.Skip("set FREELOOP_TEST_BOX=1 to run what needs Docker")
+	}
 	docker, err := environment.FindDocker()
 	if err != nil {
 		t.Skip(err)
@@ -314,7 +318,7 @@ func TestDockerSessionTakesAnAddedFolder(t *testing.T) {
 	// The container is made without the folder, as the Terminal tab makes it, and
 	// stops as the session's runtime does.
 	cfg, _ := e.environment("box")
-	d, err := e.sessionContainer(ctx, ses, cfg)
+	d, err := e.sessionContainer(ctx, e.sharedContainer(ses.ID), ses, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

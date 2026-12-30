@@ -129,18 +129,18 @@ func TestWorktreeScripts(t *testing.T) {
 func standInDocker(t *testing.T) (calls string) {
 	t.Helper()
 	dir := t.TempDir()
-	calls, state := filepath.Join(dir, "calls"), filepath.Join(dir, "state")
 	os.WriteFile(filepath.Join(dir, "docker"), []byte(`#!/bin/sh
-echo "$*" >> '`+calls+`'
+cd '`+dir+`'
+`+standInGuard+`echo "$*" >> calls
 case "$1" in
-inspect) cat '`+state+`' 2>/dev/null || exit 1 ;;
-run|start) echo running > '`+state+`' ;;
-stop) echo exited > '`+state+`' ;;
+inspect) cat state 2>/dev/null || exit 1 ;;
+run|start) echo running > state ;;
+stop) echo exited > state ;;
 exec) case "$*" in *" ls -A "*) echo a.txt ;; esac ;;
 esac
 `), 0o755)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return calls
+	return filepath.Join(dir, "calls")
 }
 
 // OQ-026: in a Docker environment the setup and archive commands run in the

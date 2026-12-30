@@ -569,6 +569,109 @@ func TestAReadInTheProjectDoesNotLeadOutOfIt(t *testing.T) {
 	}
 }
 
+// foldersGuard lets everything through and names the session's folders.
+type foldersGuard struct {
+	denyGuard
+	folders []string
+}
+
+func (g foldersGuard) Folders() []string { return g.folders }
+
+// A folder added to the session is judged as the project is: a link in it that leads out of
+// both is not read without a new decision, and one from one into the other is (ENV-011).
+func TestALinkInAnAddedFolder(t *testing.T) {
+	base := Canonical(t.TempDir())
+	root, added, other := filepath.Join(base, "project"), filepath.Join(base, "added"), filepath.Join(base, "other")
+	put(t, base, map[string]string{"project/a.txt": "project", "added/conf/b.txt": "added", "other/b.txt": "PRIVATE"})
+	l, err := NewLocal(LocalOptions{Root: root, Guard: foldersGuard{folders: []string{root, added}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for link, to := range map[string]string{filepath.Join(added, "out"): other, filepath.Join(added, "in"): root, filepath.Join(root, "in"): filepath.Join(added, "conf")} {
+		if err := os.Symlink(to, link); err != nil {
+			t.Skip(err)
+		}
+	}
+	for p, want := range map[string]string{"added/conf/b.txt": "added", "added/in/a.txt": "project", "project/in/b.txt": "added", "added/out/b.txt": "", "other/b.txt": "PRIVATE"} {
+		b, err := l.FS().ReadFile(filepath.Join(base, filepath.FromSlash(p)))
+		if string(b) != want || (err != nil) != (want == "") {
+			t.Errorf("%s: %q, %v", p, b, err)
+		}
+	}
+}
+
+// What an agent's call was judged by is what it opens: a file or folder that something has
+// since made a link of is not, wherever it leads, since another rule may hold there.
+func TestJudgedFilesAreOpenedWhereTheyWere(t *testing.T) {
+	for _, late := range []bool{false, true} { // before the file tool looks, or after
+		t.Run(fmt.Sprint("late=", late), func(t *testing.T) {
+			root := Canonical(t.TempDir())
+			put(t, root, map[string]string{"d/a.txt": "public", "closed/a.txt": "PRIVATE", "a.txt": "public"})
+			l, err := NewLocal(LocalOptions{Root: root, Guard: denyGuard{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			files := Judged(l.FS())
+			d, f := l.Resolve("d"), l.Resolve("a.txt")
+			if b, err := files.ReadFile(filepath.Join(d, "a.txt")); err != nil || string(b) != "public" {
+				t.Fatalf("before: %q, %v", b, err)
+			}
+			if err := files.WriteFile(filepath.Join(d, "new", "b.txt"), nil); err != nil {
+				t.Fatalf("a new file in a new folder: %v", err)
+			}
+			swap := func() {
+				afterCheck = func() {}
+				os.Rename(filepath.Join(root, "d"), filepath.Join(root, "was"))
+				os.Remove(f)
+				if os.Symlink(filepath.Join(root, "closed"), d) != nil || os.Symlink(filepath.Join(root, "closed", "a.txt"), f) != nil {
+					t.Skip("no links here")
+				}
+			}
+			back := func() {
+				afterCheck = func() {}
+				os.Remove(d)
+				os.Remove(f)
+				os.Rename(filepath.Join(root, "was"), d)
+				os.WriteFile(f, []byte("public"), 0o644)
+			}
+			t.Cleanup(func() { afterCheck = func() {} })
+			for name, open := range map[string]func() (string, error){
+				"a file in a swapped folder": func() (string, error) { b, err := files.ReadFile(filepath.Join(d, "a.txt")); return string(b), err },
+				"a swapped file":             func() (string, error) { b, err := files.ReadFile(f); return string(b), err },
+				"a swapped folder":           func() (string, error) { l, err := files.ReadDir(d); return fmt.Sprint(l), err },
+				"a write to a file in it":    func() (string, error) { return "", files.WriteFile(filepath.Join(d, "a.txt"), []byte("x")) },
+				"a write to a swapped file":  func() (string, error) { return "", files.WriteFile(f, []byte("x")) },
+			} {
+				if late {
+					afterCheck = swap
+				} else {
+					swap()
+				}
+				if out, err := open(); err == nil {
+					t.Errorf("%s: opened, %q", name, out)
+				}
+				if b, _ := os.ReadFile(filepath.Join(root, "closed", "a.txt")); string(b) != "PRIVATE" {
+					t.Fatalf("%s: the closed file is %q now", name, b)
+				}
+				back()
+			}
+			// The same through the search tools, which look at a folder without afterCheck.
+			swap()
+			if m, err := files.Grep(t.Context(), d, "PRIVATE", "", false, 10); err == nil || len(m) > 0 {
+				t.Errorf("a search: %v, %v", m, err)
+			}
+			if m, err := files.Glob(t.Context(), d, "**", 10); err == nil || len(m) > 0 {
+				t.Errorf("a list: %v, %v", m, err)
+			}
+			// Named by the app, a link in the project is a file as any other.
+			if b, err := l.FS().ReadFile("a.txt"); err != nil || string(b) != "PRIVATE" {
+				t.Errorf("a link in the project: %q, %v", b, err)
+			}
+			back()
+		})
+	}
+}
+
 func environmentCanonical(p string) string { return Canonical(p) }
 
 type rootOnlyGuard struct{ root string }

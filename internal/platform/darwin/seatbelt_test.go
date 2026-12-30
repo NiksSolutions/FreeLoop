@@ -532,7 +532,7 @@ func TestSeatbeltHosts(t *testing.T) {
 		t.Skip("set FREELOOP_SANDBOX_NET=1; this reaches the internet")
 	}
 	var blocked []string
-	egress, err := netguard.StartEgress([]string{"registry.npmjs.org", "github.com", "proxy.golang.org", "sum.golang.org", "pypi.org"}, func(h string) { blocked = append(blocked, h) })
+	egress, err := netguard.StartEgress([]string{"registry.npmjs.org", "github.com", "proxy.golang.org", "sum.golang.org", "pypi.org"}, func(r netguard.Refused) { blocked = append(blocked, r.Host) })
 	if err != nil {
 		t.Fatal(err)
 	}

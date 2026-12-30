@@ -83,6 +83,13 @@ export function planProblem(plan: { problem: string; unmerged?: string; checkWai
   return plan.unmerged ? t("afk.dialog.unmerged", { branch: plan.unmerged }) : plan.problem;
 }
 
+// outsideNotes says which of the profiles ids have an agent the run would start outside the
+// sandbox, and why, each once (ENV-012).
+export function outsideNotes(plan: { outside?: Record<string, string | undefined> | null }, profiles: { id: string; harness: string }[], ids: string[]): string[] {
+  const why = ids.map((id) => plan.outside?.[profiles.find((p) => p.id === id)?.harness || "builtin"] ?? "");
+  return [...new Set(why)].filter(Boolean);
+}
+
 // checkRounds says what the project's check means for a run's issues: done once it
 // passes, and how often a failure goes back to the issue's session.
 export function checkRounds(info: { effective: { rounds: number | null }; defaultRounds: number }): string {

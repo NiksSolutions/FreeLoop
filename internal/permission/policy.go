@@ -362,8 +362,8 @@ type guard struct {
 	added func() []string
 }
 
-// folders are the session's folders now, its own first.
-func (g guard) folders() []string {
+// Folders are the session's folders now, its own first.
+func (g guard) Folders() []string {
 	if g.added == nil {
 		return []string{g.root}
 	}
@@ -378,7 +378,7 @@ func (g guard) CheckRead(path string) error {
 }
 
 func (g guard) CheckWrite(path string) error {
-	if why := g.p.writeRefusal(g.folders(), path); why != "" {
+	if why := g.p.writeRefusal(g.Folders(), path); why != "" {
 		return fmt.Errorf("%w: %s", environment.ErrProtected, why)
 	}
 	return nil

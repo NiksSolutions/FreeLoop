@@ -24,7 +24,7 @@ If a session's environment won't start, check it too:
 
 - Docker needs Docker running, and a failing **Health check** blocks the session.
 - SSH refuses a host key it doesn't know. Run `ssh` to the host once in a terminal and check the fingerprint.
-- A sandboxed environment runs no command if the sandbox can't be applied.
+- A sandboxed environment runs nothing if the sandbox can't be applied, and says why.
 
 ## A provider shows an error
 
@@ -44,9 +44,19 @@ To carry on where you are instead, close the banner with its **×**. That also t
 
 > Continue on names the profile chosen for that agent under **When a session is stuck** on the profiles page. If an account limit was reached and the session's profile sets `onLimit`, the banner says it continues on that profile when the turn ends, and it does so without asking; closing the banner does not stop it.
 
+## The sandbox's container won't start
+
+An agent that runs its commands itself, such as Claude Code, has a Docker container as its sandbox.
+
+- "The docker command is not installed" means what it says. Install Docker Desktop, OrbStack or Colima, and start the session again.
+- The first start downloads the container's image. It needs the internet, and local-only mode off.
+- An image of your own has to be built on Debian or Ubuntu. Node.js doesn't run on Alpine.
+- "The sandbox was stopped" says what a program in it did, such as changing a file that git acts on. The change is undone, and your next message starts the sandbox again. A Docker environment says "the container was stopped" for the same. Another container of yours that changes the project's files can cause it too, as FreeLoop can't tell it from the agent's.
+- "The sandbox's guard does not see what changes" means, on a Mac, that Docker shares your folders in an older way, in which read-only doesn't hold. Choose VirtioFS in the settings of Docker Desktop or Rancher Desktop. Colima needs a new machine for it: `colima delete`, then `colima start --vm-type vz --mount-type virtiofs`. That can delete your containers and images.
+
 ## The sandbox won't start on Linux
 
-On Linux, **Local, sandboxed** runs commands under bubblewrap. Install the `bubblewrap` package if the session says it's missing.
+On Linux, the sandbox runs the built-in agent's commands under bubblewrap. Install the `bubblewrap` package if the session says it's missing.
 
 Bubblewrap needs unprivileged user namespaces, and so does pasta, from the `passt` package, which gives sandboxed commands their network. Ubuntu 24.04 and later withhold them, through AppArmor, from programs that have no profile of their own, so the session says the sandbox would not start. To give bubblewrap a profile, save this as `/etc/apparmor.d/bwrap`:
 

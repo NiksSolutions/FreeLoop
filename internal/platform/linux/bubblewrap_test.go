@@ -400,7 +400,7 @@ func TestAProtectedFileIsFound(t *testing.T) {
 		os.WriteFile(filepath.Join(project, f), []byte("x"), 0o644)
 	}
 	c := protectedIn(environment.Confinement{Write: []string{project}}, project, "secrets.txt", "conf/keys/id", "app/[id]")
-	w, err := matching(c, []string{project})
+	w, err := c.Walk([]string{project}, maxPatternWalk, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,14 +413,14 @@ func TestAProtectedFileIsFound(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	if got, want := rel(w.noAccess), []string{"app/[id]", "conf/keys/id", "secrets.txt"}; !slices.Equal(got, want) {
+	if got, want := rel(w.NoAccess), []string{"app/[id]", "conf/keys/id", "secrets.txt"}; !slices.Equal(got, want) {
 		t.Errorf("hidden = %q, want %q", got, want)
 	}
-	if got, want := rel(w.noMove), []string{"app", "conf", "conf/keys"}; !slices.Equal(got, want) {
+	if got, want := rel(w.NoMove), []string{"app", "conf", "conf/keys"}; !slices.Equal(got, want) {
 		t.Errorf("kept in place = %q, want %q", got, want)
 	}
-	if len(w.protected) != 0 {
-		t.Errorf("read-only = %q", w.protected)
+	if len(w.Protected) != 0 {
+		t.Errorf("read-only = %q", w.Protected)
 	}
 }
 
@@ -438,12 +438,12 @@ func TestProtectedNamesAreFound(t *testing.T) {
 		Write: []string{project}, Scratch: []string{cache},
 		ProtectedNames: []string{"AGENTS.md", "CLAUDE.md", ".envrc"}, Installed: []string{"node_modules", ".venv"},
 	}
-	w, err := matching(c, []string{project, cache})
+	w, err := c.Walk([]string{project, cache}, maxPatternWalk, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, p := range w.protected {
+	for _, p := range w.Protected {
 		rel, _ := filepath.Rel(project, p)
 		got = append(got, filepath.ToSlash(rel))
 	}
@@ -463,12 +463,12 @@ func TestFolderPatternsSpareRepositories(t *testing.T) {
 	}
 	c := environment.Confinement{Write: []string{wide},
 		FolderPatterns: []string{"^" + regexp.QuoteMeta(wide) + `/.+/\.git(/.*)?$`}, Repositories: []string{filepath.Join(wide, "own", ".git")}}
-	w, err := matching(c, []string{wide})
+	w, err := c.Walk([]string{wide}, maxPatternWalk, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, p := range w.protected {
+	for _, p := range w.Protected {
 		rel, _ := filepath.Rel(wide, p)
 		got = append(got, filepath.ToSlash(rel))
 	}
@@ -495,21 +495,21 @@ func TestTheWalkLooksOnlyWherePatternsCanMatch(t *testing.T) {
 	maxPatternWalk = 100
 	roots := []string{project, tools}
 	nested := "^" + regexp.QuoteMeta(project) + `/.+/\.git(/.*)?$`
-	w, err := matching(environment.Confinement{Write: []string{project}, Read: []string{tools}, ProtectedPatterns: []string{nested}}, roots)
+	w, err := (environment.Confinement{Write: []string{project}, Read: []string{tools}, ProtectedPatterns: []string{nested}}).Walk(roots, maxPatternWalk, nil)
 	if err != nil {
 		t.Fatalf("the toolchain's files were counted: %v", err)
 	}
-	if !slices.Contains(w.protected, filepath.Join(project, "sub", ".git")) {
-		t.Errorf("protected = %q", w.protected)
+	if !slices.Contains(w.Protected, filepath.Join(project, "sub", ".git")) {
+		t.Errorf("protected = %q", w.Protected)
 	}
 	// One anchored in the toolchain looks from its folder there.
 	one := "^" + regexp.QuoteMeta(filepath.Join(tools, "pkg", "mod", "m1")) + `/f5[0-9]$`
-	w, err = matching(environment.Confinement{Write: []string{project}, Read: []string{tools}, ProtectedPatterns: []string{one}}, roots)
-	if err != nil || len(w.protected) != 10 {
-		t.Errorf("anchored in the toolchain: %d found, %v", len(w.protected), err)
+	w, err = (environment.Confinement{Write: []string{project}, Read: []string{tools}, ProtectedPatterns: []string{one}}).Walk(roots, maxPatternWalk, nil)
+	if err != nil || len(w.Protected) != 10 {
+		t.Errorf("anchored in the toolchain: %d found, %v", len(w.Protected), err)
 	}
 	// One that can match anywhere still looks everywhere, and the limit holds.
-	_, err = matching(environment.Confinement{Write: []string{project}, Read: []string{tools}, NoAccessPatterns: []string{`\.env$`}}, roots)
+	_, err = (environment.Confinement{Write: []string{project}, Read: []string{tools}, NoAccessPatterns: []string{`\.env$`}}).Walk(roots, maxPatternWalk, nil)
 	if err == nil || !strings.Contains(err.Error(), "more than 100 files") {
 		t.Errorf("a pattern that can match anywhere: %v", err)
 	}
@@ -765,7 +765,7 @@ func TestTheSandboxsRealHosts(t *testing.T) {
 		t.Skip("set FREELOOP_SANDBOX_NET=1; this reaches the internet")
 	}
 	var blocked []string
-	egress, err := netguard.StartEgress([]string{"registry.npmjs.org", "github.com"}, func(h string) { blocked = append(blocked, h) })
+	egress, err := netguard.StartEgress([]string{"registry.npmjs.org", "github.com"}, func(r netguard.Refused) { blocked = append(blocked, r.Host) })
 	if err != nil {
 		t.Fatal(err)
 	}

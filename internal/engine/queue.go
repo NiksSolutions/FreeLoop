@@ -513,6 +513,15 @@ func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
 	}
 	req := CreateSessionRequest{Title: t.Title, ProjectRoot: t.ProjectRoot, ProfileID: t.ProfileID, Worktree: t.Worktree, Mode: t.Mode, EnvironmentID: t.EnvironmentID, Workflow: t.Workflow,
 		doing: t.RunID != "", id: t.SessionID, worktreeFrom: t.WorktreeFrom}
+	if t.RunID != "" {
+		all, err := e.runs()
+		if err != nil {
+			return "", err
+		}
+		if i := slices.IndexFunc(all.Runs, func(r config.AFKRun) bool { return r.ID == t.RunID }); i >= 0 {
+			req.outside = all.Runs[i].Outside
+		}
+	}
 	if t.ShareWorktreeOf != "" {
 		anchor, err := e.store.GetSession(ctx, t.ShareWorktreeOf)
 		if err != nil || anchor.Worktree == "" || !environment.IsDir(anchor.Worktree) {

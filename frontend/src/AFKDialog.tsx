@@ -1,7 +1,7 @@
 import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { EngineService, modeName, type AFKPlan, type AFKRun, type ModelChoice, type Profile, type ProfileEfforts, type ProfileModels } from "./api.ts";
-import { atOnceOf, chosenIssues, commandFrom, commandOutcome, commandsFor, defaultAllow, planProblem } from "./afk.ts";
+import { atOnceOf, chosenIssues, commandFrom, commandOutcome, commandsFor, defaultAllow, outsideNotes, planProblem } from "./afk.ts";
 import { shortId } from "./board.ts";
 import { fromSetNote, keptEffort, modelOffered } from "./modelChoice.ts";
 import AFKCheck from "./AFKCheck.tsx";
@@ -173,6 +173,11 @@ export default function AFKDialog({ root, workflowId, profiles, fromSession, onC
             <p className="muted">
               {t("afk.dialog.worktree")} {t("afk.dialog.mode", { mode: modeName(plan.mode) })} {t(plan.letSleep ? "afk.dialog.letSleep" : "afk.dialog.awake")} {plan.environmentNote}
             </p>
+            {outsideNotes(plan, profiles, plan.reviewOff ? [profileId] : [profileId, reviewId]).map((why) => (
+              <p key={why} className="warn-text" role="status">
+                {why}
+              </p>
+            ))}
             <div className="form afk-profiles">
               <label>
                 {t("afk.dialog.profileIssues")}

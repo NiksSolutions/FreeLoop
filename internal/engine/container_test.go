@@ -23,6 +23,25 @@ import (
 // container and its labels. The file bare leaves its containers their own programs alone.
 type standIn struct{ dir string }
 
+// standInGuard is what a stand-in answers for what looks after its container
+// (environment.DockerOptions.Keep), which has nothing to tell and is not among its calls. It
+// goes by the container's state in the current folder.
+const standInGuard = `case "$*" in
+info*) echo 'linux []'; exit ;;
+"image inspect"*) echo sha256:0; exit ;;
+"rm -f -v "*-guard|ps*|volume*) exit ;;
+wait*) while [ "$(cat state 2>/dev/null)" = running ]; do sleep 0.05; done; exit ;;
+*watch.py*)
+	read -r given
+	echo '["ready"]' >&2
+	echo "$given" | sed 's/.*"at":"\([^"]*\)".*/["there","\1\/inside"]/' >&2
+	while read -r ask; do echo "$ask" | sed 's/,"names"//' >&2; done
+	exit ;;
+*mount.py*) echo '{}'; exit ;;
+*"probe: made"*) printf 'CapEff: 0\nNoNewPrivs: 1\nproject: seen\nproject: written\nprobe: made\n'; exit ;;
+esac
+`
+
 // dockerHere puts a standIn first on the PATH.
 func dockerHere(t *testing.T) standIn {
 	t.Helper()
@@ -36,7 +55,7 @@ func dockerHere(t *testing.T) standIn {
 	// order.
 	os.WriteFile(d.path("docker"), []byte(`#!/bin/sh
 cd '`+d.dir+`'
-echo "$*" >> calls
+`+standInGuard+`echo "$*" >> calls
 wait_in() { [ "$(cat hold 2>/dev/null)" != "$1" ] || { mv hold held; while [ -f held ]; do sleep 0.02; done; }; }
 case "$1" in
 inspect)
@@ -52,7 +71,7 @@ run)
 	echo running > state
 	wait_in run ;;
 start) echo running > state ;;
-stop) wait_in stop; [ ! -f state ] || echo exited > state ;;
+stop|kill) wait_in stop; [ ! -f state ] || echo exited > state ;;
 rm) rm -f state ;;
 exec)
 	export HOME="$PWD/home" PATH="$PWD/bin:$PATH"

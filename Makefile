@@ -18,7 +18,7 @@ VERSION := $(shell sed -n 's/^ *version: "\(.*\)"/\1/p' build/config.yml)
 # shasum on macOS; sha256sum where Perl's shasum is missing (Git for Windows). Same output.
 SHA256 := $(shell command -v shasum >/dev/null 2>&1 && echo "shasum -a 256" || echo sha256sum)
 
-.PHONY: help tools dev build package whisper-cli install check-app help-shots dmg notices windows windows-exe windows-tools linux-package linux-package-arch release release-mac release-windows release-linux release-sums release-sign release-key verify-repro verify-deps bindings test cmd-test test-keychain verify-agents memcheck frontend-test lint fmt clean
+.PHONY: help tools dev build package whisper-cli install check-app help-shots dmg notices windows windows-exe windows-tools linux-package linux-package-arch release release-mac release-windows release-linux release-sums release-sign release-key verify-repro verify-deps bindings test cmd-test test-keychain verify-agents test-box test-sandbox memcheck frontend-test lint fmt clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-19s %s\n", $$1, $$2}'
@@ -249,6 +249,15 @@ help-shots: ## Make the help pages' screenshots from the app, in every language 
 
 verify-agents: ## Run the HRN-005 scenario with each preset's real agent on a local stand-in model (HRN-007; downloads the agents)
 	scripts/verify-agents.sh
+
+# The sandbox's container (ENV-012), and what is read-only in a user's (ENV-005). The first
+# run builds the images: some GB, some minutes.
+test-box: ## Try to get past what holds the sandbox's container, and a user's own (needs Docker)
+	FREELOOP_TEST_BOX=1 go test -race -count=1 -timeout 20m -run '^Test(Box|Docker)' ./internal/environment/
+	FREELOOP_TEST_BOX=1 go test -race -count=1 -timeout 20m -run '^TestDocker' ./internal/engine/
+
+test-sandbox: test-box ## The same, then each preset's real agent in it on a stand-in model
+	FREELOOP_TEST_BOX=1 go test -count=1 -timeout 60m -run '^TestAgentsInTheSandbox$$' ./internal/engine/
 
 test-keychain: ## Run the Keychain backend test against the real login keychain
 	FREELOOP_KEYCHAIN_TEST=1 go test -count=1 -run '^(TestKeychain|TestKeychainVault|TestSeatbeltClosesTheKeychain)$$' ./internal/platform/darwin/

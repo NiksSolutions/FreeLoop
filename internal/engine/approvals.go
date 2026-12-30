@@ -380,6 +380,7 @@ func describeEnvironment(c config.Environment) string {
 			add("hosts", strings.Join(c.Sandbox.Hosts, ", "))
 			add("also reads", strings.Join(c.Sandbox.Read, ", "))
 			add("also writes", strings.Join(c.Sandbox.Write, ", "))
+			add("from the image", c.Sandbox.Image)
 		} else {
 			parts = append(parts, "not sandboxed")
 		}
@@ -551,6 +552,24 @@ func describePreset(p config.HarnessPreset) string {
 	if len(p.SignInContainer) > 0 {
 		out += "; signs in in a container with " + line(p.SignInContainer)
 	}
+	if s := p.Sandbox; s != nil {
+		add := func(what string, list []string) {
+			if len(list) > 0 {
+				out += "; " + what + " " + strings.Join(list, ", ")
+			}
+		}
+		vars := make([]string, 0, len(s.Env))
+		for _, k := range slices.Sorted(maps.Keys(s.Env)) {
+			vars = append(vars, k+"="+s.Env[k])
+		}
+		add("in the sandbox reaches", s.Hosts)
+		add("is refused there without a word", s.Quiet)
+		add("gets there", vars)
+		add("keeps its login there in", s.Login)
+		if len(s.SignIn) > 0 {
+			out += "; signs in there with " + line(s.SignIn)
+		}
+	}
 	return out
 }
 
@@ -604,6 +623,7 @@ func (e *Engine) ApproveCommands(fingerprints []string) (config.Config, error) {
 		}
 		marks = append(marks, mark)
 	}
+	defer e.hostsChanged() // unlocked, for an environment or a server among them
 	e.settingsMu.Lock()
 	defer e.settingsMu.Unlock()
 	e.freshConfig()

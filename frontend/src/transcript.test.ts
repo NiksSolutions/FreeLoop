@@ -1220,3 +1220,30 @@ test("the Helpers tab lists an agent's own subagents that wait first, then those
   assert.deepEqual(ownInOrder(list).map((x) => x.sessionId), ["c", "e", "b", "d", "a"]);
   assert.equal(list[0].sessionId, "a", "the transcript's own list stays as it is");
 });
+
+// ENV-012: a host the sandbox kept a program from can be allowed where the conversation says
+// so, until it was, and both are said in the window's language.
+test("a host the sandbox refused is offered until it is allowed", () => {
+  const refused = (seq: number, host: string) => ev(seq, { message: "engine's words", host });
+  const notices = (events: TranscriptEvent[]) => buildView(events).items.map((i) => (i.kind === "notice" ? [i.message, i.host, i.warn] : i.kind));
+  const before = [refused(1, "registry.npmjs.org"), refused(2, "pypi.org")];
+  assert.deepEqual(
+    notices(before).map((n) => n[1]),
+    ["registry.npmjs.org", "pypi.org"],
+  );
+  const after = notices([...before, ev(3, { message: "engine's words", host: "registry.npmjs.org", allowed: true })]);
+  assert.deepEqual(
+    after.map((n) => [n[1], n[2]]),
+    [
+      [undefined, true],
+      ["pypi.org", true],
+      [undefined, false],
+    ],
+  );
+  assert.match(String(after[2][0]), /^registry\.npmjs\.org is allowed now/);
+  setLanguage("de");
+  assert.match(String(notices(before)[0][0]), /^Die Sandbox hat ein Programm nicht zu registry\.npmjs\.org gelassen/);
+  setLanguage("en");
+  // One that leads to this computer's network is only told of, as the engine says it.
+  assert.deepEqual(notices([ev(1, { message: "It leads to an address here." })]), [["It leads to an address here.", undefined, true]]);
+});

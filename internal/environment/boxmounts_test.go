@@ -1,0 +1,146 @@
+package environment
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// boxTree makes files under a new folder, one that ends in / a folder, and "a -> b" a link.
+func boxTree(t *testing.T, names ...string) string {
+	t.Helper()
+	root := Canonical(t.TempDir())
+	for _, n := range names {
+		link, to, isLink := strings.Cut(n, " -> ")
+		p := filepath.Join(root, filepath.FromSlash(link))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		switch {
+		case isLink:
+			err = os.Symlink(filepath.FromSlash(to), p)
+		case strings.HasSuffix(n, "/"):
+			err = os.MkdirAll(p, 0o755)
+		default:
+			err = os.WriteFile(p, []byte(n), 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+// shown is what a box has, one mount each, for reading: rw, ro or what covers it.
+func shown(t *testing.T, base string, c Confinement) []string {
+	t.Helper()
+	ms, err := c.boxMounts("CLOSED", "EMPTY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, m := range ms {
+		rel, _ := filepath.Rel(base, m.at)
+		how := map[bool]string{true: "rw", false: "ro"}[m.write]
+		if m.from != "" {
+			how = m.from
+		}
+		out = append(out, how+" "+filepath.ToSlash(rel))
+	}
+	return out
+}
+
+// ENV-012: a box has the project to write, with what other programs go by read-only in it,
+// closed what no session may see, and no more.
+func TestBoxMounts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need a right there that few accounts have")
+	}
+	base := boxTree(t, "p/.git/config", "p/.git/hooks/", "p/.git/objects/", "p/src/main.go", "p/CLAUDE.md -> AGENTS.md", "p/AGENTS.md",
+		"p/.claude/settings.json", "p/.claude/skills/CLAUDE.md", "p/.vscode -> ../elsewhere", "p/.idea -> .", "p/sub/.git/config", "p/sub/AGENTS.md", "p/node_modules/x/AGENTS.md",
+		"p/.env", "p/secrets/key", "p/a -> /etc", "elsewhere/settings.json", "elsewhere/skills/a/SKILL.md", "lib/a.h", "lib/.env",
+		"p/fix.git/HEAD", "p/fix.git/config", "p/fix.git/objects/", "p/docs/HEAD")
+	at := func(p string) string { return filepath.Join(base, filepath.FromSlash(p)) }
+	project := at("p")
+	quoted := regexp.QuoteMeta(filepath.ToSlash(project))
+	c := Confinement{
+		Write: []string{project}, Read: []string{at("lib"), at("missing"), at("p/src")},
+		NoMove:            []string{at("p/.git")},
+		Protected:         []string{at("p/.git/config"), at("p/.git/hooks"), at("p/.git/modules"), at("p/CLAUDE.md"), at("p/.claude"), at("p/.vscode"), at("p/.idea")},
+		ProtectedPatterns: []string{"^" + quoted + `/.+/\.git(/.*)?$`, "^" + quoted + `/[^.].*/HEAD$`},
+		ProtectedNames:    []string{"AGENTS.md", "CLAUDE.md"}, Installed: InstalledDirs,
+		NoAccess:         []string{at("p/secrets"), at("nowhere"), at("elsewhere")},
+		NoAccessPatterns: []string{`/\.env$`},
+		ReadAlways:       []string{at("elsewhere/skills")},
+	}
+	want := []string{
+		"ro elsewhere/skills", "ro lib", "EMPTY lib/.env", "rw p", "ro p/.claude", "EMPTY p/.env", "rw p/.git", "ro p/.git/config", "ro p/.git/hooks",
+		"ro p/AGENTS.md", "ro p/docs/HEAD", "ro p/fix.git/HEAD", "ro p/fix.git/config", "CLOSED p/secrets", "ro p/sub/.git", "ro p/sub/AGENTS.md",
+	}
+	if got := shown(t, base, c); !slices.Equal(got, want) {
+		t.Errorf("a box has\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// What listens at a socket or a pipe does as it is told, read-only or not.
+	listens := c
+	listens.Read = []string{at("lib/a.h")}
+	if err := pipeAt(at("lib/a.h")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listens.boxMounts("", ""); err == nil || !strings.Contains(err.Error(), "a.h is no folder or file") {
+		t.Errorf("to read a pipe: %v", err)
+	}
+	c.NoAccess = []string{base}
+	if _, err := c.boxMounts("", ""); err == nil {
+		t.Error("a project in a closed folder was mounted")
+	}
+}
+
+// A worktree has its own part of the repository to write, and the others' to read.
+func TestBoxMountsOfAWorktree(t *testing.T) {
+	base := boxTree(t, "tree/.git", "tree/a.go", "main/.git/config", "main/.git/hooks/", "main/.git/worktrees/tree/HEAD", "main/.git/worktrees/tree/commondir", "main/.git/worktrees/other/commondir")
+	at := func(p string) string { return filepath.Join(base, filepath.FromSlash(p)) }
+	c := Confinement{
+		Write:     []string{at("tree"), at("main/.git"), at("main/.git/worktrees/tree")},
+		NoMove:    []string{at("main/.git"), at("main/.git/worktrees/tree"), at("main/.git/worktrees")},
+		Protected: []string{at("tree/.git"), at("main/.git/config"), at("main/.git/hooks"), at("main/.git/worktrees"), at("main/.git/worktrees/tree/commondir"), at("main/.git/worktrees/other/commondir")},
+	}
+	want := []string{"rw main/.git", "ro main/.git/config", "ro main/.git/hooks", "ro main/.git/worktrees", "rw main/.git/worktrees/tree",
+		"ro main/.git/worktrees/tree/commondir", "rw tree", "ro tree/.git"}
+	if got := shown(t, base, c); !slices.Equal(got, want) {
+		t.Errorf("a box has\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestBoxMountArg(t *testing.T) {
+	inside := func(p string) string { return "/in" + p }
+	for _, c := range []struct {
+		m    boxMount
+		want string
+	}{
+		{boxMount{at: "/a b", write: true}, `type=bind,src=/a b,dst=/in/a b`},
+		{boxMount{at: `/a,"b"`}, `type=bind,"src=/a,""b""","dst=/in/a,""b""",readonly`},
+		{boxMount{at: "/a", from: "/empty"}, `type=bind,src=/empty,dst=/in/a,readonly`},
+	} {
+		if got := c.m.arg(inside); got != c.want {
+			t.Errorf("%+v: %s, want %s", c.m, got, c.want)
+		}
+	}
+}
+
+// One read-only file for each folder of a big project is more than Docker is asked for.
+func TestBoxMountsAreBounded(t *testing.T) {
+	names := make([]string, maxBoxMounts+1)
+	for i := range names {
+		names[i] = fmt.Sprintf("d%d/AGENTS.md", i)
+	}
+	root := boxTree(t, names...)
+	if _, err := (Confinement{Write: []string{root}, ProtectedNames: []string{"AGENTS.md"}}).boxMounts("", ""); err == nil {
+		t.Error("too many mounts were taken")
+	}
+}

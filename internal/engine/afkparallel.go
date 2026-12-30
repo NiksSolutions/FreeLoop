@@ -185,7 +185,7 @@ func (e *Engine) runWorktree(ctx context.Context, r config.AFKRun) (session.Sess
 			return session.Session{}, false
 		}
 		anchor, err = e.CreateSession(ctx, CreateSessionRequest{Title: "AFK run: " + project.Name, ProjectRoot: project.Root, ProfileID: r.ProfileID, Worktree: true,
-			Mode: r.Mode, EnvironmentID: r.EnvironmentID, Workflow: r.WorkflowID, doing: true, id: r.Anchor})
+			Mode: r.Mode, EnvironmentID: r.EnvironmentID, outside: r.Outside, Workflow: r.WorkflowID, doing: true, id: r.Anchor})
 		if err != nil {
 			return stop("Its worktree could not be made: " + err.Error())
 		}

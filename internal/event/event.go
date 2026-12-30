@@ -498,6 +498,10 @@ type NoticeData struct {
 	// this one works in (SES-014), for the window to say so in its language; Message
 	// says it in English.
 	RewoundBy *SessionRef `json:"rewoundBy,omitempty"`
+	// Host is one the session's sandbox kept a program from, as a list of hosts names it,
+	// for the window to offer to allow. Allowed says the user did (ENV-012).
+	Host    string `json:"host,omitempty"`
+	Allowed bool   `json:"allowed,omitempty"`
 }
 
 // SessionRef names a session in another's event.

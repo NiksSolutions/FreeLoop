@@ -37,6 +37,7 @@ Naast wat wordt ingesteld of gevraagd, zoals aanbieders, MCP-servers, agents, SS
 - De openbare prijslijst wordt alleen opgehaald bij een klik op **Prijzen bijwerken** in Instellingen → Kosten. Het is een bestand dat het project LiteLLM op GitHub bijhoudt, en het verzoek zegt niets over persoon of gebruik. De alleen-lokaal-modus weigert het.
 - Het npm-register wordt benaderd als een sessie start met een agent die via `npx` wordt gestart: Claude Code, Gemini CLI, Codex CLI, OpenCode en Copilot CLI. `npx` haalt het pakket van de agent op in de versie die FreeLoop vastzet en bewaart het, zodat een latere start dat niet opnieuw hoeft te doen. Het is `npx` dat verbinding maakt, niet FreeLoop zelf, dus de Alleen-lokaal-modus houdt het niet tegen.
 - Het MCP-register wordt alleen benaderd als het wordt doorzocht via **Een register doorzoeken…** op de pagina MCP-servers. Het krijgt de zoekwoorden op het gekozen registeradres.
+- De container van de sandbox, en die welke de bestanden van een Docker-omgeving bewaakt, bestaan uit images die Docker ophaalt als een sessie ze voor het eerst nodig heeft: van Docker Hub, en voor een .NET-project van Microsoft. De rest komt van de servers van Debian of Ubuntu en het npm-register. De Alleen-lokaal-modus weigert het.
 - Het ACP-agentregister wordt alleen gelezen als **Het agentregister doorzoeken** onder Instellingen → Profielen wordt geopend, vanaf het gekozen adres. Wordt er een agent uit toegevoegd die een programma is, dan wordt dat programma bij de uitgever opgehaald, in de vermelde versie, en alleen bewaard als het past bij de SHA-256 uit het register. De alleen-lokaal-modus weigert beide.
 - Een melding voor een telefoon gaat naar de pushdienst van die telefoon (die van Apple, Google of Mozilla, afhankelijk van welke de browser gebruikt), en alleen voor een telefoon waar **Waarschuw mij** aanstaat. Het bericht is zo versleuteld dat alleen die telefoon het kan lezen, en bevat alleen wat er gebeurde en het ID van een sessie, nooit de inhoud. De pushdienst ziet dat er een bericht is verstuurd en wanneer. De Alleen-lokaal-modus verstuurt er geen.
 
@@ -54,7 +55,7 @@ In Instellingen → Netwerk beperkt **Alleen lokaal: de app maakt alleen verbind
 - Elke geblokkeerde poging staat op dezelfde pagina.
 - Docker-containers die worden gemaakt terwijl het aan staat, hebben geen netwerk.
 
-> Programma's die de app start, zoals opdrachten, externe agents en stdio-MCP-servers, vallen er niet onder. Die draaien met het eigen gebruikersaccount. Daarvoor is een Docker-omgeving de aangewezen keuze.
+> Programma's die de app start, zoals opdrachten, externe agents en stdio-MCP-servers, vallen er niet onder. Die draaien met het eigen gebruikersaccount. Daarvoor is de sandbox de aangewezen keuze.
 
 ## Back-ups, exports en rapporten
 

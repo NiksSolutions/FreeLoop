@@ -113,6 +113,10 @@ type HarnessPreset struct {
 	// is, so a deny rule for one has the user asked about each of its MCP calls and bypass
 	// mode refuse them. The policy page and the check say so (SEC-018).
 	MCPUnsaid bool `yaml:"mcpUnsaid,omitempty" json:"mcpUnsaid,omitempty"`
+	// Sandbox is what the agent needs in the container the app makes for a sandboxed session
+	// (ENV-012). Without it the agent runs there too, and reaches the hosts the environment
+	// lists alone. Left out of JSON when empty, as Letters is.
+	Sandbox *AgentSandbox `yaml:"sandbox,omitempty" json:"sandbox,omitempty"`
 	// Registry is where the preset came from when it was added from an ACP agent
 	// registry (HRN-015): the agent's entry and version, and for a downloaded
 	// program its archive and that archive's SHA-256, all inside what is approved.
@@ -120,6 +124,29 @@ type HarnessPreset struct {
 	// Builtin is set for presets that ship with the app.
 	Builtin bool `yaml:"-" json:"builtin"`
 }
+
+// AgentSandbox is what an agent needs in a sandbox's container, which has no network, no
+// home folder and no login of the user's.
+type AgentSandbox struct {
+	// Hosts are those the agent itself needs, for its model and to sign in, besides the ones
+	// the environment lists.
+	Hosts []string `yaml:"hosts,omitempty" json:"hosts,omitempty"`
+	// Quiet are hosts it tries and does without, for telemetry or updates. They are refused
+	// like any other, and the user is not told.
+	Quiet []string `yaml:"quiet,omitempty" json:"quiet,omitempty"`
+	// Env is added to its environment there.
+	Env map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
+	// Login are the files in the home folder that hold its login, and as little else as the
+	// agent allows. They are in a folder of their own, LoginDir, which all of this agent's
+	// sandboxes have, so that the user signs in once. The app makes the links to it and reads
+	// none (HRN-008).
+	Login []string `yaml:"login,omitempty" json:"login,omitempty"`
+	// SignIn are the arguments with which the agent's own program signs in, there.
+	SignIn []string `yaml:"signIn,omitempty" json:"signIn,omitempty"`
+}
+
+// LoginDir is where a sandbox's container has the agent's login.
+const LoginDir = "/login"
 
 // FilesPlaceholder stands in a preset's Args for the folder its Files are in.
 const FilesPlaceholder = "{files}"
@@ -215,7 +242,17 @@ func BuiltinPresets() []HarnessPreset {
 		// It reads a .mcp.json in every folder above the project's, past the repository's
 		// top too, and settings in the project's own folder alone.
 		RepoRuns: []string{".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "../.mcp.json"},
-		Builtin:  true,
+		Sandbox: &AgentSandbox{
+			Hosts: []string{"api.anthropic.com", "claude.ai", "platform.claude.com"},
+			// The connectors of the user's Claude account, their mail among them, would be a way
+			// out of the sandbox.
+			Quiet: []string{"mcp-proxy.anthropic.com", "http-intake.logs.us5.datadoghq.com", "browser-intake-us5-datadoghq.com", "downloads.claude.ai", "storage.googleapis.com", "raw.githubusercontent.com"},
+			// Its login apart from its settings and conversations. Claude Code does not document
+			// the variable, so look at it with each new pin (TestAgentsInTheSandbox).
+			Env:    map[string]string{"CLAUDE_SECURESTORAGE_CONFIG_DIR": LoginDir, "DISABLE_AUTOUPDATER": "1"},
+			SignIn: []string{"--cli", "auth", "login"},
+		},
+		Builtin: true,
 	}, {
 		ID:          "gemini-cli",
 		Name:        "Gemini CLI",
@@ -245,6 +282,7 @@ func BuiltinPresets() []HarnessPreset {
 			{Text: "Gemini CLI does not name the command it asks about where FreeLoop's rules look. You are asked about each one, whatever your allow rules say, and while you have a deny rule for commands bypass mode refuses them."},
 		},
 		MCPUnsaid: true,
+		Sandbox:   &AgentSandbox{Hosts: []string{"generativelanguage.googleapis.com"}, Quiet: []string{"play.googleapis.com"}},
 		Builtin:   true,
 	}, {
 		ID:          "codex",
@@ -271,7 +309,16 @@ func BuiltinPresets() []HarnessPreset {
 		// whatever the user answered Codex about the folder. An agent of .codex/agents can
 		// have servers and a sandbox of its own, by Codex's documents.
 		RepoRuns: []string{".codex/config.toml", ".codex/rules", ".codex/agents"},
-		Builtin:  true,
+		Sandbox: &AgentSandbox{
+			Hosts: []string{"api.openai.com", "chatgpt.com", "auth.openai.com"},
+			Quiet: []string{"api.github.com"},
+			// Its own sandbox cannot start in the app's. This has it leave that out and ask
+			// about each command, so look at it with each new pin (TestAgentsInTheSandbox).
+			Env:    map[string]string{"CODEX_PATH": "/opt/freeloop/codex.js"},
+			Login:  []string{".codex/auth.json"},
+			SignIn: []string{"cli", "login", "--device-auth"},
+		},
+		Builtin: true,
 	}, {
 		ID:          "goose",
 		Name:        "goose",
@@ -334,6 +381,13 @@ func BuiltinPresets() []HarnessPreset {
 		RepoRuns: andAbove("opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc",
 			".opencode/agent", ".opencode/agents", ".opencode/command", ".opencode/commands", ".opencode/mode", ".opencode/modes",
 			".opencode/plugin", ".opencode/plugins", ".opencode/tool", ".opencode/tools"),
+		// The hosts of its own models and of its list of all. Those of a provider the user
+		// signs it in to are for them to list.
+		Sandbox: &AgentSandbox{
+			Hosts:  []string{"opencode.ai", "models.opencode.ai"},
+			Login:  []string{".local/share/opencode/auth.json"},
+			SignIn: []string{"auth", "login"},
+		},
 		Builtin: true,
 	}, {
 		// GitHub's own agent, which GitHub offers over ACP for other apps to start;
@@ -363,7 +417,15 @@ func BuiltinPresets() []HarnessPreset {
 		// Its turn's input is the model's prompt_tokens, which hold the cached part; it
 		// keeps the uncached input as a figure of its own.
 		InputCountsCache: true,
-		Builtin:          true,
+		Sandbox: &AgentSandbox{
+			Hosts: []string{"github.com", "api.github.com", "*.githubcopilot.com"},
+			Quiet: []string{"copilot-telemetry.githubusercontent.com", "origin-tracker.githubusercontent.com", "collector.github.com", "default.exp-tas.com"},
+			// Where it keeps its login without a keychain, with the folders it trusts and the
+			// list of its plugins.
+			Login:  []string{".copilot/config.json"},
+			SignIn: []string{"login"},
+		},
+		Builtin: true,
 	}, {
 		// Snowflake's agent, which Snowflake documents for editors to start over ACP;
 		// it signs in by itself, through the user's Snowflake connection (HRN-008). It
@@ -505,6 +567,21 @@ func (p HarnessPreset) Validate() error {
 		return fieldErr("files", "no argument names their folder, %s, so the agent would not find them", FilesPlaceholder)
 	case named && len(p.Files) == 0:
 		return fieldErr("args", "%s is the folder of the preset's files, and it has none", FilesPlaceholder)
+	}
+	if b := p.Sandbox; b != nil {
+		if err := validHosts(slices.Concat(b.Hosts, b.Quiet)); err != nil {
+			return fieldErr("sandbox", "%v", err)
+		}
+		for k := range b.Env {
+			if !varName.MatchString(k) {
+				return fieldErr("sandbox", "%q is not a valid variable name", k)
+			}
+		}
+		for _, l := range b.Login {
+			if l == "." || !fs.ValidPath(l) || strings.ContainsAny(l, "\\\n") {
+				return fieldErr("sandbox", "login %q must be a file in the home folder, such as .agent/auth.json", l)
+			}
+		}
 	}
 	for i, u := range p.AsksNobody {
 		if strings.TrimSpace(u.Setting) == "" || len(u.Values) == 0 || slices.Contains(u.Values, "") {

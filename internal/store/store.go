@@ -250,10 +250,10 @@ func (s *Store) CreateSession(ctx context.Context, tmpl session.Session) (sessio
 		return session.Session{}, fmt.Errorf("store: %w", err)
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, subagent, optimizer, effort, port_base, workflow, last_seq, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+		`INSERT INTO sessions (id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, subagent, optimizer, effort, port_base, workflow, outside, last_seq, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		ses.ID, ses.Title, ses.Status, ses.HarnessID, ses.ProjectID, ses.ProjectRoot, ses.EnvironmentID, ses.BaseCommit, ses.Branch,
-		ses.ProviderID, ses.Model, ses.Mode, ses.ProfileID, ses.ExternalID, ses.Worktree, ses.WorktreeBranch, ses.ParentID, ses.Subagent, ses.Optimizer, ses.Effort, ses.PortBase, ses.Workflow, now.UnixMilli(), now.UnixMilli())
+		ses.ProviderID, ses.Model, ses.Mode, ses.ProfileID, ses.ExternalID, ses.Worktree, ses.WorktreeBranch, ses.ParentID, ses.Subagent, ses.Optimizer, ses.Effort, ses.PortBase, ses.Workflow, ses.Outside, now.UnixMilli(), now.UnixMilli())
 	if err != nil {
 		return session.Session{}, fmt.Errorf("store: insert session: %w", err)
 	}
@@ -725,7 +725,7 @@ func (s *Store) syncLoop(interval time.Duration) {
 	}
 }
 
-const sessionColumns = `id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders, check_off, subagent`
+const sessionColumns = `id, title, status, harness_id, project_id, project_root, environment_id, base_commit, branch, provider_id, model, mode, profile_id, external_id, worktree, worktree_branch, parent_id, tags, optimizer, effort, port_base, last_seq, created_at, updated_at, imported_from, workflow, folders, check_off, subagent, outside`
 
 type scanner interface{ Scan(...any) error }
 
@@ -733,10 +733,12 @@ func scanSession(r scanner) (session.Session, error) {
 	var ses session.Session
 	var created, updated int64
 	var tags, folders string
+	var outside int
 	if err := r.Scan(&ses.ID, &ses.Title, &ses.Status, &ses.HarnessID, &ses.ProjectID, &ses.ProjectRoot, &ses.EnvironmentID,
-		&ses.BaseCommit, &ses.Branch, &ses.ProviderID, &ses.Model, &ses.Mode, &ses.ProfileID, &ses.ExternalID, &ses.Worktree, &ses.WorktreeBranch, &ses.ParentID, &tags, &ses.Optimizer, &ses.Effort, &ses.PortBase, &ses.LastSeq, &created, &updated, &ses.ImportedFrom, &ses.Workflow, &folders, &ses.CheckOff, &ses.Subagent); err != nil {
+		&ses.BaseCommit, &ses.Branch, &ses.ProviderID, &ses.Model, &ses.Mode, &ses.ProfileID, &ses.ExternalID, &ses.Worktree, &ses.WorktreeBranch, &ses.ParentID, &tags, &ses.Optimizer, &ses.Effort, &ses.PortBase, &ses.LastSeq, &created, &updated, &ses.ImportedFrom, &ses.Workflow, &folders, &ses.CheckOff, &ses.Subagent, &outside); err != nil {
 		return session.Session{}, err
 	}
+	ses.Outside = outside > 0
 	ses.Tags = strings.Fields(tags)
 	ses.Folders = decodeFolders(folders)
 	ses.CreatedAt = time.UnixMilli(created).UTC()
@@ -885,6 +887,9 @@ var addedColumns = []struct{ table, column, definition string }{
 	{"projects", "turn_check", "TEXT NOT NULL DEFAULT ''"},
 	// A session that shows a subagent an agent started by itself (HRN-025).
 	{"sessions", "subagent", "INTEGER NOT NULL DEFAULT 0"},
+	// Whether a session's agent stays outside its environment's sandbox (ENV-012). -1 is a
+	// session of a build that did not know: SettleOutside says it of those.
+	{"sessions", "outside", "INTEGER NOT NULL DEFAULT -1"},
 }
 
 // encodeFolders is a session's added folders as the row keeps them: a JSON list, or
@@ -1018,6 +1023,19 @@ func removeAll(dir string) error {
 		err = os.RemoveAll(dir)
 	}
 	return err
+}
+
+// SettleOutside says of the sessions made by a build that knew no container for a sandboxed
+// session's agent which of them stay outside it: those of an external agent that have begun
+// their conversation, in one of the environments with a sandbox.
+func (s *Store) SettleOutside(ctx context.Context, sandboxed []string, builtin string) error {
+	envs, _ := json.Marshal(sandboxed)
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET outside = harness_id <> ? AND external_id <> ''
+		AND environment_id IN (SELECT value FROM json_each(?)) WHERE outside = -1`, builtin, string(envs))
+	if err != nil {
+		return fmt.Errorf("store: sessions outside a sandbox: %w", err)
+	}
+	return nil
 }
 
 // SetExternalID records the harness-side ID of a session, for loading it

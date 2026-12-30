@@ -63,6 +63,15 @@ type DockerOptions struct {
 	Setup  string
 	Health string
 	Guard  Guard
+	// Keep has ReadOnly looked after while the container runs, as in a box (ENV-012), since a
+	// mount alone does not hold; nil leaves it at that. Of it Base, Instance, Aside, Before,
+	// Say and Ended count. Repositories are the folders of the project's own
+	// repositories, which stay in their place.
+	Keep         *BoxOptions
+	Repositories []string
+	// Box makes the container a sandbox of the app's (ENV-012), which has Image, the mounts,
+	// NoNetwork's network, Setup and Health from there.
+	Box *BoxOptions
 	// Folders names the folders added to the session (ENV-011), which Mounts
 	// carries, and the one of its agent's files (HarnessPreset.Files), which
 	// ReadOnlyMounts does. The container keeps it as a label, and Start makes again one
@@ -123,6 +132,7 @@ type Docker struct {
 	opts   DockerOptions
 	docker string
 	host   *Local // the host side: files, and the docker CLI's processes
+	box    *box   // the running one, for Box and Keep
 }
 
 // dockerDirs are where the docker CLI is looked for when it is not on the
@@ -199,7 +209,7 @@ func FindDocker() (string, error) {
 // NewDocker returns a Docker environment; Start creates or starts its
 // container.
 func NewDocker(opts DockerOptions) (*Docker, error) {
-	if opts.Container == "" || (opts.Image == "" && opts.Dockerfile == "") {
+	if opts.Container == "" || (opts.Image == "" && opts.Dockerfile == "" && opts.Box == nil) {
 		return nil, errors.New("environment: a Docker environment needs a container name and an image or Dockerfile")
 	}
 	// A project's devcontainer.json names the Dockerfile and build context;
@@ -208,6 +218,11 @@ func NewDocker(opts DockerOptions) (*Docker, error) {
 	for _, p := range []string{opts.Dockerfile, opts.BuildContext} {
 		if p != "" && !resolvesInside(opts.Root, p) {
 			return nil, fmt.Errorf("environment: %s is outside the project", p)
+		}
+	}
+	for _, b := range []*BoxOptions{opts.Box, opts.Keep} {
+		if b != nil && b.Say == nil {
+			b.Say = func(string) {}
 		}
 	}
 	docker, err := FindDocker()
@@ -239,13 +254,21 @@ func (d *Docker) Opened(dir, name string) (string, bool) {
 // computer when the container has it from here, and else in the container's own folder of
 // that name, such as /tmp.
 func (d *Docker) folder(cwd string) string {
-	at := d.Resolve(cwd)
-	for _, mounted := range slices.Concat([]string{d.Root()}, d.opts.Mounts, d.opts.ReadOnlyMounts) {
-		if LexicallyWithin(mounted, at) {
-			return d.Inside(at)
-		}
+	if at := d.Resolve(cwd); d.Has(at) {
+		return d.Inside(at)
 	}
 	return cwd
+}
+
+// Has reports whether the container was given the file or folder p of this computer, named
+// as Resolve does.
+func (d *Docker) Has(p string) bool {
+	mounts := slices.Concat([]string{d.Root()}, d.opts.Mounts, d.opts.ReadOnlyMounts)
+	if d.opts.Box != nil {
+		c := d.opts.Box.Confinement
+		mounts = slices.Concat(c.Write, c.Read, c.ReadAlways)
+	}
+	return slices.ContainsFunc(mounts, func(m string) bool { return LexicallyWithin(m, p) })
 }
 
 // run runs the docker CLI on the host.
@@ -274,9 +297,17 @@ func lastLines(s string, n int) string {
 // comes from a Dockerfile, then running the setup command), starts it when
 // it is stopped, and runs the health check. It returns what it did, for
 // the transcript.
-func (d *Docker) Start(ctx context.Context) (string, error) {
+func (d *Docker) Start(ctx context.Context) (_ string, err error) {
+	if d.opts.Box != nil {
+		return d.startBox(ctx)
+	}
 	var did []string
 	state, have := inspect(ctx, d.docker, d.opts.Container, foldersLabel)
+	if d.opts.Keep != nil {
+		if state, err = d.takesUp(ctx, state); err != nil {
+			return "", err
+		}
+	}
 	// The folders it needs changed since the container was made (ENV-011).
 	if remake(state, have, d.opts.Folders) {
 		if err := d.Remove(ctx); err != nil {
@@ -285,98 +316,17 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 		state = ""
 		did = append(did, "made the container again for the folders it needs now")
 	}
-	switch state {
-	case "running":
-	case "":
-		image := d.opts.Image
-		if d.opts.Dockerfile != "" {
-			image = "freeloop-" + d.opts.Container
-			buildCtx := d.opts.BuildContext
-			if buildCtx == "" {
-				buildCtx = filepath.Dir(d.opts.Dockerfile)
+	if state != "running" {
+		defer func() {
+			if err != nil && d.box != nil {
+				d.box.halt() // nobody is in it yet
 			}
-			// In local-only mode the build has no network either, as the container
-			// will not: a RUN step cannot send the project anywhere. One that needs
-			// to download fails, and the error says why.
-			build := []string{"build", "-q", "-t", image}
-			if d.opts.NoNetwork {
-				build = append(build, "--network", "none")
-			}
-			if _, err := d.run(ctx, MaxTimeout, nil, append(build, "-f", d.opts.Dockerfile, buildCtx)...); err != nil {
-				if d.opts.NoNetwork {
-					return "", fmt.Errorf("%w (local-only mode builds the image without network, so a step that downloads fails; build it once with local-only mode off, or use an image)", err)
-				}
-				return "", err
-			}
-			did = append(did, "built the image")
-		}
-		root := d.Root()
-		if link := d.readOnlyLink(); link != "" {
-			return "", linkRefused(link)
-		}
-		made := newExecID()
-		args := []string{"run", "-d", "--init", "--name", d.opts.Container, "--label", "app=freeloop", "--label", madeLabel + "=" + made, "-v", bind(root, "")}
-		if d.opts.Folders != "" {
-			args = append(args, "--label", foldersLabel+"="+d.opts.Folders)
-		}
-		if d.opts.NoNetwork {
-			args = append(args, "--network", "none")
-		}
-		for _, m := range d.opts.Mounts {
-			args = append(args, "-v", bind(filepath.Clean(m), ""))
-		}
-		for _, m := range d.opts.ReadOnlyMounts {
-			args = append(args, "-v", bind(filepath.Clean(m), ":ro"))
-		}
-		inside := func(p string) bool {
-			for _, base := range append([]string{root}, d.opts.Mounts...) {
-				if strings.HasPrefix(p, filepath.Clean(base)+string(filepath.Separator)) {
-					return true
-				}
-			}
-			return false
-		}
-		for _, p := range d.opts.ReadOnly {
-			dir := strings.HasSuffix(p, "/") || strings.HasSuffix(p, string(filepath.Separator))
-			p = filepath.Clean(p)
-			if !inside(p) {
-				continue
-			}
-			if _, err := os.Lstat(p); err != nil {
-				if !dir {
-					continue
-				}
-				if err := os.MkdirAll(p, 0o755); err != nil {
-					return "", fmt.Errorf("prepare %s: %w", p, err)
-				}
-			}
-			args = append(args, "-v", bind(p, ":ro"))
-		}
-		args = append(args, "-w", containerPath(runtime.GOOS, root), image, "sleep", "infinity")
-		if _, err := d.run(ctx, MaxTimeout, nil, args...); err != nil {
-			d.undo(ctx, made)
+		}()
+		done, err := d.begin(ctx, state == "")
+		if err != nil {
 			return "", err
 		}
-		did = append(did, "created the container from "+image)
-		if d.opts.Setup != "" {
-			res, err := d.Exec(ctx, ExecSpec{Command: d.opts.Setup, Timeout: MaxTimeout, MaxOutput: 64 << 10})
-			if err != nil || res.ExitCode != 0 {
-				d.undo(ctx, made)
-				return "", fmt.Errorf("the setup command failed: %s", lastLines(res.Output, 6))
-			}
-			did = append(did, "ran the setup command")
-		}
-	default:
-		// Docker resolves a mount's source again each time it starts a stopped
-		// container, so a link put in the project since it was created, for one the
-		// container itself made of its .git, would be followed now.
-		if link := d.readOnlyLink(); link != "" {
-			return "", linkRefused(link)
-		}
-		if _, err := d.run(ctx, 2*time.Minute, nil, "start", d.opts.Container); err != nil {
-			return "", err
-		}
-		did = append(did, "started the container")
+		did = append(did, done...)
 	}
 	// A bind mount of a folder Docker's VM does not share comes up empty.
 	if res, err := d.Exec(ctx, ExecSpec{Argv: []string{"ls", "-A", containerPath(runtime.GOOS, d.Root())}, Timeout: time.Minute}); err != nil || res.ExitCode != 0 || strings.TrimSpace(res.Output) == "" {
@@ -393,14 +343,125 @@ func (d *Docker) Start(ctx context.Context) (string, error) {
 	return strings.Join(did, ", "), nil
 }
 
-// undo removes the container the Start called made was making when ctx ended: one that is
-// there counts as set up, so the next start would leave out the setup command. It removes
-// no other: inspect knows none either when it is cut off itself, and one from before has
-// the agent's login in it (found 2026-12-29).
-func (d *Docker) undo(ctx context.Context, made string) {
-	if ctx.Err() == nil {
-		return
+// begin has the container run that does not, a new one with its setup command, and returns what
+// it did.
+func (d *Docker) begin(ctx context.Context, isNew bool) (did []string, err error) {
+	image := d.opts.Image
+	if isNew && d.opts.Dockerfile != "" {
+		image = "freeloop-" + d.opts.Container
+		buildCtx := d.opts.BuildContext
+		if buildCtx == "" {
+			buildCtx = filepath.Dir(d.opts.Dockerfile)
+		}
+		// In local-only mode the build has no network either, as the container
+		// will not: a RUN step cannot send the project anywhere. One that needs
+		// to download fails, and the error says why.
+		build := []string{"build", "-q", "-t", image}
+		if d.opts.NoNetwork {
+			build = append(build, "--network", "none")
+		}
+		if _, err := d.run(ctx, MaxTimeout, nil, append(build, "-f", d.opts.Dockerfile, buildCtx)...); err != nil {
+			if d.opts.NoNetwork {
+				return nil, fmt.Errorf("%w (local-only mode builds the image without network, so a step that downloads fails; build it once with local-only mode off, or use an image)", err)
+			}
+			return nil, err
+		}
+		did = append(did, "built the image")
 	}
+	// Docker resolves a mount's source again each time it starts a stopped
+	// container, so a link put in the project since it was created, for one the
+	// container itself made of its .git, would be followed now.
+	if link := d.readOnlyLink(); link != "" {
+		return nil, linkRefused(link)
+	}
+	readOnly, err := d.readOnly()
+	if err != nil {
+		return nil, err
+	}
+	if !isNew {
+		if err := d.looksAfter(ctx, func() error {
+			_, err := d.run(ctx, 2*time.Minute, nil, "start", d.opts.Container)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		return append(did, "started the container"), nil
+	}
+	made := newExecID()
+	if err := d.looksAfter(ctx, func() error {
+		_, err := d.run(ctx, MaxTimeout, nil, d.createArgs(image, made, readOnly)...)
+		return err
+	}); err != nil {
+		d.undo(ctx, made)
+		return nil, err
+	}
+	did = append(did, "created the container from "+image)
+	if d.opts.Setup != "" {
+		res, err := d.Exec(ctx, ExecSpec{Command: d.opts.Setup, Timeout: MaxTimeout, MaxOutput: 64 << 10})
+		if err != nil || res.ExitCode != 0 {
+			// Cut off with its start or its container, it is to run again.
+			if state, _ := inspect(context.WithoutCancel(ctx), d.docker, d.opts.Container, madeLabel); ctx.Err() != nil || d.Ended() || state == "exited" {
+				d.undo(ctx, made)
+			}
+			return nil, fmt.Errorf("the setup command failed: %s", lastLines(res.Output, 6))
+		}
+		did = append(did, "ran the setup command")
+	}
+	return did, nil
+}
+
+// createArgs is the docker run command line of the container, labelled made.
+func (d *Docker) createArgs(image, made string, readOnly []string) []string {
+	args := []string{"run", "-d", "--init", "--name", d.opts.Container, "--label", "app=freeloop", "--label", madeLabel + "=" + made, "-v", bind(d.Root(), "")}
+	if d.opts.Folders != "" {
+		args = append(args, "--label", foldersLabel+"="+d.opts.Folders)
+	}
+	if d.opts.NoNetwork {
+		args = append(args, "--network", "none")
+	}
+	for _, m := range d.opts.Mounts {
+		args = append(args, "-v", bind(filepath.Clean(m), ""))
+	}
+	for _, m := range d.opts.ReadOnlyMounts {
+		args = append(args, "-v", bind(filepath.Clean(m), ":ro"))
+	}
+	for _, p := range d.inPlace() {
+		args = append(args, "-v", bind(p, ""))
+	}
+	for _, p := range readOnly {
+		args = append(args, "-v", bind(p, ":ro"))
+	}
+	return append(args, "-w", containerPath(runtime.GOOS, d.Root()), image, "sleep", "infinity")
+}
+
+// readOnly is what there is of ReadOnly in the folders the container writes, with its folders
+// made where they are missing.
+func (d *Docker) readOnly() ([]string, error) {
+	var out []string
+	for _, p := range d.opts.ReadOnly {
+		dir := strings.HasSuffix(p, "/") || strings.HasSuffix(p, string(filepath.Separator))
+		p = filepath.Clean(p)
+		if !d.mounts(p) || slices.Contains(out, p) {
+			continue
+		}
+		if _, err := os.Lstat(p); err != nil {
+			if !dir {
+				continue
+			}
+			if err := os.MkdirAll(p, 0o755); err != nil {
+				return nil, fmt.Errorf("prepare %s: %w", p, err)
+			}
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// undo removes the container the Start called made was making: one that is there counts as set
+// up, so the next start would leave out the setup command. It removes no other: inspect knows
+// none either when it is cut off itself, and one from before has the agent's login in it (found
+// 2026-12-29).
+func (d *Docker) undo(ctx context.Context, made string) {
 	ctx = context.WithoutCancel(ctx)
 	if _, by := inspect(ctx, d.docker, d.opts.Container, madeLabel); by == made {
 		d.Remove(ctx)
@@ -409,11 +470,21 @@ func (d *Docker) undo(ctx context.Context, made string) {
 
 // Stop stops the container; Remove deletes it.
 func (d *Docker) Stop(ctx context.Context) error {
+	if d.opts.Box != nil {
+		return d.stopBox(ctx)
+	}
+	if b := d.keptBy(); b != nil {
+		b.halt() // which stops it, and looks at its files once more
+		return b.left
+	}
 	_, err := d.run(ctx, time.Minute, nil, "stop", "-t", "2", d.opts.Container)
 	return err
 }
 
 func (d *Docker) Remove(ctx context.Context) error {
+	if b := d.keptBy(); b != nil {
+		b.halt()
+	}
 	_, err := d.run(ctx, time.Minute, nil, "rm", "-f", d.opts.Container)
 	return err
 }
@@ -533,20 +604,40 @@ func resolvesInside(root, p string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
+// login is the shell's option for a command: a login shell's, for what an image sets up in
+// its profile. In a box that file belongs to the agent, whose home folder it is in.
+func (d *Docker) login() string {
+	if d.opts.Box != nil {
+		return "-c"
+	}
+	return "-lc"
+}
+
 // Exec runs a command inside the container. A shell command runs with sh
 // -lc, under timeout -s KILL so the deadline holds inside the container
 // too, where killing the docker CLI would not reach.
 func (d *Docker) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
+	d.unhalted()
+	if d.Ended() {
+		return ExecResult{}, errors.New("the " + d.box.what + " was stopped, so nothing runs in it; your next message starts it again")
+	}
+	if d.opts.Box != nil && d.opts.Box.Pass != nil && spec.Network == NetworkAll {
+		proxy, end := d.opts.Box.Pass()
+		defer end()
+		env := ProxyEnv(proxy)
+		maps.Copy(env, spec.Env)
+		spec.Env = env
+	}
 	id := newExecID()
 	args, env := d.execArgs(spec.Stdin != nil, spec.Cwd, spec.Env, spec.RequestEnv, id)
 	timeout := spec.timeout()
 	if len(spec.Argv) > 0 && spec.LoginShell {
-		args = append(append(args, "sh", "-lc", `exec "$0" "$@"`), spec.Argv...)
+		args = append(append(args, "sh", d.login(), `exec "$0" "$@"`), spec.Argv...)
 	} else if len(spec.Argv) > 0 {
 		args = append(args, spec.Argv...)
 	} else {
 		secs := fmt.Sprint(int(timeout.Seconds()))
-		args = append(args, "sh", "-c", `if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL "$1" sh -lc "$0"; else exec sh -lc "$0"; fi`, spec.Command, secs)
+		args = append(args, "sh", "-c", `if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL "$1" sh "$2" "$0"; else exec sh "$2" "$0"; fi`, spec.Command, secs, d.login())
 	}
 	res, err := d.host.Exec(ctx, ExecSpec{Argv: d.cli(args...), Env: env, Timeout: timeout + 5*time.Second, Longest: timeout + 5*time.Second, MaxOutput: spec.MaxOutput,
 		Stdin: spec.Stdin, SeparateStderr: spec.SeparateStderr, Live: spec.Live})
@@ -582,6 +673,7 @@ done`
 
 // killExec ends a command or agent started with id inside the container.
 func (d *Docker) killExec(id string) {
+	d.unhalted()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	d.host.Exec(ctx, ExecSpec{Argv: d.cli("exec", d.opts.Container, "sh", "-c", killScript, "sh", id), Timeout: 15 * time.Second})
@@ -608,8 +700,9 @@ func (d *Docker) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	}
 	args, env := d.execArgs(true, spec.Cwd, given, nil, id)
 	if spec.LoginShell {
-		args = append(args, "sh", "-lc", line+`exec "$0" "$@"`)
+		args = append(args, "sh", d.login(), line+`exec "$0" "$@"`)
 	}
+	d.unhalted()
 	p, err := d.host.Spawn(ctx, SpawnSpec{Argv: d.cli(append(args, spec.Argv...)...), Env: env})
 	if err != nil {
 		return nil, err
@@ -623,24 +716,32 @@ func (d *Docker) Spawn(ctx context.Context, spec SpawnSpec) (Process, error) {
 	return &containerProcess{Process: p, kill: kill}, nil
 }
 
-// RemoveContainer deletes a container by name, when Docker is installed;
-// a session's container goes when the session is deleted.
+// RemoveContainer deletes a container by name, when Docker is installed, with what a box
+// has besides (ENV-012); a session's container goes when the session is deleted.
 func RemoveContainer(ctx context.Context, name string) error {
 	docker, err := FindDocker()
 	if err != nil {
 		return nil
 	}
-	cmd := exec.CommandContext(ctx, docker, "rm", "-f", name)
-	cmd.Env = baseEnv()
-	noWindow(cmd)
-	out, err := cmd.CombinedOutput()
-	if err != nil && !strings.Contains(string(out), "No such container") {
-		return fmt.Errorf("docker rm: %s", lastLines(string(out), 2))
+	if err := untilRemoved(ctx, func() error {
+		cmd := exec.CommandContext(ctx, docker, "rm", "-f", "-v", guardName(name), name)
+		cmd.Env = baseEnv()
+		noWindow(cmd)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			err = fmt.Errorf("docker rm: %s", lastLines(string(out), 2))
+		}
+		return err
+	}); err != nil {
+		return err
 	}
-	// The image Start built for the container from a Dockerfile, if any.
-	img := exec.CommandContext(ctx, docker, "image", "rm", "freeloop-"+name)
-	img.Env = baseEnv()
-	noWindow(img)
-	img.Run()
+	// The image Start built for the container from a Dockerfile, and a box's home folder, if
+	// any.
+	for _, args := range [][]string{{"image", "rm", "freeloop-" + name}, {"volume", "rm", homeVolume(name)}} {
+		cmd := exec.CommandContext(ctx, docker, args...)
+		cmd.Env = baseEnv()
+		noWindow(cmd)
+		cmd.Run()
+	}
 	return nil
 }

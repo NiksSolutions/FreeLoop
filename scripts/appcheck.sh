@@ -150,11 +150,14 @@ restart_app() {
 stage="setting up the sessions"
 start_app "$DATA/app.log"
 
-# GUI-058: a session in the sandbox, and one whose agent the sandbox does not hold.
-# First, so that the lists of recent sessions are as they were.
+# GUI-058, ENV-012: a session in the system's sandbox, and one whose agent has a container
+# as its sandbox, which kept a program from a host. Neither starts here. First, so that the
+# lists of recent sessions are as they were.
 mkdir -p "$DATA/projects/held"
 "$APP" new "$DATA/projects/held" -title "Check sandbox" -provider demo -model scripted -environment sandboxed >/dev/null
-"$APP" new "$DATA/projects/held" -title "Check outside" -profile claude-code -environment sandboxed >/dev/null
+boxed=$("$APP" new "$DATA/projects/held" -title "Check boxed" -profile claude-code -environment sandboxed)
+seq=$(($(wc -l < "$FREELOOP_HOME/sessions/$boxed/events.jsonl") + 1))
+printf '{"v":1,"seq":'$seq',"ts":"2026-01-01T00:00:00Z","sid":"%s","type":"notice","data":{"message":"refused","host":"registry.npmjs.org"}}\n' "$boxed" >> "$FREELOOP_HOME/sessions/$boxed/events.jsonl"
 
 # One on Demo small, whose model takes an effort, for the session's Settings tab
 # (GUI-055). Made early, so it is among the oldest and takes no other session's place in the

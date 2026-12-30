@@ -20,7 +20,7 @@ export function HoldMark({ by }: { by?: string }) {
 }
 
 // HoldBadge says it in the session's header, in a word, and opens to what the session may
-// do: read when it opens, so it is what holds the session now.
+// do: read when it opens, so it is what holds the session now. agent is as holdLines takes it.
 export function HoldBadge({ sessionId, by, agent, onOpenSettings }: { sessionId: string; by?: string; agent: string; onOpenSettings?: () => void }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const [hold, setHold] = useState<SessionHold | null>(null);

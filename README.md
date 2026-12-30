@@ -41,7 +41,7 @@ Run Claude Code, Codex, Gemini CLI and others side by side, or a model on your o
 </tr>
 </table>
 
-There is more: Docker and SSH environments, a sandbox on macOS and Linux, skills and MCP servers, profiles, schedules, and dictation that stays on your computer. The app speaks English, German and Dutch. Its [help pages](frontend/src/help) explain each part.
+There is more: a sandbox for any agent, Docker and SSH environments, skills and MCP servers, profiles, schedules, and dictation that stays on your computer. The app speaks English, German and Dutch. Its [help pages](frontend/src/help) explain each part.
 
 The pictures come from [the presentation](presentation/freeloop.html); download the file and open it in a browser.
 
@@ -107,7 +107,7 @@ Rules decide what an agent asks to do, and some things are never asked:
 - Claude Code doesn't ask in its auto mode. Your deny rules still hold there.
 - A command you allow runs with your access to the computer, unless the session runs in the sandbox or in Docker.
 
-To confine an agent you don't trust, run it in Docker. The sandbox holds the commands FreeLoop runs, not an external agent's own tools. [The permissions page](frontend/src/help/permissions.md) has the details.
+To confine an agent, choose the environment **Sandbox** for its session. The built-in agent's commands then run in your system's own sandbox, and any other agent, such as Claude Code, runs whole in a Docker container that FreeLoop makes for the session. [The environments page](frontend/src/help/environments.md#sandbox) says what it holds back and what it doesn't.
 
 ## Privacy
 

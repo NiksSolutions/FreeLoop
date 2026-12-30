@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { profileGroups, startingEnvironment, startingModel, startingProfile, suggestedEnvironment } from "./newSession.ts";
+import { isSandboxed, profileGroups, sandboxedEnvironment, startingEnvironment, startingModel, startingProfile, suggestedEnvironment } from "./newSession.ts";
 
 const defaults = { providerId: "openrouter", model: "anthropic/claude-sonnet-5-5", environmentId: "ci", profileId: "reviewer" };
 const providers = [
@@ -18,6 +18,8 @@ test("the form starts on the configured provider, model, profile and environment
   const plain = { defaultEnvironmentId: "", defaultProfileId: "" };
   assert.equal(startingProfile(defaults, "default", plain), "reviewer");
   assert.equal(startingEnvironment(defaults, plain), "ci");
+  // Nor is Local a choice, which every project begins with (ENV-012).
+  assert.equal(startingEnvironment(defaults, { ...plain, defaultEnvironmentId: "local" }), "ci");
 });
 
 test("without defaults the form starts on the user's own provider and the fallbacks", () => {
@@ -64,12 +66,24 @@ test("a project's suggested environment is preselected for that project", () => 
   const suggested = suggestedEnvironment(project, settings);
   assert.equal(suggested, "sandboxed");
   assert.equal(startingEnvironment(defaults, project, suggested), "sandboxed");
-  // None suggested: the project's default as before.
-  assert.equal(startingEnvironment(defaults, project, suggestedEnvironment(project, { projectId: "p1", environment: "" })), "local");
+  // None suggested: the default as before.
+  assert.equal(startingEnvironment(defaults, project, suggestedEnvironment(project, { projectId: "p1", environment: "" })), "ci");
+  assert.equal(startingEnvironment(undefined, project, ""), "local");
   // Settings still those of the folder before, or of none, suggest nothing.
   assert.equal(suggestedEnvironment(project, { projectId: "p0", environment: "docker" }), "");
   assert.equal(suggestedEnvironment(project, null), "");
   assert.equal(suggestedEnvironment(undefined, settings), "");
   // Before a project is chosen, a suggestion changes nothing.
   assert.equal(startingEnvironment(defaults, undefined, "sandboxed"), "ci");
+});
+
+// ENV-012: a session on the open computer is offered the app's sandbox, else one of the user's.
+test("the form offers a sandboxed environment", () => {
+  const env = (id: string, kind: string, enabled?: boolean) => ({ id, kind, sandbox: enabled === undefined ? null : { enabled } });
+  const list = [env("local", "local"), env("mine", "local", true), env("sandboxed", "local", true)];
+  assert.equal(sandboxedEnvironment(list)?.id, "sandboxed");
+  assert.equal(sandboxedEnvironment(list.slice(0, 2))?.id, "mine");
+  // Switched off, or of another kind, it is none.
+  assert.equal(sandboxedEnvironment([env("local", "local"), env("sandboxed", "local", false), env("box", "docker", true)]), undefined);
+  assert.ok(!isSandboxed(undefined) && !isSandboxed(env("local", "local")) && isSandboxed(list[1]));
 });

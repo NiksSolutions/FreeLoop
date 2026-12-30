@@ -24,10 +24,25 @@ export function startingProfile(defaults: Defaults | undefined, fallback: string
 // project's .freeloop/settings.yaml suggests, else the project's default, else the
 // configured default, else the local one. Before a project is chosen, empty leaves it to
 // the engine. The engine suggests one only for a trusted project and only where the
-// user chose no default environment (SET-002), so the user's own choice wins.
+// user chose no default environment (SET-002), so the user's own choice wins. Every project
+// begins with the local one, which is no choice of the user's, here as in the engine: else
+// the sandbox as the default in Settings would hold for no project (ENV-012).
 export function startingEnvironment(defaults: Defaults | undefined, project?: ProjectDefaults, suggested?: string): string {
   if (!project) return defaults?.environmentId ?? "";
-  return suggested || project.defaultEnvironmentId || defaults?.environmentId || "local";
+  const own = project.defaultEnvironmentId === "local" ? "" : project.defaultEnvironmentId;
+  return suggested || own || defaults?.environmentId || "local";
+}
+
+// sandboxedEnvironment is the environment the form offers to a session that would run on the
+// open computer: the app's own sandboxed one, else the first of the user's (ENV-012).
+export function sandboxedEnvironment<E extends { id: string; kind: string; sandbox?: { enabled: boolean } | null }>(environments: E[]): E | undefined {
+  const sandboxed = environments.filter(isSandboxed);
+  return sandboxed.find((e) => e.id === "sandboxed") ?? sandboxed[0];
+}
+
+// isSandboxed reports an environment whose sessions run in a sandbox.
+export function isSandboxed(e?: { kind: string; sandbox?: { enabled: boolean } | null }): boolean {
+  return e?.kind === "local" && !!e.sandbox?.enabled;
 }
 
 // suggestedEnvironment is the environment the form marks as the project's suggestion:

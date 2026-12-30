@@ -566,3 +566,28 @@ func TestAnEndedStartMakesNoContainer(t *testing.T) {
 		t.Errorf("the start came to %v", err)
 	}
 }
+
+// ENV-006, ENV-012: what a container was given of this computer is what an agent in it can
+// ask the app for. What it has only as a covered place counts, as the rules close that.
+func TestWhatAContainerHas(t *testing.T) {
+	base := Canonical(t.TempDir())
+	at := func(p string) string { return filepath.Join(base, filepath.FromSlash(p)) }
+	host := &Local{root: at("project")}
+	plain := &Docker{opts: DockerOptions{Root: at("project"), Mounts: []string{at("added")}, ReadOnlyMounts: []string{at("data/files")}}, host: host}
+	boxed := &Docker{opts: DockerOptions{Root: at("project"), Box: &BoxOptions{Confinement: Confinement{
+		Write: []string{at("project"), at("added")}, Read: []string{at("shared")}, ReadAlways: []string{at("data/files")}, NoAccess: []string{at("project/closed")},
+	}}}, host: host}
+	for p, in := range map[string]bool{
+		"project": true, "project/a/b.txt": true, "project/closed/x": true, "added/x": true, "data/files/x": true,
+		"projects/x": false, "data/rules.yaml": false, "other/.env": false, "": false,
+	} {
+		for name, d := range map[string]*Docker{"a container": plain, "a sandbox": boxed} {
+			if got := Has(d, at(p)); got != in {
+				t.Errorf("%s has %q: %v", name, p, got)
+			}
+		}
+	}
+	if Has(plain, at("shared/x")) || !Has(boxed, at("shared/x")) || !Has(host, at("other/x")) {
+		t.Error("a folder that the environment lists, or this computer itself")
+	}
+}

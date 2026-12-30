@@ -481,6 +481,25 @@ func (s *EngineService) SessionHold(ctx context.Context, sessionID string) (engi
 	return s.eng.SessionHold(ctx, sessionID)
 }
 
+// SandboxFor, AllowHost, SandboxLogins and ForgetSandboxLogin are about the sandbox with a
+// session's agent in it (ENV-012): what a session about to start gets, a host its sandbox
+// kept a program from, and the logins it keeps for all sessions.
+func (s *EngineService) SandboxFor(ctx context.Context, environmentID, harnessID, root string) (engine.SandboxInfo, error) {
+	return s.eng.SandboxFor(ctx, environmentID, harnessID, root)
+}
+
+func (s *EngineService) AllowHost(ctx context.Context, sessionID, host string) error {
+	return s.eng.AllowHost(ctx, sessionID, host)
+}
+
+func (s *EngineService) SandboxLogins(ctx context.Context) []engine.SandboxLogin {
+	return s.eng.SandboxLogins(ctx)
+}
+
+func (s *EngineService) ForgetSandboxLogin(ctx context.Context, agent string) error {
+	return s.eng.ForgetSandboxLogin(ctx, agent)
+}
+
 // SearchMCPRegistry returns a page of a server registry (MCP-009).
 func (s *EngineService) SearchMCPRegistry(ctx context.Context, query, cursor string) (engine.RegistryPage, error) {
 	return s.eng.SearchMCPRegistry(ctx, query, cursor)

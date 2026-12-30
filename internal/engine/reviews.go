@@ -47,6 +47,8 @@ type ReviewRequest struct {
 	model harness.OptionValue
 	// effort is switched after the model (WFL-012).
 	effort harness.OptionValue
+	// outside is CreateSessionRequest's.
+	outside []string
 }
 
 // ReviewInfo is one review of a session.
@@ -109,7 +111,7 @@ func (e *Engine) RequestReview(ctx context.Context, req ReviewRequest) (session.
 	// A profile without a model of its own reviews on the session's.
 	create := CreateSessionRequest{
 		Title: "Review: " + cmp.Or(strings.TrimSpace(req.Label), prof.Name), ProjectRoot: ses.ProjectRoot, EnvironmentID: ses.EnvironmentID,
-		ProfileID: req.ProfileID, Mode: "plan", parent: ses.ID,
+		ProfileID: req.ProfileID, Mode: "plan", parent: ses.ID, outside: req.outside,
 	}
 	if prof.Provider == "" {
 		create.ProviderID = ses.ProviderID

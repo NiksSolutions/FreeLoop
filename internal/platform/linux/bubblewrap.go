@@ -4,11 +4,8 @@ package linux
 
 import (
 	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -149,12 +146,12 @@ func bubblewrapArgs(c environment.Confinement, n netPlan) ([]string, error) {
 	mounts = append(mounts, covers...)
 	slices.SortStableFunc(mounts, func(x, y mount) int { return depth(x.path) - depth(y.path) })
 	for _, m := range mounts {
-		if exists(m.path) {
+		if environment.Exists(m.path) {
 			a = append(a, m.args...)
 		}
 	}
 
-	walked, err := matching(c, append(append(append([]string{}, c.Write...), c.Scratch...), c.Read...))
+	walked, err := c.Walk(append(append(append([]string{}, c.Write...), c.Scratch...), c.Read...), maxPatternWalk, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -166,14 +163,14 @@ func bubblewrapArgs(c environment.Confinement, n netPlan) ([]string, error) {
 	if c.ReadOnly {
 		bind = "--ro-bind"
 	}
-	for _, p := range append(slices.Clone(c.NoMove), walked.noMove...) {
+	for _, p := range append(slices.Clone(c.NoMove), walked.NoMove...) {
 		if isDir(p) {
 			a = append(a, bind, p, p)
 		}
 	}
 	// Never written: read-only on top of the project.
-	for _, p := range append(slices.Clone(c.Protected), walked.protected...) {
-		if exists(p) {
+	for _, p := range append(slices.Clone(c.Protected), walked.Protected...) {
+		if environment.Exists(p) {
 			a = append(a, "--ro-bind", p, p)
 		}
 	}
@@ -182,7 +179,7 @@ func bubblewrapArgs(c environment.Confinement, n netPlan) ([]string, error) {
 	mounted := func(p string) bool {
 		return slices.ContainsFunc(readMounted, func(m string) bool { return within(p, m) })
 	}
-	for _, p := range append(slices.Clone(c.NoAccess), walked.noAccess...) {
+	for _, p := range append(slices.Clone(c.NoAccess), walked.NoAccess...) {
 		if within(p, c.Home) && !mounted(p) {
 			continue
 		}
@@ -190,12 +187,12 @@ func bubblewrapArgs(c environment.Confinement, n netPlan) ([]string, error) {
 		case isDir(p):
 			a = append(a, "--tmpfs", p)
 			readOnly = append(readOnly, p)
-		case exists(p):
+		case environment.Exists(p):
 			a = append(a, "--ro-bind", "/dev/null", p)
 		}
 	}
 	for _, p := range c.ReadAlways {
-		if exists(p) {
+		if environment.Exists(p) {
 			a = append(a, "--ro-bind", p, p)
 		}
 	}
@@ -214,119 +211,7 @@ func within(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator))
 }
 
-// walkedPaths are the existing paths a deny rule's wildcard matches.
-type walkedPaths struct{ protected, noMove, noAccess []string }
-
-// matching finds what the patterns of c match under roots, when there are any.
-func matching(c environment.Confinement, roots []string) (walkedPaths, error) {
-	var w walkedPaths
-	compile := func(res []string) ([]*regexp.Regexp, error) {
-		var out []*regexp.Regexp
-		for _, re := range res {
-			r, err := regexp.Compile(re)
-			if err != nil {
-				return nil, fmt.Errorf("a path pattern does not compile: %w", err)
-			}
-			out = append(out, r)
-		}
-		return out, nil
-	}
-	protected, err := compile(c.ProtectedPatterns)
-	if err != nil {
-		return w, err
-	}
-	folder, err := compile(c.FolderPatterns)
-	if err != nil {
-		return w, err
-	}
-	noMove, err := compile(c.NoMovePatterns)
-	if err != nil {
-		return w, err
-	}
-	noAccess, err := compile(c.NoAccessPatterns)
-	if err != nil {
-		return w, err
-	}
-	if len(protected)+len(folder)+len(noMove)+len(noAccess)+len(c.ProtectedNames) == 0 {
-		return w, nil
-	}
-	any := func(rs []*regexp.Regexp, p string) bool {
-		return slices.ContainsFunc(rs, func(r *regexp.Regexp) bool { return r.MatchString(p) })
-	}
-	// A folder's patterns spare the repositories with rules of their own.
-	spared := func(p string) bool {
-		return slices.ContainsFunc(c.Repositories, func(r string) bool { return within(p, r) })
-	}
-	named := func(names []string, name string) bool {
-		return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
-	}
-	// One of ProtectedNames under Write and not inside installed code.
-	kept := func(p string) bool {
-		if !named(c.ProtectedNames, filepath.Base(p)) {
-			return false
-		}
-		for _, root := range c.Write {
-			if p != root && within(p, root) {
-				rel, _ := filepath.Rel(root, filepath.Dir(p))
-				return !slices.ContainsFunc(strings.Split(rel, string(filepath.Separator)), func(part string) bool { return named(c.Installed, part) })
-			}
-		}
-		return false
-	}
-	var patterns []string
-	for _, res := range [][]string{c.ProtectedPatterns, c.FolderPatterns, c.NoMovePatterns, c.NoAccessPatterns} {
-		patterns = append(patterns, res...)
-	}
-	starts := environment.WalkStarts(patterns, roots)
-	if len(c.ProtectedNames) > 0 {
-		starts = environment.Outermost(append(starts, c.Write...))
-	}
-	// covered is the read-only folder the walk is in, whose mount holds for all below it:
-	// one for each file of a nested repository would pass the 9,000 options bwrap takes.
-	n, covered := 0, ""
-	for _, root := range starts {
-		if !exists(root) {
-			continue
-		}
-		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
-			}
-			if n++; n > maxPatternWalk {
-				return fmt.Errorf("the sandbox would have to look through more than %d files in %s for the paths it protects (nested repositories, instruction files, what a deny rule names), so commands do not run in it here", maxPatternWalk, root)
-			}
-			if any(noAccess, p) {
-				w.noAccess = append(w.noAccess, p)
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			inside := covered != "" && strings.HasPrefix(p, covered)
-			if !inside && (any(protected, p) || kept(p) || (any(folder, p) && !spared(p))) {
-				w.protected = append(w.protected, p)
-				if d.IsDir() {
-					covered = p + "/"
-				}
-			}
-			if d.IsDir() && any(noMove, p) {
-				w.noMove = append(w.noMove, p)
-			}
-			return nil
-		})
-		if err != nil {
-			return w, err
-		}
-	}
-	return w, nil
-}
-
 func depth(p string) int { return strings.Count(filepath.Clean(p), string(filepath.Separator)) }
-
-func exists(p string) bool {
-	_, err := os.Lstat(p)
-	return err == nil
-}
 
 func isDir(p string) bool {
 	fi, err := os.Lstat(p)

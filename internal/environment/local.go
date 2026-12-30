@@ -388,6 +388,8 @@ func (c *capped) String() string {
 type localFS struct {
 	env   *Local
 	guard Guard
+	// judged is Judged's.
+	judged bool
 }
 
 // far refuses a share on another computer or a device outside the project, whatever
@@ -422,15 +424,32 @@ func (f *localFS) read(p string) (string, error) {
 	return abs, nil
 }
 
-// leaves refuses a read of p, named in the project, that leads out of it, to real. A
-// link put there since the broker judged p, by a process racing the call, would
-// otherwise get a read allowed inside the project a file outside it. A write there is
+// leaves refuses a read of p, named in one of the session's folders, that leads out of
+// them, to real. A link put there since the broker judged p, by a process racing the call,
+// would otherwise get a read allowed inside the project a file outside it. A write there is
 // refused by the guard as outside the project; a read outside may be allowed, so this
 // one is refused, and naming real asks as for any read outside the project. Harnesses
 // name what Resolve returned, so a link that was already there is judged where it
-// leads, and only one put there since is refused (issue 113).
+// leads, and only one put there since is refused (issue 113), wherever it leads (Judged).
 func (f *localFS) leaves(p, real string) error {
-	if root := f.env.root; LexicallyWithin(root, f.env.named(p)) && !LexicallyWithin(root, real) {
+	root, named := f.env.root, f.env.named(p)
+	if f.judged {
+		if FoldPath(real) != FoldPath(named) {
+			return fmt.Errorf("%s has come to lead to %s since the call was judged, through a symbolic link, so it was not opened", p, real)
+		}
+		return nil
+	}
+	if named == real || LexicallyWithin(root, real) {
+		return nil
+	}
+	folders := []string{root}
+	if g, ok := f.guard.(FolderGuard); ok {
+		folders = g.Folders()
+	}
+	in := func(p string) bool {
+		return slices.ContainsFunc(folders, func(dir string) bool { return LexicallyWithin(dir, p) })
+	}
+	if in(named) && !in(real) {
 		return fmt.Errorf("%s leads outside the project, to %s, through a symbolic link, so it was not read; name that path to read it as one outside the project", p, real)
 	}
 	return nil
@@ -634,6 +653,11 @@ func (f *localFS) writeFrom(p string, r io.Reader, newMode os.FileMode, discard 
 	real := realTarget(target)
 	if real != abs {
 		if err := f.guard.CheckWrite(real); err != nil {
+			return 0, err
+		}
+	}
+	if f.judged {
+		if err := f.leaves(p, real); err != nil {
 			return 0, err
 		}
 	}
