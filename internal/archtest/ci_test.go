@@ -3,6 +3,7 @@ package archtest
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -239,6 +240,16 @@ FAIL
 FAIL	example/agents	0.3s
 FAIL
 `
+	table := func(n int) (output string, notes []string) {
+		output = "--- FAIL: TestMany (0.10s)\n"
+		for i := range n {
+			output += fmt.Sprintf("    --- FAIL: TestMany/n%d (0.00s)\n        many_test.go:7: no\n", i+1)
+			notes = append(notes, fmt.Sprintf("TestMany/n%d (0.00s)%%0Amany_test.go:7: no", i+1))
+		}
+		return output + "FAIL\nFAIL\texample/many\t0.1s\n", notes
+	}
+	ten, eachOfTen := table(10)
+	twelve, eachOfTwelve := table(12)
 	for _, c := range []struct {
 		name, output string
 		want         []string
@@ -256,6 +267,8 @@ FAIL
 		}},
 		{"a package that does not build", "FAIL\texample/one [build failed]\n", []string{"FAIL\texample/one [build failed]"}},
 		{"nothing is said", "", []string{"it failed, and no test said so; the job's log says why"}},
+		{"as many as a step shows", ten, eachOfTen},
+		{"more than a step shows", twelve, append(eachOfTwelve[:9:9], "and 3 more: TestMany/n10 (0.00s), TestMany/n11 (0.00s), TestMany/n12 (0.00s)")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			env, notes := standIns(t, nil)
