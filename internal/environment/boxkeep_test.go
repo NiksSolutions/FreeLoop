@@ -226,7 +226,13 @@ func TestBoxGetsToEverything(t *testing.T) {
 	root := filepath.Join(Canonical(t.TempDir()), "project")
 	put(t, root, repositories(60))
 	put(t, root, map[string]string{"r0059/.git/config": "[core]\n\tfsmonitor = evil\n"})
-	k, _, _ := fileKeeper(t, root, "CLAUDE.md")
+	// Nobody is there to make its mounts again, which on Linux it has checked before long.
+	keeps := func() *keeper {
+		k, _, _ := fileKeeper(t, root, "CLAUDE.md")
+		k.check = time.Now().Add(time.Hour)
+		return k
+	}
+	k := keeps()
 	k.foundAll(k.d.opts.Box.sweep(t.Context()))
 	why := ""
 	for pause, times := time.Duration(0), 0; why == "" && pause == 0 && times < 1000; times++ {
@@ -238,7 +244,7 @@ func TestBoxGetsToEverything(t *testing.T) {
 
 	// Those that did not change take their time as well, here some moments, and keep it from
 	// none.
-	k, _, _ = fileKeeper(t, root, "CLAUDE.md")
+	k = keeps()
 	plain := &gitFolder{dir: filepath.Join(root, "r0000", ".git")}
 	began := time.Now()
 	for range 100 {
@@ -257,20 +263,20 @@ func TestBoxGetsToEverything(t *testing.T) {
 	}
 
 	put(t, root, repositories(keepBehindGits+200))
-	k, _, _ = fileKeeper(t, root, "CLAUDE.md")
+	k = keeps()
 	k.foundAll(k.d.opts.Box.sweep(t.Context()))
 	if why, _ := k.once(t.Context()); !strings.Contains(why, "so many Git repositories at once") {
 		t.Errorf("with %d repositories left it ends for %q", neverLookedAt(k), why)
 	}
 
-	k, _, _ = fileKeeper(t, root, "CLAUDE.md")
+	k = keeps()
 	k.todo = slices.Repeat([][]string{{"found", filepath.Join(root, "none")}}, 10*keepBehind)
 	if why, _ := k.once(t.Context()); !strings.Contains(why, "so much at once") {
 		t.Errorf("with %d names left it ends for %q", len(k.todo), why)
 	}
 
 	// The last look has only so much time, and says when that did not do.
-	k, _, _ = fileKeeper(t, root, "CLAUDE.md")
+	k = keeps()
 	k.foundAll(k.d.opts.Box.sweep(t.Context()))
 	k.rest()
 	k.over = true
