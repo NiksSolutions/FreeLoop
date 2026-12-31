@@ -657,7 +657,7 @@ func (k *keeper) unseen() {
 // refresh notes how m's file is now, and says whether another is in its place, whose mount
 // is lost.
 func (k *keeper) refresh(m *keptMount) (lost bool) {
-	fi, err := os.Lstat(m.at)
+	fi, err := identified(os.Lstat(m.at))
 	if err != nil {
 		m.is, m.gone = nil, true
 		return false
@@ -834,7 +834,7 @@ func (k *keeper) putBack(m *keptMount) {
 		k.finds(m.at, why+". It could not be put back ("+err.Error()+")"+look)
 		return
 	}
-	m.is, _ = os.Lstat(m.at)
+	m.is, _ = identified(os.Lstat(m.at))
 	m.fresh, m.now = m.good, asIs(m.at)
 	why += ". Its earlier content is back"
 	if aside != "" {
@@ -1173,7 +1173,7 @@ func (k *keeper) takeOut(p, how string) {
 		k.finds(p, how)
 		return
 	}
-	fi, err := os.Lstat(p)
+	fi, err := identified(os.Lstat(p))
 	if err != nil || inPlace(p) != nil {
 		return // it is not there any more
 	}

@@ -85,7 +85,7 @@ func (w *lookover) learns(c Confinement) (inPlace []string) {
 	k, now := w.k, time.Now()
 	more := &BoxOptions{Names: k.o.Names, Confinement: Confinement{Repositories: c.Repositories}}
 	for _, dir := range c.Write {
-		if fi, err := os.Stat(dir); err == nil && !slices.ContainsFunc(k.roots, func(r boxMount) bool { return r.at == dir }) {
+		if fi, err := identified(os.Stat(dir)); err == nil && !slices.ContainsFunc(k.roots, func(r boxMount) bool { return r.at == dir }) {
 			k.roots = append(k.roots, boxMount{at: dir, write: true, is: fi})
 			more.Confinement.Write = append(more.Confinement.Write, dir)
 		}
@@ -94,7 +94,7 @@ func (w *lookover) learns(c Confinement) (inPlace []string) {
 		k.o.Confinement.Write = append(k.o.Confinement.Write, more.Confinement.Write...)
 		k.o.Confinement.Repositories = c.Repositories
 		for _, p := range c.Protected {
-			if fi, err := os.Lstat(p); err == nil && !k.isMount(p) {
+			if fi, err := identified(os.Lstat(p)); err == nil && !k.isMount(p) {
 				k.kept = append(k.kept, &keptMount{boxMount: boxMount{at: p, file: !fi.IsDir(), is: fi}})
 			}
 		}
@@ -140,7 +140,7 @@ func (w *lookover) sees(o *BoxOptions) (there map[string]sighting, all bool) {
 	found := o.sweep(ctx)
 	there = map[string]sighting{}
 	for _, p := range found.names {
-		if fi, err := os.Lstat(p); err == nil {
+		if fi, err := identified(os.Lstat(p)); err == nil {
 			there[p] = sighting{is: fi, as: asIs(p)}
 		}
 	}

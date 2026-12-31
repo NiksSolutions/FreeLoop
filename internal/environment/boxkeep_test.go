@@ -451,6 +451,42 @@ func TestBoxFindsWhatWasReplacedUnseen(t *testing.T) {
 	}
 }
 
+// What took the place of a file, or of the project's folder, before the keeper first looked is
+// noticed too: on Windows Go would ask only then which one was mounted.
+func TestBoxKnowsWhatItMounted(t *testing.T) {
+	root := filepath.Join(Canonical(t.TempDir()), "project")
+	at := filepath.Join(root, "CLAUDE.md")
+	rules := map[string]string{"CLAUDE.md": "rules\n"}
+	replace := func(p string) {
+		t.Helper()
+		if err := os.Rename(p, p+"-was"); err != nil {
+			t.Fatal(err)
+		}
+		put(t, root, rules)
+	}
+	put(t, root, rules)
+	mounts, err := Confinement{Write: []string{root}, Protected: []string{at}}.boxMounts("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replace(at)
+	g := gitKeeper(t, root)
+	g.b.given, g.b.unguarded = make(chan []byte, 8), make(chan struct{})
+	k := newKeeper(g.d, g.b, g.o, "", mounts, swept{})
+	if len(k.kept) != 1 || k.kept[0].is != nil {
+		t.Fatalf("a file that was replaced before the box started is taken for the one it has: %+v", k.kept)
+	}
+	k.refresh(k.kept[0])
+	replace(at)
+	if !k.refresh(k.kept[0]) {
+		t.Error("a file that was replaced after the first look is taken for the one there was")
+	}
+	replace(root)
+	if why, _ := k.once(t.Context()); why != "the folder "+root+" was moved, deleted or replaced" {
+		t.Errorf("another folder is in the project's place, and the box ends for %q", why)
+	}
+}
+
 // Instructions that came with another folder may be anybody's, so they stay and the user is told
 // of them. Of what the watch says nothing of it was the user.
 func TestBoxTellsOfWhatCameWithAFolder(t *testing.T) {

@@ -28,8 +28,17 @@ type boxMount struct {
 	write bool
 	// file says it is no folder.
 	file bool
-	// is what was there when the mounts were worked out.
+	// is what was there when the mounts were worked out, identified.
 	is os.FileInfo
+}
+
+// identified has fi, which is from os.Stat or os.Lstat, know which file it is of. On Windows Go
+// looks that up when os.SameFile first asks, by the name, which may be another file's by then.
+func identified(fi os.FileInfo, err error) (os.FileInfo, error) {
+	if err == nil {
+		os.SameFile(fi, fi)
+	}
+	return fi, err
 }
 
 // boxMounts are what a box has for c. closed and empty are a folder and a file with nothing in
@@ -41,7 +50,7 @@ func (c Confinement) boxMounts(closed, empty string) ([]boxMount, error) {
 	}
 	at := map[string]boxMount{}
 	for _, p := range c.Write {
-		fi, err := os.Stat(p)
+		fi, err := identified(os.Stat(p))
 		if err != nil || !fi.IsDir() {
 			return nil, fmt.Errorf("%s is not a folder", p)
 		}
@@ -65,7 +74,7 @@ func (c Confinement) boxMounts(closed, empty string) ([]boxMount, error) {
 		if err != nil || writable(p) == "" {
 			return "", nil, false
 		}
-		fi, err := os.Lstat(p)
+		fi, err := identified(os.Lstat(p))
 		return p, fi, err == nil
 	}
 	walked, err := c.Walk(slices.Concat(c.Write, c.Read), maxBoxWalk, InstalledDirs)
@@ -104,7 +113,7 @@ func (c Confinement) boxMounts(closed, empty string) ([]boxMount, error) {
 		walked.Closed = nil
 	}
 	for _, p := range slices.Concat(c.NoAccess, walked.NoAccess, walked.Closed) {
-		fi, err := os.Lstat(p)
+		fi, err := identified(os.Lstat(p))
 		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
@@ -145,7 +154,7 @@ func (c Confinement) boxMounts(closed, empty string) ([]boxMount, error) {
 			if _, there := at[dir]; there {
 				continue
 			}
-			if fi, err := os.Lstat(dir); err == nil && fi.IsDir() {
+			if fi, err := identified(os.Lstat(dir)); err == nil && fi.IsDir() {
 				at[dir] = boxMount{at: dir, write: true, is: fi}
 			}
 		}
