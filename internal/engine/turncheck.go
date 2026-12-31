@@ -272,7 +272,7 @@ func (e *Engine) sayCheckWaits(ctx context.Context, r *runtime) {
 func (e *Engine) holdForCheck(r *runtime, typ event.Type, data any) (any, bool) {
 	switch d := data.(type) {
 	case event.TurnEndedData:
-		if typ != event.TurnEnded || d.StopReason == string(harness.StopCancelled) || d.StopReason == string(harness.StopError) {
+		if typ != event.TurnEnded || d.Silent || d.StopReason == string(harness.StopCancelled) || d.StopReason == string(harness.StopError) {
 			return data, false
 		}
 		c, works := e.checkOf(context.Background(), r.sid), e.subagentsWork(r.sid)
@@ -315,8 +315,15 @@ func (e *Engine) checking(sid string) bool {
 // user begins with a helper's work not checked yet, which the agent may ask for within it,
 // is compared with the files as a check last saw them: the helpers' changes are in its own
 // checkpoint already. So is one that goes on after a limit, for what the turn before it did,
-// and one that takes over a subagent of its agent's at work.
+// and one that takes over a subagent of its agent's at work. One the agent began by itself is
+// too, and gets no checkpoint, which could hold some of its work; it goes on with the rounds.
 func (e *Engine) beginRound(ctx context.Context, r *runtime, q queued) {
+	if q.own {
+		if !e.checkOf(ctx, r.sid).Empty() {
+			r.turnBase, r.turnBegan = e.lastChecked(ctx, r.sid)
+		}
+		return
+	}
 	base, began := r.turnBase, r.turnBegan
 	r.mu.Lock()
 	unchecked := r.unchecked || e.subagentsWork(r.sid)

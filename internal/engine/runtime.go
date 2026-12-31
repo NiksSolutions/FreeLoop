@@ -478,6 +478,7 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 			defer r.mu.Unlock()
 			return len(r.queue) > 0
 		}
+		params.OwnTurn = func() context.Context { return e.beginOwnTurn(r) }
 		// A box has none of the user's own settings for the agent.
 		if why := e.signInWarning(preset); why != "" && !envCfg.Boxed {
 			e.emit(sid, event.Notice, event.NoticeData{Message: why})
@@ -687,6 +688,8 @@ type queued struct {
 	// check says there is no message: the project's check is to run for the turn that
 	// ended before (startCheck).
 	check bool
+	// own says there is no message either: the agent went on by itself (beginOwnTurn).
+	own bool
 	// round is how many failed checks went back to the agent with this one, when it waited
 	// for a limit's reset (goOn), and 0 otherwise.
 	round int
@@ -782,12 +785,19 @@ func (e *Engine) start(r *runtime, q queued) (res PromptResult, replace bool, er
 		r.queue = append(r.queue, q)
 		return PromptResult{Queued: true}, false, nil
 	}
+	e.begin(r, q)
+	return PromptResult{}, false, nil
+}
+
+// begin runs q on r, which nothing holds, and returns its turn's context. Called with r.mu
+// held.
+func (e *Engine) begin(r *runtime, q queued) context.Context {
 	r.busy = true
 	r.done = make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel, r.turn = cancel, ctx
 	go e.run(r, q, ctx)
-	return PromptResult{}, false, nil
+	return ctx
 }
 
 // run works through a prompt and then the queue. Each prompt's cancel
@@ -797,14 +807,15 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 	// What follows the session reads its status, which comes before the turn lets go.
 	defer e.KickRuns()
 	for {
-		// The checkpoint runs under the turn's context, so Stop does not wait for it.
+		// The checkpoint runs under the turn's context, so Stop does not wait for it. A turn
+		// of the agent's own has begun, and its harness stops it.
 		r.mu.Lock()
-		r.starting = true
+		r.starting = !q.own
 		r.mu.Unlock()
 		e.beginRound(ctx, r, q)
 		r.mu.Lock()
 		r.starting = false
-		stopped, why := ctx.Err() != nil, r.stopWhy
+		stopped, why := ctx.Err() != nil && !q.own, r.stopWhy
 		r.stopWhy = ""
 		r.mu.Unlock()
 		if !stopped && q.gate != nil {
@@ -819,9 +830,15 @@ func (e *Engine) run(r *runtime, q queued, ctx context.Context) {
 		case stopped:
 			e.stoppedBeforeStart(r.sid, q, why)
 		default:
-			if q.check {
+			switch {
+			case q.check:
 				e.holdAskedCheck(ctx, r)
-			} else if err = e.sendPrompt(ctx, r, q); err != nil {
+			case q.own:
+				err = e.followOwnTurn(ctx, r)
+			default:
+				err = e.sendPrompt(ctx, r, q)
+			}
+			if err != nil {
 				log.Printf("engine: prompt: %s", e.redactText(err.Error()))
 			}
 			// The session stays busy through its check: messages wait, and Stop stops it.
@@ -909,9 +926,9 @@ func (e *Engine) sendPrompt(ctx context.Context, r *runtime, q queued) error {
 	return e.promptSafely(r, ctx, p)
 }
 
-// promptSafely runs a prompt, and turns a panic in it into this session's error: a
-// bug in one turn must not take down the app and every other session with it.
-func (e *Engine) promptSafely(r *runtime, ctx context.Context, p harness.Prompt) (err error) {
+// turnSafely runs a turn, and turns a panic in it into this session's error: a bug in one
+// turn must not take down the app and every other session with it.
+func (e *Engine) turnSafely(r *runtime, turn func() error) (err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			log.Printf("engine: session %s panicked: %v\n%s", r.sid, v, debug.Stack())
@@ -921,14 +938,21 @@ func (e *Engine) promptSafely(r *runtime, ctx context.Context, p harness.Prompt)
 			e.emit(r.sid, event.SessionStatus, map[string]string{"status": string(session.StatusError)})
 		}
 	}()
-	p.Note = strings.TrimSpace(e.optimizerNote(ctx, r) + "\n\n" + p.Note)
-	// A profile's slash command is written out here, for every harness alike: the
-	// agent gets its prompt, and the transcript keeps what the user typed.
-	if text := expandCommand(p.Text, r.commands); text != strings.TrimSpace(p.Text) {
-		p.Expanded = text
-	}
-	_, err = r.hs.Prompt(ctx, p)
-	return err
+	return turn()
+}
+
+// promptSafely has the agent take a prompt.
+func (e *Engine) promptSafely(r *runtime, ctx context.Context, p harness.Prompt) error {
+	return e.turnSafely(r, func() error {
+		p.Note = strings.TrimSpace(e.optimizerNote(ctx, r) + "\n\n" + p.Note)
+		// A profile's slash command is written out here, for every harness alike: the
+		// agent gets its prompt, and the transcript keeps what the user typed.
+		if text := expandCommand(p.Text, r.commands); text != strings.TrimSpace(p.Text) {
+			p.Expanded = text
+		}
+		_, err := r.hs.Prompt(ctx, p)
+		return err
+	})
 }
 
 // stoppedBeforeStart records a turn stopped while its checkpoint was taken, before

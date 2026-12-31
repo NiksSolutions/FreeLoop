@@ -235,7 +235,7 @@ func (a *agent) sendCalls(ctx context.Context, sid sdk.SessionId) {
 		{"type": "assistant", "parent_tool_use_id": nil, "message": map[string]any{"id": "banner", "model": "<synthetic>", "usage": usage(0, 0, 0, 0)}},
 		stream(map[string]any{"type": "message_start", "message": message("m2", usage(5, 1, 200, 0))}),
 	} {
-		a.conn.NotifyExtension(ctx, "_claude/sdkMessage", map[string]any{"sessionId": sid, "message": m})
+		a.raw(ctx, sid, m)
 		if m["type"] == "result" {
 			// The context's size, twice: the same report again is not news.
 			for range 2 {
@@ -343,6 +343,10 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		if b.Text == nil {
 			continue
 		}
+		// A note of the app's is a part of its own, before the message.
+		if steps, ok := strings.CutPrefix(b.Text.Text, "SCRIPT "); ok {
+			return a.script(r.SessionId, steps)
+		}
 		for line := range strings.Lines(b.Text.Text) {
 			var fail sdk.RequestError
 			if answer, ok := strings.CutPrefix(line, "FAIL "); ok && json.Unmarshal([]byte(answer), &fail) == nil {
@@ -374,9 +378,6 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		started, _ := os.Getwd()
 		say("started in " + started + "; project " + a.cwd)
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
-	}
-	if steps, ok := strings.CutPrefix(text, "SCRIPT "); ok {
-		return a.script(r.SessionId, steps)
 	}
 	if a.loaded != "" {
 		say("loaded: " + a.loaded)
@@ -443,7 +444,7 @@ func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResp
 		return a.plan(ctx, r.SessionId, say)
 	}
 	if strings.HasPrefix(text, "ASK") {
-		return a.ask(ctx, r.SessionId, say)
+		return a.ask(ctx, r.SessionId, text != "ASK WITH NO CALL", say)
 	}
 	if strings.HasPrefix(text, "READ ") {
 		return a.read(ctx, r.SessionId, strings.Fields(text)[1:], say)
@@ -692,16 +693,19 @@ func (a *agent) plan(ctx context.Context, sid sdk.SessionId, say func(string)) (
 }
 
 // ask asks the user a question as Claude Code's adapter does: a tool call carrying the
-// questions, then a form for them. It says the answer, or that it could not ask.
-func (a *agent) ask(ctx context.Context, sid sdk.SessionId, say func(string)) (sdk.PromptResponse, error) {
+// questions, unless call is false, then a form for them. It says the answer, or that it
+// could not ask.
+func (a *agent) ask(ctx context.Context, sid sdk.SessionId, call bool, say func(string)) (sdk.PromptResponse, error) {
 	if !a.forms {
 		say("forms: not offered")
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 	}
-	questions := []any{map[string]any{"question": "Which order?", "header": "Order", "multiSelect": false,
-		"options": []any{map[string]any{"label": "All at once", "description": "Paste all first"}, map[string]any{"label": "One by one"}}}}
-	a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: sid, Update: sdk.StartToolCall("q1", "Asking for your input",
-		sdk.WithStartKind(sdk.ToolKindOther), sdk.WithStartRawInput(map[string]any{"questions": questions}))})
+	if call {
+		questions := []any{map[string]any{"question": "Which order?", "header": "Order", "multiSelect": false,
+			"options": []any{map[string]any{"label": "All at once", "description": "Paste all first"}, map[string]any{"label": "One by one"}}}}
+		a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: sid, Update: sdk.StartToolCall("q1", "Asking for your input",
+			sdk.WithStartKind(sdk.ToolKindOther), sdk.WithStartRawInput(map[string]any{"questions": questions}))})
+	}
 	req := sdk.CreateElicitationRequest{Form: &sdk.CreateElicitationForm{Message: "Which order?", Session: &sdk.ElicitationSessionScope{SessionId: sid}, RequestedSchema: sdk.ElicitationSchema{Properties: map[string]sdk.ElicitationPropertySchema{
 		"question_0": {String: &sdk.ElicitationPropertySchemaString{Title: sdk.Ptr("Order"), OneOf: []sdk.EnumOption{
 			{Const: "All at once", Title: "All at once", Description: sdk.Ptr("Paste all first")}, {Const: "One by one", Title: "One by one"}}}},

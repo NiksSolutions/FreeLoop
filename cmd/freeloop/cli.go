@@ -372,7 +372,9 @@ func defaultOption(pending []permission.Request, id string, deny bool) string {
 
 // prompt sends a message and prints the agent's reply as it streams, and
 // tool calls and requests waiting for the user as they come, until the
-// turn ends, and the project's check after it, when it has one.
+// turn ends, and the project's check after it, when it has one. A message
+// may have to wait for the end of a turn first, as for one the agent began
+// by itself (HRN-026), of which only its requests are printed.
 func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 	// The reply starts after the session's last event. Its record says which that is, but
 	// for the last chunks of a reply, which may be pages: the app gives at most
@@ -392,9 +394,11 @@ func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 		}
 		after = page[len(page)-1].Seq
 	}
-	if err := c.Call("sessions.prompt", map[string]any{"id": sid, "text": text}, nil); err != nil {
+	var sent engine.PromptResult
+	if err := c.Call("sessions.prompt", map[string]any{"id": sid, "text": text}, &sent); err != nil {
 		return err
 	}
+	waits := sent.Queued
 	stop := ""
 	// What the agent said since the last line that is not its own.
 	var said event.Said
@@ -407,6 +411,17 @@ func prompt(c *rpc.Client, sid, text string, out io.Writer) error {
 			after = ev.Seq
 			var d map[string]any
 			json.Unmarshal(ev.Data, &d)
+			if waits {
+				switch msg := fmt.Sprint(d["message"]); {
+				case ev.Type == event.UserMessageChunk:
+					waits = d["via"] != nil // which one of the app's own says
+				case ev.Type == event.Notice && strings.Contains(msg, "not sent"):
+					return errors.New(oneLine(msg))
+				}
+				if ev.Type != event.PermissionRequested {
+					continue
+				}
+			}
 			switch ev.Type {
 			case event.AgentMessageChunk:
 				var m event.MessageChunk

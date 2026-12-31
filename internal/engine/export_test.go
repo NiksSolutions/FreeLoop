@@ -80,6 +80,7 @@ func TestMessagesAreToldApart(t *testing.T) {
 	says := func(typ event.Type, id, text string) {
 		e.write(ses.ID, typ, event.MessageChunk{MessageID: id, Content: event.ContentBlock{Type: "text", Text: text}})
 	}
+	e.write(ses.ID, event.TurnStarted, event.TurnStartedData{Own: true}) // no message says why (HRN-026)
 	says(event.AgentThoughtChunk, "m1", "Two look.")
 	says(event.AgentThoughtChunk, "m2", "One is back.")
 	says(event.AgentMessageChunk, "m2", "The notes are ")
@@ -97,7 +98,7 @@ func TestMessagesAreToldApart(t *testing.T) {
 	if got := lastReply(events); got != want {
 		t.Errorf("the answer is %q", got)
 	}
-	if md := renderMarkdown(ses, events); !strings.Contains(md, "Two look.\n\nOne is back.\n\n</details>") || !strings.Contains(md, "**Agent**\n\n"+want) {
+	if md := renderMarkdown(ses, events); !strings.Contains(md, "> The agent went on by itself.\n\n<details>") || !strings.Contains(md, "Two look.\n\nOne is back.\n\n</details>") || !strings.Contains(md, "**Agent**\n\n"+want) {
 		t.Errorf("the export says:\n%s", md)
 	}
 }

@@ -69,6 +69,7 @@ func (tr *transcripts) emit(sid string, typ event.Type, data any) {
 		Status, StopReason, Message, Title, Via, Outcome, ToolCallID string
 		Content                                                      json.RawMessage
 		Subagent                                                     *permission.Subagent
+		Silent                                                       bool
 	}
 	json.Unmarshal(b, &d)
 	type part struct {
@@ -94,11 +95,16 @@ func (tr *transcripts) emit(sid string, typ event.Type, data any) {
 	switch typ {
 	case event.TurnStarted:
 		line = "turn started"
-		if s, ok := data.(event.TurnStartedData); ok {
+		if s, ok := data.(event.TurnStartedData); ok && s.Own {
+			line = "turn started by the agent"
+		} else if ok {
 			tr.cards = append(tr.cards, *s.Card)
 		}
 	case event.TurnEnded:
 		line = "turn ended " + d.StopReason
+		if d.Silent {
+			line += ", no news"
+		}
 	case event.SessionStatus:
 		line = "is " + d.Status
 	case event.UserMessageChunk:

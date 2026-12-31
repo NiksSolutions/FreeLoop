@@ -350,6 +350,33 @@ await step("an agent's own subagents show while they work", async () => {
   await soon("the Helpers tab keeps them", () => kept().length === 2 && kept().every((r) => r.includes("Done")), () => kept().join(" | "));
 });
 
+// HRN-026: what an agent goes on to do by itself once its turn is over is a turn of its own. The
+// session shows as working, the conversation says who began it, and Stop stops it.
+await step("what an agent goes on to do by itself shows and can be stopped", async () => {
+  openSession("Goes on by itself");
+  await until("Goes on by itself", () => activePane().querySelector(".session-titleline h2")?.textContent === "Goes on by itself");
+  const pane = activePane();
+  const says = (text) => ({ send: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } });
+  const steps = [
+    { state: "running" }, says("The tests run."), { answer: "end_turn" }, { state: "idle" },
+    { after: 2500 },
+    { state: "running" }, says("I look at what they say."), { stopped: true }, { state: "idle" },
+  ];
+  const box = await until("the message box", () => pane.querySelector(".composer textarea"));
+  box.focus();
+  type(box, `SCRIPT ${JSON.stringify(steps)}`);
+  await sleep(80);
+  (await until("Send", () => { const b = pane.querySelector(".composer-send"); return b && !b.disabled && b; })).click();
+  const row = () => withText(".session-row", "Goes on by itself");
+  const works = () => !!pane.querySelector(".composer-stop") && !!row().querySelector(".status-running");
+  const seen = () => `${endedTurns(pane)} turns ended, Stop ${!!pane.querySelector(".composer-stop")}, ${row().querySelector(".status-dot")?.className}: ${pane.querySelector(".conversation").textContent.slice(-200)}`;
+  await soon("its turn ends", () => endedTurns(pane) === 1 && !works(), seen, 20000);
+  await soon("it shows as working again, with Stop", works, seen, 8000);
+  check("the conversation says that the agent went on by itself", !!withText(".conversation *", "The agent went on by itself.", pane), seen());
+  pane.querySelector(".composer-stop")?.click();
+  await soon("Stop stops it", () => endedTurns(pane) === 2 && !works(), seen, 8000);
+});
+
 await step("every control has a name", async () => {
   const unnamed = [];
   for (const e of all("button, a[href], summary, [role=tab], [role=menuitem]")) {

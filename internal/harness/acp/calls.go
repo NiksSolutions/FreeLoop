@@ -95,7 +95,9 @@ type sdkMessage struct {
 	} `json:"tasks"`
 	Parent  *string         `json:"parent_tool_use_id"`
 	Message sdkModelMessage `json:"message"`
-	Event   struct {
+	// Wrong is what kind of failure an assistant message tells of, a string.
+	Wrong json.RawMessage `json:"error"`
+	Event struct {
 		Type    string          `json:"type"`
 		Message sdkModelMessage `json:"message"`
 		Usage   sdkUsage        `json:"usage"`
@@ -163,11 +165,7 @@ func (s *session) HandleExtensionMethod(_ context.Context, method string, params
 	if json.Unmarshal(params, &p) == nil {
 		switch p.Message.Subtype {
 		case stateChanged:
-			s.mu.Lock()
-			s.states, s.atRest = true, p.Message.State == "idle"
-			s.after.works = !s.atRest
-			s.mu.Unlock()
-			s.moved()
+			s.takesState(p.Message.State == "idle")
 		case tasksChanged:
 			s.mu.Lock()
 			s.after.tasks = 0
@@ -180,6 +178,7 @@ func (s *session) HandleExtensionMethod(_ context.Context, method string, params
 		}
 		s.countCall(p.Message)
 		s.reportLimits(p.Message.RateLimit)
+		s.takesWork(p.Message, params)
 	}
 	return nil, nil
 }

@@ -436,7 +436,7 @@ wait "$pid" 2>/dev/null || true
 pid=
 lived_in_files "$FREELOOP_HOME" "$DATA/agent"
 start_app "$DATA/lived-in.log"
-lived_in_agent_session "$APP" "$DATA/lived-in"
+lived_in_agent_sessions "$APP" "$DATA/lived-in"
 echo "-- lived-in"
 stage="running the lived-in pass"
 # A slow machine prints the long session's times instead of holding them to a limit.

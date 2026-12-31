@@ -1059,6 +1059,7 @@ export const nl = translationOf<typeof en>()({
   "transcript.modeRefused.chosen": "De bij het goedkeuren van het plan gekozen modus {mode} is niet mogelijk: {reason}. Deze sessie vraagt in plaats daarvan vóór wijzigingen.",
   "transcript.modeRefused.chosenUnavailable": "De bij het goedkeuren van het plan gekozen modus {mode} is hier niet beschikbaar. Deze sessie vraagt in plaats daarvan vóór wijzigingen.",
   "transcript.modeRefused.agent": "De agent probeerde zelf de modus te wijzigen van {from} naar {to}; de modus blijft {from}.",
+  "transcript.ownTurn": "De agent ging uit zichzelf verder.",
   "transcript.stuck": "Komt niet verder: {detail}.",
   "transcript.handedOff": "Verdergegaan in ‘{title}’ met {profile}.",
   "transcript.handedOffAnother": "Verdergegaan in ‘{title}’ met een ander profiel.",

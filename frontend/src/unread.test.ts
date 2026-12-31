@@ -10,6 +10,10 @@ test("a finished turn is news; a stopped or failed one is not", () => {
   assert.equal(finishedTurn({ type: "session_status", data: { status: "idle" } }), false);
 });
 
+test("a turn the agent began by itself is news, unless nothing happened in it (HRN-026)", () => {
+  assert.equal(finishedTurn({ type: "turn_ended", data: { stopReason: "end_turn", silent: true } }), false);
+});
+
 test("a turn its project's check follows is news when the check is over (HRN-024)", () => {
   assert.equal(finishedTurn({ type: "turn_check", data: { status: "failed", sent: "round" } }), false);
   assert.equal(finishedTurn({ type: "turn_ended", data: { stopReason: "end_turn", checking: true } }), false);

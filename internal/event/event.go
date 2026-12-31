@@ -312,6 +312,8 @@ type TurnStartedData struct {
 	// Card is the call that stands for this run where it was started, for a subagent an
 	// agent started by itself (HRN-025).
 	Card *CallRef `json:"card,omitempty"`
+	// Own says that the agent began the turn by itself: no message is in it (HRN-026).
+	Own bool `json:"own,omitempty"`
 }
 
 // CallRef is a tool call in a session's transcript.
@@ -329,6 +331,9 @@ type TurnEndedData struct {
 	// Checking says the project's check follows (HRN-024): the session is still at work
 	// until a turn_check event that is over (TurnCheckData.Over), then an idle status.
 	Checking bool `json:"checking,omitempty"`
+	// Silent says that the agent, which began the turn by itself, said and did nothing in it
+	// that is news, as when it only made its context shorter (HRN-026).
+	Silent bool `json:"silent,omitempty"`
 }
 
 // How a project's check stands (TurnCheckData.Status).

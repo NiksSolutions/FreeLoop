@@ -15,6 +15,14 @@ command: $2
 env:
   FREELOOP_ACP_TEST_AGENT: "1"
 YAML
+  # The same one, asked as Claude Code is to say whether it works (HRN-026).
+  cat > "$home/presets/harnesses/going-on.yaml" <<YAML
+name: Agent that goes on
+command: $2
+skills: claude-plugin
+env:
+  FREELOOP_ACP_TEST_AGENT: "1"
+YAML
   # A default profile on an external agent, a default token optimizer (waiting for
   # its approval, as one chosen in a file does), a larger font, a hook written by hand.
   # And Nord chosen under an older version of the app, which held fewer of its colours
@@ -96,12 +104,14 @@ lived_in_sessions() {
   done
 }
 
-# lived_in_agent_session makes a session on the user's own agent, which the app takes once it
-# started with its file, in a project under $2 with the app $1. Its subagents edit notes.txt.
-lived_in_agent_session() {
+# lived_in_agent_sessions makes a session on each of the user's own agents, which the app takes
+# once it started with their files, in a project under $2 with the app $1. The subagents of the
+# first edit notes.txt.
+lived_in_agent_sessions() {
   mkdir -p "$2/projects/shop"
   printf 'hello\n' > "$2/projects/shop/notes.txt"
   "$1" new "$2/projects/shop" -title "Own subagents" -profile own-agent -mode ask >/dev/null
+  "$1" new "$2/projects/shop" -title "Goes on by itself" -profile going-on -mode ask >/dev/null
 }
 
 # lived_in_long_session makes the made-up long session (80,000 events, issue 040) in

@@ -6,7 +6,8 @@ import { checkOver } from "./turnCheck.ts";
 
 export const UNREAD_KEY = "freeloop.unread";
 
-// A turn the user stopped, or one that failed and shows as an error, is not news.
+// A turn the user stopped, or one that failed and shows as an error, is not news. Nor is one
+// the agent began by itself and said and did nothing in (HRN-026).
 const NOT_NEWS = new Set(["cancelled", "error"]);
 
 // A turn a project's check follows is finished when the check is over (HRN-024), and its
@@ -15,9 +16,9 @@ const NOT_NEWS = new Set(["cancelled", "error"]);
 const CHECK_NOT_NEWS = new Set(["stopped", "interrupted"]);
 
 export function finishedTurn(ev: { type: string; data?: unknown }): boolean {
-  const d = (ev.data ?? {}) as { stopReason?: string; checking?: boolean; status?: string };
+  const d = (ev.data ?? {}) as { stopReason?: string; checking?: boolean; silent?: boolean; status?: string };
   if (ev.type === "turn_check") return checkOver(d) && !CHECK_NOT_NEWS.has(d.status ?? "");
-  if (ev.type !== "turn_ended" || d.checking) return false;
+  if (ev.type !== "turn_ended" || d.checking || d.silent) return false;
   return !NOT_NEWS.has(d.stopReason ?? "");
 }
 

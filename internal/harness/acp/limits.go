@@ -21,8 +21,11 @@ import (
 // through adapter 0.99.1, and in adapter 0.119.2's code, which reads the same). Utilization is a share of one in the windows, and matches
 // what /usage prints as a percentage.
 type sdkRateLimit struct {
-	// Type is the window that refused the request, when one did.
+	// Type is the window that refused the request, when one did. Status is rejected then, and
+	// ResetsAt when that window starts anew.
 	Type           string                    `json:"rateLimitType"`
+	Status         string                    `json:"status"`
+	ResetsAt       int64                     `json:"resetsAt"`
 	UnifiedWindows map[string]sdkLimitWindow `json:"unifiedWindows"`
 }
 

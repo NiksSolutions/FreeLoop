@@ -416,6 +416,10 @@
           "description": "In the session of a subagent an agent started by itself (HRN-025): the tool call that stands for this run where the subagent was started.",
           "required": ["sessionId", "toolCallId"],
           "properties": { "sessionId": { "type": "string" }, "toolCallId": { "type": "string" } }
+        },
+        "own": {
+          "type": "boolean",
+          "description": "The agent began this turn by itself once the one before it was over, as when a command it left running is (HRN-026): no user message is in it."
         }
       }
     },
@@ -436,7 +440,8 @@
       "required": ["stopReason"],
       "properties": {
         "stopReason": { "enum": ["end_turn", "max_tokens", "max_turns", "refusal", "cancelled", "error"] },
-        "checking": { "type": "boolean", "description": "The project's check follows (HRN-024): the session is still at work until a turn_check that is over, then an idle status." }
+        "checking": { "type": "boolean", "description": "The project's check follows (HRN-024): the session is still at work until a turn_check that is over, then an idle status." },
+        "silent": { "type": "boolean", "description": "The agent began the turn by itself and said and did nothing in it that is news, as when it only made its context shorter (HRN-026)." }
       }
     },
     "checkChanged": {

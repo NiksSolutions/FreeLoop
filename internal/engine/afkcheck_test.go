@@ -183,6 +183,7 @@ func TestWhatARunMakesOfACheck(t *testing.T) {
 			event.MessageChunk{Via: CheckVia}), turn("error")...), event.MessageChunk{Via: LimitVia}), append(turn("end_turn"), event.TurnCheckData{Status: event.CheckUnchanged})...), again: true},
 		{name: "a round cut off by a limit and then stopped", evs: append(append(append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckFailed, Sent: event.SentRound},
 			event.MessageChunk{Via: CheckVia}), turn("error")...), event.MessageChunk{Via: LimitVia}), turn("cancelled")...), fails: "failed, and the turn after it was stopped"},
+		{name: "nothing done since", evs: append(turn("end_turn"), event.TurnCheckData{Status: event.CheckPassed}, nil, event.TurnEndedData{StopReason: "end_turn", Silent: true})},
 		{name: "a message since", evs: append(append(turn("end_turn"), event.TurnCheckData{Status: event.CheckPassed}, event.MessageChunk{}), turn("cancelled")...), again: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

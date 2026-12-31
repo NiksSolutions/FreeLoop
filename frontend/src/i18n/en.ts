@@ -1151,6 +1151,8 @@ export const en = {
   "transcript.modeRefused.chosen": "You chose {mode} mode approving the plan, but {reason}. This session asks before changes instead.",
   "transcript.modeRefused.chosenUnavailable": "You chose {mode} mode approving the plan, but it is not available here. This session asks before changes instead.",
   "transcript.modeRefused.agent": "The agent tried to change the mode from {from} to {to} on its own; the mode stays {from}.",
+  // Above what the agent does without a message, as when a command it left running is over.
+  "transcript.ownTurn": "The agent went on by itself.",
   // {detail} is the engine's, in English.
   "transcript.stuck": "Not getting on: {detail}.",
   // {title} is a session's title, {profile} a profile's name.

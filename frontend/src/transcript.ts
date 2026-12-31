@@ -739,6 +739,8 @@ function newFold(): Fold {
         running = true;
         stuck = null;
         planThisTurn = false;
+        // No message of the user's says why the agent is at work (HRN-026).
+        if (d.own === true) push({ kind: "notice", key, message: t("transcript.ownTurn"), warn: false });
         break;
       case "stuck":
         stuck = { seq: ev.seq, reason: d.reason ?? "", detail: d.detail ?? "", profileId: d.profileId, profileName: d.profileName, auto: !!d.auto };

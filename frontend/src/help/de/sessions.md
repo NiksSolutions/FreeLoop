@@ -13,7 +13,7 @@ In der Seitenleiste **Neue Sitzung** wählen, oder ⌘K drücken und sie dort au
 - `/` listet Befehle auf: die Modi und was der Agent anbietet.
 - Dateien auf die Sitzung ziehen oder **Dateien anhängen** nehmen, um sie anzuhängen: Bilder gehen als Bilder an das Modell, kurzer Text kommt in die Nachricht, und alles Größere oder was kein Text ist, bis 500 MB, wird in den Ordner `.freeloop-attachments` des Projekts kopiert, den git übergeht, und der Agent liest es dort. Eingefügte Dateien kommen in die Nachricht und müssen daher Bilder oder kurzer Text sein.
 
-Während eine Runde läuft, wartet eine neue Nachricht in einer Warteschlange, bis die Runde endet. **Stoppen** beendet die Runde.
+Während eine Runde läuft, wartet eine neue Nachricht in einer Warteschlange, bis die Runde endet. **Stoppen** beendet die Runde. Claude Code beginnt manchmal auch von selbst eine Runde, etwa wenn ein Befehl fertig ist, den er weiterlaufen ließ; im Gespräch steht dann, dass der Agent von selbst weitergemacht hat.
 
 ## Freigaben beantworten
 

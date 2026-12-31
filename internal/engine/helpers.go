@@ -52,8 +52,10 @@ type helperWatch struct {
 
 type helperTrack struct {
 	parent, name, state string
-	// told says the parent was given this state: a wait returned it, or a report did.
-	told bool
+	// told says the parent was given this state: a wait returned it, or a report did. knew
+	// says so of the state before a turn the helper began by itself, which still holds when
+	// nothing happened in that (HRN-026).
+	told, knew bool
 	// sent counts the follow-ups sent whose turns have not begun: a turn that ends
 	// with one still to come leaves the helper working.
 	sent int
@@ -181,13 +183,14 @@ func (e *Engine) observeHelper(ev event.Event) {
 		e.goSafely("reporting helpers", func() { e.afterParentTurn(parent) })
 	}
 	var state string
+	silent := false
 	switch ev.Type {
 	case event.TurnStarted:
 		state = harness.HelperWorking
 	case event.TurnEnded:
 		var d event.TurnEndedData
 		json.Unmarshal(ev.Data, &d)
-		state = endedAs(d.StopReason)
+		state, silent = endedAs(d.StopReason), d.Silent
 	case event.SessionStatus:
 		var d event.SessionStatusData
 		json.Unmarshal(ev.Data, &d)
@@ -210,6 +213,8 @@ func (e *Engine) observeHelper(ev event.Event) {
 	settled := false
 	if known {
 		switch {
+		case ownTurn(ev):
+			t.knew = t.told
 		case ev.Type == event.TurnStarted && t.sent > 0:
 			t.sent--
 		case ev.Type == event.TurnEnded && state == harness.HelperDone && t.sent > 0:
@@ -222,6 +227,9 @@ func (e *Engine) observeHelper(ev event.Event) {
 		// A turn that ended stays ended whatever its session's status says after.
 		if ev.Type != event.SessionStatus || !settledState(t.state) || state == harness.HelperFailed {
 			settled = w.set(ev.SID, state) && state != harness.HelperWorking
+		}
+		if silent && t.knew && w.markTold(ev.SID) {
+			settled = false
 		}
 	}
 	w.mu.Unlock()

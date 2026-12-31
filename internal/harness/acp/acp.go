@@ -140,6 +140,18 @@ type session struct {
 	heard          time.Time
 	// after is what the agent goes on with once a turn is over (afterturn.go).
 	after afterTurn
+	// alone says the agent went to work by itself and is not done, as far as it said, and
+	// ownTurn is the turn that makes (ownturn.go). news says that it said or did something
+	// since it last ended its work.
+	alone, news bool
+	ownTurn     *ownTurn
+	// wrong and limit are what its last answer says went wrong and its last report of a limit,
+	// since it last ended its work (takesWork), which is what alone uses them.
+	wrong string
+	limit *sdkRateLimit
+	// between is what a request that comes between two turns is tied to (duringTurn).
+	between    context.Context
+	endBetween context.CancelFunc
 	// closing says the app ends the agent, and gone that it is there no more.
 	closing, gone bool
 }
@@ -747,14 +759,11 @@ func (s *session) exited() error {
 }
 
 // Prompt sends one user turn, which lasts until the agent has answered it and the subagents
-// it started are done (hold). Cancelling ctx sends session/cancel and waits briefly for the
-// agent to end the turn, as the protocol asks (halt).
+// it started are done (follow).
 func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopReason, error) {
 	s.mu.Lock()
-	s.turn = ctx
-	s.turns++
-	turn := s.turns
-	s.ran, s.atRest = s.subagentWorks(), false
+	turn := s.begins(ctx)
+	s.atRest = false
 	s.mu.Unlock()
 	s.p.Emit(event.TurnStarted, struct{}{})
 	s.works(true, "")
@@ -805,17 +814,35 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	done := make(chan answer, 1)
 	go func() {
 		res, err := s.conn.Prompt(context.Background(), sdk.PromptRequest{SessionId: s.id, Prompt: blocks})
-		done <- answer{res, err}
+		done <- answer{res: res, err: err}
 	}()
+	return s.follow(ctx, turn, done)
+}
+
+// begins makes ctx the running turn's and returns the turn's number. Called with s.mu held.
+func (s *session) begins(ctx context.Context) int {
+	s.turn, s.ran = ctx, s.subagentWorks()
+	s.turns++
+	return s.turns
+}
+
+// follow sees a turn that has begun to its end, and records that. done gives the agent's
+// answer. The turn lasts until that is there and the subagents started in it are done (hold).
+// Cancelling ctx sends session/cancel and waits briefly for the agent to end the turn, as the
+// protocol asks (halt).
+func (s *session) follow(ctx context.Context, turn int, done <-chan answer) (harness.StopReason, error) {
 	var a answer
 	said := false
+	s.mu.Lock()
+	own := s.ownTurn != nil
+	s.mu.Unlock()
 	sayError := func() {
 		said = true
 		s.reportRefusal(a.err)
 		a.err = s.explain(a.err)
 		s.p.Emit(event.Error, event.ErrorData{Message: a.err.Error(), SignIn: errors.Is(a.err, harness.ErrSignIn) && len(s.preset.SignIn) > 0})
 	}
-	waits := (<-chan answer)(done)
+	waits := done
 	select {
 	case a = <-done:
 		waits = nil
@@ -859,7 +886,7 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 	if answered {
 		// Between turns an agent may still ask, for work of its own.
 		s.mu.Lock()
-		s.turn = nil
+		s.turn, s.ownTurn = nil, nil
 		s.mu.Unlock()
 	}
 	stop := harness.StopReason(a.res.StopReason)
@@ -879,12 +906,12 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		a.err = fmt.Errorf("%w: it did not answer a cancel and was stopped", harness.ErrAgentExited)
 	}
 	if !s.endCalls() {
-		if answered {
+		if answered && !own {
 			s.p.Emit(event.UsageUpdate, turnUsage(a.res.Usage, s.currentModel(), s.preset.InputCountsCache))
 		}
 		s.runsUncounted()
 	}
-	s.p.Emit(event.TurnEnded, event.TurnEndedData{StopReason: string(stop)})
+	s.p.Emit(event.TurnEnded, event.TurnEndedData{StopReason: string(stop), Silent: own && a.silent})
 	status := "idle"
 	if a.err != nil {
 		status = "error"
@@ -934,6 +961,17 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 		list, ok := v.([]any)
 		return v == nil || ok && len(list) == 0 && t == event.ToolCallUpdate
 	})
+	if t == event.AgentMessageChunk && len(s.preset.HideText) > 0 {
+		if c, ok := m["content"].(map[string]any); ok {
+			text, _ := c["text"].(string)
+			if slices.ContainsFunc(s.preset.HideText, func(p string) bool { return strings.HasPrefix(text, p) }) {
+				return nil
+			}
+		}
+	}
+	if c.sub == nil && replay == nil && (t == event.AgentMessageChunk || t == event.AgentThoughtChunk || t == event.ToolCall) {
+		s.showsWork(t == event.AgentMessageChunk || t == event.ToolCall && markedTool(meta, nil).claude != compacts)
+	}
 	var call callSaid
 	if t == event.ToolCall || t == event.ToolCallUpdate {
 		if mcp, _ := meta["is_mcp_tool_call"].(bool); mcp {
@@ -942,14 +980,6 @@ func (s *session) SessionUpdate(_ context.Context, n sdk.SessionNotification) er
 		}
 		call = s.noteCall(c, t, m, meta)
 		s.nameHere(m)
-	}
-	if t == event.AgentMessageChunk && len(s.preset.HideText) > 0 {
-		if c, ok := m["content"].(map[string]any); ok {
-			text, _ := c["text"].(string)
-			if slices.ContainsFunc(s.preset.HideText, func(p string) bool { return strings.HasPrefix(text, p) }) {
-				return nil
-			}
-		}
 	}
 	if replay != nil {
 		if t == event.ToolCall {
@@ -1323,7 +1353,8 @@ func sameCommand(a, b string) bool {
 }
 
 // duringTurn ties a request from the agent to the turn it came in, and a subagent's to what
-// the subagent does, which may go on into the next turn. The context the
+// the subagent does, which may go on into the next turn. One that came between two turns ends
+// with the next that is stopped, since that stops all the agent does. The context the
 // connection gives it outlives the turn, so without this stopping a turn leaves its
 // approval waiting, and a later Allow still answers the agent.
 func (s *session) duringTurn(ctx context.Context, c *conversation) (context.Context, context.CancelFunc) {
@@ -1332,10 +1363,13 @@ func (s *session) duringTurn(ctx context.Context, c *conversation) (context.Cont
 	if c.sub != nil && c.sub.run != nil {
 		turn = c.sub.run
 	}
-	s.mu.Unlock()
 	if turn == nil {
-		return ctx, func() {}
+		if s.between == nil {
+			s.between, s.endBetween = context.WithCancel(context.Background())
+		}
+		turn = s.between
 	}
+	s.mu.Unlock()
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(turn, cancel)
 	return ctx, func() {
@@ -1964,7 +1998,7 @@ func (e signInError) Is(target error) bool { return target == harness.ErrSignIn 
 func (s *session) DropsReasons() bool { return true }
 
 // questionCallWait is how long a form waits for the call it belongs to.
-const questionCallWait = 500 * time.Millisecond
+var questionCallWait = 500 * time.Millisecond
 
 // formCancelled is the answer to a form the user did not answer.
 var formCancelled = sdk.CreateElicitationResponse{Cancel: &sdk.CreateElicitationCancel{}}

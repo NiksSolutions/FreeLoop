@@ -251,7 +251,7 @@ func TestAgentsSayWhatTheyGoOnWith(t *testing.T) {
 var scheduled = regexp.MustCompile(`Scheduled [\w -]*?([0-9a-f]{8})\b`)
 
 // realAgent starts a real agent on the model at url. What it asks is allowed.
-func realAgent(t *testing.T, a presetAgent, url string) *family {
+func realAgent(t *testing.T, a presetAgent, url string, with ...func(*harness.Params)) *family {
 	t.Helper()
 	home := environment.Canonical(t.TempDir())
 	t.Setenv("HOME", home)
@@ -267,8 +267,12 @@ func realAgent(t *testing.T, a presetAgent, url string) *family {
 	}
 	f := &family{transcripts: &transcripts{}, root: root}
 	f.broker = permission.NewBroker(policy, f.emit)
-	s, err := a.harness(t).NewSession(context.Background(), harness.Params{SessionID: "ses", Env: env, Trusted: func() bool { return true }, Broker: f.broker, Mode: permission.ModeAsk,
-		OwnSubagents: f.transcripts, Emit: func(typ event.Type, data any) { f.emit("ses", typ, data) }})
+	p := harness.Params{SessionID: "ses", Env: env, Trusted: func() bool { return true }, Broker: f.broker, Mode: permission.ModeAsk,
+		OwnSubagents: f.transcripts, Emit: func(typ event.Type, data any) { f.emit("ses", typ, data) }}
+	for _, w := range with {
+		w(&p)
+	}
+	s, err := a.harness(t).NewSession(context.Background(), p)
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

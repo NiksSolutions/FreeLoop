@@ -1060,6 +1060,7 @@ export const de = translationOf<typeof en>()({
   "transcript.modeRefused.chosen": "Der bei der Freigabe des Plans gewählte Modus {mode} ist nicht möglich: {reason}. Diese Sitzung fragt stattdessen vor Änderungen.",
   "transcript.modeRefused.chosenUnavailable": "Der bei der Freigabe des Plans gewählte Modus {mode} ist hier nicht verfügbar. Diese Sitzung fragt stattdessen vor Änderungen.",
   "transcript.modeRefused.agent": "Der Agent versuchte, den Modus eigenmächtig von {from} auf {to} zu ändern; der Modus bleibt {from}.",
+  "transcript.ownTurn": "Der Agent hat von selbst weitergemacht.",
   "transcript.stuck": "Kommt nicht weiter: {detail}.",
   "transcript.handedOff": "Fortgesetzt in „{title}“ mit {profile}.",
   "transcript.handedOffAnother": "Fortgesetzt in „{title}“ mit einem anderen Profil.",

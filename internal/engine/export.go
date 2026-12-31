@@ -120,6 +120,10 @@ func renderMarkdown(ses session.Session, events []event.Event) string {
 		json.Unmarshal(ev.Data, &d)
 		str := func(k string) string { s, _ := d[k].(string); return s }
 		switch ev.Type {
+		case event.TurnStarted:
+			if ownTurn(ev) {
+				note("The agent went on by itself.")
+			}
 		case event.UserMessageChunk:
 			flush()
 			var c event.MessageChunk

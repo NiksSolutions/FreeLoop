@@ -627,6 +627,26 @@ test("a workflow stage starting is an item of its own (WFL-008)", () => {
   );
 });
 
+// HRN-026: a turn the agent began by itself has no message that says why, so the conversation
+// says it. The session is at work until its end, as in any turn.
+test("a turn the agent began by itself says so", () => {
+  const events = [
+    at(1, "turn_started", {}),
+    at(2, "user_message_chunk", { content: { type: "text", text: "Run the tests." } }),
+    at(3, "agent_message_chunk", { content: { type: "text", text: "They run." } }),
+    at(4, "turn_ended", { stopReason: "end_turn" }),
+    at(5, "turn_started", { own: true }),
+    at(6, "agent_message_chunk", { content: { type: "text", text: "They pass." } }),
+  ];
+  const v = buildView(events);
+  assert.equal(v.running, true);
+  assert.deepEqual(
+    v.items.map((i) => (i.kind === "notice" ? `${i.message} ${i.warn}` : i.kind === "agent" ? i.text : i.kind)),
+    ["user", "They run.", "turn_end", "The agent went on by itself. false", "They pass."],
+  );
+  assert.equal(buildView([...events, at(7, "turn_ended", { stopReason: "end_turn" })]).running, false);
+});
+
 // GUI-048: the app's own sentences in the conversation are written in the language in
 // force; what they quote (a hook's event, a command, what it said) is shown as given.
 test("the app's own words in the conversation follow the language", () => {

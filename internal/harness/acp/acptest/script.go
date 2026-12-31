@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"slices"
@@ -29,6 +30,8 @@ type Step struct {
 	// asked for it, and Tasks what it has in the background (Background).
 	State string `json:"state,omitempty"`
 	Tasks *[]any `json:"tasks,omitempty"`
+	// Raw is another of its own messages, for such a client.
+	Raw map[string]any `json:"raw,omitempty"`
 	// Do is a prompt's text, which is done as if it had come to that session. CANCELS says
 	// which sessions were told to stop, in order.
 	Do string `json:"do,omitempty"`
@@ -115,6 +118,14 @@ func Background(ambient ...bool) Step {
 		tasks = append(tasks, map[string]any{"task_id": strconv.Itoa(i), "task_type": "local_bash", "description": "make test", "ambient": a})
 	}
 	return Step{Tasks: &tasks}
+}
+
+// Finishes is the message Claude Code ends a piece of its work with, one that went well but
+// for what fields say.
+func Finishes(fields map[string]any) Step {
+	m := map[string]any{"type": "result", "subtype": "success", "num_turns": 1, "is_error": false, "result": "", "terminal_reason": "completed", "stop_reason": "end_turn"}
+	maps.Copy(m, fields)
+	return Step{Raw: m}
 }
 
 // Uses is a call of Claude Code's own tool that sets something: what it is given, and what
@@ -210,10 +221,15 @@ func (a *agent) script(sid sdk.SessionId, text string) (sdk.PromptResponse, erro
 	return sdk.PromptResponse{StopReason: sdk.StopReason(<-answer)}, nil
 }
 
+// raw sends one of the SDK's own messages.
+func (a *agent) raw(ctx context.Context, sid sdk.SessionId, message map[string]any) {
+	a.conn.NotifyExtension(ctx, "_claude/sdkMessage", map[string]any{"sessionId": sid, "message": message})
+}
+
 // says sends one of the SDK's system messages to a client that asked for it.
 func (a *agent) says(ctx context.Context, sid sdk.SessionId, subtype, key string, value any) {
 	if slices.Contains(a.system, subtype) {
-		a.conn.NotifyExtension(ctx, "_claude/sdkMessage", map[string]any{"sessionId": sid, "message": map[string]any{"type": "system", "subtype": subtype, key: value}})
+		a.raw(ctx, sid, map[string]any{"type": "system", "subtype": subtype, key: value})
 	}
 }
 
@@ -244,6 +260,10 @@ func (a *agent) take(ctx context.Context, sid sdk.SessionId, steps []Step, answe
 			a.says(ctx, sid, "session_state_changed", "state", s.State)
 		case s.Tasks != nil:
 			a.says(ctx, sid, "background_tasks_changed", "tasks", *s.Tasks)
+		case s.Raw != nil:
+			if a.callTokens {
+				a.raw(ctx, sid, s.Raw)
+			}
 		case s.Do == "CANCELS":
 			a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: on, Update: sdk.UpdateAgentMessageText("told to stop: " + a.cancels.told())})
 		case s.Do != "":

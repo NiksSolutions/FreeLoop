@@ -133,7 +133,7 @@ func (e *Engine) openUnchecked(ctx context.Context, s config.AFKStep, sid string
 // it passed, and again says that no result counts for what the session did.
 func (e *Engine) lastCheck(ctx context.Context, sid string) (fails string, again bool) {
 	var last *event.TurnCheckData
-	// A turn that ended after that check, and how.
+	// A turn that ended after that check, and how; not one in which nothing was done.
 	after, stop := false, ""
 	err := e.store.ScanBack(ctx, sid, func(ev event.Event) bool {
 		switch ev.Type {
@@ -146,7 +146,7 @@ func (e *Engine) lastCheck(ctx context.Context, sid string) (fails string, again
 			return d.Status != event.CheckUnchanged
 		case event.TurnEnded:
 			var d event.TurnEndedData
-			if json.Unmarshal(ev.Data, &d) == nil && !after {
+			if json.Unmarshal(ev.Data, &d) == nil && !after && !d.Silent {
 				after, stop = true, d.StopReason
 			}
 		case event.UserMessageChunk:

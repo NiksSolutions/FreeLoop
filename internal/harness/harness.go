@@ -92,6 +92,11 @@ type Params struct {
 	// MessageWaits says that a message waits for the turn to end. A turn that goes on
 	// only for the agent's own subagents ends for it (HRN-025); nil for none, ever.
 	MessageWaits func() bool
+	// OwnTurn makes what an external agent went on to do by itself a turn (HRN-026) and
+	// returns its context. The session records its start, and the engine has it followed by
+	// OwnTurns.OwnTurn. It returns nil while a turn goes on, which that is a part of then; nil
+	// itself is for none, ever.
+	OwnTurn func() context.Context
 	// Web backs the web_fetch and web_search tools (HRN-017); nil offers
 	// neither.
 	Web WebSource
@@ -512,6 +517,14 @@ type SubagentStopper interface {
 // something it comes back to, such as a command it left running or a time it set itself.
 type AfterTurn interface {
 	AfterTurn() (works, waits bool)
+}
+
+// OwnTurns is implemented by sessions on an agent that may go to work by itself once its turn
+// is over (HRN-026).
+type OwnTurns interface {
+	// OwnTurn follows the turn that Params.OwnTurn began, whose context is ctx, until it is
+	// over. Cancelling ctx stops it, as it does Prompt's.
+	OwnTurn(ctx context.Context) (StopReason, error)
 }
 
 // Fallback is the model a call goes to when the session's model keeps

@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -354,78 +355,124 @@ func TestSubagentsOnTheCommandLine(t *testing.T) {
 	}
 }
 
+// replies is a client of an app in which a message waits, or starts its turn at once, and whose
+// session then has these events, one at a time.
+func replies(t *testing.T, queued bool, events ...event.Event) *rpc.Client {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "chk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "s")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		dec := json.NewDecoder(conn)
+		for {
+			var req struct {
+				ID     int    `json:"id"`
+				Method string `json:"method"`
+				Params struct {
+					After int64 `json:"after"`
+				} `json:"params"`
+			}
+			if dec.Decode(&req) != nil {
+				return
+			}
+			var result any = struct{}{}
+			switch req.Method {
+			case "sessions.prompt":
+				result = engine.PromptResult{Queued: queued}
+			case "sessions.events":
+				result = []event.Event{}
+			case "sessions.wait":
+				evs := []event.Event{}
+				if int(req.Params.After) < len(events) {
+					evs = events[req.Params.After : req.Params.After+1]
+				}
+				result = evs
+			}
+			b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+			conn.Write(append(b, '\n'))
+		}
+	}()
+	c, err := rpc.Dial(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+// happens is an event of the session replies is about.
+func happens(seq int64, typ event.Type, data string) event.Event {
+	return event.Event{V: 1, Seq: seq, SID: "ses", Type: typ, Data: []byte(data)}
+}
+
 // HRN-024: `freeloop prompt` waits for the project's check, says how it ended, and fails
 // when it did not pass.
 func TestPromptWaitsForTheCheck(t *testing.T) {
-	ev := func(seq int64, typ event.Type, data string) event.Event {
-		return event.Event{V: 1, Seq: seq, SID: "ses", Type: typ, Data: []byte(data)}
-	}
-	ended := ev(1, event.TurnEnded, `{"stopReason":"end_turn","checking":true}`)
-	running := ev(2, event.TurnCheck, `{"status":"running","command":"make test"}`)
+	ended := happens(1, event.TurnEnded, `{"stopReason":"end_turn","checking":true}`)
+	running := happens(2, event.TurnCheck, `{"status":"running","command":"make test"}`)
 	for name, c := range map[string]struct {
 		events     []event.Event
 		fails      bool
 		says, last string
 	}{
-		"passed":    {[]event.Event{ended, running, ev(3, event.TurnCheck, `{"status":"passed","command":"make test","exitCode":0}`)}, false, "[check: make test]", ""},
-		"unchanged": {[]event.Event{ended, ev(2, event.TurnCheck, `{"status":"unchanged","command":"make test"}`)}, false, "", ""},
-		"failed":    {[]event.Event{ended, running, ev(3, event.TurnCheck, `{"status":"failed","command":"make test","exitCode":1,"output":"--- FAIL"}`)}, true, "--- FAIL", "failed"},
+		"passed":    {[]event.Event{ended, running, happens(3, event.TurnCheck, `{"status":"passed","command":"make test","exitCode":0}`)}, false, "[check: make test]", ""},
+		"unchanged": {[]event.Event{ended, happens(2, event.TurnCheck, `{"status":"unchanged","command":"make test"}`)}, false, "", ""},
+		"failed":    {[]event.Event{ended, running, happens(3, event.TurnCheck, `{"status":"failed","command":"make test","exitCode":1,"output":"--- FAIL"}`)}, true, "--- FAIL", "failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dir, err := os.MkdirTemp("", "chk")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer os.RemoveAll(dir)
-			sock := filepath.Join(dir, "s")
-			l, err := net.Listen("unix", sock)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer l.Close()
-			go func() {
-				conn, err := l.Accept()
-				if err != nil {
-					return
-				}
-				defer conn.Close()
-				dec := json.NewDecoder(conn)
-				for {
-					var req struct {
-						ID     int    `json:"id"`
-						Method string `json:"method"`
-						Params struct {
-							After int64 `json:"after"`
-						} `json:"params"`
-					}
-					if dec.Decode(&req) != nil {
-						return
-					}
-					var result any = struct{}{}
-					switch req.Method {
-					case "sessions.events":
-						result = []event.Event{}
-					case "sessions.wait":
-						// One at a time, as they come while the check runs.
-						evs := []event.Event{}
-						if int(req.Params.After) < len(c.events) {
-							evs = c.events[req.Params.After : req.Params.After+1]
-						}
-						result = evs
-					}
-					b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
-					conn.Write(append(b, '\n'))
-				}
-			}()
-			rc, err := rpc.Dial(sock)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer rc.Close()
 			var out strings.Builder
-			err = prompt(rc, "ses", "hello", &out)
+			err := prompt(replies(t, false, c.events...), "ses", "hello", &out)
 			if (err != nil) != c.fails || (c.fails && !strings.Contains(err.Error(), c.last)) || !strings.Contains(out.String(), c.says) {
 				t.Errorf("printed %q, error %v", out.String(), err)
+			}
+		})
+	}
+}
+
+// HRN-026: `freeloop prompt` prints the reply to its own message also when that waits for the
+// end of a turn, as of one the agent began by itself. Of that one it prints what the user is
+// asked. It fails when the message is not sent after all.
+func TestPromptWaitsForItsOwnTurn(t *testing.T) {
+	before := []event.Event{
+		happens(1, event.AgentMessageChunk, `{"content":{"type":"text","text":"The tests pass."}}`),
+		happens(2, event.PermissionRequested, `{"requestId":"r1","title":"Edit notes.txt"}`),
+		happens(3, event.TurnEnded, `{"stopReason":"end_turn","checking":true}`),
+		happens(4, event.TurnCheck, `{"status":"passed","command":"make test"}`),
+		happens(5, event.UserMessageChunk, `{"content":{"type":"text","text":"A helper is done."},"via":"helpers"}`),
+		happens(6, event.TurnEnded, `{"stopReason":"end_turn"}`),
+	}
+	for name, c := range map[string]struct {
+		then  []event.Event
+		wrong string
+		says  string
+	}{
+		"sent": {[]event.Event{
+			happens(7, event.UserMessageChunk, `{"content":{"type":"text","text":"hello"}}`),
+			happens(8, event.AgentMessageChunk, `{"content":{"type":"text","text":"Hello."}}`),
+			happens(9, event.TurnEnded, `{"stopReason":"end_turn"}`),
+		}, "", "\n[waiting for approval: Edit notes.txt; freeloop approve r1]\nHello.\n"},
+		"dropped": {[]event.Event{
+			happens(7, event.Notice, `{"message":"You stopped the turn. 1 queued message was not sent."}`),
+		}, "You stopped the turn. 1 queued message was not sent.", "\n[waiting for approval: Edit notes.txt; freeloop approve r1]\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out strings.Builder
+			err := prompt(replies(t, true, slices.Concat(before, c.then)...), "ses", "hello", &out)
+			if out.String() != c.says || (err == nil) != (c.wrong == "") || err != nil && err.Error() != c.wrong {
+				t.Errorf("printed %q, error %v; want %q, %q", out.String(), err, c.says, c.wrong)
 			}
 		})
 	}

@@ -79,9 +79,9 @@ func (e *Engine) noticeFor(ctx context.Context, ev event.Event) (Notice, bool) {
 		var d event.TurnEndedData
 		json.Unmarshal(ev.Data, &d)
 		label, ok := finishedLabel[d.StopReason]
-		if !ok || d.Checking {
+		if !ok || d.Checking || d.Silent {
 			// Cancelled by the user, an error noticed already, or not over: the check's
-			// end is the notice.
+			// end is the notice. Or nothing happened in it.
 			return Notice{}, false
 		}
 		kind, body, reason = "finished", label, d.StopReason

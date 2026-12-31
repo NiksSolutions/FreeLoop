@@ -261,6 +261,9 @@ func (s *session) begin(sub *subagent) {
 	if sub.run != nil {
 		return
 	}
+	if sub.in.sub == nil {
+		s.showsWork(true)
+	}
 	own := s.open(sub)
 	run, stop := context.WithCancel(context.Background())
 	sub.card = event.SubagentCard + strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -588,10 +591,12 @@ func (s *session) hold(ctx context.Context, failed bool) {
 	}
 }
 
-// answer is the agent's answer to a prompt.
+// answer is the agent's answer to a prompt, or how what it did by itself ended, silent when
+// nothing in that was news.
 type answer struct {
-	res sdk.PromptResponse
-	err error
+	res    sdk.PromptResponse
+	err    error
+	silent bool
 }
 
 // halt stops a turn: the agent, and each subagent, since those go on when only the agent is
@@ -601,6 +606,13 @@ type answer struct {
 // It reports false for an agent that did not stop in time and was ended.
 func (s *session) halt(turn int, done <-chan answer, a answer) (answer, bool) {
 	s.stopTerminals(turn)
+	s.mu.Lock()
+	own := s.ownTurn != nil
+	if s.between != nil {
+		s.endBetween()
+		s.between = nil
+	}
+	s.mu.Unlock()
 	var answered atomic.Bool
 	answered.Store(done == nil)
 	over, told := make(chan struct{}), make(chan struct{})
@@ -610,7 +622,9 @@ func (s *session) halt(turn int, done <-chan answer, a answer) (answer, bool) {
 		for first := true; ; first = false {
 			var ids []sdk.SessionId
 			s.mu.Lock()
-			if first || answered.Load() && s.ran && s.states && !s.atRest {
+			// What it does by itself has no prompt that the cancel goes with: one that comes
+			// between two things it takes up finds nothing to stop.
+			if first || own && !answered.Load() || answered.Load() && s.ran && s.states && !s.atRest {
 				ids = append(ids, s.id)
 			}
 			for id, sub := range s.children {

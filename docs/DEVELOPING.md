@@ -406,6 +406,12 @@ What an agent sends about them, and in which order, is best told by a script for
 
 The list of sessions the window reads has only those at work. So `mergeList` (`eventBatch.ts`) keeps one that comes to rest while it is on the screen, and `openSession` in `App.tsx` asks for one that is not listed. `sidebarView` (`sidebar.ts`) says which have a row, `SubagentRows.tsx` draws them, and `SubagentBar.tsx` stands where the message box is. The app check has a session on the reference agent start two (`scripts/appcheck/lived-in.js`).
 
+## A turn an agent begins by itself (HRN-026)
+
+A turn need not have a message: `turn_started` with `own` is one the agent began by itself, as Claude Code does when a command it left running is over. Whatever goes by a turn's start or end takes these as any other, unless it counts messages (`observeHelper`) or tells the user something new (`silent` in `turn_ended`).
+
+The reference agent says whether it works, as Claude Code does, to a preset with `skills: claude-plugin`. A script then has it go on by itself with the steps after its answer: `{State: "running"}`, what it says or does, `acptest.Finishes(nil)` for the message Claude Code ends its work with, and `{State: "idle"}` (`internal/engine/ownturns_test.go`). `make verify-agents` holds the real one to this (`TestClaudeCodeGoesOnByItself`).
+
 ## A project's check (HRN-024)
 
 A trusted project brings its check in `.freeloop/check.yaml`, a file of its own, so that a change to its worktree scripts does not hold the check back or the other way round:
