@@ -285,8 +285,13 @@ func (d *Docker) run(ctx context.Context, timeout time.Duration, env map[string]
 	return res, err
 }
 
+// lastLines are the last n lines of s, without the one that says where docker's help is.
 func lastLines(s string, n int) string {
-	lines := strings.Split(strings.TrimSpace(s), "\n")
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndexByte(s, '\n'); strings.HasPrefix(s[i+1:], "Run 'docker ") {
+		s = strings.TrimSpace(s[:max(i, 0)])
+	}
+	lines := strings.Split(s, "\n")
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}

@@ -287,6 +287,20 @@ func TestDockerRefusesToRestartOverASymlinkedReadOnlyPath(t *testing.T) {
 	}
 }
 
+// What docker says is in its first lines, and the last one only points to its help.
+func TestLastLines(t *testing.T) {
+	for said, want := range map[string]string{
+		"":                    "",
+		"one\n":               "one",
+		"one\ntwo\nthree\n\n": "two | three",
+		"docker: Error: it is gone\n\nRun 'docker run --help' for more information\n": "docker: Error: it is gone",
+	} {
+		if got := lastLines(said, 2); got != want {
+			t.Errorf("the last lines of %q are %q, want %q", said, got, want)
+		}
+	}
+}
+
 // On Windows a host path is mounted in the container where Git Bash would spell it,
 // since a drive letter cannot be part of a Linux path; elsewhere at itself.
 func TestContainerPath(t *testing.T) {

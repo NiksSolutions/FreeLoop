@@ -468,6 +468,16 @@ func (k *keeper) finds(at, text string) {
 	}
 }
 
+// cannot notes that the keeper could not do what, which the box ends for. Where that is because
+// its container has ended, this is what the user is told.
+func (k *keeper) cannot(ctx context.Context, what string, err error) {
+	why := "FreeLoop could not " + what + ": " + err.Error()
+	if k.d.hasEnded(ctx) {
+		why = k.b.itself()
+	}
+	k.finds("", why)
+}
+
 // enough says to look at nothing else: the box ends first.
 func (k *keeper) enough() bool { return len(k.why) > 0 && !k.over }
 
@@ -907,7 +917,7 @@ func (k *keeper) whileHalted(ctx context.Context, do func(lost []*keptMount, all
 			}
 		}()
 	} else if ctx.Err() == nil && !k.others {
-		k.finds("", "FreeLoop could not halt it to see what it changed: "+err.Error())
+		k.cannot(ctx, "halt it to see what it changed", err)
 		return
 	}
 	names := []string{}
@@ -1064,7 +1074,7 @@ func (k *keeper) mount(again bool, which []*keptMount) (did mounted) {
 func (k *keeper) mounted(ctx context.Context, did mounted) int {
 	if did.err != nil {
 		if ctx.Err() == nil {
-			k.finds("", "FreeLoop could not mount its read-only files again: "+did.err.Error())
+			k.cannot(ctx, "mount its read-only files again", did.err)
 		}
 		return 0
 	}

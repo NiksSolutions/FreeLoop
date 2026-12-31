@@ -157,7 +157,7 @@ func (d *Docker) guarded(ctx, live context.Context, start func() error) (started
 	go func() {
 		io.Copy(io.Discard, ended.Stdout())
 		ended.Wait()
-		b.over("something other than FreeLoop stopped it")
+		b.over(b.itself())
 	}()
 	return true, k.begins(ctx)
 }

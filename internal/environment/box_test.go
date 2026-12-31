@@ -731,6 +731,29 @@ for p in filter(str.isdigit, os.listdir("/proc")):
 	t.Logf("ended after %v", time.Since(began).Round(time.Second))
 }
 
+// A box whose container something else ended says that, and nothing of what the keeper could not
+// do in it any more.
+func TestBoxEndsWithItsContainer(t *testing.T) {
+	root := repository(t)
+	t.Parallel()
+	b := boxOptions(t, root)
+	if _, err := b.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Stop(context.Background())
+	docker, _ := FindDocker()
+	k := b.box.keeper
+	k.looking.Lock()
+	exec.Command(docker, "kill", b.opts.Container).Run()
+	k.mounted(t.Context(), k.mount(false, k.kept))
+	k.whileHalted(t.Context(), func([]*keptMount, bool) {})
+	k.looking.Unlock()
+	const why = "its container ended"
+	if b.endedWith(t, why); len(b.ended) == 1 && b.ended[0] != why {
+		t.Errorf("ended with %q", b.ended[0])
+	}
+}
+
 // What the user changes in a protected file while a box runs is what the file is to have from
 // then on, and has again after the box changed it.
 func TestBoxKeepsWhatTheUserChanged(t *testing.T) {

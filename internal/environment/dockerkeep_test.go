@@ -421,9 +421,16 @@ func TestDockerTakesUpItsContainer(t *testing.T) {
 		t.Errorf("said %q", last.said)
 	}
 
-	// Stopped by the user, it says so.
+	// Stopped by the user, it says so, and that alone when its mounts were just being checked.
+	k := last.box.keeper
+	k.looking.Lock()
 	exec.Command(docker, "stop", "-t", "1", b.opts.Container).Run()
-	last.endedWith(t, "something other than FreeLoop stopped it")
+	k.mounted(t.Context(), k.mount(false, k.kept))
+	k.looking.Unlock()
+	const why = "something other than FreeLoop stopped it"
+	if last.endedWith(t, why); len(last.ended) == 1 && last.ended[0] != why {
+		t.Errorf("ended with %q", last.ended[0])
+	}
 }
 
 // A file of git's that was not there has no mount, and one that turns up is seen all the same.

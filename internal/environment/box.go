@@ -125,6 +125,14 @@ func (b *box) running() bool {
 	}
 }
 
+// itself is why a box is over whose container ended without FreeLoop.
+func (b *box) itself() string {
+	if b.what == "sandbox" {
+		return "its container ended"
+	}
+	return "something other than FreeLoop stopped it"
+}
+
 // over is the end of a box: why, or "" when it is stopped. It is over when over returns, and
 // what the box did past what it may do is undone.
 func (b *box) over(why string) {
@@ -528,7 +536,7 @@ func (d *Docker) runBox(ctx context.Context, args, guardArgs []string, watch box
 		}
 		io.Copy(io.Discard, out)
 		up.Wait()
-		b.over("its container ended")
+		b.over(b.itself())
 	}()
 	select {
 	case <-started:
@@ -790,6 +798,16 @@ func (d *Docker) endRuns(ctx context.Context, hard bool) error {
 		return nil // where nobody answers for Docker, its virtual machine has ended
 	}
 	return err
+}
+
+// hasEnded says whether Docker says that nothing runs in the container any more.
+func (d *Docker) hasEnded(ctx context.Context) bool {
+	res, err := d.run(ctx, 20*time.Second, nil, "inspect", "-f", "{{.State.Status}}", d.opts.Container)
+	if err != nil {
+		said := strings.ToLower(err.Error())
+		return strings.Contains(said, "no such object") || strings.Contains(said, "no such container")
+	}
+	return slices.Contains([]string{"exited", "removing", "dead"}, strings.TrimSpace(res.Output))
 }
 
 // removeBox removes a box's containers: with the guard's first, the box is over before.
