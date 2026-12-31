@@ -445,6 +445,42 @@ func TestBoxFindsWhatWasReplacedUnseen(t *testing.T) {
 	}
 }
 
+// Instructions that came with another folder may be anybody's, so they stay and the user is told
+// of them. Of what the watch says nothing of it was the user.
+func TestBoxTellsOfWhatCameWithAFolder(t *testing.T) {
+	for name, came := range map[string]bool{"the watch saw it come": true, "it saw nothing": false} {
+		root := filepath.Join(Canonical(t.TempDir()), "project")
+		put(t, root, map[string]string{"lib/CLAUDE.md": "rules\n", "new/CLAUDE.md": "others\n"})
+		k, m, w := fileKeeper(t, root, "lib/CLAUDE.md")
+		dockerDoes(t, k, "echo '{}'")
+		var said []string
+		k.b.say = func(s string) { said = append(said, s) }
+		if why, _ := k.once(t.Context()); why != "" {
+			t.Fatal(why)
+		}
+		for _, move := range [][2]string{{"lib", "was"}, {"new", "lib"}} {
+			if err := os.Rename(filepath.Join(root, move[0]), filepath.Join(root, move[1])); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if came {
+			w.is(func() { w.sees = [][]string{{"came", m.at}} })
+		}
+		for range 3 {
+			if why, _ := k.once(t.Context()); why != "" {
+				t.Errorf("%s: the box ends for %q", name, why)
+			}
+			m.since = m.since.Add(-time.Hour)
+		}
+		if told := strings.Contains(strings.Join(said, "\n"), "lib/CLAUDE.md was replaced while the agent was at work"); told != came {
+			t.Errorf("%s: the user was told %q", name, said)
+		}
+		if got, _ := os.ReadFile(m.at); string(got) != "others\n" || string(m.good) != "others\n" {
+			t.Errorf("%s: it is %q and is to have %q", name, got, m.good)
+		}
+	}
+}
+
 // What cannot be stopped may write on, so nothing of its files is touched, and the user is told.
 func TestBoxLeavesWhatRunsOn(t *testing.T) {
 	const gone = "echo 'Cannot connect to the Docker daemon'; exit 1"

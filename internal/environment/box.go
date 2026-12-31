@@ -289,14 +289,18 @@ func (d *Docker) startBox(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	mounts, err := o.Confinement.boxMounts(closed, empty)
+	c := o.Confinement
+	for _, dir := range o.looks() {
+		c.Protected = append(slices.Clip(c.Protected), d.host.submoduleGits(ctx, dir)...)
+	}
+	mounts, err := c.boxMounts(closed, empty)
 	if err != nil {
 		return "", err
 	}
 	args := d.boxArgs(image, uid, gid, mounts)
 	// Windows takes no longer command.
 	if runtime.GOOS == "windows" && len(strings.Join(args, " "))+2*len(args) > 32_000 {
-		return "", fmt.Errorf("the sandbox would have to keep %d files and folders of this project read-only, which is more than Windows lets FreeLoop tell Docker", len(mounts))
+		return "", fmt.Errorf("the sandbox would have to keep %d files and folders of this project as they are or in their place, which is more than Windows lets FreeLoop tell Docker", len(mounts))
 	}
 	watch := d.boxWatch(o, mounts)
 	settings, _ := json.Marshal(watch)

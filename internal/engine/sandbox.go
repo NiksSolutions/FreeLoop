@@ -91,6 +91,17 @@ func noSandboxReason(goos string) string {
 // sandbox writing one could otherwise run with the user's full rights later.
 var sandboxProtected = append([]string{ProjectDir}, permission.ActedOnLater...)
 
+// goneBy are the names of the files that something outside a sandbox goes by: those at the
+// top of a project, and those in any folder of it.
+func goneBy() (names struct{ Top, Deep []string }) {
+	for _, name := range sandboxProtected {
+		top, _, _ := strings.Cut(name, "/")
+		names.Top = append(names.Top, top)
+	}
+	names.Deep = append([]string{".git", ProjectDir, "HEAD"}, permission.ReadFromSubfolders...)
+	return names
+}
+
 // projectCache is the project's folder in the app's caches, where a sandboxed
 // command can write.
 func (e *Engine) projectCache(projectID string) string {
@@ -206,6 +217,8 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 		Sandbox: &environment.SandboxOptions{
 			Confiner: e.confiner, Base: c, Env: cacheEnv, NetworkEnv: networkEnv, Reach: reach,
 			Probe: filepath.Join(cacheBase, ".sandbox-probe"),
+			Names: goneBy(), Aside: e.boxAsideDir(sid),
+			Say: func(message string) { e.emit(sid, event.Notice, event.NoticeData{Message: message}) },
 			Live: func(c *environment.Confinement) {
 				// The folders the user added, from the next command on (issue 096).
 				added.apply(c)

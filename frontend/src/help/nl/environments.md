@@ -55,6 +55,7 @@ Een paar dingen werken er anders:
 
 - De container is Linux. Pakketten die erin worden geïnstalleerd, zoals `node_modules`, zijn voor Linux en draaien op deze computer misschien niet. In een eigen worktree houdt een sessie ze apart.
 - Een server die erin wordt gestart, opent niet in de browser, en `git push` via SSH werkt niet.
+- Een map met een eigen Git-repository erin, zoals een submodule, is daar niet te hernoemen of te verwijderen, en een map met een bestand dat onder een weigerregel valt ook niet. Dat zelf doen.
 - Een AFK-run heeft een agent in de sandbox zodra die daar in het project heeft gewerkt. Blijft er een buiten, dan zegt het venster van de run dat.
 
 ### De opdrachten van de ingebouwde agent
@@ -64,9 +65,12 @@ Een paar dingen werken er anders:
 - schrijven alleen in het project, de caches ervan en tijdelijke bestanden
 - geen lezen van de thuismap (behalve gangbare toolchains), opstartbestanden van de shell of de eigen configuratie van git
 - geen schrijven in `.git/config`, git-hooks, geneste `.git`- of `.freeloop`-mappen of andere bestanden waar hulpprogramma's later naar handelen
+- geen hernoemen of verwijderen van een map met een Git-repository erin
 - standaard alleen {{het netwerk van deze computer zelf|de hosts die in de omgeving staan|het netwerk van deze computer zelf}} bereikbaar
 
 {{Voor het verlaten van de sandbox wordt elke keer gevraagd.|Niets komt de container uit.|Voor het verlaten van de sandbox wordt elke keer gevraagd.}} MCP-servers draaien daarbuiten.
+
+FreeLoop kijkt na wat opdrachten in het project hebben achtergelaten. Een nieuwe Git-repository die git een programma zou laten uitvoeren, wordt eruit gehaald, en het gesprek zegt waar die staat. Het noemt ook andere nieuwe bestanden waar hulpprogramma's naar handelen. Die bekijken voordat het project elders wordt geopend.
 
 ### Netwerk en mappen
 

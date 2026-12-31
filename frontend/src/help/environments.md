@@ -55,6 +55,7 @@ Some things work differently in there:
 
 - The container is Linux. Packages installed in it, such as `node_modules`, are for Linux and may not run on this computer. In a worktree of its own a session keeps them apart.
 - A server started in it doesn't open in your browser, and `git push` over SSH doesn't work.
+- A folder with a Git repository of its own in it, such as a submodule, can't be renamed or deleted there, and neither can one with a file a deny rule covers. Do that yourself.
 - An AFK run has an agent in the sandbox once the agent has worked there in the project. The run's dialog says when one stays outside.
 
 ### The built-in agent's commands
@@ -64,9 +65,12 @@ Some things work differently in there:
 - write only in the project, its caches and temporary files
 - can't read your home folder (except common toolchains), shell startup files or git's own config
 - can't write `.git/config`, git hooks, nested `.git` or `.freeloop` folders, or other files that tools act on later
+- can't rename or delete a folder with a Git repository in it
 - reach only {{this computer's own network|the hosts the environment lists|this computer's own network}} by default
 
 {{Leaving the sandbox asks every time.|Nothing leaves the container.|Leaving the sandbox asks every time.}} MCP servers run outside it.
+
+FreeLoop looks at what commands left in the project. A new Git repository that would have git run a program is taken out, and the conversation says where it is. It also names other new files that tools act on. Look at them before you open the project elsewhere.
 
 ### Network and folders
 

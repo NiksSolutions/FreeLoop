@@ -81,7 +81,7 @@ func TestBoxMounts(t *testing.T) {
 	}
 	want := []string{
 		"ro elsewhere/skills", "ro lib", "EMPTY lib/.env", "rw p", "ro p/.claude", "EMPTY p/.env", "rw p/.git", "ro p/.git/config", "ro p/.git/hooks",
-		"ro p/AGENTS.md", "ro p/docs/HEAD", "ro p/fix.git/HEAD", "ro p/fix.git/config", "CLOSED p/secrets", "ro p/sub/.git", "ro p/sub/AGENTS.md",
+		"ro p/AGENTS.md", "rw p/docs", "ro p/docs/HEAD", "rw p/fix.git", "ro p/fix.git/HEAD", "ro p/fix.git/config", "CLOSED p/secrets", "rw p/sub", "ro p/sub/.git", "ro p/sub/AGENTS.md",
 	}
 	if got := shown(t, base, c); !slices.Equal(got, want) {
 		t.Errorf("a box has\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

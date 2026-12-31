@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -115,6 +117,8 @@ type keeper struct {
 	roots []boxMount
 	kept  []*keptMount
 	gits  []*gitFolder
+	// half is what is half done in them, by its folder.
+	half map[string]*begun
 
 	// names are the files and folders that other programs go by, as they were when last
 	// looked at, but for what the box has read-only.
@@ -231,6 +235,7 @@ func newKeeper(d *Docker, b *box, o *BoxOptions, image string, mounts []boxMount
 	}
 	for _, g := range k.gits {
 		g.seen, g.index = g.state(), g.indexState()
+		k.unfinished(ctx, g, 0, nil)
 		for _, p := range k.submodules(ctx, g) {
 			k.links[p] = true
 		}
@@ -252,7 +257,7 @@ func (k *keeper) isMount(p string) bool {
 func (k *keeper) hear(said []string) {
 	k.mu.Lock()
 	switch said[0] {
-	case "touched", "twice", "closed", "opened", "lost":
+	case "touched", "twice", "closed", "opened", "lost", "came":
 		k.urgent = append(k.urgent, said)
 	case "now":
 		select {
@@ -487,16 +492,24 @@ func (k *keeper) look(ctx context.Context) (left bool) {
 	k.opens()
 	left = k.rest()
 	left = k.repositories(ctx) || left || len(k.doubts) > 0
-	if len(k.made) > 0 && (k.over || time.Since(k.quiet) > keepSure) {
-		slices.Sort(k.made)
-		names := strings.Join(k.made[:min(len(k.made), keepNames)], ", ")
-		if more := len(k.made) - keepNames; more > 0 {
-			names += fmt.Sprintf(" and %d more", more)
-		}
-		k.say("New in the project, and gone by when it is opened in other programs: " + names + ". Have a look at them first.")
-		k.made = nil
+	if k.over || time.Since(k.quiet) > keepSure {
+		k.tellsNew()
 	}
 	return left
+}
+
+// tellsNew tells the user of the new files they have yet to be told of.
+func (k *keeper) tellsNew() {
+	if len(k.made) == 0 {
+		return
+	}
+	slices.Sort(k.made)
+	names := strings.Join(k.made[:min(len(k.made), keepNames)], ", ")
+	if more := len(k.made) - keepNames; more > 0 {
+		names += fmt.Sprintf(" and %d more", more)
+	}
+	k.say("New in the project, and gone by when it is opened in other programs: " + names + ". Have a look at them first.")
+	k.made = nil
 }
 
 // news takes what the watch has said by now, and returns what it said of the protected files.
@@ -537,9 +550,9 @@ func (k *keeper) seesTo(urgent [][]string) {
 		switch p := k.d.Outside(append(s, "")[1]); s[0] {
 		case "lost":
 			k.missed()
-		case "twice", "closed":
+		case "twice", "closed", "came":
 			for _, m := range k.kept {
-				m.doubt = m.doubt || m.at == p && (m.bare || s[0] == "twice")
+				m.doubt = m.doubt || m.at == p && (m.bare || s[0] != "closed")
 			}
 		default:
 			k.reached(p, s[0] == "touched")
@@ -959,7 +972,11 @@ func (k *keeper) remakes(ctx context.Context, lost []*keptMount) {
 	// Of a file the watch tells when the box wrote it meanwhile, and not of one in a new folder.
 	for _, m := range lost {
 		if !m.file && m.from == "" && !slices.ContainsFunc(lost, func(l *keptMount) bool { return l != m && in(m, l) }) {
-			k.say("The folder " + k.short(m.at) + " was replaced on this computer, and for a moment the agent could write in it. Have a look at it before you use it.")
+			could := "write in it"
+			if m.write {
+				could = "change what is read-only for it there"
+			}
+			k.say("The folder " + k.short(m.at) + " was replaced on this computer, and for a moment the agent could " + could + ". Have a look at it before you use it.")
 		}
 	}
 }
@@ -1146,22 +1163,52 @@ func (k *keeper) takeOut(p, how string) {
 	if err != nil || inPlace(p) != nil {
 		return // it is not there any more
 	}
-	if fi.IsDir() {
-		os.Chmod(p, fi.Mode().Perm()|0o700) // or it cannot be moved
-	}
 	at, err := k.asideFor(p)
-	if err == nil && os.Rename(p, at) != nil {
-		// On another disk nothing can be moved there.
-		at = filepath.Join(filepath.Dir(p), wasName(p))
-		err = os.Rename(p, at)
+	if err == nil {
+		at, err = k.moves(p, fi, at)
 	}
 	if err != nil {
 		k.finds(p, how+". It could not be taken out ("+err.Error()+"): delete it before you use the project")
 		return
 	}
-	// By any name a folder with a HEAD is a repository to git.
-	os.Rename(filepath.Join(at, "HEAD"), filepath.Join(at, "was-HEAD"))
 	k.finds(p, how+". It is now "+at)
+}
+
+// moves moves p, which is fi, to a place outside the project, and returns where it is now. A
+// program may still be at work there and put a link or something else in its way: no link is
+// followed out of the folder the sandbox writes, and what is not fi stays.
+func (k *keeper) moves(p string, fi os.FileInfo, to string) (at string, err error) {
+	i := slices.IndexFunc(k.roots, func(r boxMount) bool { return p != r.at && within(p, r.at) })
+	if i < 0 {
+		return "", fmt.Errorf("%s is not in the project", p)
+	}
+	top := k.roots[i].at
+	root, err := os.OpenRoot(top)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	name, err := filepath.Rel(top, p)
+	if err != nil {
+		return "", err
+	}
+	if fi.IsDir() {
+		root.Chmod(name, fi.Mode().Perm()|0o700) // or it cannot be moved
+	}
+	out := wasName(p) + "-" + rand.Text()
+	if err := root.Rename(name, out); err != nil {
+		return "", err
+	}
+	if now, err := root.Lstat(out); err != nil || !os.SameFile(now, fi) {
+		root.Rename(out, name)
+		return "", errors.New("something else took its place meanwhile")
+	}
+	// By any name a folder with a HEAD is a repository to git.
+	root.Rename(filepath.Join(out, "HEAD"), filepath.Join(out, "was-HEAD"))
+	if at = filepath.Join(top, out); os.Rename(at, to) == nil {
+		return to, nil
+	}
+	return at, nil // on another disk nothing can be moved there
 }
 
 // say tells the user.

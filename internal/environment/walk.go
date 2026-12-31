@@ -13,8 +13,9 @@ import (
 
 // Walked are the paths there are that a confinement's patterns match, for a sandbox made of
 // mounts, which holds nothing but paths: bubblewrap's, and a box (ENV-012).
-// Closed are the folders that nobody can look into but by changing their rights.
-type Walked struct{ Protected, NoMove, NoAccess, Closed []string }
+// Named are those of Protected that are so for their name alone (ProtectedNames), and Closed
+// the folders that nobody can look into but by changing their rights.
+type Walked struct{ Protected, Named, NoMove, NoAccess, Closed []string }
 
 // Walk finds what the patterns of c match under roots, when there are any, without looking in
 // folders named in skip. It goes through at most most files, and past them fails: a sandbox
@@ -105,11 +106,17 @@ func (c Confinement) Walk(roots []string, most int, skip []string) (Walked, erro
 				}
 				return nil
 			}
-			inside := covered != "" && strings.HasPrefix(p, covered)
-			if !inside && (any(protected, p) || kept(p) || (any(folder, p) && !spared(p))) {
-				w.Protected = append(w.Protected, at)
-				if d.IsDir() {
-					covered = p + "/"
+			if covered == "" || !strings.HasPrefix(p, covered) {
+				matched := any(protected, p) || (any(folder, p) && !spared(p))
+				named := !matched && kept(p)
+				if named {
+					w.Named = append(w.Named, at)
+				}
+				if matched || named {
+					w.Protected = append(w.Protected, at)
+					if d.IsDir() {
+						covered = p + "/"
+					}
 				}
 			}
 			if d.IsDir() && any(noMove, p) {

@@ -18,6 +18,8 @@ type TerminalSpec struct {
 	Env  map[string]string
 	// Cols and Rows are the initial size.
 	Cols, Rows int
+	// confined says that ConfineTerminal put Argv in the sandbox.
+	confined bool
 }
 
 // Terminal is a running shell on a pseudo-terminal: what is written goes to

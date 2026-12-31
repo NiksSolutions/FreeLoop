@@ -18,7 +18,6 @@ import (
 	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/harness/builtin"
 	"github.com/FinanceNik/Freeloop/internal/netguard"
-	"github.com/FinanceNik/Freeloop/internal/permission"
 	"github.com/FinanceNik/Freeloop/internal/session"
 	"github.com/FinanceNik/Freeloop/internal/store"
 )
@@ -126,11 +125,7 @@ func (e *Engine) boxEnv(ctx context.Context, c *sharedContainer, ses session.Ses
 		box.Reach = "these hosts, through a proxy the usual tools pick up by themselves: " + strings.Join(hosts, ", ")
 	}
 	// Something may have made a file of the kind while no box ran, too: the watch tells of it.
-	for _, name := range sandboxProtected {
-		top, _, _ := strings.Cut(name, "/")
-		box.Names.Top = append(box.Names.Top, top)
-	}
-	box.Names.Deep = append([]string{".git", ProjectDir, "HEAD"}, permission.ReadFromSubfolders...)
+	box.Names = goneBy()
 	env := maps.Clone(vars)
 	if zone := environment.TimeZone(); zone != "" {
 		env["TZ"] = zone

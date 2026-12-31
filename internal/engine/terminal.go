@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -170,13 +169,9 @@ func (e *Engine) openTerminal(ctx context.Context, sid, command string) (Termina
 		// The run command stays in the sandbox, or it would run what a command
 		// in it wrote. What the user types in a terminal is their own.
 		if l, ok := env.(*environment.Local); ok {
-			var vars map[string]string
-			if spec.Argv, vars, err = l.ConfineCommand(spec.Argv, environment.NetworkAll); err != nil {
-				return spec, err
-			}
-			maps.Copy(spec.Env, vars)
+			err = l.ConfineTerminal(&spec, environment.NetworkAll)
 		}
-		return spec, nil
+		return spec, err
 	})
 }
 

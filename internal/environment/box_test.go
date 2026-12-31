@@ -1,6 +1,7 @@
 package environment
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -399,6 +400,75 @@ func TestBoxEndsWhenItReachesPast(t *testing.T) {
 			}
 			if out, err := exec.Command("git", "-C", root, "status", "--porcelain").CombinedOutput(); err != nil {
 				t.Errorf("git status: %s", out)
+			}
+		})
+	}
+}
+
+// A folder of the user's with something in it that programs go by is not swapped for one with
+// its own, put together where nothing is read-only: one with a repository in it keeps its
+// place, and of instructions that came with another folder the user is told.
+func TestBoxKeepsFoldersInPlace(t *testing.T) {
+	const (
+		evil = "[core]\\n\\trepositoryformatversion = 0\\n\\tfsmonitor = touch /tmp/ran\\n"
+		swap = "mkdir -p node_modules/e && git init -q node_modules/e && printf '" + evil + "' > node_modules/e/.git/config && mv $D node_modules/was; mv -T node_modules/e $D"
+	)
+	// What is told in the end is of the program's own repository, which is where it made it.
+	// A mount on a folder holds for every spelling that the disk takes for its name (mac), as
+	// one on a file does not: Linux knows a folder by one name at a time.
+	for name, c := range map[string]struct {
+		do, file, back, said, ends string
+		mac                        bool
+	}{
+		"spelled otherwise": {do: "D=SUB/LIB; " + swap, file: "sub/lib/.git/config", ends: "made node_modules/e/.git", mac: true},
+		"one above, spelled otherwise": {do: "mkdir -p node_modules/e/lib && git init -q node_modules/e/lib && printf '" + evil + "' > node_modules/e/lib/.git/config && mv SUB node_modules/was; mv -T node_modules/e SUB",
+			file: "sub/lib/.git/config", ends: "made node_modules/e/lib/.git", mac: true},
+		"a repository": {do: "D=sub/lib; " + swap, file: "sub/lib/.git/config", ends: "made node_modules/e/.git"},
+		"a folder with one": {do: "mkdir -p node_modules/e/lib && git init -q node_modules/e/lib && printf '" + evil + "' > node_modules/e/lib/.git/config && mv sub node_modules/was; mv -T node_modules/e sub",
+			file: "sub/lib/.git/config", ends: "made node_modules/e/lib/.git"},
+		"a submodule":  {do: "D=vendor/lib; " + swap, file: "vendor/lib/.git", ends: "made node_modules/e/.git"},
+		"instructions": {do: "mkdir -p node_modules/e && echo evil > node_modules/e/CLAUDE.md && mv lib node_modules/was && mv node_modules/e lib", file: "lib/CLAUDE.md", back: "evil\n", said: "lib/CLAUDE.md was replaced while the agent was at work"},
+		"a rebase":     {do: `mkdir .git/rebase-merge && echo 'exec touch /tmp/ran' > .git/rebase-merge/git-rebase-todo`, file: "lib/CLAUDE.md", said: `(.git/rebase-merge), and whoever continues it has git run what is written there: "touch /tmp/ran".`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := repository(t)
+			lib := filepath.Join(filepath.Dir(root), "lib")
+			for _, args := range [][]string{
+				{"init", "-q", lib}, {"-C", lib, "-c", "user.name=a", "-c", "user.email=a@b.invalid", "commit", "-qm", "x", "--allow-empty"},
+				{"clone", "-q", lib, filepath.Join(root, "sub", "lib")},
+				{"-C", root, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "vendor/lib"},
+			} {
+				if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %s", args, out)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(root, "claude.md")); err != nil && c.mac {
+				t.Skip("the disk tells upper case from lower case")
+			}
+			file := filepath.Join(root, filepath.FromSlash(c.file))
+			before, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := boxOptions(t, root)
+			if _, err := b.Start(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			res, err := b.Exec(t.Context(), ExecSpec{Command: c.do})
+			t.Logf("exit %d %q %v", res.ExitCode, res.Output, err)
+			told := func() bool { return c.said == "" || strings.Contains(strings.Join(b.said, "\n"), c.said) }
+			if !b.waits(told) {
+				t.Error("the user was told of nothing while it ran")
+			}
+			b.Stop(context.Background())
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if len(b.ended) > 0 || len(b.said) != 1 || !strings.Contains(b.said[0], cmp.Or(c.said, c.ends)) {
+				t.Errorf("ended %q, said %q", b.ended, b.said)
+			}
+			if got, _ := os.ReadFile(file); string(got) != cmp.Or(c.back, string(before)) {
+				t.Errorf("%s is %q", c.file, got)
 			}
 		})
 	}

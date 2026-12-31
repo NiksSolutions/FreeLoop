@@ -50,10 +50,15 @@ func (l *Local) OpenTerminal(ctx context.Context, spec TerminalSpec) (Terminal, 
 		cmd.Dir = l.Resolve(spec.Cwd)
 	}
 	cmd.Env = l.environ(terminalVars, l.env, spec.Env)
+	ended := func() {}
+	if spec.confined && l.look != nil {
+		ended = l.look.begins()
+	}
 	// pty.Start makes the shell a session leader with the terminal as its
 	// controlling terminal, which is its own process group too.
 	f, err := pty.StartWithSize(cmd, size(spec.Cols, spec.Rows))
 	if err != nil {
+		ended()
 		return nil, fmt.Errorf("environment: start a terminal: %w", err)
 	}
 	t := &ptyTerminal{f: f, cmd: cmd, done: make(chan struct{})}
@@ -64,6 +69,7 @@ func (l *Local) OpenTerminal(ctx context.Context, spec TerminalSpec) (Terminal, 
 		// terminal window does (NFR-REL-005).
 		stopGroup(cmd.Process.Pid)
 		untrack(cmd.Process.Pid, started)
+		ended()
 		var exitErr *exec.ExitError
 		switch {
 		case err == nil:

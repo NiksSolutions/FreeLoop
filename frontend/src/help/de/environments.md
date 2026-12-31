@@ -55,6 +55,7 @@ Einiges ist darin anders:
 
 - Der Container ist ein Linux. Darin installierte Pakete, etwa `node_modules`, sind für Linux und laufen auf diesem Computer womöglich nicht. In einem eigenen Worktree hält eine Sitzung sie getrennt.
 - Ein darin gestarteter Server öffnet sich nicht im Browser, und `git push` über SSH geht nicht.
+- Ein Ordner mit einem eigenen Git-Repository darin, etwa ein Submodul, lässt sich dort nicht umbenennen oder löschen, ebenso wenig einer mit einer Datei, die eine Verbotsregel erfasst. Das von Hand tun.
 - Ein AFK-Lauf hat einen Agenten in der Sandbox, sobald dieser dort im Projekt gearbeitet hat. Bleibt einer draußen, sagt es der Dialog des Laufs.
 
 ### Die Befehle des eingebauten Agenten
@@ -64,9 +65,12 @@ Einiges ist darin anders:
 - Schreiben nur im Projekt, in seinen Caches und in temporären Dateien
 - kein Lesen des Home-Ordners (außer gängiger Toolchains), von Shell-Startdateien oder der eigenen Konfiguration von git
 - kein Schreiben in `.git/config`, Git-Hooks, verschachtelte `.git`- oder `.freeloop`-Ordner oder andere Dateien, nach denen Werkzeuge später handeln
+- kein Umbenennen oder Löschen eines Ordners, in dem ein Git-Repository liegt
 - standardmäßig nur {{das Netzwerk dieses Computers selbst|die in der Umgebung aufgeführten Hosts|das Netzwerk dieses Computers selbst}} erreichbar
 
 {{Vor dem Verlassen der Sandbox kommt jedes Mal eine Rückfrage.|Aus dem Container kommt nichts heraus.|Vor dem Verlassen der Sandbox kommt jedes Mal eine Rückfrage.}} MCP-Server laufen außerhalb.
+
+FreeLoop sieht nach, was Befehle im Projekt hinterlassen haben. Ein neues Git-Repository, das git ein Programm ausführen ließe, wird herausgenommen, und die Unterhaltung sagt, wo es liegt. Sie nennt auch andere neue Dateien, nach denen Werkzeuge handeln. Diese ansehen, bevor das Projekt anderswo geöffnet wird.
 
 ### Netzwerk und Ordner
 

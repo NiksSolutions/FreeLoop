@@ -111,6 +111,8 @@ type ExecSpec struct {
 	Network        Network
 	ReadOnly       bool
 	OutsideSandbox bool
+	// probe is the sandbox's own test of itself (CheckSandbox).
+	probe bool
 }
 
 // timeout is how long the command may take.

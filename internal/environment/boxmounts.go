@@ -3,6 +3,7 @@ package environment
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -116,19 +117,47 @@ func (c Confinement) boxMounts(closed, empty string) ([]boxMount, error) {
 			}
 		}
 	}
-	var out []boxMount
-	for p, m := range at {
-		// A folder that is read-only or covered already holds for what is in it.
-		if !m.write && slices.ContainsFunc(outer(p), func(dir string) bool {
-			o, there := at[dir]
-			return there && !o.write && !slices.ContainsFunc(c.Write, func(w string) bool { return within(p, w) && within(w, dir) }) && (o.from != "" || m.from == "")
-		}) {
+	// covered reports what is in a folder that is read-only or closed, which holds for all in
+	// it but for a folder the box writes there. What is closed is so only by another such.
+	covered := func(p string, closed bool) bool {
+		for _, dir := range outer(p) {
+			if slices.Contains(c.Write, dir) {
+				return false
+			}
+			if m, there := at[dir]; there && !m.write && (m.from != "" || !closed) {
+				return true
+			}
+		}
+		return false
+	}
+	// What is above a file or folder that is read-only keeps its place too: another folder put
+	// there would bring its own, a repository with settings for git, say, which no mount is on.
+	// Not above one that is read-only for its name alone: packages with an AGENTS.md each are
+	// common, and nothing could be renamed from one into another. The watch tells of those.
+	for _, p := range slices.Collect(maps.Keys(at)) {
+		if at[p].write || slices.Contains(walked.Named, p) {
 			continue
 		}
-		out = append(out, m)
+		for _, dir := range outer(p) {
+			if writable(dir) == "" || covered(dir, false) {
+				break
+			}
+			if _, there := at[dir]; there {
+				continue
+			}
+			if fi, err := os.Lstat(dir); err == nil && fi.IsDir() {
+				at[dir] = boxMount{at: dir, write: true, is: fi}
+			}
+		}
+	}
+	var out []boxMount
+	for p, m := range at {
+		if m.write || !covered(p, m.from != "") {
+			out = append(out, m)
+		}
 	}
 	if len(out) > maxBoxMounts {
-		return nil, fmt.Errorf("the sandbox would have to keep %d files and folders of this project read-only, more than the %d it can", len(out), maxBoxMounts)
+		return nil, fmt.Errorf("the sandbox would have to keep %d files and folders of this project as they are or in their place, more than the %d it can", len(out), maxBoxMounts)
 	}
 	slices.SortFunc(out, func(a, b boxMount) int { return strings.Compare(a.at, b.at) })
 	return out, nil
@@ -139,7 +168,7 @@ func (c Confinement) boxMounts(closed, empty string) ([]boxMount, error) {
 func bareRepositories(protected []string) []string {
 	var out []string
 	for _, p := range protected {
-		if dir := filepath.Dir(p); FoldPath(filepath.Base(p)) == "head" && Exists(filepath.Join(dir, "objects")) {
+		if dir := filepath.Dir(p); FoldPath(filepath.Base(p)) == "head" && LooksBare(dir) {
 			for _, name := range []string{"commondir", "config", "config.worktree", "hooks"} {
 				out = append(out, filepath.Join(dir, name))
 			}

@@ -51,8 +51,9 @@ type Local struct {
 	shell []string
 	env   map[string]string
 	fs    *localFS
-	// sandbox, when set, confines every Exec.
+	// sandbox, when set, confines every Exec, and look looks through what those left.
 	sandbox *SandboxOptions
+	look    *lookover
 	// noSSHAgent leaves SSH_AUTH_SOCK out of what the environment's processes get.
 	noSSHAgent bool
 }
@@ -84,6 +85,9 @@ func NewLocal(opts LocalOptions) (*Local, error) {
 	}
 	l := &Local{root: root, shell: shell, env: opts.Env, sandbox: opts.Sandbox, noSSHAgent: opts.NoSSHAgent}
 	l.fs = &localFS{env: l, guard: opts.Guard}
+	if opts.Sandbox != nil && opts.Sandbox.Say != nil {
+		l.look = newLookover(l, opts.Sandbox)
+	}
 	return l, nil
 }
 
@@ -210,6 +214,9 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	// open forever; stop waiting for it shortly after the command exits.
 	cmd.WaitDelay = waitDelay
 
+	if l.look != nil && !spec.OutsideSandbox && !spec.ReadOnly && !spec.probe {
+		defer l.look.begins()()
+	}
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		return ExecResult{}, fmt.Errorf("environment: start %s: %w", cmd.Path, startHint(err))
@@ -291,8 +298,8 @@ func isBatch(program string) bool {
 }
 
 // StopLingering stops what this environment's finished commands left running in the
-// background, such as a dev server an agent started. A session calls it when it stops,
-// and so on quitting (NFR-REL-005).
+// background, such as a dev server an agent started, and looks through what those in a
+// sandbox did last. A session calls it when it stops, and so on quitting (NFR-REL-005).
 func (l *Local) StopLingering() {
 	l.lingerMu.Lock()
 	groups := l.lingering
@@ -304,6 +311,9 @@ func (l *Local) StopLingering() {
 			stopGroup(pgid)
 		}
 		untrack(pgid, e.Started)
+	}
+	if l.look != nil {
+		l.look.look()
 	}
 }
 

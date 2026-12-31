@@ -16,6 +16,7 @@ sees the files themselves, decides:
   ["closed", path]  somebody had such a file open for writing and wrote nothing, or nothing
                     that shows: the sandbox can only while it has lost its mount
   ["opened", path]  it opened such a file by another spelling, to read or to write
+  ["came", path]    another folder is where such a file was, by whomever, and has its own
   ["shut", path]    a folder cannot be looked into
   ["limit"]         the folders are too many to watch them all
   ["lost"]          so much was done at once that some of it was not seen
@@ -98,9 +99,16 @@ class Watch:
         self.shut = set()
         self.are = {}  # path of a folder in held: which one is there
         self.names = {}  # folder: {folded name: name} of the files it has read-only
+        self.above = {}  # folded path of a folder: those of such files anywhere in it
+        self.side = {self.at}  # the folders that are watched for these
         for path in self.kept:
             folder, name = os.path.split(path)
             self.names.setdefault(folder, {})[fold(name)] = name
+            self.side.add(folder)
+            while any(folder.startswith(r + "/") for r in self.roots):
+                self.above.setdefault(fold(folder), []).append(path)
+                self.side.add(folder)
+                folder = os.path.dirname(folder)
         self.loose = {}  # path of one replaced outside: GONE, WRITTEN or THERE
         self.closed = set()  # those of which that was told by their name
         self.said = set()
@@ -124,7 +132,7 @@ class Watch:
         return wd
 
     def start(self):
-        for path in {self.at, *self.names}:
+        for path in self.side:
             self.enter(path, "side")
         for path in self.roots:
             self.enter(path, "top")
@@ -276,6 +284,8 @@ class Watch:
             self.shut.discard(path)
             self.put(path, "held" if kind == "held" else "deep")
         if mask & (CREATE | MOVED_TO):
+            for kept in self.above.get(fold(path), ()) if mask & ISDIR else ():
+                self.say("came", kept)
             if kind != "side":
                 self.see(folder, kind, name, bool(mask & ISDIR))
         elif kind not in ("side", "held") and path not in self.held and mask & (WRITES | CLOSE_WRITE) and self.guarded(kind, name):

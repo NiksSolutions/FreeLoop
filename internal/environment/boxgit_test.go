@@ -1,6 +1,7 @@
 package environment
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -24,7 +25,7 @@ func gitKeeper(t *testing.T, root string) *keeper {
 	o := &BoxOptions{Confinement: Confinement{Write: []string{root}}, Aside: filepath.Join(filepath.Dir(root), "aside")}
 	o.Names.Top, o.Names.Deep = []string{".vscode"}, []string{".git", "HEAD", "CLAUDE.md"}
 	d := &Docker{host: host, opts: DockerOptions{Root: root, Box: o}}
-	return &keeper{d: d, b: &box{}, o: o, roots: []boxMount{{at: root, write: true, is: fi}}, names: map[string]stamp{}, told: map[string]bool{},
+	return &keeper{d: d, b: &box{what: "sandbox"}, o: o, roots: []boxMount{{at: root, write: true, is: fi}}, names: map[string]stamp{}, told: map[string]bool{},
 		links: map[string]bool{}, shut: map[string]time.Time{}, others: true, wake: make(chan struct{}, 1)}
 }
 
@@ -166,6 +167,212 @@ func TestBoxRepositories(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Git goes into a submodule from the project's own folder, so its .git is kept wherever it is,
+// in installed code too, and that of one in it.
+func TestBoxFindsSubmodules(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	root := filepath.Join(Canonical(t.TempDir()), "project")
+	put(t, root, map[string]string{"vendor/a/deep/b/": "", "vendor/away/": "", "other/": ""})
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = filepath.Join(root, filepath.FromSlash(dir))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v in %s: %v, %s", args, dir, err, out)
+		}
+	}
+	for dir, has := range map[string][]string{".": {"vendor/a", "vendor/away"}, "vendor/a": {"deep/b"}, "vendor/a/deep/b": nil, "other": nil} {
+		git(dir, "init", "-q")
+		for _, sub := range has {
+			git(dir, "update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+","+sub)
+		}
+	}
+	var got []string
+	for _, p := range gitKeeper(t, root).d.host.submoduleGits(t.Context(), root) {
+		rel, _ := filepath.Rel(root, p)
+		got = append(got, filepath.ToSlash(rel))
+	}
+	if want := []string{"vendor/a/.git", "vendor/a/deep/b/.git"}; !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
+}
+
+// gitDoes has git do this in dir for the test, and returns what it said.
+func gitDoes(t *testing.T, dir string, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "user.name=a", "-c", "user.email=a@b.invalid", "-c", "commit.gpgsign=false", "-c", "core.editor=true"}, args...)...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// ENV-012, ENV-009: what git has begun and not ended can say what it is to run for whoever
+// continues it. Git shows here that it does run that, and the user is told of it and of nothing
+// that is as git leaves it by itself.
+func TestBoxTellsOfWhatIsHalfDone(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	const program = "x/../run.sh" // git-merge-x is a folder of the project
+	for name, c := range map[string]struct {
+		begin []string // stops at a conflict
+		put   map[string]string
+		// told is what is half done, where, and what it has git run, RAN being a file it makes.
+		told [3]string
+	}{
+		"a rebase":                     {begin: []string{"rebase", "main"}},
+		"a rebase with options":        {begin: []string{"rebase", "-X", "patience", "main"}},
+		"a rebase with a list":         {begin: []string{"rebase", "main"}, put: map[string]string{"rebase-merge/git-rebase-todo": "exec touch RAN\n"}, told: [3]string{"rebase", "rebase-merge", `"touch RAN"`}},
+		"a rebase with a strategy":     {begin: []string{"rebase", "main"}, put: map[string]string{"rebase-merge/strategy": program + "\n"}, told: [3]string{"rebase", "rebase-merge", `"git-merge-` + program + `"`}},
+		"a rebase of patches":          {begin: []string{"rebase", "--apply", "--whitespace=fix", "-C1", "main"}},
+		"one with a file to write":     {begin: []string{"rebase", "--apply", "main"}, put: map[string]string{"rebase-apply/apply-opt": " '-p1' '--build-fake-ancestor=RAN'\n"}, told: [3]string{"rebase", "rebase-apply", `"git apply '-p1' '--build-fake-ancestor=RAN'"`}},
+		"patches":                      {begin: []string{"am", "--ignore-whitespace", "--exclude=it's!", "../patches/1", "../patches/2"}},
+		"patches with a file to write": {begin: []string{"am", "../patches/1", "../patches/2"}, put: map[string]string{"rebase-apply/apply-opt": " '--bu=RAN'\n"}, told: [3]string{"am", "rebase-apply", `"git apply '--bu=RAN'"`}},
+		"commits":                      {begin: []string{"cherry-pick", "--strategy=resolve", "main..topic"}},
+		"commits with a strategy":      {begin: []string{"cherry-pick", "main..topic"}, put: map[string]string{"sequencer/opts": "[Options]\n\tStrategy = " + program + "\n"}, told: [3]string{"cherry-pick", "sequencer", `"git-merge-` + program + `"`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			base := Canonical(t.TempDir())
+			root, ran := filepath.Join(base, "project"), filepath.ToSlash(filepath.Join(base, "ran"))
+			put(t, root, map[string]string{"f": "one\n", "git-merge-" + "x/": ""})
+			put(t, base, map[string]string{"patches/": ""})
+			if err := os.WriteFile(filepath.Join(root, "run.sh"), []byte("#!/bin/sh\ntouch '"+ran+"'\nexit 1\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			do := func(args ...string) {
+				t.Helper()
+				if out, err := gitDoes(t, root, args...); err != nil {
+					t.Fatalf("git %v: %v %s", args, err, out)
+				}
+			}
+			do("init", "-q", "-b", "main")
+			do("add", "f")
+			do("commit", "-qm", "one")
+			do("checkout", "-qb", "topic")
+			for _, file := range []string{"f", "g"} {
+				put(t, root, map[string]string{file: "topic\n"})
+				do("add", file)
+				do("commit", "-qm", file)
+			}
+			for i, commit := range []string{"topic~1", "topic"} {
+				do("format-patch", "-q", "-1", "--output=../patches/"+fmt.Sprint(i+1), commit)
+			}
+			do("checkout", "-q", "main")
+			put(t, root, map[string]string{"f": "main\n"})
+			do("commit", "-qam", "main")
+			if c.begin[0] == "rebase" {
+				do("checkout", "-q", "topic")
+			}
+			k, g := gitKeeper(t, root), &gitFolder{dir: filepath.Join(root, ".git"), work: root}
+			var said []string
+			looks := func() string {
+				said = nil
+				k.unfinished(t.Context(), g, 0, func(s string) { said = append(said, s) })
+				return strings.Join(said, "\n")
+			}
+			if out, err := gitDoes(t, root, c.begin...); err == nil {
+				t.Fatalf("git %v went through: %s", c.begin, out)
+			}
+			if told := looks(); told != "" {
+				t.Errorf("of git's own the user is told %q", told)
+			}
+			withRan := func(s string) string { return strings.ReplaceAll(s, "RAN", ran) }
+			for at, text := range c.put {
+				put(t, root, map[string]string{".git/" + at: withRan(text)})
+			}
+			want := ""
+			if what := c.told[0]; what != "" {
+				want = "A git " + what + " is half done in this project (" + k.short(filepath.Join(root, ".git", c.told[1])) + "), and whoever continues it has git run what is written there: " + withRan(c.told[2]) +
+					". In your own terminal that is outside the sandbox, so look at it before you type git " + what + " --continue there. git " + what + " --abort runs none of it."
+			}
+			if told := looks(); told != want {
+				t.Errorf("the user is told %q, want %q", told, want)
+			}
+			if again := looks(); again != "" {
+				t.Errorf("once more: %q", again)
+			}
+			if runtime.GOOS == "windows" {
+				return // what is run here is a script
+			}
+			put(t, root, map[string]string{"f": "both\n"})
+			do("add", "f")
+			what := cmp.Or(c.told[0], c.begin[0])
+			out, _ := gitDoes(t, root, what, "--continue")
+			if did := Exists(ran); did != (want != "") {
+				t.Errorf("git %s --continue ran it: %v; it said %s", what, did, out)
+			}
+		})
+	}
+}
+
+// Of what is half done the user is told once it has been so for a moment, whatever date its files
+// have, of each command once, and again when it is done and another one comes.
+func TestBoxTellsOfEachHalfDoneOnce(t *testing.T) {
+	root := filepath.Join(Canonical(t.TempDir()), "project")
+	const list = ".git/rebase-merge/git-rebase-todo"
+	put(t, root, map[string]string{".git/HEAD": "ref: refs/heads/main\n", ".git/objects/": "", list: "exec mine\n"})
+	k, g := gitKeeper(t, root), &gitFolder{dir: filepath.Join(root, ".git"), work: root}
+	k.unfinished(t.Context(), g, 0, nil)
+	var said []string
+	tells := func(s string) { said = append(said, s) }
+	looks := func(want string) {
+		t.Helper()
+		said = nil
+		k.unfinished(t.Context(), g, time.Hour, tells)
+		if len(said) > 0 {
+			t.Errorf("at once the user is told %q", said)
+		}
+		for _, b := range k.half {
+			if !b.since.IsZero() {
+				b.since = b.since.Add(-time.Hour)
+			}
+		}
+		k.unfinished(t.Context(), g, time.Hour, tells)
+		if told := strings.Join(said, "\n"); (told == "") != (want == "") || !strings.Contains(told, want) {
+			t.Errorf("the user is told %q, want %q", told, want)
+		}
+	}
+	is := func(text string) {
+		t.Helper()
+		if err := os.RemoveAll(filepath.Join(root, ".git", "rebase-merge")); err != nil {
+			t.Fatal(err)
+		}
+		put(t, root, map[string]string{list: text})
+	}
+	looks("") // what was there before
+	is("pick 1 x\nexec mine\nexec a\nx b\nexec a\n")
+	later := time.Now().Add(1000 * time.Hour)
+	if err := os.Chtimes(filepath.Join(root, filepath.FromSlash(list)), later, later); err != nil {
+		t.Fatal(err)
+	}
+	looks(`: "mine", "a", "b". In`)
+	is("exec b\n")
+	looks("")
+	is("exec b\nexec " + strings.Repeat("c ", 200) + "evil\n")
+	looks(`"b", "` + strings.Repeat("c ", 100) + `" and so on. In`)
+	os.RemoveAll(filepath.Join(root, ".git", "rebase-merge"))
+	looks("")
+	is("exec b\n")
+	looks(`: "b". In`)
+	is(strings.Repeat("# nothing\n", keepMost/10+1) + "exec evil\n")
+	looks(": something that FreeLoop cannot read. In")
+	if runtime.GOOS == "windows" {
+		return // making a link there takes a right of its own
+	}
+	is("")
+	put(t, root, map[string]string{"list": "exec evil\n"})
+	os.Remove(filepath.Join(root, filepath.FromSlash(list)))
+	if err := os.Symlink("../../list", filepath.Join(root, filepath.FromSlash(list))); err != nil {
+		t.Fatal(err)
+	}
+	looks("")
+	k.half = nil
+	looks(": something that FreeLoop cannot read. In")
 }
 
 // A folder that became a link is not followed: what it leads to is the user's.

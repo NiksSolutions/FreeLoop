@@ -139,6 +139,13 @@ type SandboxOptions struct {
 	Live func(*Confinement)
 	// Probe is a path a confined command must not be able to create.
 	Probe string
+	// Names are those of files that other programs go by, at the top of the folders the
+	// commands write and at any depth of them, for a look at what the commands left there
+	// (lookover). Aside is a folder for what is taken out of the project then, and Say tells the
+	// user of it, nil for no such look.
+	Names struct{ Top, Deep []string }
+	Aside string
+	Say   func(string)
 }
 
 // Sandboxed reports whether this environment confines its commands.
@@ -178,6 +185,13 @@ func (l *Local) confined(spec ExecSpec, argv []string) ([]string, map[string]str
 		c.Network = spec.Network
 	}
 	c.ReadOnly = spec.ReadOnly
+	switch {
+	case l.look == nil || c.ReadOnly:
+	case spec.probe:
+		go l.look.learns(c) // for the first command, which waits for it
+	default:
+		c.NoMove = append(slices.Clip(c.NoMove), l.look.learns(c)...)
+	}
 	out, err := l.sandbox.Confiner.Confine(c, argv)
 	if err != nil {
 		return nil, nil, fmt.Errorf("the sandbox cannot run this command, so it did not run: %w", err)
@@ -213,10 +227,20 @@ func ProxyEnv(proxy string) map[string]string {
 	return env
 }
 
-// ConfineCommand returns a command line confined for a terminal that runs one
-// command, and the variables that go with it; unchanged outside a sandbox.
-func (l *Local) ConfineCommand(argv []string, network Network) ([]string, map[string]string, error) {
-	return l.confined(ExecSpec{Network: network}, argv)
+// ConfineTerminal confines a terminal that runs one command; outside a sandbox it stays as
+// it is.
+func (l *Local) ConfineTerminal(spec *TerminalSpec, network Network) error {
+	argv, vars, err := l.confined(ExecSpec{Network: network}, spec.Argv)
+	if err != nil {
+		return err
+	}
+	env := maps.Clone(spec.Env)
+	if env == nil {
+		env = map[string]string{}
+	}
+	maps.Copy(env, vars)
+	spec.Argv, spec.Env, spec.confined = argv, env, l.sandbox != nil
+	return nil
 }
 
 // CheckSandbox refuses a sandbox that does not hold: one the system will not
@@ -228,7 +252,7 @@ func (l *Local) CheckSandbox(ctx context.Context) error {
 	if l.sandbox.Probe == "" {
 		return errors.New("the sandbox has nowhere to test itself")
 	}
-	res, err := l.Exec(ctx, ExecSpec{Argv: []string{"/bin/sh", "-c", probeScript, "probe", l.sandbox.Probe}, MaxOutput: 4 << 10})
+	res, err := l.Exec(ctx, ExecSpec{Argv: []string{"/bin/sh", "-c", probeScript, "probe", l.sandbox.Probe}, MaxOutput: 4 << 10, probe: true})
 	if err != nil {
 		return err
 	}
@@ -326,6 +350,13 @@ func InstallTool(path string, data []byte) error {
 func Exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
+}
+
+// LooksBare reports a folder that git takes for a repository without a .git, and goes by the
+// settings of: a HEAD with its objects, or with a commondir that says where they are. A project
+// can bring one as plain files.
+func LooksBare(dir string) bool {
+	return Exists(filepath.Join(dir, "HEAD")) && (Exists(filepath.Join(dir, "objects")) || Exists(filepath.Join(dir, "commondir")))
 }
 
 // IsFile reports a regular file at path.
