@@ -195,6 +195,26 @@ func TestRewrittenCommandIsJudgedAsWritten(t *testing.T) {
 		t.Errorf("a command that was not allowed got a note: %+v", updates)
 	}
 
+	// In a folder that is a repository the project brought, git would start what its settings
+	// name, so the agent's question about it is the user's to answer (review of 2026-12-30).
+	lib := filepath.Join(root, "vendor", "lib")
+	os.MkdirAll(filepath.Join(lib, "objects"), 0o755)
+	os.WriteFile(filepath.Join(lib, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644)
+	s.p.Optimizer = shortener{made, "git status", lib}
+	ended, end := context.WithCancel(context.Background())
+	end() // a question ends at once
+	res, err = s.RequestPermission(ended, sdk.RequestPermissionRequest{
+		ToolCall: sdk.ToolCallUpdate{ToolCallId: "t4", Kind: sdk.PatchSet(execute), Title: sdk.PatchSet(title), RawInput: given(map[string]any{"command": made})},
+		Options:  options,
+	})
+	mu.Lock()
+	n := len(asked)
+	asked = asked[:1]
+	mu.Unlock()
+	if err != nil || n != 2 || res.Outcome.Selected != nil && res.Outcome.Selected.OptionId == "ok" {
+		t.Errorf("git status in a repository of the project's: asked %d times, %+v, %v", n-1, res.Outcome, err)
+	}
+
 	// What an optimizer did not make is judged as it stands.
 	other := "short git status"
 	s.p.Optimizer = shortener{made, "git status", root}

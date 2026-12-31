@@ -167,7 +167,8 @@ var followsLinks = map[string][]string{
 // not read-only when one leads out of the project, into a protected location, or to a
 // file whose name says it holds secrets, which reading asks about (SEC-005, SEC-017);
 // nor when it reads through the links it meets, nor when dir is not known or is not
-// such a folder itself. What is not read-only is asked about.
+// such a folder itself, nor when git would go by a repository there that is no .git
+// (gitMayRun). What is not read-only is asked about.
 func (p *Policy) ReadOnlyCommand(root, dir, line string) bool {
 	if !ReadOnlyCommand(line) || !filepath.IsAbs(dir) {
 		return false
@@ -180,6 +181,9 @@ func (p *Policy) ReadOnlyCommand(root, dir, line string) bool {
 	}
 	commands, _ := shellWords(line)
 	for _, fields := range commands {
+		if fields[0] == "git" && !p.gitMayRun(root, dir) {
+			return false
+		}
 		for _, word := range fields[1:] {
 			if followingLinks(fields[0], word) {
 				return false
@@ -189,6 +193,30 @@ func (p *Policy) ReadOnlyCommand(root, dir, line string) bool {
 					return false
 				}
 			}
+		}
+	}
+	return true
+}
+
+// gitMayRun reports that git, run in dir, a folder of the project's, goes by no repository
+// that the project may have brought as plain files, whose settings name programs that git
+// status and git diff start: neither dir nor a folder it is in looks like one. Claude Code asks
+// before it runs git in such a folder.
+func (p *Policy) gitMayRun(root, dir string) bool {
+	if !filepath.IsAbs(dir) {
+		return false
+	}
+	dir = environment.Canonical(dir)
+	own := []string{root}
+	if !p.inside(own, dir) {
+		return false
+	}
+	for ; p.inside(own, dir); dir = filepath.Dir(dir) {
+		if environment.LooksBare(dir) {
+			return false
+		}
+		if dir == filepath.Dir(dir) {
+			break
 		}
 	}
 	return true

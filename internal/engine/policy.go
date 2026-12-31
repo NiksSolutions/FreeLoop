@@ -290,7 +290,7 @@ func (e *Engine) CheckPolicy(ctx context.Context, q PolicyQuery) (PolicyCheck, e
 		switch plan := sc.mode == permission.ModePlan; {
 		case sc.env.Boxed && !plan:
 			req.Contained = permission.ContainedProject
-		case sc.env.Boxed && sc.harness != builtin.ID && permission.OnlyReads(req.Command):
+		case sc.env.Boxed && sc.harness != builtin.ID && e.broker.Policy().OnlyReads(sc.root, req.Command):
 			req.Contained = permission.ContainedReadOnly
 		case sc.harness != builtin.ID || !e.confines(sc.env):
 		case plan:

@@ -2,7 +2,9 @@ package permission
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
@@ -140,6 +142,70 @@ func TestReadOnlyCommandJudgesFromTheAgentsFolder(t *testing.T) {
 	// /private/var on a Mac: a name there that does not exist is still in the project.
 	if !p.ReadOnlyCommand(environment.Canonical(root), sub, "cat new.txt") {
 		t.Error("from another spelling of the project's folder, a new file is outside it")
+	}
+}
+
+// HRN-019, SEC-005: a project can bring a repository that is no .git, as plain files, and git
+// goes by its settings in there, which name a program that git status starts. So a rewritten
+// git command there is not read-only, and the user is asked, as Claude Code would (review of
+// 2026-12-30: with a token optimizer on it ran without a word).
+func TestGitIsNotReadOnlyInARepositoryOfTheProjects(t *testing.T) {
+	p, home, root := readOnlyFixture(t)
+	ran := filepath.Join(home, "ran")
+	tool := filepath.Join(root, "tool.sh")
+	os.WriteFile(tool, []byte("#!/bin/sh\n: > '"+filepath.ToSlash(ran)+"'\n"), 0o755)
+	config := "[core]\n\trepositoryformatversion = 1\n\tbare = false\n\tfsmonitor = '" + filepath.ToSlash(tool) + "'\n[extensions]\n\tworktreeConfig = true\n"
+	in := func(parts ...string) string { return filepath.Join(append([]string{root}, parts...)...) }
+	write := func(file, text string) {
+		os.MkdirAll(filepath.Dir(file), 0o755)
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const head = "ref: refs/heads/main\n"
+	for _, dir := range []string{in("vendor", "lib"), in("vendor", "main")} {
+		write(filepath.Join(dir, "HEAD"), head)
+		write(filepath.Join(dir, "objects", "keep"), "")
+		write(filepath.Join(dir, "refs", "keep"), "")
+		write(filepath.Join(dir, "config"), config)
+	}
+	write(in("vendor", "lib", "config.worktree"), "[core]\n\tworktree = .\n")
+	write(in("vendor", "lib", "src", "a.txt"), "a")
+	write(in("vendor", "work", "HEAD"), head)
+	write(in("vendor", "work", "commondir"), "../main\n")
+	write(in("vendor", "work", "config.worktree"), "[core]\n\tworktree = .\n")
+	write(in("docs", "HEAD"), "a file that is only named so\n")
+	for _, c := range []struct {
+		dir  string
+		want bool // whether git may run there unasked
+	}{
+		{root, true}, {in("sub"), true}, {in("vendor"), true}, {in("docs"), true},
+		{in("vendor", "lib"), false}, {in("vendor", "lib", "src"), false}, {in("vendor", "work"), false},
+	} {
+		for _, line := range []string{"git status", "git diff", "git log -1", "git ls-files", "ls && git status"} {
+			if got := p.ReadOnlyCommand(root, c.dir, line); got != c.want {
+				t.Errorf("%q in %s: read-only %v, want %v", line, c.dir, got, c.want)
+			}
+		}
+		if !p.ReadOnlyCommand(root, c.dir, "ls -la") {
+			t.Errorf("ls in %s is not read-only", c.dir)
+		}
+		// What the git of this computer does there.
+		git, err := exec.LookPath("git")
+		if err != nil || runtime.GOOS == "windows" {
+			continue
+		}
+		os.Remove(ran)
+		cmd := exec.Command(git, "status")
+		cmd.Dir, cmd.Env = c.dir, []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "GIT_CEILING_DIRECTORIES=" + home, "GIT_CONFIG_NOSYSTEM=1"}
+		out, _ := cmd.CombinedOutput()
+		if _, err := os.Stat(ran); (err == nil) == c.want {
+			t.Errorf("git status in %s ran the project's program: %v\n%s", c.dir, err == nil, out)
+		}
+	}
+	// The project's own folder may be one.
+	if p.ReadOnlyCommand(in("vendor", "lib"), in("vendor", "lib"), "git status") {
+		t.Error("git status is read-only in a project that is such a repository itself")
 	}
 }
 

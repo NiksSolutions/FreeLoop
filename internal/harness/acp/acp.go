@@ -1186,7 +1186,7 @@ func (s *session) RequestPermission(ctx context.Context, r sdk.RequestPermission
 		req.Contained = permission.ContainedProject
 		// Nothing holds it to reading there, so while the agent plans it runs what writes
 		// nothing: Codex reads every file with a command.
-		if s.Mode() == permission.ModePlan && permission.OnlyReads(command) {
+		if s.Mode() == permission.ModePlan && s.p.Broker.Policy().OnlyReads(s.env.Root(), command) {
 			req.Contained = permission.ContainedReadOnly
 		}
 	}

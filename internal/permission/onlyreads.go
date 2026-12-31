@@ -1,6 +1,7 @@
 package permission
 
 import (
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,8 +11,11 @@ import (
 // that write or run another, alone, in pipes and one after another. It is for plan mode in
 // a sandbox that holds an agent and its commands to the project but none of them to reading
 // (ENV-012). What a command reads it does not judge, since such a sandbox has nothing else
-// of the computer's. A line it does not recognize is taken to write.
-func OnlyReads(line string) bool { return onlyReads(line, true) }
+// of the computer's. A line it does not recognize is taken to write, and so is one that runs git
+// in a folder it goes to, unless that is in the project in root and git may run there.
+func (p *Policy) OnlyReads(root, line string) bool {
+	return onlyReads(line, true, func(dir string) bool { return p.gitMayRun(root, dir) })
+}
 
 // readers are the programs that only read, each with the options that make it do more, and
 // the letters that do so among others in one word, as in sort -uo.
@@ -36,6 +40,11 @@ var (
 	quietly = regexp.MustCompile(`^(?:[12]?> ?/dev/null|[12]>&[12])(?:[\s;|&]|$)`)
 	// sedPrints is a script of sed's that prints lines by their numbers.
 	sedPrints = regexp.MustCompile(`^(?:\d+|\$)(?:,(?:\d+|\$))?p(?:;(?:\d+|\$)(?:,(?:\d+|\$))?p)*$`)
+	// printsText is a printf format that only prints. %n sets a variable, as -v does, whose name
+	// bash runs what is in, a[$(rm x)], and some shells reckon the value of a %d.
+	printsText = regexp.MustCompile(`^(?:[^%-]|%%|%-?[0-9]*s)(?:[^%]|%%|%-?[0-9]*s)*$`)
+	// looksAtFile is what test asks about a file; of a variable it runs what is in the name.
+	looksAtFile = regexp.MustCompile(`^-[defhLrswx]$`)
 	// installed is a program by its name, or by its path where a system keeps it.
 	installed = regexp.MustCompile(`^(?:(?:/usr)?/bin/)?([a-z]+)$`)
 )
@@ -48,16 +57,32 @@ func program(word string) string {
 	return ""
 }
 
-func onlyReads(line string, unwrap bool) bool {
+func onlyReads(line string, unwrap bool, gitMayRun func(dir string) bool) bool {
 	commands, ok := plainCommands(line)
 	if !ok || len(commands) == 0 {
 		return false
 	}
 	// As Codex hands over every command: bash -lc 'rg foo'.
 	if c := commands[0]; unwrap && len(commands) == 1 && len(c) == 3 && slices.Contains([]string{"bash", "sh", "zsh"}, program(c[0])) && (c[1] == "-c" || c[1] == "-lc") {
-		return onlyReads(c[2], false)
+		return onlyReads(c[2], false, gitMayRun)
 	}
-	return !slices.ContainsFunc(commands, func(c []string) bool { return !reader(c) })
+	in, moved := "", false // the folder, once a cd said one
+	for _, c := range commands {
+		switch name, args := program(c[0]), c[1:]; {
+		case !reader(c), name == "git" && moved && !gitMayRun(in):
+			return false
+		case name != "cd":
+		case len(args) != 1 || strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[0], "~"):
+			in, moved = "", true
+		case filepath.IsAbs(args[0]):
+			in, moved = args[0], true
+		default:
+			if moved = true; in != "" {
+				in = filepath.Join(in, args[0])
+			}
+		}
+	}
+	return true
 }
 
 // reader reports a command, in the words the shell makes of it, that only reads.
@@ -78,6 +103,10 @@ func reader(words []string) bool {
 		}
 	case "sed":
 		return len(args) > 1 && args[0] == "-n" && sedPrints.MatchString(args[1]) && !slices.ContainsFunc(args[2:], option)
+	case "printf":
+		return len(args) > 0 && printsText.MatchString(args[0])
+	case "test":
+		return len(args) == 2 && looksAtFile.MatchString(args[0])
 	case "uniq":
 		// The second file it names is one to write, also after -- or a - for its input.
 		if slices.ContainsFunc(args, func(w string) bool { return !option(w) || w == "-" || w == "--" }) {
