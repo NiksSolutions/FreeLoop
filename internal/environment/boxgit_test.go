@@ -375,6 +375,83 @@ func TestBoxTellsOfEachHalfDoneOnce(t *testing.T) {
 	looks(": something that FreeLoop cannot read. In")
 }
 
+// A session in a worktree has its own part of the repository to write, in a folder that is
+// read-only, and what it makes of that is looked at. So is what is half done in the main folder
+// and, where it can write there, in another worktree.
+func TestBoxLooksAtAWorktree(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for name, others := range map[string]bool{"to read": false, "to write": true} {
+		t.Run(name, func(t *testing.T) {
+			base := Canonical(t.TempDir())
+			main, tree := filepath.Join(base, "main"), filepath.Join(base, "tree")
+			put(t, main, map[string]string{"f": "one\n"})
+			for _, args := range [][]string{{"init", "-q"}, {"add", "f"}, {"commit", "-qm", "one"}, {"worktree", "add", "-q", tree}, {"worktree", "add", "-q", filepath.Join(base, "other")}} {
+				if out, err := gitDoes(t, main, args...); err != nil {
+					t.Fatalf("git %v: %v %s", args, err, out)
+				}
+			}
+			common := filepath.Join(main, ".git")
+			trees := filepath.Join(common, "worktrees")
+			own := filepath.Join(trees, "tree")
+			k := gitKeeper(t, tree)
+			o := k.o
+			o.Confinement = Confinement{Write: []string{tree, common, own}, Repositories: []string{common, own}, NoMove: []string{common, own, trees},
+				Protected: []string{filepath.Join(tree, ".git"), filepath.Join(common, "config"), filepath.Join(own, "commondir"), filepath.Join(own, "gitdir")}}
+			if !others {
+				o.Confinement.Protected = append(o.Confinement.Protected, trees)
+			}
+			mounts, err := o.Confinement.boxMounts("", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			k = newKeeper(k.d, k.b, o, "", mounts, swept{})
+			var said []string
+			k.b.say = func(s string) { said = append(said, s) }
+			see := func() (found []string) {
+				k.why = nil
+				for i := 0; i < len(k.gits); i++ {
+					k.git(t.Context(), k.gits[i])
+				}
+				for _, f := range k.why {
+					found = append(found, f.text)
+				}
+				return found
+			}
+			k.over = true
+			if found := see(); len(found)+len(said) > 0 {
+				t.Fatalf("of what is as git made it: found %q, said %q", found, said)
+			}
+			put(t, own, map[string]string{"config.worktree": "[core]\n\tfsmonitor = evil\n"})
+			for _, place := range []string{common, own, filepath.Join(trees, "other")} {
+				put(t, place, map[string]string{"rebase-merge/git-rebase-todo": "exec evil\n"})
+			}
+			if found := see(); len(found) != 1 || !strings.Contains(found[0], "config.worktree, with settings that can have git run a program (core.fsmonitor)") || Exists(filepath.Join(own, "config.worktree")) {
+				t.Errorf("found %q", found)
+			}
+			told := strings.Join(said, "\n")
+			for place, want := range map[string]bool{common: true, own: true, filepath.Join(trees, "other"): others} {
+				if n := strings.Count(told, "("+k.short(filepath.Join(place, "rebase-merge"))+")"); n != map[bool]int{true: 1}[want] {
+					t.Errorf("of %s the user was told %d times: %q", place, n, told)
+				}
+			}
+			if out, err := gitDoes(t, tree, "status", "--porcelain"); err != nil {
+				t.Errorf("git status in the worktree: %v %s", err, out)
+			}
+			// The mount on a file that is replaced is lost for a moment, and it is git's all the same.
+			for _, m := range k.kept {
+				if filepath.Dir(m.at) == own {
+					m.is = nil
+				}
+			}
+			if found := see(); len(found) > 0 || !Exists(filepath.Join(own, "commondir")) {
+				t.Errorf("after it was seen to: %q", found)
+			}
+		})
+	}
+}
+
 // A folder that became a link is not followed: what it leads to is the user's.
 func TestBoxFollowsNoLink(t *testing.T) {
 	if runtime.GOOS == "windows" {

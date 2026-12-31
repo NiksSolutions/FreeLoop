@@ -152,7 +152,9 @@ func (c Confinement) boxMounts(closed, empty string) ([]boxMount, error) {
 	}
 	var out []boxMount
 	for p, m := range at {
-		if m.write || !covered(p, m.from != "") {
+		// One that is only to keep its place does so in a read-only one, and as a mount of its
+		// own it would be there to write.
+		if slices.Contains(c.Write, p) || !covered(p, m.from != "") {
 			out = append(out, m)
 		}
 	}

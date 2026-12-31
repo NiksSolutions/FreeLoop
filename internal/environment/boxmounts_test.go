@@ -101,19 +101,39 @@ func TestBoxMounts(t *testing.T) {
 	}
 }
 
-// A worktree has its own part of the repository to write, and the others' to read.
+// A worktree has its own part of the repository to write, and the others' to read. That a folder
+// is to keep its place, as the others' are and those that a deny rule names something in, lets
+// nobody write in one that is read-only.
 func TestBoxMountsOfAWorktree(t *testing.T) {
-	base := boxTree(t, "tree/.git", "tree/a.go", "main/.git/config", "main/.git/hooks/", "main/.git/worktrees/tree/HEAD", "main/.git/worktrees/tree/commondir", "main/.git/worktrees/other/commondir")
+	base := boxTree(t, "tree/.git", "tree/a.go", "main/.git/config", "main/.git/hooks/", "main/.git/worktrees/tree/HEAD", "main/.git/worktrees/tree/commondir",
+		"main/.git/worktrees/other/commondir", "main/.git/worktrees/other/HEAD", "tree/lib/fixed/keys/a.pem", "tree/lib/keys/b.pem")
 	at := func(p string) string { return filepath.Join(base, filepath.FromSlash(p)) }
+	trees, project := "^"+regexp.QuoteMeta(filepath.ToSlash(at("main/.git/worktrees"))), "^"+regexp.QuoteMeta(filepath.ToSlash(at("tree")))
 	c := Confinement{
-		Write:     []string{at("tree"), at("main/.git"), at("main/.git/worktrees/tree")},
-		NoMove:    []string{at("main/.git"), at("main/.git/worktrees/tree"), at("main/.git/worktrees")},
-		Protected: []string{at("tree/.git"), at("main/.git/config"), at("main/.git/hooks"), at("main/.git/worktrees"), at("main/.git/worktrees/tree/commondir"), at("main/.git/worktrees/other/commondir")},
+		Write:             []string{at("tree"), at("main/.git"), at("main/.git/worktrees/tree")},
+		NoMove:            []string{at("main/.git"), at("main/.git/worktrees/tree"), at("main/.git/worktrees")},
+		Protected:         []string{at("tree/.git"), at("main/.git/config"), at("main/.git/hooks"), at("main/.git/worktrees"), at("main/.git/worktrees/tree/commondir")},
+		ProtectedPatterns: []string{trees + "/[^/]+/(config|commondir|gitdir)(/.*)?$", project + "/lib/fixed(/.*)?$", project + `/lib/(.*/)?keys/[^/]*\.pem$`},
+		NoMovePatterns:    []string{trees + "/[^/]+$", project + "/lib$", project + "/lib/(.*/)?keys$"},
+		Repositories:      []string{at("main/.git"), at("main/.git/worktrees/tree")},
 	}
 	want := []string{"rw main/.git", "ro main/.git/config", "ro main/.git/hooks", "ro main/.git/worktrees", "rw main/.git/worktrees/tree",
-		"ro main/.git/worktrees/tree/commondir", "rw tree", "ro tree/.git"}
+		"ro main/.git/worktrees/tree/commondir", "rw tree", "ro tree/.git", "rw tree/lib", "ro tree/lib/fixed", "rw tree/lib/keys", "ro tree/lib/keys/b.pem"}
 	if got := shown(t, base, c); !slices.Equal(got, want) {
 		t.Errorf("a box has\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// What is done in the worktrees' folder is not taken for this box's: it and others write there.
+	mounts, err := c.boxMounts("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := gitKeeper(t, at("tree")).d
+	watch := d.boxWatch(&BoxOptions{Confinement: c}, mounts)
+	if want := []string{d.Inside(at("main/.git/hooks")), d.Inside(at("tree/lib/fixed"))}; !slices.Equal(watch.Held, want) {
+		t.Errorf("it is told of what is done in %q, want %q", watch.Held, want)
+	}
+	if !slices.Contains(watch.Kept, d.Inside(at("main/.git/worktrees/tree/commondir"))) {
+		t.Errorf("nobody looks after the worktree's commondir: %q", watch.Kept)
 	}
 }
 

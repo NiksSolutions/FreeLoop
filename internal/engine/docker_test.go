@@ -179,6 +179,84 @@ func TestDockerWorktreeGit(t *testing.T) {
 	}
 }
 
+// ENV-012: sessions of one repository, each in the sandbox's container, are nothing to each
+// other: one in a worktree writes its own part of the repository, from which git takes what it
+// runs there, and none writes another's. Git works in all of them at once, and none is stopped
+// for what it does itself or for what another does.
+func TestDockerSandboxesOfOneRepository(t *testing.T) {
+	linuxDocker(t)
+	ctx := context.Background()
+	root := boxProject(t)
+	gitIn(t, root, "worktree", "add", "-q", filepath.Join(filepath.Dir(root), "other"))
+	e := openTest(t, filepath.Join(filepath.Dir(root), "data")) // the sessions' worktrees are beside it
+	defer e.Close()
+	sandboxFile(t, e, nil, "")
+	if _, err := e.SetProjectTrust(ctx, root, true); err != nil {
+		t.Fatal(err)
+	}
+	type inBox struct {
+		name, sid string
+		*environment.Docker
+	}
+	var boxes []inBox
+	for _, name := range []string{"the main checkout", "a worktree", "another worktree"} {
+		ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProviderID: DemoProviderID, EnvironmentID: SandboxedEnvironmentID, Worktree: name != "the main checkout"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer e.DeleteSession(ctx, ses.ID)
+		cfg, err := e.usableEnvironmentOf(ses)
+		if err != nil || !cfg.Boxed {
+			t.Fatalf("the session's sandbox is no container: %+v, %v", cfg, err)
+		}
+		d, leave, err := e.joinContainer(ctx, ses, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer leave()
+		boxes = append(boxes, inBox{name, ses.ID, d})
+	}
+	does := func(b inBox, command string) (string, bool) {
+		t.Helper()
+		res, err := b.Exec(ctx, environment.ExecSpec{Command: command})
+		if err != nil {
+			t.Fatalf("%s, %s: %v\n%s", b.name, command, err, told(t, e, b.sid))
+		}
+		return res.Output, res.ExitCode == 0
+	}
+	for _, b := range boxes {
+		other := "cd '" + b.Inside(filepath.Join(root, ".git", "worktrees", "other")) + "' && "
+		if out, ok := does(b, other+"test -f commondir"); !ok {
+			t.Fatalf("%s: the other worktree's part is not in the container: %s", b.name, out)
+		}
+		for _, command := range []string{"echo ../../../evil > commondir", "echo x > gitdir", "echo x > config.worktree", "mkdir rebase-merge", "mv ../other ../moved", "mkdir ../new"} {
+			if _, ok := does(b, other+command); ok {
+				t.Errorf("%s: the container did this in another worktree's part of the repository: %s", b.name, command)
+			}
+		}
+	}
+	const me = "git -c user.name=a -c user.email=a@b.invalid "
+	for i, command := range []string{
+		"echo x > new.txt; git status", "git add new.txt && git status", me + "commit -qm new", "echo y > new.txt; " + me + "stash; git stash pop", "git add -u && " + me + "commit -q --amend -m newer",
+		me + "rebase -q --exec true HEAD~1", "git switch -qc side && git switch -q - && git branch -D side",
+	} {
+		for _, b := range boxes {
+			if out, ok := does(b, command); !ok {
+				t.Errorf("%s: step %d, %s: %s", b.name, i, command, out)
+			}
+		}
+	}
+	time.Sleep(3 * time.Second)
+	for _, b := range boxes {
+		if out, ok := does(b, "git log --format=%s -1"); !ok || strings.TrimSpace(out) != "newer" {
+			t.Errorf("%s: its last commit is %q", b.name, out)
+		}
+		if said := told(t, e, b.sid); strings.Contains(said, string(event.Notice)) || strings.Contains(said, "stopped") {
+			t.Errorf("%s: the user was told\n%s", b.name, said)
+		}
+	}
+}
+
 // Audit #50: with a planted .git/commondir the container got no read-only part of
 // .git at all, so it could write the repository's own config and hooks, which
 // outlast the planted file. Now .git is read-only whole, as the sandbox closes it.

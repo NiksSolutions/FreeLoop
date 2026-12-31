@@ -346,9 +346,21 @@ func (k *keeper) git(ctx context.Context, g *gitFolder) {
 	}
 }
 
-// readOnly reports what the box has read-only.
-func (k *keeper) readOnly(p string) bool {
-	return slices.ContainsFunc(k.kept, func(m *keptMount) bool { return !m.write && m.is != nil && within(p, m.at) })
+// readOnly reports what the box has read-only, which the innermost mount says: a worktree's own
+// part of the repository, which it writes, is in a folder that is read-only.
+func (k *keeper) readOnly(p string) (is bool) {
+	in := ""
+	for _, r := range k.roots {
+		if within(p, r.at) && len(r.at) > len(in) {
+			in = r.at
+		}
+	}
+	for _, m := range k.kept {
+		if m.is != nil && within(p, m.at) && len(m.at) > len(in) {
+			in, is = m.at, !m.write
+		}
+	}
+	return is
 }
 
 // runs says why git would run a program for what the box made of g, "" for no reason, and
@@ -356,19 +368,20 @@ func (k *keeper) readOnly(p string) bool {
 func (k *keeper) runs(ctx context.Context, g *gitFolder) (at, why string) {
 	in := func(name string) string { return filepath.Join(g.dir, name) }
 	if g.old {
-		// What was there is read-only, so the rest is the box's.
-		if Exists(in("commondir")) && !k.readOnly(in("commondir")) {
+		// What was there is read-only and seen to by itself, so the rest is the box's.
+		has := func(name string) bool { return !k.readOnly(in(name)) && !k.isMount(in(name)) }
+		if has("commondir") && Exists(in("commondir")) {
 			return in("commondir"), "which has git take this repository's settings from elsewhere"
 		}
 		for _, name := range []string{"config", "config.worktree"} {
-			if k.readOnly(in(name)) {
+			if !has(name) {
 				continue
 			}
 			if s := k.gitSettings(ctx, g.dir, name); s != "" {
 				return in(name), "with settings that can have git run a program (" + s + ")"
 			}
 		}
-		if hook := aHook(in("hooks")); hook != "" && !k.readOnly(in("hooks")) {
+		if hook := aHook(in("hooks")); hook != "" && has("hooks") {
 			return in("hooks"), "with " + hook
 		}
 		return "", ""

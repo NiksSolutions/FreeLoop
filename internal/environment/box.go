@@ -448,7 +448,8 @@ func (d *Docker) guardArgs(o *BoxOptions, image string, uid, gid int) []string {
 // boxWatch is what watch.py is told.
 type boxWatch struct {
 	Roots []string `json:"roots"`
-	// Kept are the files in them that are read-only or covered, and Held such folders.
+	// Kept are the files in them that are read-only or covered, and Held such folders, but for
+	// one that others write.
 	Kept []string `json:"kept"`
 	Held []string `json:"held"`
 	Top  []string `json:"top"`
@@ -474,12 +475,16 @@ func (d *Docker) boxWatch(o *BoxOptions, mounts []boxMount) boxWatch {
 		if m.write || !slices.ContainsFunc(mounts, func(o boxMount) bool { return o.at != m.at && within(m.at, o.at) }) {
 			continue
 		}
-		if m.file {
+		switch {
+		case m.file:
 			w.Kept = append(w.Kept, d.Inside(m.at))
 			if filepath.Base(m.at) == "config" {
 				w.At = d.Inside(filepath.Dir(m.at)) // where a file that is there for a moment disturbs nobody
 			}
-		} else {
+		case filepath.Base(m.at) == "worktrees" && slices.Contains(o.Confinement.Repositories, filepath.Dir(m.at)):
+			// Git writes there for each session in a worktree, this one or another whose container
+			// the watch hears of too.
+		default:
 			w.Held = append(w.Held, d.Inside(m.at))
 		}
 	}
