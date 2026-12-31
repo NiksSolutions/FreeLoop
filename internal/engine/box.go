@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net/url"
 	"path/filepath"
@@ -51,8 +52,9 @@ func (e *Engine) usableEnvironmentOf(ses session.Session) (config.Environment, e
 	return e.boxed(c, ses.HarnessID, ses.Outside), err
 }
 
-// settleOutside leaves the sessions of earlier builds as they were: an agent that began its
-// conversation outside the sandbox has it there, in its own files.
+// settleOutside leaves what earlier builds began as it was. An agent that began its
+// conversation outside the sandbox has it there, in its own files. An AFK run goes on there
+// with all of its sessions, since nobody is at one to sign its agent in (WFL-005).
 func (e *Engine) settleOutside(ctx context.Context) error {
 	e.mu.Lock()
 	var sandboxed []string
@@ -62,7 +64,69 @@ func (e *Engine) settleOutside(ctx context.Context) error {
 		}
 	}
 	e.mu.Unlock()
-	return e.store.SettleOutside(ctx, sandboxed, builtin.ID)
+	e.afkMu.Lock()
+	defer e.afkMu.Unlock()
+	all, err := config.LoadAFKRuns(e.dataDir)
+	if err != nil {
+		log.Printf("engine: AFK runs from before the sandbox had containers: %v", err)
+	}
+	var unsaid []*config.AFKRun
+	var begun []string
+	for i := range all.Runs {
+		if r := &all.Runs[i]; r.Outside == nil && slices.Contains(sandboxed, r.EnvironmentID) {
+			unsaid, begun = append(unsaid, r), append(begun, sessionsOf(*r)...)
+		}
+	}
+	if err := e.store.SettleOutside(ctx, sandboxed, builtin.ID, begun); err != nil || len(unsaid) == 0 {
+		return err
+	}
+	for _, r := range unsaid {
+		r.Outside = e.ranOutside(ctx, *r)
+	}
+	// Not saved, it is settled again at the next start.
+	if err := e.saveRuns(all); err != nil {
+		log.Printf("engine: AFK runs from before the sandbox had containers: %v", err)
+	}
+	return nil
+}
+
+// ranOutside are the harnesses whose agents stay outside the sandbox in run r, recorded by a
+// build that did not say. Once a session of the run is outside, all do. Else it is as in a run
+// started now: none in an environment the user chose for the project, elsewhere those that have
+// not worked in the sandbox there.
+func (e *Engine) ranOutside(ctx context.Context, r config.AFKRun) []string {
+	out := []string{}
+	var worked map[string]bool
+	if !slices.ContainsFunc(sessionsOf(r), func(sid string) bool {
+		ses, err := e.store.GetSession(ctx, sid)
+		return err == nil && ses.Outside
+	}) {
+		if project, err := e.store.GetProject(ctx, r.ProjectID); err == nil {
+			if own, err := e.environment(e.projectEnvironment(project)); err == nil && own.SandboxOn() {
+				return out
+			}
+		}
+		worked = e.workedInBox(ctx, r.ProjectID)
+	}
+	env, _ := e.environment(r.EnvironmentID)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, p := range append([]config.HarnessPreset{{ID: builtin.ID}}, e.presets...) {
+		if e.boxed(env, p.ID, false).Boxed && !worked[p.ID] {
+			out = append(out, p.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// sessionsOf are the sessions run r made.
+func sessionsOf(r config.AFKRun) []string {
+	out := []string{r.Anchor}
+	for _, s := range r.Steps {
+		out = append(out, stepSessions(s)...)
+	}
+	return slices.DeleteFunc(out, func(sid string) bool { return sid == "" })
 }
 
 // instance tells what this data folder has with Docker from what another has.

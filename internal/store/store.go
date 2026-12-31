@@ -1027,11 +1027,15 @@ func removeAll(dir string) error {
 
 // SettleOutside says of the sessions made by a build that knew no container for a sandboxed
 // session's agent which of them stay outside it: those of an external agent that have begun
-// their conversation, in one of the environments with a sandbox.
-func (s *Store) SettleOutside(ctx context.Context, sandboxed []string, builtin string) error {
-	envs, _ := json.Marshal(sandboxed)
-	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET outside = harness_id <> ? AND external_id <> ''
-		AND environment_id IN (SELECT value FROM json_each(?)) WHERE outside = -1`, builtin, string(envs))
+// their conversation, in one of the environments with a sandbox. Those in begun count as
+// such too.
+func (s *Store) SettleOutside(ctx context.Context, sandboxed []string, builtin string, begun []string) error {
+	// A list that is nil would be null to SQL, and so would what is compared with it.
+	envs, _ := json.Marshal(append([]string{}, sandboxed...))
+	ids, _ := json.Marshal(append([]string{}, begun...))
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET outside = harness_id <> ?
+		AND (external_id <> '' OR id IN (SELECT value FROM json_each(?)))
+		AND environment_id IN (SELECT value FROM json_each(?)) WHERE outside = -1`, builtin, string(ids), string(envs))
 	if err != nil {
 		return fmt.Errorf("store: sessions outside a sandbox: %w", err)
 	}

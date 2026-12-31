@@ -77,8 +77,9 @@ type AFKRun struct {
 	ReviewEffort       string `json:"reviewEffort,omitempty"`
 	EnvironmentID      string `json:"environmentId"`
 	// Outside are the harnesses whose agents stay outside the sandbox in this run, since they
-	// had not worked in it before the run began (ENV-012).
-	Outside []string `json:"outside,omitempty"`
+	// had not worked in it before the run began (ENV-012). Nil for a run recorded by a build
+	// that did not know; the next start of the app settles it.
+	Outside []string `json:"outside,omitzero"`
 	Mode    string   `json:"mode"`
 	// Allow are the shell rule patterns the user allowed for the run's sessions
 	// when starting it; they become each session's own rules.

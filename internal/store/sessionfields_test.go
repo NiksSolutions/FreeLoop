@@ -136,7 +136,8 @@ func TestAProjectRemembersFolders(t *testing.T) {
 }
 
 // ENV-012: of the sessions an earlier build made, those whose agent has begun a conversation
-// in an environment with a sandbox stay outside it. A later look changes none.
+// in an environment with a sandbox stay outside it, and those the caller says of that they
+// have. A later look changes none, and one where no environment has a sandbox finds none.
 func TestSettleOutside(t *testing.T) {
 	ctx := context.Background()
 	s, err := Open(Options{Dir: t.TempDir()})
@@ -145,12 +146,16 @@ func TestSettleOutside(t *testing.T) {
 	}
 	defer s.Close()
 	want := map[string]bool{}
+	var begun []string
 	for _, c := range []struct {
 		harness, external, env string
-		earlier, outside       bool
+		earlier, begun         bool
+		outside                bool
 	}{
-		{"claude-code", "x", "sandboxed", true, true}, {"claude-code", "", "sandboxed", true, false}, {"claude-code", "x", "local", true, false},
-		{"builtin", "x", "sandboxed", true, false}, {"claude-code", "x", "sandboxed", false, false},
+		{"claude-code", "x", "sandboxed", true, false, true}, {"claude-code", "", "sandboxed", true, false, false}, {"claude-code", "x", "local", true, false, false},
+		{"builtin", "x", "sandboxed", true, false, false}, {"claude-code", "x", "sandboxed", false, false, false},
+		{"claude-code", "", "sandboxed", true, true, true}, {"claude-code", "", "local", true, true, false},
+		{"builtin", "", "sandboxed", true, true, false}, {"claude-code", "", "sandboxed", false, true, false},
 	} {
 		ses, err := s.CreateSession(ctx, session.Session{HarnessID: c.harness, ExternalID: c.external, EnvironmentID: c.env, ProjectRoot: "/tmp/p"})
 		if err != nil {
@@ -162,9 +167,12 @@ func TestSettleOutside(t *testing.T) {
 			}
 		}
 		want[ses.ID] = c.outside
+		if c.begun {
+			begun = append(begun, ses.ID)
+		}
 	}
 	for _, sandboxed := range [][]string{{"sandboxed", "another"}, {"local"}} {
-		if err := s.SettleOutside(ctx, sandboxed, "builtin"); err != nil {
+		if err := s.SettleOutside(ctx, sandboxed, "builtin", begun); err != nil {
 			t.Fatal(err)
 		}
 		list, err := s.ListSessions(ctx)
@@ -176,5 +184,15 @@ func TestSettleOutside(t *testing.T) {
 				t.Errorf("%s with %q in %s: outside is %v", ses.HarnessID, ses.ExternalID, ses.EnvironmentID, ses.Outside)
 			}
 		}
+	}
+	if _, err := s.db.Exec(`UPDATE sessions SET outside = -1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SettleOutside(ctx, nil, "builtin", nil); err != nil {
+		t.Errorf("where no environment has a sandbox: %v", err)
+	}
+	var outside int
+	if err := s.db.QueryRow(`SELECT count(*) FROM sessions WHERE outside <> 0`).Scan(&outside); err != nil || outside != 0 {
+		t.Errorf("%d are outside a sandbox that is nowhere, %v", outside, err)
 	}
 }

@@ -667,7 +667,7 @@ func (e *Engine) StartAFK(ctx context.Context, req AFKStart) (config.AFKRun, err
 		ModelLabel:      modelLabel,
 		PlanningSession: planning,
 		ID:              fmt.Sprintf("afk_%d", time.Now().UnixNano()), WorkflowID: plan.WorkflowID, ProjectID: project.ID, ProjectRoot: project.Root,
-		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Outside: slices.Sorted(maps.Keys(plan.Outside)), Mode: plan.Mode, Allow: allow,
+		ProfileID: prof, ReviewProfileID: review, EnvironmentID: plan.EnvironmentID, Outside: append([]string{}, slices.Sorted(maps.Keys(plan.Outside))...), Mode: plan.Mode, Allow: allow,
 		MaxIssues: plan.MaxIssues, Issues: chosen, AtOnce: atOnce, State: config.RunRunning, Steps: []config.AFKStep{}, PlanningUsage: planned, StartedAt: started,
 	}
 	if run.Approved, err = e.grantMark(run.ProjectRoot, run.Mode, run.Allow); err != nil {

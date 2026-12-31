@@ -601,6 +601,15 @@ func TestAFKAgentInTheSandbox(t *testing.T) {
 	if out := outside(); len(out) != 0 {
 		t.Errorf("for a user whose sessions are sandboxed: %q", out)
 	}
+	// Its record says that none is outside. One that says nothing is an earlier build's.
+	if _, err := e.SetQueue(true, 0); err != nil {
+		t.Fatal(err)
+	}
+	if run, err := e.StartAFK(ctx, AFKStart{ProjectRoot: root, Allow: afkAllow}); err != nil {
+		t.Error(err)
+	} else if kept := runNow(t, e, run.ID); kept.Outside == nil || len(kept.Outside) != 0 {
+		t.Errorf("the run's record has outside the sandbox %#v", kept.Outside)
+	}
 	if ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: root, ProfileID: claude}); err != nil || ses.HeldBy != HeldSandbox {
 		t.Errorf("a session of theirs that names no environment is held by %q, %v", ses.HeldBy, err)
 	}
