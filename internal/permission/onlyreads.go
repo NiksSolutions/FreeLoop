@@ -74,7 +74,7 @@ func onlyReads(line string, unwrap bool, gitMayRun func(dir string) bool) bool {
 		case name != "cd":
 		case len(args) != 1 || strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[0], "~"):
 			in, moved = "", true
-		case filepath.IsAbs(args[0]):
+		case filepath.IsAbs(args[0]), strings.HasPrefix(args[0], "/"): // on Windows IsAbs is false for /x
 			in, moved = args[0], true
 		default:
 			if moved = true; in != "" {

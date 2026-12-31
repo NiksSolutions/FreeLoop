@@ -24,7 +24,7 @@ func TestOnlyReads(t *testing.T) {
 		"cd ROOT && git status": true, "cd ROOT/src && git log -1": true, "cd ROOT; cd src; git status": true, "cd ROOT/src && cd .. && git status": true, "cd src && ls": true,
 		"git status; cd ROOT/lib && ls": true, "bash -lc 'cd ROOT && git diff'": true, "cd ROOT/lib && git status": false, "cd ROOT/lib/src && git status": false,
 		"cd ROOT && cd lib && git status": false, "cd lib && git status": false, "cd src && git status": false, "cd && git status": false, "cd - && git status": false,
-		"cd ~/x && git status": false, "cd /elsewhere && git status": false, "cd ROOT/.. && git status": false, "bash -lc 'cd ROOT/lib && git diff'": false,
+		"cd ~/x && git status": false, "cd /elsewhere && git status": false, "cd ROOT && cd /elsewhere && git status": false, "cd ROOT/.. && git status": false, "bash -lc 'cd ROOT/lib && git diff'": false,
 		// printf and test set or look at a variable, and bash runs what is in its name.
 		"printf '%s\\n' a b": true, "printf 'a %% %-5s|'": true, "printf --": false, `printf -v 'a[$(rm x)]' x`: false, `printf '%s%n' abc PATH`: false, `printf '%d' 'a[$(rm x)]'`: false,
 		"printf %b x": false, "printf": false, "test -d a": true, "test -v a": false, `test -v 'a[$(rm x)]'`: false, `test 'a[$(rm x)]' -eq 1`: false, "test a": false, "test -f a -a -v b": false,
