@@ -16,7 +16,7 @@ import (
 // substitution, another shell's -c, blanks and line continuations. The fuzzer picks the
 // command and the wrappings; asking the user is fine, allowing it is not.
 func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
-	for _, seed := range [][]byte{{0}, {1, 0}, {2, 9, 5}, {0, 10, 11, 7}, {3, 8, 6, 12, 1}, {1, 13, 14, 15, 16, 17}, {2, 18, 19, 20, 21, 22}, {0, 23, 24, 25}, {4, 26, 27, 28}, {1, 29, 10}} {
+	for _, seed := range [][]byte{{0}, {1, 0}, {2, 9, 5}, {0, 10, 11, 7}, {3, 8, 6, 12, 1}, {1, 13, 14, 15, 16, 17}, {2, 18, 19, 20, 21, 22}, {0, 23, 24, 25}, {4, 26, 27, 28}, {1, 29, 10}, {6, 30, 10}, {7, 31, 32, 21}, {8, 33, 11, 34}, {6, 35, 6, 12}} {
 		f.Add(seed)
 	}
 	home := environment.Canonical(f.TempDir())
@@ -28,6 +28,7 @@ func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
 	b := NewBroker(NewPolicy(home, filepath.Join(home, "data")), nil)
 	b.SetRules(fixedRules{deny, denyFlag, allowShell}, nil)
 	bases := []string{`git push origin main`, `git -C . push`, `/usr/bin/git push origin`, `GIT push --force`, `rm build -rf`, `/bin/rm -f build --recursive`}
+	bases = append(bases, `git -C "/a b" push origin`, `"/a b/git" push`, `git -C '/R&D; x' push origin main`)
 	sq := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 	// Only lines a shell would run: a launcher takes a program, not a group, a
 	// subshell, an if or a !, so one of those it would only fail to start goes into a
@@ -36,10 +37,17 @@ func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
 		c = strings.TrimSpace(c)
 		return strings.HasPrefix(c, "(") || strings.HasPrefix(c, "{") || strings.HasPrefix(c, "if ") || strings.HasPrefix(c, "!")
 	}
+	// A $( before a ( would be arithmetic, which runs nothing.
+	sub := func(c string) string {
+		if strings.HasPrefix(c, "(") {
+			c = " " + c
+		}
+		return "$(" + c + ")"
+	}
 	launch := func(word string) func(string) string {
 		return func(c string) string {
 			if compound(c) {
-				c = "$(" + c + ")"
+				c = sub(c)
 			}
 			return word + c
 		}
@@ -53,7 +61,7 @@ func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
 		func(c string) string { return "true && " + c },
 		func(c string) string { return c + "; true" },
 		func(c string) string { return "(" + c + ")" },
-		func(c string) string { return "$(" + c + ")" },
+		sub,
 		func(c string) string {
 			if strings.Contains(c, "`") {
 				return "(" + c + ")"
@@ -85,6 +93,14 @@ func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
 		launch("uv run --with x "),
 		func(c string) string { return "flock /tmp/l -c " + sq(c) },
 		func(c string) string { return "trap " + sq(c) + " EXIT" },
+		// A value with a blank, an operator or a substitution before the command, and a command
+		// whose output the line keeps, with another in it.
+		launch(`A="b c" `),
+		launch(`sudo -u "a b" `),
+		launch(`A='b; c' `),
+		launch("A=$(b c | d) "),
+		func(c string) string { return "A=" + sub(c+" $(b c) 2>&1") + "; echo" },
+		func(c string) string { return "git submodule foreach " + sq(c) },
 	}
 	f.Fuzz(func(t *testing.T, picks []byte) {
 		if len(picks) == 0 || len(picks) > 8 {

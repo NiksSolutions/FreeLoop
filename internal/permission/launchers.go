@@ -92,6 +92,7 @@ var lineOptions = map[string]lineOption{
 	"npx": {letter: 'c', long: "call"}, "npm": {letter: 'c', long: "call", subs: []string{"exec", "x"}},
 	"mise": {letter: 'c', long: "command", subs: []string{"exec", "x"}, after: -1},
 	"nix":  {letter: 'c', long: "command", subs: []string{"develop", "shell"}, after: -1}, "nix-shell": {long: "run command", after: -1},
+	"git": {letter: 'x', long: "exec", subs: []string{"rebase"}, after: -1},
 }
 
 // optionLine returns the line program name is given with its lineOption among words, and
@@ -105,10 +106,10 @@ func optionLine(name string, words []string) (string, bool) {
 		words = words[1:]
 	}
 	line := func(value string, rest []string) string {
-		return strings.TrimSpace(value + " " + strings.Join(unquotedWords(rest), " "))
+		return strings.TrimSpace(value + " " + literal(strings.Join(rest, " ")))
 	}
 	for i := 0; i < len(words); i++ {
-		w := unquoted(words[i])
+		w := literal(words[i])
 		if !strings.HasPrefix(w, "-") {
 			if opt.after--; opt.after == -1 {
 				return "", false
@@ -124,6 +125,26 @@ func optionLine(name string, words []string) (string, bool) {
 		}
 		if takesNext(w, wrappers[name], wordOptions[name]) {
 			i++
+		}
+	}
+	return "", false
+}
+
+// gitLine returns the line git runs in each submodule, or at each step of a bisect, whose words
+// come after its own (words, from its subcommand on).
+func gitLine(words []string) (string, bool) {
+	own := map[string]string{"submodule": "foreach", "bisect": "run"}
+	for i, want := 0, ""; i < len(words); i++ {
+		w := unquoted(words[i])
+		switch {
+		case i == 0:
+			want = own[w]
+		case strings.HasPrefix(w, "-"):
+		case want == "" || w != want:
+			return "", false
+		default:
+			words = runner{}.skipOptions(words[i+1:])
+			return literal(strings.Join(words, " ")), len(words) > 0
 		}
 	}
 	return "", false
