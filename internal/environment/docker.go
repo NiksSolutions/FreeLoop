@@ -44,7 +44,7 @@ type DockerOptions struct {
 	PlainEnv map[string]string
 	// Mounts are more host directories bind-mounted read-write at the same
 	// path: the main checkout's .git for a session in a git worktree, so
-	// git works inside the container.
+	// git works inside the container. One may be in a folder of ReadOnly.
 	Mounts []string
 	// ReadOnlyMounts are host directories bind-mounted read-only at the
 	// same path, such as a session's skill plugin (SKL-008).

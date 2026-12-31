@@ -508,6 +508,60 @@ func TestADockerSessionMountsItsFolders(t *testing.T) {
 	}
 }
 
+// ENV-005: of what a repository has for its worktrees, a container writes the parts of the
+// session's own folders and no other.
+func TestADockerSessionWritesItsOwnWorktrees(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	cfg := config.Environment{ID: "box", Name: "Box", Kind: "docker", Image: "alpine:3.20"}
+	e.mu.Lock()
+	e.envs = append(e.envs, cfg)
+	e.mu.Unlock()
+	root, beside := environment.Canonical(gitRepo(t)), environment.Canonical(t.TempDir())
+	for _, name := range []string{"tree", "added", "other"} {
+		gitIn(t, root, "worktree", "add", "-q", filepath.Join(beside, name))
+	}
+	common := filepath.Join(root, ".git")
+	trees := filepath.Join(common, "worktrees")
+	for _, c := range []struct {
+		worktree, added string
+		mounts          []string
+	}{
+		{"", "", nil},
+		{"tree", "", []string{common, filepath.Join(trees, "tree")}},
+		{"tree", "added", []string{common, filepath.Join(trees, "tree"), filepath.Join(beside, "added"), filepath.Join(trees, "added")}},
+		{"", "added", []string{filepath.Join(beside, "added"), filepath.Join(trees, "added")}},
+	} {
+		made := session.Session{HarnessID: "builtin", EnvironmentID: cfg.ID, ProjectRoot: root, Mode: "ask"}
+		if c.worktree != "" {
+			made.Worktree = filepath.Join(beside, c.worktree)
+		}
+		ses, err := e.store.CreateSession(ctx, made)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.added != "" {
+			if _, err := e.AddFolder(ctx, ses.ID, filepath.Join(beside, c.added)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ses, _ = e.store.GetSession(ctx, ses.ID)
+		host, err := e.localEnv(ses.WorkRoot(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts, err := e.dockerOptions(ctx, ses, e.sessionProject(ctx, ses), cfg, map[string]string{}, host, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(opts.Mounts, c.mounts) || !slices.Contains(opts.ReadOnly, trees+"/") {
+			t.Errorf("in %q with %q added, it writes %q and has read-only %q", c.worktree, c.added, opts.Mounts, opts.ReadOnly)
+		}
+	}
+}
+
 // SEC-005, ENV-005: a container's commands read whatever is mounted, so a Docker session
 // has no folder that holds a never-read place or the app's data, as its own or added. It
 // mounted both whole before (review of 2026-12-23). A session on this computer may, since

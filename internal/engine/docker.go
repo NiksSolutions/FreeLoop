@@ -361,7 +361,7 @@ func (e *Engine) containerFolders(harnessID string, added []string) string {
 // git works inside the container. The repository's config files and hooks
 // are read-only there, and what leads to them: a command in the container
 // could otherwise plant a hook or a filter that the user's own git on the
-// host would run.
+// host would run. Of the parts that worktrees have of it the session writes its own.
 func (e *Engine) gitMounts(ctx context.Context, host *environment.Local, opts *environment.DockerOptions) {
 	common, ok := git(ctx, host, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if !ok {
@@ -388,7 +388,11 @@ func (e *Engine) gitMounts(ctx context.Context, host *environment.Local, opts *e
 			opts.ReadOnly = append(opts.ReadOnly, filepath.Join(dir, name))
 		}
 	}
-	opts.ReadOnly = append(opts.ReadOnly, filepath.Join(common, "hooks")+"/")
+	trees := filepath.Join(common, "worktrees")
+	opts.ReadOnly = append(opts.ReadOnly, filepath.Join(common, "hooks")+"/", trees+"/")
+	if filepath.Dir(own) == trees {
+		opts.Mounts = append(opts.Mounts, own)
+	}
 	opts.Repositories = append(opts.Repositories, common, own)
 	if own != common { // its .git is a file that names its part of the repository
 		opts.ReadOnly = append(opts.ReadOnly, filepath.Join(host.Root(), ".git"))

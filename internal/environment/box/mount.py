@@ -6,8 +6,9 @@ in a container that shares the sandbox's processes and no more. It reads one JSO
 
   again   whether all of the mounts are made again, or only those that are gone
   mounts  [path, how, size, seconds]: how is "ro" for the path itself read-only, "rw" for a
-          folder that keeps its place, or the empty file or folder that covers it; size and
-          seconds, when it was changed, are those of what is there now, size -1 for a folder
+          folder that is written and keeps its place, or the empty file or folder that covers
+          it; size and seconds, when it was changed, are those of what is there now, size -1
+          for a folder
 
 and writes one: "made", the paths it mounted, "held", those a program of the sandbox has open
 for writing, and "names", those that have a second name.
@@ -115,9 +116,12 @@ def main():
             if st.st_nlink > 1:
                 out["names"].append(path)
         mount(name if how in ("ro", "rw") else os.fsencode(how), name, MS_BIND)
-        if how != "rw":
-            has = os.statvfs(path).f_flag & (MS_NOSUID | MS_NODEV | MS_NOEXEC)
-            mount(None, name, MS_BIND | MS_REMOUNT | MS_RDONLY | has)
+        has = os.statvfs(path).f_flag
+        # It has the flags of the mount it was made in, and what is written may be in one that
+        # is read-only.
+        if how != "rw" or has & MS_RDONLY:
+            flags = has & (MS_NOSUID | MS_NODEV | MS_NOEXEC) | (0 if how == "rw" else MS_RDONLY)
+            mount(None, name, MS_BIND | MS_REMOUNT | flags)
         out["made"].append(path)
     if files:
         out["held"] = held(files)

@@ -190,9 +190,13 @@ func newKeeper(d *Docker, b *box, o *BoxOptions, image string, mounts []boxMount
 	k.took.sweep = before.took
 	c := o.Confinement
 	for _, m := range mounts {
-		if slices.Contains(c.Write, m.at) {
+		root := slices.Contains(c.Write, m.at)
+		if root {
 			k.roots = append(k.roots, m)
-		} else if slices.ContainsFunc(mounts, func(o boxMount) bool { return o.at != m.at && within(m.at, o.at) }) {
+		}
+		// One that is written, in a folder that is not, goes with that folder's mount and is made
+		// again after it.
+		if slices.ContainsFunc(mounts, func(o boxMount) bool { return o.at != m.at && within(m.at, o.at) && !(root && o.write) }) {
 			k.kept = append(k.kept, &keptMount{boxMount: m})
 		}
 	}

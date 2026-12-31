@@ -32,12 +32,14 @@ func (d *Docker) keeps() *BoxOptions {
 }
 
 // inPlace are the folders that are mounted on themselves, which keeps them where they are:
-// moved aside, edited and moved back, a repository would have other settings.
+// moved aside, edited and moved back, a repository would have other settings. Those that are a
+// mount of their own already stay without.
 func (d *Docker) inPlace() []string {
+	own := slices.Concat(d.opts.Mounts, d.opts.ReadOnly)
 	var out []string
 	for _, r := range d.opts.Repositories {
 		for _, dir := range append([]string{r}, outer(r)...) {
-			if d.mounts(dir) && !slices.Contains(out, dir) {
+			if d.mounts(dir) && !slices.Contains(out, dir) && !slices.ContainsFunc(own, func(m string) bool { return filepath.Clean(m) == dir }) {
 				out = append(out, dir)
 			}
 		}

@@ -85,6 +85,7 @@ For a devcontainer or a setup of your own. Each session gets its own container, 
 - Give an image, or use the project's `.devcontainer/devcontainer.json`, which needs the project to be trusted.
 - A **Setup command** runs once after the container is created, and a **Health check** runs before every session start.
 - It needs Docker Desktop, or Colima and the docker CLI.
+- Git works in it, but an agent can't create new worktrees there. The same goes for Sandbox.
 - A small container beside it guards the files that are read-only there. Its image, which Sandbox builds on too, is downloaded once, about 450 MB.
 
 Most external agents need Node.js in the image, which `node:22-bookworm` has. An agent starts out new in each session's container:

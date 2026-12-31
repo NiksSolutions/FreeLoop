@@ -85,6 +85,7 @@ Voor een devcontainer of een eigen inrichting. Elke sessie krijgt een eigen cont
 - Een image opgeven, of de `.devcontainer/devcontainer.json` van het project gebruiken; daarvoor moet het project vertrouwd zijn.
 - Een **Inrichtingsopdracht** draait één keer nadat de container is gemaakt, en een **Statuscontrole** draait voor elke start van een sessie.
 - Nodig is Docker Desktop, of Colima met de docker-CLI.
+- Git werkt erin, alleen kan een agent er geen nieuwe worktrees maken. Voor „Sandbox” geldt dat ook.
 - Een kleine container ernaast bewaakt de bestanden die daarin alleen-lezen zijn. De image ervan, waar ook de sandbox op bouwt, wordt één keer gedownload, ongeveer 450 MB.
 
 De meeste externe agents hebben Node.js in de image nodig, zoals `node:22-bookworm` dat heeft. In de container van elke sessie begint een agent opnieuw:

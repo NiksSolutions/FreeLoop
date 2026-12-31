@@ -512,45 +512,89 @@ func TestDockerAfterASandbox(t *testing.T) {
 }
 
 // A worktree's repository is elsewhere, and its own part of it leads there. All of that is as
-// git made it, so nothing is found to be the agent's.
+// git made it, so nothing is found to be the agent's. The container writes this part and none of
+// another worktree's, nor of one that the user makes while it runs. So does one that was made when
+// it could write all of them, since its mounts are made again when it starts.
 func TestDockerKeepsAWorktree(t *testing.T) {
-	root := repository(t)
-	t.Parallel()
-	tree := filepath.Join(filepath.Dir(root), "tree")
-	for _, args := range [][]string{
-		{"add", "main.go"}, {"-c", "user.email=a@b", "commit", "-qm", "one"}, {"worktree", "add", "-q", "-b", "other", tree},
-	} {
-		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %s", args, out)
-		}
-	}
-	common := filepath.Join(root, ".git")
-	own := filepath.Join(common, "worktrees", "tree")
-	b := keptDocker(t, tree)
-	b.opts.Mounts, b.opts.Repositories = []string{common}, []string{common, own}
-	b.opts.ReadOnly = []string{filepath.Join(tree, ".git"), filepath.Join(common, "config"), filepath.Join(common, "hooks") + "/", filepath.Join(own, "commondir")}
-	if got := b.inPlace(); !slices.Equal(got, []string{filepath.Dir(own), own}) {
-		t.Errorf("stay in their place: %v", got)
-	}
-	if _, err := b.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	defer b.Stop(context.Background())
-	in := b.Inside
-	for _, command := range []string{"rm .git", "echo x > .git", "mv " + in(own) + " " + in(own) + "2", "mv " + in(filepath.Dir(own)) + " " + in(common) + "/w2", "echo x > " + in(own) + "/commondir"} {
-		if res, _ := b.Exec(t.Context(), ExecSpec{Command: command}); res.ExitCode == 0 {
-			t.Errorf("%s: %s", command, res.Output)
-		}
-	}
-	b.sh(t, "touch "+in(own)+"/index.lock && rm "+in(own)+"/index.lock && echo x > new.go")
-	time.Sleep(2 * time.Second)
-	if err := b.Stop(t.Context()); err != nil {
-		t.Error(err)
-	}
-	if len(b.said)+len(b.ended) > 0 {
-		t.Errorf("said %q, ended %q", b.said, b.ended)
-	}
-	if out, err := exec.Command("git", "-C", tree, "status", "--porcelain").CombinedOutput(); err != nil || string(out) != "?? new.go\n" {
-		t.Errorf("git status: %s %v", out, err)
+	for name, before := range map[string]bool{"in a new container": false, "in one from before": true} {
+		t.Run(name, func(t *testing.T) {
+			root := repository(t)
+			t.Parallel()
+			at := func(name string) string { return filepath.Join(filepath.Dir(root), name) }
+			git := func(args ...string) {
+				t.Helper()
+				if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %s", args, out)
+				}
+			}
+			git("add", "main.go")
+			git("-c", "user.email=a@b", "commit", "-qm", "one")
+			git("worktree", "add", "-q", "-b", "tree", at("tree"))
+			git("worktree", "add", "-q", "-b", "other", at("other"))
+			common := filepath.Join(root, ".git")
+			trees := filepath.Join(common, "worktrees")
+			own := filepath.Join(trees, "tree")
+			b := keptDocker(t, at("tree"))
+			may := func(command string) {
+				t.Helper()
+				if res, err := b.Exec(t.Context(), ExecSpec{Command: command}); err != nil || res.ExitCode != 0 {
+					t.Errorf("%s: %s %v", command, res.Output, err)
+				}
+			}
+			b.opts.Mounts, b.opts.Repositories = []string{common}, []string{common, own}
+			b.opts.ReadOnly = []string{filepath.Join(at("tree"), ".git"), filepath.Join(common, "config"), filepath.Join(common, "hooks") + "/", filepath.Join(own, "commondir")}
+			if got := b.inPlace(); !slices.Equal(got, []string{trees, own}) {
+				t.Errorf("stay in their place: %v", got)
+			}
+			if before {
+				if _, err := b.Start(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				in := b.Inside(filepath.Join(trees, "other"))
+				may("touch " + in + "/x && rm " + in + "/x")
+				if err := b.Stop(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				was := b
+				b = was.again(t)
+				b.opts.Mounts, b.opts.ReadOnly, b.opts.Repositories = was.opts.Mounts, was.opts.ReadOnly, was.opts.Repositories
+			}
+			b.opts.Mounts, b.opts.ReadOnly = append(b.opts.Mounts, own), append(b.opts.ReadOnly, trees+"/")
+			if got := b.inPlace(); len(got) > 0 {
+				t.Errorf("a mount of its own twice: %v", got)
+			}
+			if _, err := b.Start(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			defer b.Stop(context.Background())
+			git("worktree", "add", "-q", "-b", "later", at("later"))
+			in := "cd " + b.Inside(trees) + " && "
+			commands := []string{"rm .git", "echo x > .git", in + "mv tree tree2", in + "mv ../worktrees ../w2", in + "echo x > tree/commondir", in + "mkdir new"}
+			for _, tree := range []string{"other", "later"} {
+				may(in + "test -f " + tree + "/commondir")
+				for _, does := range []string{"echo x > %/commondir", "echo x > %/gitdir", "echo x > %/config.worktree", "mkdir %/rebase-merge", "rm %/index", "mv % moved"} {
+					commands = append(commands, in+strings.ReplaceAll(does, "%", tree))
+				}
+			}
+			for _, command := range commands {
+				if res, _ := b.Exec(t.Context(), ExecSpec{Command: command}); res.ExitCode == 0 {
+					t.Errorf("%s: %s", command, res.Output)
+				}
+			}
+			may(in + "touch tree/index.lock && rm tree/index.lock && mkdir tree/new && echo x > tree/new/x && mv tree/new/x tree/x && rm tree/x && rmdir tree/new")
+			may("echo x > new.go")
+			time.Sleep(2 * time.Second)
+			if err := b.Stop(t.Context()); err != nil {
+				t.Error(err)
+			}
+			if len(b.said)+len(b.ended) > 0 {
+				t.Errorf("said %q, ended %q", b.said, b.ended)
+			}
+			for tree, want := range map[string]string{"tree": "?? new.go\n", "other": "", "later": ""} {
+				if out, err := exec.Command("git", "-C", at(tree), "status", "--porcelain").CombinedOutput(); err != nil || string(out) != want {
+					t.Errorf("git status in %s: %s %v", tree, out, err)
+				}
+			}
+		})
 	}
 }

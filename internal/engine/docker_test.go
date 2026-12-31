@@ -120,9 +120,9 @@ func (allowAllGuard) CheckWrite(string) error { return nil }
 
 // A worktree session in a Docker environment sees the main checkout's .git
 // its worktree points into, so git works in the container; the
-// repository's hooks and config are read-only there, so a command cannot
-// plant what the user's own git on the host would run. Skipped without
-// Docker.
+// repository's hooks and config are read-only there, and what it has for
+// other worktrees, so a command cannot plant what the user's own git on
+// the host would run. Skipped without Docker.
 func TestDockerWorktreeGit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -141,6 +141,7 @@ func TestDockerWorktreeGit(t *testing.T) {
 	os.WriteFile(filepath.Join(root, "a.txt"), []byte("a"), 0o644)
 	gitIn(t, root, "add", "a.txt")
 	gitIn(t, root, "commit", "-qm", "init")
+	gitIn(t, root, "worktree", "add", "-q", filepath.Join(base, "other"))
 	common := environment.Canonical(filepath.Join(root, ".git"))
 
 	dir := filepath.Join(base, "data")
@@ -154,7 +155,9 @@ func TestDockerWorktreeGit(t *testing.T) {
 	approveFiles(t, e)
 	withScript(e, "s",
 		scripted.Step{Calls: []scripted.Call{{Name: "shell", Input: map[string]any{"command": "test -f " + common + "/HEAD && echo seen > seen.txt; " +
-			"touch " + common + "/hooks/pre-commit 2>/dev/null && echo hook >> wrote.txt; echo '[core]' >> " + common + "/config 2>/dev/null && echo config >> wrote.txt; true"}}}},
+			"touch " + common + "/hooks/pre-commit 2>/dev/null && echo hook >> wrote.txt; echo '[core]' >> " + common + "/config 2>/dev/null && echo config >> wrote.txt; " +
+			"for f in other/commondir other/config.worktree new; do echo x > " + common + "/worktrees/$f 2>/dev/null && echo $f >> wrote.txt; done; " +
+			"own=$(sed 's/^gitdir: //' .git) && touch $own/index.lock && rm $own/index.lock && echo own >> seen.txt; true"}}}},
 		scripted.Step{Text: "done"},
 	)
 	e.SetProjectTrust(ctx, root, true)
@@ -168,8 +171,8 @@ func TestDockerWorktreeGit(t *testing.T) {
 	defer close(stop)
 	e.Prompt(ctx, ses.ID, "go")
 	waitIdle(t, e, ch, ses.ID)
-	if b, _ := os.ReadFile(filepath.Join(ses.Worktree, "seen.txt")); string(b) != "seen\n" {
-		t.Errorf("the container does not see the main checkout's .git (seen.txt = %q)", b)
+	if b, _ := os.ReadFile(filepath.Join(ses.Worktree, "seen.txt")); string(b) != "seen\nown\n" {
+		t.Errorf("the container does not see the main checkout's .git, or cannot write its worktree's part of it (seen.txt = %q)", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(ses.Worktree, "wrote.txt")); len(b) > 0 {
 		t.Errorf("the container wrote the repository's %s", b)

@@ -85,6 +85,7 @@ Für einen Devcontainer oder eine eigene Einrichtung. Jede Sitzung bekommt ihren
 - Ein Image angeben oder die `.devcontainer/devcontainer.json` des Projekts nutzen; dafür muss das Projekt vertrauenswürdig sein.
 - Ein **Einrichtungsbefehl** läuft einmal, nachdem der Container erstellt wurde, und eine **Funktionsprüfung** vor jedem Sitzungsstart.
 - Nötig ist Docker Desktop oder Colima mit der docker CLI.
+- Git funktioniert darin, nur neue Worktrees kann ein Agent dort nicht anlegen. Für „Sandbox“ gilt das auch.
 - Ein kleiner Container daneben bewacht die Dateien, die darin schreibgeschützt sind. Sein Image, auf dem auch die Sandbox aufbaut, wird einmal heruntergeladen, etwa 450 MB.
 
 Die meisten externen Agenten brauchen Node.js im Image, wie `node:22-bookworm` es hat. Im Container jeder Sitzung fängt ein Agent neu an:
