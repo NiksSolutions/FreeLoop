@@ -1,8 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { EngineService, type MCPServerInfo, type Rule } from "./api.ts";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
-import { ANY_MCP, isMCP, plainStar, RULE_TOOLS, serverTools, toolHints } from "./rules.ts";
+import { afterAdding, ANY_MCP, emptyIsAny, isMCP, mayAdd, newRule, plainStar, RULE_TOOLS, serverTools, toolHints, type RuleForm } from "./rules.ts";
 
 // The user's MCP servers, for a form that names their tools. version changes when the
 // config files were read again. Where they cannot be listed the forms still take any
@@ -37,6 +37,25 @@ export function MCPToolInput({ servers, tool, label, placeholder, value, onChang
       </datalist>
     </>
   );
+}
+
+// useRuleForm is what both forms do with a rule: hold what is typed, and add it once.
+// save adds it; brief is the narrow form in the session's panel.
+export function useRuleForm(start: RuleForm, save: (rule: Rule) => Promise<unknown>, onError: (err: unknown) => void, brief = false) {
+  const [form, setForm] = useState(start);
+  const ready = mayAdd(form, brief);
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready) return;
+    setForm({ ...form, sent: true });
+    save(newRule(form))
+      .then(() => setForm((now) => afterAdding(now, form)))
+      .catch((err) => {
+        setForm((now) => ({ ...now, sent: false }));
+        onError(err);
+      });
+  };
+  return { form, ready, add, change: (part: Partial<RuleForm>) => setForm({ ...form, ...part, sent: false }) };
 }
 
 interface Props {
@@ -78,7 +97,7 @@ export default function RuleCall({ tool, pattern, version, brief, onChange }: Pr
       ) : tool === "shell" ? (
         <input aria-label={t("rules.command")} placeholder={brief ? "git *" : t("rules.command.placeholder")} value={pattern} onChange={(e) => type(e.target.value)} />
       ) : (
-        <input aria-label={t("panel.rules.path")} placeholder={brief ? "src/**" : t("rules.path.placeholder")} value={pattern} onChange={(e) => type(e.target.value)} />
+        <input aria-label={t("panel.rules.path")} placeholder={emptyIsAny(tool, brief) ? t("rules.path.placeholder") : "src/**"} value={pattern} onChange={(e) => type(e.target.value)} />
       )}
     </>
   );

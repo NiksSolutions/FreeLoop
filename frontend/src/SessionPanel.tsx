@@ -1,12 +1,12 @@
 import SessionSettings, { type SettingsPage } from "./SessionSettings.tsx";
 import type { ModeChoice } from "./SessionControls.tsx";
 import type { SourceNames } from "./sessionSettings.ts";
-import { lazy, memo, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, memo, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { visibleCommand } from "./a11y.ts";
 import { scrollMotion, tabAfterKey } from "./a11y.ts";
 import { describeRule } from "./Rules.tsx";
-import RuleCall, { AllowsMCPNote, StarNote } from "./RuleCall.tsx";
-import { isMCP, newRule } from "./rules.ts";
+import RuleCall, { AllowsMCPNote, StarNote, useRuleForm } from "./RuleCall.tsx";
+import { newRule } from "./rules.ts";
 import { EngineService, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
 import { ownInOrder, panelData, type HelperInfo, type SessionView, type ToolItem } from "./transcript.ts";
 import { AskedBy, openSessionEvent } from "./ToolView.tsx";
@@ -25,6 +25,7 @@ import { tNodes } from "./i18nNodes.tsx";
 const TerminalPanel = lazy(() => import("./TerminalPanel.tsx"));
 import PreviewPanel from "./PreviewPanel.tsx";
 import { PathText } from "./PathText.tsx";
+import { useSteady } from "./steady.ts";
 
 // SessionPanel is the right panel of the main window (GUI-001): approvals,
 // the diff against the session's base commit (GUI-005), and the session's
@@ -356,7 +357,11 @@ function TabButton({ id, tab, setTab, name, iconOnly, children }: { id: Tab; tab
       className={`tab tab-${id}${tab === id ? " tab-on" : ""}`}
       aria-label={iconOnly ? name : undefined}
       title={name}
-      onClick={() => setTab(id)}
+      onClick={(e) => {
+        // A terminal takes the keyboard from its tab, which not every click gives it to.
+        e.currentTarget.focus();
+        setTab(id);
+      }}
     >
       {TAB_ICON[id]}
       {!iconOnly && <span className="tab-name">{name}</span>}
@@ -371,7 +376,6 @@ function TabButton({ id, tab, setTab, name, iconOnly, children }: { id: Tab; tab
 function SessionRules({ session, version, onError }: { session: Session; version: string; onError: (err: unknown) => void }) {
   const [rules, setRules] = useState<Rule[]>([]);
   const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ effect: "allow", tool: "shell", pattern: "", scope: "session" });
   const load = () =>
     EngineService.ListRules(session.id)
       .then((list) => setRules(list ?? []))
@@ -380,16 +384,12 @@ function SessionRules({ session, version, onError }: { session: Session; version
   useEffect(() => {
     loadNow();
   }, [session.id, version]);
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    const rule = newRule(form);
-    (form.scope === "session" ? EngineService.AddSessionRule(session.id, rule) : EngineService.AddRule(rule))
-      .then(() => {
-        setForm({ ...form, pattern: "" });
-        return load();
-      })
-      .catch(onError);
-  };
+  const { form, ready, add, change } = useRuleForm(
+    { effect: "allow", tool: "shell", pattern: "", scope: "session" },
+    (rule) => (rule.scope === "session" ? EngineService.AddSessionRule(session.id, rule) : EngineService.AddRule(rule)).then(load),
+    onError,
+    true,
+  );
   const remove = (r: Rule) => (r.scope === "session" ? EngineService.DeleteSessionRule(session.id, r) : EngineService.DeleteRule(r)).then(load).catch(onError);
   // A scope the list does not know is a group of its own, under the engine's name for it.
   const known = new Set(RULE_GROUPS.map((g) => g.scope));
@@ -400,8 +400,10 @@ function SessionRules({ session, version, onError }: { session: Session; version
     // Deny rules first in each group: they win, and a long group shows only its first rows.
     .map((g) => ({ ...g, rules: rules.filter((r) => String(r.scope) === g.scope).sort((a, b) => Number(b.effect === "deny") - Number(a.effect === "deny")) }))
     .filter((g) => g.rules.length > 0);
+  const box = useRef<HTMLDivElement>(null);
+  const steady = useSteady(box, rules.map(describeRule).join("\n"));
   return (
-    <div data-rules={session.id}>
+    <div data-rules={session.id} ref={box} onClickCapture={steady}>
       <div className="panel-heading">
         <h3>{t("panel.rules.title")}</h3>
         <button type="button" className="link panel-add" aria-expanded={adding} onClick={() => setAdding(!adding)}>
@@ -412,17 +414,16 @@ function SessionRules({ session, version, onError }: { session: Session; version
       {adding && (
         <form className="session-rule-form" onSubmit={add}>
           <p className="muted">{t("panel.rules.intro")}</p>
-          <select value={form.effect} onChange={(e) => setForm({ ...form, effect: e.target.value })} aria-label={t("panel.rules.effect")}>
+          <select value={form.effect} onChange={(e) => change({ effect: e.target.value })} aria-label={t("panel.rules.effect")}>
             <option value="allow">{t("panel.rules.allow")}</option>
             <option value="deny">{t("panel.rules.deny")}</option>
           </select>
-          <RuleCall brief tool={form.tool} pattern={form.pattern} version={version} onChange={(call) => setForm({ ...form, ...call })} />
-          <select value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })} aria-label={t("panel.rules.appliesTo")}>
+          <RuleCall brief tool={form.tool} pattern={form.pattern} version={version} onChange={change} />
+          <select value={form.scope} onChange={(e) => change({ scope: e.target.value })} aria-label={t("panel.rules.appliesTo")}>
             <option value="session">{t("panel.rules.forSession")}</option>
             <option value="global">{t("panel.rules.forAll")}</option>
           </select>
-          {/* Every tool of a server is said by naming none. */}
-          <button type="submit" disabled={!form.pattern.trim() && !isMCP(form.tool)}>
+          <button type="submit" disabled={!ready}>
             {t("panel.rules.add")}
           </button>
           <AllowsMCPNote effect={form.effect} tool={form.tool} />
@@ -477,6 +478,48 @@ function RuleText({ rule }: { rule: Rule }) {
   );
 }
 
+// Pending is a waiting request in short. Quick answers only; the card in the conversation
+// has the note, the scope for "Allow always" and the keyboard shortcuts.
+function Pending({ item, onError }: { item: ToolItem; onError: (err: unknown) => void }) {
+  const box = useRef<HTMLLIElement>(null);
+  const steady = useSteady(box, item.permission?.requestId);
+  const decide = (kind: string) => {
+    const opt = item.permission?.options.find((o) => (kind === "reject" ? o.kind.startsWith("reject") : o.kind === kind));
+    // A form is sent from its card, with its answers.
+    if (!opt || (item.permission?.form && kind !== "reject")) return;
+    EngineService.Decide({ requestId: item.permission!.requestId, optionId: opt.optionId, reason: "", scope: "session" }).catch(onError);
+  };
+  return (
+    <li ref={box} onClickCapture={steady} className="panel-pending">
+      <button className="link" onClick={() => showTool(item.toolCallId)}>
+        {visibleCommand(item.title)}
+      </button>
+      <AskedBy asker={item.permission?.asker} />
+      {item.permission?.command && <code>{visibleCommand(item.permission.command)}</code>}
+      {item.permission?.paths?.map((p) => (
+        <code key={p}>
+          <PathText path={p} />
+        </code>
+      ))}
+      <div className="row">
+        {item.permission?.form ? (
+          <button className="primary" onClick={() => showTool(item.toolCallId)}>
+            {t("panel.approvals.answer")}
+          </button>
+        ) : (
+          <button className="primary" onClick={() => decide("allow_once")}>
+            {t("panel.approvals.allowOnce")}
+          </button>
+        )}
+        <button className="danger" onClick={() => decide("reject")}>
+          {item.permission?.form ? t("panel.approvals.decline") : t("panel.approvals.deny")}
+        </button>
+        {!item.permission?.form && <button onClick={() => showTool(item.toolCallId)}>{t("panel.approvals.more")}</button>}
+      </div>
+    </li>
+  );
+}
+
 const Approvals = memo(function Approvals({
   session,
   configVersion,
@@ -495,14 +538,6 @@ const Approvals = memo(function Approvals({
   onError: (err: unknown) => void;
 }) {
   const saved = decided.filter((item) => item.permission?.decided?.persisted).length;
-  // Quick answers only; the card in the conversation has the note, the
-  // scope for "Allow always" and the keyboard shortcuts.
-  const decide = (item: ToolItem, kind: string) => {
-    const opt = item.permission?.options.find((o) => (kind === "reject" ? o.kind.startsWith("reject") : o.kind === kind));
-    // A form is sent from its card, with its answers.
-    if (!opt || (item.permission?.form && kind !== "reject")) return;
-    EngineService.Decide({ requestId: item.permission!.requestId, optionId: opt.optionId, reason: "", scope: "session" }).catch(onError);
-  };
   return (
     <>
       {pending.length === 0 ? (
@@ -512,33 +547,7 @@ const Approvals = memo(function Approvals({
           <h3>{t("panel.approvals.waiting")}</h3>
           <ul className="panel-list">
             {pending.map((item) => (
-              <li key={item.toolCallId} className="panel-pending">
-                <button className="link" onClick={() => showTool(item.toolCallId)}>
-                  {visibleCommand(item.title)}
-                </button>
-                <AskedBy asker={item.permission?.asker} />
-                {item.permission?.command && <code>{visibleCommand(item.permission.command)}</code>}
-                {item.permission?.paths?.map((p) => (
-                  <code key={p}>
-                    <PathText path={p} />
-                  </code>
-                ))}
-                <div className="row">
-                  {item.permission?.form ? (
-                    <button className="primary" onClick={() => showTool(item.toolCallId)}>
-                      {t("panel.approvals.answer")}
-                    </button>
-                  ) : (
-                    <button className="primary" onClick={() => decide(item, "allow_once")}>
-                      {t("panel.approvals.allowOnce")}
-                    </button>
-                  )}
-                  <button className="danger" onClick={() => decide(item, "reject")}>
-                    {item.permission?.form ? t("panel.approvals.decline") : t("panel.approvals.deny")}
-                  </button>
-                  {!item.permission?.form && <button onClick={() => showTool(item.toolCallId)}>{t("panel.approvals.more")}</button>}
-                </div>
-              </li>
+              <Pending key={item.toolCallId} item={item} onError={onError} />
             ))}
           </ul>
         </>

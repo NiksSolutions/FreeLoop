@@ -13,6 +13,7 @@ import { api, followSession, followSummary, PasskeyNeeded, passkeyCeremony, Slow
 import { applicationServerKey, asks, deviceName, onceOptions, requestOf, pairCode, pastedPictures, pushBody, sessionFromHash, sessionHash, pushSupported, toolCommand, untilAnswered } from "./phone.ts";
 import { cancelled, OldBrowser, passkeysSupported, type Challenge, type Need } from "./passkey.ts";
 import { Options } from "../Options.tsx";
+import { useSteady } from "../steady.ts";
 
 // The phone app (GUI-052): what needs the user, the sessions, one session live with
 // a message box, and settings. From here a plain request is allowed or denied once;
@@ -324,8 +325,10 @@ function RequestCard({ req }: { req: PhoneRequest }) {
       .finally(() => setBusy(false));
   };
   const { change, input } = asks(req);
+  const box = useRef<HTMLDivElement>(null);
+  const steady = useSteady(box, req.requestId);
   return (
-    <div className="phone-request">
+    <div className="phone-request" ref={box} onClickCapture={steady}>
       <strong>{visibleCommand(req.title || req.tool)}</strong>
       {req.subagent && <p className="phone-muted">{t("tool.askedBy", { name: visibleCommand(req.subagent.name) })}</p>}
       {req.command && <pre>{visibleCommand(req.command)}</pre>}

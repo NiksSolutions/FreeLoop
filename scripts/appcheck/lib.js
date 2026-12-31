@@ -56,6 +56,20 @@ const still = async (what, find, ms = 5000) => {
     return same >= 2 && el.contains(document.elementFromPoint(x, y)) && [x, y];
   }, ms);
 };
+// earlyClick makes a click the moment find first gives something, as the second half of a
+// double click is made when what the first one answered goes and the next moves up. It
+// returns that click, once made. The app judges one by its own time, so when it is sent
+// decides nothing.
+const earlyClick = (find) => {
+  let click = null;
+  const watch = new MutationObserver(() => {
+    if (!find()) return;
+    watch.disconnect();
+    click = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 });
+  });
+  watch.observe(document.body, { subtree: true, childList: true });
+  return () => click;
+};
 // What the page has at x, y, for a check's detail.
 const atPoint = (x, y) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 100) ?? "nothing";
 const all = (sel, root = document) => [...root.querySelectorAll(sel)];

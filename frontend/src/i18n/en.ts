@@ -3492,7 +3492,7 @@ export const en = {
     "Stored in rules.yaml in the app data folder; hand edits are picked up on the next tool call, and an allow rule added there waits for your approval in Settings.",
   "rules.tool": "Tool",
   "rules.command": "Command",
-  "rules.command.placeholder": "git status, or git * for a prefix",
+  "rules.command.placeholder": "git status, git * for a prefix, * for any",
   "rules.path.placeholder": "src/**, or empty for any path",
   // An MCP server's tools in the same form: the servers' heading in the menu of tools and
   // its last choice, then the box for a tool's name. delete_* and github__ are as typed.

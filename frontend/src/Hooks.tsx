@@ -1,10 +1,11 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { ask } from "./ask.ts";
 import { EngineService, type Config, type Hook, type PendingCommand } from "./api.ts";
 import { approveAllQuestion, EVENTS, groupPending, pendingLabel } from "./pending.ts";
 import { Options } from "./Options.tsx";
+import { useSteady } from "./steady.ts";
 
 // The global hooks in Settings (EXT-005). Profiles carry their own in their
 // YAML; a trusted project's are in .freeloop/hooks.yaml.
@@ -44,9 +45,11 @@ export function PendingCommands({ version, onSaved, onError }: { version: unknow
         refresh();
       });
   };
+  const box = useRef<HTMLDivElement>(null);
+  const steady = useSteady(box, list.map((c) => c.fingerprint).join());
   if (list.length === 0) return null;
   return (
-    <div className="card" id="pending-approvals">
+    <div className="card" id="pending-approvals" ref={box} onClickCapture={steady}>
       <h3>{t("pending.title", { count: list.length })}</h3>
       <p className="muted">{t("pending.intro")}</p>
       <div className="pending-list" tabIndex={0} role="group" aria-label={t("pending.label", { count: list.length })}>

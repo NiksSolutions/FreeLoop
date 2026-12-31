@@ -1,9 +1,10 @@
 import { visibleCommand } from "./a11y.ts";
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { EngineService, MODES, errorText, modeName, type PolicyCheck, type PolicyOverview, type ProjectInfo, type Rule, type Session } from "./api.ts";
 import { CHECK_TOOLS, headline, ruleWhere, toQuery } from "./policy.ts";
-import RuleCall, { AllowsMCPNote, MCPToolInput, StarNote, useMCPServers } from "./RuleCall.tsx";
+import RuleCall, { AllowsMCPNote, MCPToolInput, StarNote, useMCPServers, useRuleForm } from "./RuleCall.tsx";
 import { ANY_MCP, newRule } from "./rules.ts";
+import { useSteady } from "./steady.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { Options } from "./Options.tsx";
@@ -33,7 +34,6 @@ function effectName(effect: string): string {
 
 export default function Rules({ session, projects, version, onError }: Props) {
   const [rules, setRules] = useState<Rule[]>([]);
-  const [form, setForm] = useState({ effect: "allow", tool: "shell", pattern: "" });
 
   const load = () =>
     EngineService.ListRules(session?.id ?? "")
@@ -45,15 +45,7 @@ export default function Rules({ session, projects, version, onError }: Props) {
     loadNow();
   }, [session?.id, version]);
 
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    EngineService.AddRule(newRule({ ...form, scope: "global" }))
-      .then(() => {
-        setForm({ ...form, pattern: "" });
-        load();
-      })
-      .catch(onError);
-  };
+  const { form, ready, add, change } = useRuleForm({ effect: "allow", tool: "shell", pattern: "", scope: "global" }, (rule) => EngineService.AddRule(rule).then(load), onError);
 
   const remove = (r: Rule) => EngineService.DeleteRule(r).then(load).catch(onError);
 
@@ -72,17 +64,17 @@ export default function Rules({ session, projects, version, onError }: Props) {
 
       <form className="card form rule-form" onSubmit={add}>
         <div className="row wrap">
-          <select value={form.effect} onChange={(e) => setForm({ ...form, effect: e.target.value })} aria-label={t("panel.rules.effect")}>
+          <select value={form.effect} onChange={(e) => change({ effect: e.target.value })} aria-label={t("panel.rules.effect")}>
             <option value="allow">{t("panel.rules.allow")}</option>
             <option value="deny">{t("panel.rules.deny")}</option>
           </select>
-          <RuleCall tool={form.tool} pattern={form.pattern} version={version} onChange={(call) => setForm({ ...form, ...call })} />
-          <button type="submit" className="primary">
+          <RuleCall tool={form.tool} pattern={form.pattern} version={version} onChange={change} />
+          <button type="submit" className="primary" disabled={!ready}>
             {t("rules.add")}
           </button>
         </div>
         <AllowsMCPNote effect={form.effect} tool={form.tool} />
-        <StarNote rule={newRule({ ...form, scope: "global" })} />
+        <StarNote rule={newRule(form)} />
       </form>
 
       {session && (
@@ -99,9 +91,11 @@ export default function Rules({ session, projects, version, onError }: Props) {
 }
 
 function RuleList({ rules, onDelete }: { rules: Rule[]; onDelete?: (r: Rule) => void }) {
+  const box = useRef<HTMLUListElement>(null);
+  const steady = useSteady(box, rules.map(describeRule).join("\n"));
   if (rules.length === 0) return <p className="muted">{t("rules.none")}</p>;
   return (
-    <ul className="provider-list">
+    <ul className="provider-list" ref={box} onClickCapture={steady}>
       {rules.map((r, i) => (
         <li key={i} className="card">
           <div>

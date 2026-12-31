@@ -3124,7 +3124,7 @@ export const de = translationOf<typeof en>()({
     "Gespeichert in rules.yaml im Datenordner der App; Änderungen von Hand gelten ab dem nächsten Werkzeugaufruf, und eine dort hinzugefügte Erlaubnisregel wartet auf Freigabe in den Einstellungen.",
   "rules.tool": "Werkzeug",
   "rules.command": "Befehl",
-  "rules.command.placeholder": "git status, oder git * für ein Präfix",
+  "rules.command.placeholder": "git status, git * für ein Präfix, * für jeden",
   "rules.path.placeholder": "src/**, oder leer für jeden Pfad",
   "rules.mcp": "MCP-Server",
   "rules.mcp.any": "jeder MCP-Server",

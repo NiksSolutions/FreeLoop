@@ -1834,7 +1834,9 @@ await step("a subscription shows on the usage page, and with none it says where 
   named(".footer-links button", "Usage").click();
   (await until("the efficiency tab", () => document.querySelector("#usage-tab-efficiency"), 8000)).click();
   const card = await until("the subscription", () => document.querySelector(".subscription"), 8000);
-  check("it names its plan, agent and price, with the month so far", /^Max for .+\$200\.00 a month/.test(card.textContent) && /, so far/.test(card.querySelector("tbody th")?.textContent ?? ""), card.textContent.slice(0, 200));
+  // On a month's last day all its days have begun, and it reads as whole.
+  const lastDay = new Date(Date.now() + 24 * 3600 * 1000).getDate() === 1;
+  check("it names its plan, agent and price, with the month so far", /^Max for .+\$200\.00 a month/.test(card.textContent) && /, so far/.test(card.querySelector("tbody th")?.textContent ?? "") !== lastDay, card.textContent.slice(0, 200));
   document.querySelector(".settings-link").click();
   (await until("the Costs page", () => withText(".settings-nav button", "Costs"))).click();
   (await until("Remove", () => document.querySelector("select[aria-label='Agent']")?.closest(".row")?.querySelector("button.danger"))).click();
@@ -1884,6 +1886,41 @@ await step("the policy page says what a call would meet", async () => {
   check("the page shows what else decides", !!withText("h3", "What else decides") && !!withText("summary", "Protected paths"));
   withText(".provider-list li", "git push *").querySelector("button.danger").click();
   await until("the rule gone", () => !withText(".provider-list li", "git push *"));
+  // SEC-018: Enter pressed again adds nothing, neither at once nor with the box empty
+  // again, where it added a rule for every command. * stands for any.
+  const rules = () => all(".provider-list li").map((li) => li.querySelector("code")?.textContent ?? "");
+  const had = rules().length;
+  const toAdd = document.querySelector(".rule-form");
+  const twice = async (tool, box, pattern) => {
+    set(document.querySelector("select[aria-label=Tool]"), tool);
+    await sleep(50);
+    set(named("input", box, toAdd), pattern);
+    await sleep(50);
+    toAdd.requestSubmit();
+    toAdd.requestSubmit();
+    await until(`the rule for ${pattern}`, () => withText(".provider-list li", pattern));
+    await until("the box empty again", () => named("input", box, toAdd).value === "", 3000);
+    toAdd.requestSubmit();
+    await sleep(300);
+  };
+  await twice("shell", "Command", "make check-twice");
+  const empty = withText("button", "Add rule").disabled;
+  set(named("input", "Command", toAdd), "*");
+  await sleep(50);
+  check("a rule needs a command, or * for any", empty && !withText("button", "Add rule").disabled, `with the box empty Add rule is ${empty ? "off" : "on"}`);
+  await twice("edit_file", "Path pattern", "check-twice/**");
+  check("Enter pressed again adds no other rule", rules().length === had + 2, rules().join(" | "));
+  // GUI-006: a double click on Delete takes one rule, not the one that moves up as well.
+  const gone = (pattern) => !withText(".provider-list li", pattern);
+  const remove = (pattern) => withText(".provider-list li", pattern).querySelector("button.danger");
+  const second = earlyClick(() => gone("make check-twice"));
+  remove("make check-twice").click();
+  await until("the rule gone", second);
+  remove("check-twice/**").dispatchEvent(second());
+  await sleep(600);
+  check("a double click on Delete leaves the next rule", !gone("check-twice/**"), rules().join(" | "));
+  if (!gone("check-twice/**")) remove("check-twice/**").click();
+  await until("the rule gone", () => gone("check-twice/**"));
   // SEC-002: a rule names an MCP server's tool, here one of a server the app does not know.
   set(document.querySelector("select[aria-label=Tool]"), "mcp__");
   set(await until("the box for a tool's name", () => named("input", "Name of the MCP tool"), 4000), "github__delete_*");
@@ -2028,6 +2065,69 @@ await step("panes fit, and the keyboard moves between them", async () => {
   await soon("a pane the user left keeps following", () => toTheEnd(c) <= 60, () => `${Math.round(toTheEnd(c))} px from the end`);
   document.querySelector('.layout-switch button[aria-label="One pane"]').click();
   await sleep(200);
+});
+
+// GUI-012: a terminal takes the keyboard where the user opens it, and nowhere else. Drawn
+// again as they came back to its pane, or slow to start, it took the rest of a message.
+await step("a terminal leaves the keyboard with a message", async () => {
+  const nameOf = (box) => box.closest(".pane").querySelector("h2").textContent;
+  const keyboard = () => {
+    const at = document.activeElement;
+    if (at?.closest(".terminal-box")) return "the terminal";
+    return at?.closest(".composer") ? `${nameOf(at)}'s message box` : (at?.outerHTML.slice(0, 80) ?? "nothing");
+  };
+  const shell = () => document.querySelector(".terminal-box .xterm-rows")?.textContent.trim();
+  const openTerminal = async () => {
+    const panel = named(".session-actions button", "Panel", activePane());
+    if (panel.getAttribute("aria-pressed") !== "true") panel.click();
+    (await until("the Terminal tab", () => document.querySelector(".panel-tabs .tab-terminal"))).click();
+  };
+  const closeShells = async () => {
+    for (let b; (b = all(".terminal-tabs button").find((x) => /^Close shell/.test(x.getAttribute("aria-label") ?? ""))); await sleep(100)) b.click();
+    document.querySelector(".panel-tabs .tab-approvals")?.click();
+  };
+  const real = window.fetch;
+  openSession("Check alpha");
+  await until("Check alpha", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check alpha");
+  document.querySelector('.layout-switch button[aria-label="2 panes"]').click();
+  try {
+    (await until("an empty pane's offer", () => withText(".pane-offer", "Check beta"))).click();
+    await until("two sessions in panes", () => all(".pane .session-header").length === 2);
+    const boxOf = (title) => all(".pane").find((p) => p.querySelector("h2")?.textContent === title).querySelector(".composer textarea");
+    const [alpha, beta] = [boxOf("Check alpha"), boxOf("Check beta")];
+    const goTo = async (box) => {
+      box.focus();
+      await until(`${nameOf(box)}'s pane`, () => box.closest(".pane-active"));
+    };
+    await goTo(alpha);
+    await openTerminal();
+    await until("the shell", shell);
+    await soon("a terminal opened by its tab has the keyboard", () => keyboard() === "the terminal", keyboard);
+    await goTo(beta);
+    await until("the terminal gone with its pane", () => !document.querySelector(".terminal-box"));
+    await goTo(alpha);
+    await until("the shell again", shell);
+    await sleep(500);
+    check("drawn again, it leaves the keyboard in the message box", document.activeElement === alpha, keyboard());
+    await openPalette("Show the terminal");
+    (await until("the entry", () => all(".palette-item").find((i) => i.querySelector(".palette-title")?.textContent === "Show the terminal"), 4000)).click();
+    await soon("asked for in the palette, it has the keyboard", () => keyboard() === "the terminal", keyboard);
+    await closeShells();
+    // A shell that takes a second to start, as one in a container does.
+    await goTo(beta);
+    window.fetch = (u, o) => (`${o?.body ?? ""}`.includes(",80,24]") ? sleep(1000).then(() => real(u, o)) : real(u, o));
+    await openTerminal();
+    await sleep(200);
+    beta.focus();
+    await until("the slow shell", shell);
+    await sleep(500);
+    check("slow to start, it leaves the keyboard there too", document.activeElement === beta, keyboard());
+  } finally {
+    window.fetch = real;
+    await closeShells();
+    document.querySelector('.layout-switch button[aria-label="One pane"]').click();
+    await sleep(200);
+  }
 });
 
 await step("a session's settings change it as the composer does", async () => {
@@ -2333,8 +2433,9 @@ await step("an agent starts two helpers and has their answers", async () => {
 
 // Issue 062 (GUI-002, GUI-006): in Needs attention a key answers the current request
 // only. A second Y at once does not answer the next one as well, nor does a held key's
-// repeat; once the next has been current a moment, Y answers it.
-await step("a second key right after the first answers only one request", async () => {
+// repeat; once the next has been current a moment, Y answers it. Nor does a click count on
+// a card that has just come or moved, wherever a request can be answered.
+await step("a second key or click right after the first answers only one request", async () => {
   const ask = async (title) => {
     openSession(title);
     await until(title, () => activePane().querySelector(".session-titleline h2")?.textContent === title);
@@ -2346,7 +2447,21 @@ await step("a second key right after the first answers only one request", async 
     (await until("Send", () => { const b = pane.querySelector(".composer-send"); return b && !b.disabled && b; })).click();
     await until(`${title} to ask`, () => pane.querySelector(".approval-buttons button.primary"), 20000);
   };
+  openSession("Check alpha");
+  await until("Check alpha", () => activePane().querySelector(".session-titleline h2")?.textContent === "Check alpha");
+  const toggle = named(".session-actions button", "Panel", activePane());
+  if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
+  (await until("the Approvals tab", () => document.querySelector(".panel-tabs .tab-approvals"))).click();
+  const places = { "in the conversation": ".conversation .approval-buttons button.primary", "in the panel": ".panel-pending button.primary" };
+  const early = Object.values(places).map((button) => earlyClick(() => document.querySelector(button)));
   await ask("Check alpha");
+  for (const [i, [place, button]] of Object.entries(places).entries()) {
+    const allow = await until(`the request ${place}`, () => document.querySelector(button), 5000);
+    const request = document.querySelector(".conversation .approval").dataset.request;
+    allow.dispatchEvent(early[i]());
+    await sleep(500);
+    check(`a click made as a request comes does not answer it ${place}`, document.querySelector(".conversation .approval")?.dataset.request === request, document.querySelector(".conversation").textContent.slice(-160));
+  }
   await ask("Check beta");
   document.activeElement?.blur();
   (await until("Needs attention", () => document.querySelector(".attention-link"), 8000)).click();
@@ -2385,6 +2500,21 @@ await step("a second key right after the first answers only one request", async 
     y();
     const answered = await until("Y to answer it", () => !waits(next), 8000).catch(() => false);
     check("Y answers the request once it has been current a moment", answered);
+    // Each asks once more, and the first one's card goes with its answer.
+    const [one, two] = await until("both to ask again", () => {
+      const asking = all(".page.attention .attention-request").filter(waits);
+      return asking.length >= 2 && asking;
+    });
+    const allowOf = (r) => withText(".approval-buttons button", "Allow once", r);
+    const second = earlyClick(() => !one.isConnected);
+    allowOf(one).click();
+    await until("its card to go", second);
+    allowOf(two).dispatchEvent(second());
+    await sleep(1000);
+    check("the second half of a double click does not answer the next request", waits(two), why(two));
+    await window.webkit.messageHandlers.mouse.postMessage([...(await still("the next request's Allow once", () => allowOf(two))), 1]);
+    const clicked = await until("a click to answer it", () => !waits(two), 8000).catch(() => false);
+    check("a click answers the request once its card has stood there a moment", clicked, why(two));
   } finally {
     // What the two sessions ask next is allowed from here, so their turns end.
     let quiet = 0;
@@ -3352,10 +3482,15 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   await until("the run view closed", () => !document.querySelector(".afk-run-view"), 4000);
 
   // Ready for QA, each with its review, until QA'd.
-  (await until("Needs attention", () => document.querySelector(".attention-link"), 8000)).click();
   const qa = () => all(".attention-qa");
+  const early = earlyClick(() => qa().length === 2);
+  (await until("Needs attention", () => document.querySelector(".attention-link"), 8000)).click();
   await until("two issues ready for QA", () => qa().length === 2, 10000);
   check("each issue waits for QA with its review", qa().every((s) => s.textContent.includes("Ready for QA") && s.textContent.includes("found nothing wrong")), qa().map((s) => s.textContent.slice(0, 80)).join(" | "));
+  // GUI-006: the second half of a double click checks nothing off here either.
+  withText("button", "QA done", qa()[0]).dispatchEvent(early());
+  await sleep(600);
+  check("a click made as the issues come checks none of them off", qa().length === 2, qa().map((s) => s.textContent.slice(0, 60)).join(" | "));
   // On the Board the same two cards say so too: "Ready for your QA", with the review's
   // answer, and the buttons to check the issue off or to open its session and its review.
   named(".footer-links button", "Board").click();

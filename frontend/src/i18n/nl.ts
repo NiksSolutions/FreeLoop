@@ -3115,7 +3115,7 @@ export const nl = translationOf<typeof en>()({
     "Opgeslagen in rules.yaml in de gegevensmap van de app; handmatige wijzigingen gelden vanaf de volgende tool-aanroep, en een toestaanregel die daar wordt toegevoegd, wacht op goedkeuring in Instellingen.",
   "rules.tool": "Hulpprogramma",
   "rules.command": "Opdracht",
-  "rules.command.placeholder": "git status, of git * voor een voorvoegsel",
+  "rules.command.placeholder": "git status, git * als voorvoegsel, * voor elke",
   "rules.path.placeholder": "src/**, of leeg voor elk pad",
   "rules.mcp": "MCP-servers",
   "rules.mcp.any": "elke MCP-server",

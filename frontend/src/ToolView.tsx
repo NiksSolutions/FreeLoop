@@ -9,6 +9,7 @@ import { awaitingDecision, hookFailedText, lineDiff, noRuleNote, phoneName, type
 import { planText } from "./planView.ts";
 import { agentQuestions } from "./forms.ts";
 import { proposedEdit } from "./attentionview.ts";
+import { useSteady } from "./steady.ts";
 import { PathText } from "./PathText.tsx";
 import { PlanCard, PlanDecision } from "./PlanReview.tsx";
 import { t, type PlainKey } from "./i18n.ts";
@@ -86,6 +87,7 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
   // A waiting card that comes or goes can change the one the keys answer, and so does
   // another request on the same call: its grace period is its own.
   const requestId = item.permission?.requestId;
+  const steady = useSteady(box, waiting ? requestId : undefined);
   useEffect(() => {
     if (!waiting) return;
     noteApprovalTarget();
@@ -230,13 +232,13 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
             </p>
           )}
           {waiting && plan !== null && (
-            <div className="approval plan-approval" role="group" aria-label={t("tool.approvePlan")} data-request={requestId} ref={box}>
+            <div className="approval plan-approval" role="group" aria-label={t("tool.approvePlan")} data-request={requestId} ref={box} onClickCapture={steady}>
               <AskedBy asker={item.permission?.asker} />
               <PlanDecision sid={sid} item={item} onError={onError} />
             </div>
           )}
           {waiting && plan === null && (
-            <div className="approval" role="group" aria-label={form ? t("tool.formAsks", { server: form.server }) : t("tool.approveCall")} data-request={requestId} ref={box}>
+            <div className="approval" role="group" aria-label={form ? t("tool.formAsks", { server: form.server }) : t("tool.approveCall")} data-request={requestId} ref={box} onClickCapture={steady}>
               <AskedBy asker={item.permission?.asker} />
               {form && <McpFormView form={form} state={mcpForm} />}
               {item.permission?.detail && <p className="approval-detail">{item.permission.detail}</p>}

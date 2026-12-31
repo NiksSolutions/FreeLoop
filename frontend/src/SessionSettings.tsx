@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import ContextLimit from "./ContextLimit.tsx";
 import ModelSees from "./ModelSees.tsx";
 import SessionCheck from "./SessionCheck.tsx";
@@ -7,6 +7,7 @@ import { locale, t, type PlainKey } from "./i18n.ts";
 import { ModeSelect, OptionSelect, useSessionOptions, type ModeChoice } from "./SessionControls.tsx";
 import { folderRows, foldersNote, isProtectRule, rememberedElsewhere, runsOnRows, userProtected, type SettingRow, type SourceNames } from "./sessionSettings.ts";
 import { HELD_BY, optimizerCounts, type SessionView } from "./transcript.ts";
+import { useSteady } from "./steady.ts";
 
 // SessionSettings is the session panel's Settings tab (GUI-055, issue 093): everything
 // the session was made with and runs with now, in five groups, with the controls the
@@ -290,12 +291,14 @@ function ProtectedPaths({ session, view, configVersion, onError }: { session: Se
       .catch(onError);
   };
   const remove = (r: Rule) => (r.scope === "session" ? EngineService.DeleteSessionRule(session.id, r) : EngineService.DeleteRule(r)).then(load).catch(onError);
+  const box = useRef<HTMLUListElement>(null);
+  const steady = useSteady(box, rules.map((r) => r.path).join("\n"));
   return (
     <>
       <h4>{t("rules.protected.title")}</h4>
       <p className="muted">{t("panel.protect.hint")}</p>
       {rules.length === 0 && <p className="muted">{t("panel.protect.none")}</p>}
-      <ul className="panel-list protected-paths">
+      <ul className="panel-list protected-paths" ref={box} onClickCapture={steady}>
         {rules.map((r) => (
           <li key={`${r.scope}:${r.path}`} className="row">
             <code>{r.path}</code>

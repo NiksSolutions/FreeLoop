@@ -51,6 +51,29 @@ export interface RuleForm {
   // A command for shell, a tool's name for an MCP server's, a path for any other.
   pattern: string;
   scope: string;
+  // Its rule was sent, and nothing was changed since.
+  sent?: boolean;
+}
+
+// emptyIsAny says for which tools an empty box is a rule for every call, as the box then
+// says itself. Never for commands, nor for any tool, whose calls are commands too: those
+// name what they are about. brief is the form in the session's panel, which offers it for
+// an MCP server's tools alone.
+export function emptyIsAny(tool: string, brief = false): boolean {
+  return isMCP(tool) || (!brief && tool !== "shell" && tool !== "*");
+}
+
+// mayAdd says whether a form's rule can be added as it stands. Once sent, not until the
+// form is changed: adding a rule empties the box, so Enter pressed twice on git log *
+// also allowed every command.
+export function mayAdd(form: RuleForm, brief = false): boolean {
+  return !form.sent && (form.pattern.trim() !== "" || emptyIsAny(form.tool, brief));
+}
+
+// afterAdding is the form once its rule was saved: empty for the next one, unless what is
+// in the box was typed since.
+export function afterAdding(now: RuleForm, saved: RuleForm): RuleForm {
+  return now.pattern === saved.pattern ? { ...now, pattern: "", sent: true } : now;
 }
 
 export function newRule(form: RuleForm): Rule {

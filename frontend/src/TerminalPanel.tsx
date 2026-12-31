@@ -27,6 +27,11 @@ interface Props {
   onError: (err: unknown) => void;
 }
 
+// toTab moves the keyboard to the panel's tab. A shell takes it from there once it shows.
+function toTab() {
+  document.querySelector<HTMLElement>('.panel-tablist [role="tab"][aria-selected="true"]')?.focus();
+}
+
 export default function TerminalPanel({ session, agent, onSignIn, onError }: Props) {
   const [terms, setTerms] = useState<TerminalInfo[] | null>(null);
   const [current, setCurrent] = useState<string>("");
@@ -62,7 +67,11 @@ export default function TerminalPanel({ session, agent, onSignIn, onError }: Pro
     EngineService.CloseTerminal(id).catch(() => {});
     const rest = (terms ?? []).filter((shell) => shell.id !== id);
     setTerms(rest);
-    if (current === id) setCurrent(rest.length ? rest[rest.length - 1].id : "");
+    if (current === id) choose(rest.length ? rest[rest.length - 1].id : "");
+  };
+  const choose = (id: string) => {
+    toTab();
+    setCurrent(id);
   };
 
   if (archived) return <p className="muted">{t("terminal.archived")}</p>;
@@ -73,7 +82,7 @@ export default function TerminalPanel({ session, agent, onSignIn, onError }: Pro
       <div className="terminal-tabs" role="group" aria-label={t("terminal.list")}>
         {terms.map((shell, i) => (
           <span key={shell.id} className={shell.id === current ? "terminal-tab terminal-tab-on" : "terminal-tab"}>
-            <button aria-current={shell.id === current ? "true" : undefined} onClick={() => setCurrent(shell.id)}>
+            <button aria-current={shell.id === current ? "true" : undefined} onClick={() => choose(shell.id)}>
               {t("terminal.shell", { number: i + 1 })}
             </button>
             <button aria-label={t("terminal.close", { number: i + 1 })} title={t("terminal.closeThis")} onClick={() => close(shell.id)}>
@@ -81,7 +90,14 @@ export default function TerminalPanel({ session, agent, onSignIn, onError }: Pro
             </button>
           </span>
         ))}
-        <button className="terminal-new" onClick={open} title={t("terminal.openAnother")}>
+        <button
+          className="terminal-new"
+          onClick={() => {
+            toTab();
+            open();
+          }}
+          title={t("terminal.openAnother")}
+        >
           {t("terminal.new")}
         </button>
         {onSignIn && (
@@ -169,7 +185,7 @@ function TerminalView({ id, onError }: { id: string; onError: (err: unknown) => 
       // The system's copy and paste go to the browser, which hands them to xterm.
       if (terminalClipboard(e, term.hasSelection())) return false;
       if (e.key !== "Escape" || !e.shiftKey) return true;
-      if (e.type === "keydown") document.querySelector<HTMLElement>('.panel-tablist [role="tab"][aria-selected="true"]')?.focus();
+      if (e.type === "keydown") toTab();
       return false;
     });
     let size = { cols: 0, rows: 0 };
@@ -220,7 +236,10 @@ function TerminalView({ id, onError }: { id: string; onError: (err: unknown) => 
         show(scr);
         early.forEach(show);
         fit();
-        term.focus();
+        // Only from the panel, where opening a terminal puts the keyboard (toTab): drawn
+        // again as the user came back to its pane, or started while they wrote a message,
+        // it took what they typed next.
+        if (box.current?.closest(".panel")?.contains(document.activeElement)) term.focus();
       })
       .catch(failed);
     const input = term.onData((d) => EngineService.WriteTerminal(id, d).catch(() => {}));

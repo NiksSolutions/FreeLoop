@@ -29,6 +29,7 @@ import { useDismiss, useDismissOpen } from "./useDismiss.ts";
 import { continueList, placeholder, resourceNote, tabAction } from "./composer.ts";
 import { openSessionEvent } from "./ToolView.tsx";
 import { firstApproval, noteApprovalTarget, revealApproval, useApprovalPlace } from "./approvalSight.ts";
+import { isTextField } from "./shortcuts.ts";
 import { ItemView, TodoList } from "./TranscriptItem.tsx";
 import { AttachmentChips, useAttachments, type ComposerExtras } from "./ComposerAttachments.tsx";
 import { useSessionCommands } from "./useSessionCommands.ts";
@@ -163,7 +164,8 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
   useEffect(() => {
     if (active) noteApprovalTarget();
   }, [active]);
-  const togglePanel = () =>
+  const togglePanel = () => {
+    if (!panelOpen && panelTab === "terminal" && !isTextField(document.activeElement)) toTerminal();
     setPanelOpen((open) => {
       if (split) return !open;
       try {
@@ -173,8 +175,18 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
       }
       return !open;
     });
+  };
   const layoutBox = useRef<HTMLDivElement>(null);
   const [panelTab, setPanelTab] = useState<PanelTab>("approvals");
+  // The keyboard goes with a user who asks for the terminal: to the one that shows, or to
+  // its tab, where the one to come takes it (GUI-012).
+  const [terminalAsked, setTerminalAsked] = useState(0);
+  const toTerminal = () => setTerminalAsked((n) => n + 1);
+  useLayoutEffect(() => {
+    if (terminalAsked === 0) return;
+    const panel = layoutBox.current?.querySelector(".panel");
+    (panel?.querySelector<HTMLElement>(".terminal-box textarea") ?? panel?.querySelector<HTMLElement>(".tab-terminal"))?.focus();
+  }, [terminalAsked]);
   // The commands an untrusted project's hooks would run, shown before the
   // user trusts it (EXT-005).
   // Kept as found and worded at each render, so a change of language shows at once.
@@ -889,14 +901,18 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
       .catch(onError)
       .finally(() => setInstalling(false));
   };
-  const typeInstall = (o: OptimizerInfo) =>
-    EngineService.TypeOptimizerInstall(session.id, o.id)
+  // A shell the app opens for the user can be long in coming, as a sign-in's in a container
+  // yet to start. It has the keyboard, unless a message was begun meanwhile.
+  const showShell = (opened: Promise<unknown>) => {
+    const draft = draftOf(session.id);
+    return opened
       .then(() => {
-        setOptimizerHelp(null);
         setTerminalNonce((n) => n + 1);
-        showPanel("terminal");
+        showPanel("terminal", draftOf(session.id) === draft);
       })
       .catch(onError);
+  };
+  const typeInstall = (o: OptimizerInfo) => showShell(EngineService.TypeOptimizerInstall(session.id, o.id).then(() => setOptimizerHelp(null)));
   // The rewound message comes back to the composer for editing (SES-014).
   const fork = (seq: number) =>
     EngineService.ForkSession(session.id, seq)
@@ -918,13 +934,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
   // What an item calls is the same functions from one render to the next, each going to
   // the latest, so ItemView can compare them and still skip an item that did not change.
   // The agent's own command to sign in, in a terminal tab (HRN-022).
-  const signIn = () =>
-    EngineService.SignInAgent(session.id)
-      .then(() => {
-        setTerminalNonce((n) => n + 1);
-        showPanel("terminal");
-      })
-      .catch(onError);
+  const signIn = () => showShell(EngineService.SignInAgent(session.id));
   // A review of the diff is added to what is already typed, for the user to edit and send.
   const review = (text: string) => {
     const now = draftOf(session.id);
@@ -978,9 +988,10 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
   const costLabel = !partial && helperKey && helpersCost?.sid === session.id ? withHelpers(ownCost, costs.session, costs.calls, helpersCost.cost) : ownCost;
 
   // Everything this view shows a control for, for the palette (GUI-014).
-  const showPanel = (tab: PanelTab) => {
+  const showPanel = (tab: PanelTab, keyboard = true) => {
     setPanelTab(tab);
     if (!panelOpen) togglePanel();
+    if (tab === "terminal" && keyboard) toTerminal();
   };
   // A plan's card opens the Plan tab (GUI-043).
   const reviewPlan = useEffectEvent(() => showPanel("plan"));
@@ -1006,13 +1017,7 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
       .then((s) => setRunCommand(s.effective.run ?? ""))
       .catch(() => {});
   }, [session.id, session.worktree, session.projectId, configVersion]);
-  const runApp = () =>
-    EngineService.RunWorktreeScript(session.id)
-      .then(() => {
-        setTerminalNonce((n) => n + 1);
-        showPanel("terminal");
-      })
-      .catch(onError);
+  const runApp = () => showShell(EngineService.RunWorktreeScript(session.id));
   const rewindable = view.rewindable;
   const actionPrefix = `session:${session.id}:`;
   const act = (id: string, title: string, run: () => void, extra: Partial<PaletteItem> = {}): PaletteItem => ({

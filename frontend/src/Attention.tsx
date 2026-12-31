@@ -1,6 +1,6 @@
 import { visibleCommand } from "./a11y.ts";
 import { optionLabel, formLabel } from "./shortcuts.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { EngineService, type AttentionItem, type PermissionRequest } from "./api.ts";
 import { approvalPlace } from "./approvalSight.ts";
 import { commandSaysAll, currentOf, keyAnswers, moved, oldestFirst, proposedEdit } from "./attentionview.ts";
@@ -13,6 +13,7 @@ import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { basename } from "./paths.ts";
 import { PathText } from "./PathText.tsx";
 import { SendBack } from "./IssueForms.tsx";
+import { useSteady } from "./steady.ts";
 import { t } from "./i18n.ts";
 
 // Attention is the list of every session that needs the user, across
@@ -64,7 +65,7 @@ export default function Attention({ items, onOpen, onContinued, onChanged, onErr
       </p>
       {items.map((it) =>
         it.qa ? (
-          <section key={`${it.session.id}:qa:${it.qa.issue}`} className="card attention-item attention-qa" aria-label={t("attention.qaLabel", { title: it.qa.title })}>
+          <Item key={`${it.session.id}:qa:${it.qa.issue}`} className="card attention-item attention-qa" aria-label={t("attention.qaLabel", { title: it.qa.title })}>
             <header className="attention-head">
               <div>
                 <span className="muted attention-project">{it.projectName || basename(it.session.projectRoot)}</span>
@@ -108,9 +109,9 @@ export default function Attention({ items, onOpen, onContinued, onChanged, onErr
                 }
               />
             </p>
-          </section>
+          </Item>
         ) : (
-        <section key={it.session.id} className={`card attention-item attention-status-${it.session.status}`} aria-label={it.session.title}>
+        <Item key={it.session.id} className={`card attention-item attention-status-${it.session.status}`} aria-label={it.session.title}>
           <header className="attention-head">
             <div>
               <span className="muted attention-project">{it.projectName || basename(it.session.projectRoot)}</span>
@@ -161,18 +162,24 @@ export default function Attention({ items, onOpen, onContinued, onChanged, onErr
             </div>
           )}
           {it.session.status === "waiting_input" && (it.requests ?? []).length === 0 && <p className="muted">{t("attention.agentWaiting")}</p>}
-        </section>
+        </Item>
         ),
       )}
     </div>
   );
 }
 
+// Item is one card of the list. QA done and Dismiss take a card away as an answer does.
+function Item(props: ComponentProps<"section">) {
+  const box = useRef<HTMLElement>(null);
+  return <section {...props} ref={box} onClickCapture={useSteady(box, "item")} />;
+}
+
 // RequestView answers one request. When current, the approval keys answer it. A plan
 // is answered in its session, where it reads in full and its choices say what follows.
 export function RequestView({ req, current, onOpen, onError }: { req: PermissionRequest; current?: boolean; onOpen?: () => void; onError: (err: unknown) => void }) {
-  // Answered requests leave the list on the next refresh; until then the
-  // buttons stay disabled so a double click cannot answer a later request.
+  // An answered request leaves the list on the next refresh; until then its buttons stay
+  // disabled. The one that moves up takes no click at first (useSteady).
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState("session");
@@ -187,6 +194,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
   };
   const plan = isPlan(req);
   const box = useRef<HTMLDivElement>(null);
+  const steady = useSteady(box, req.requestId);
   // The keys' grace period runs from when this became the request they answer.
   const currentSince = useRef(0);
   useEffect(() => {
@@ -213,7 +221,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
   });
   const edit = req.command ? null : proposedEdit(req.kind, req.input);
   return (
-    <div ref={box} className={current ? "attention-request attention-current" : "attention-request"} aria-current={current ? "true" : undefined}>
+    <div ref={box} onClickCapture={steady} className={current ? "attention-request attention-current" : "attention-request"} aria-current={current ? "true" : undefined}>
       <div>
         <strong>{visibleCommand(req.title)}</strong> <span className="muted">{req.tool}</span>
         {req.createdAt && <span className="muted"> · {t("attention.waitingSince", { ago: since(req.createdAt) })}</span>}

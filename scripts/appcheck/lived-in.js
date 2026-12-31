@@ -42,6 +42,7 @@ await step("a global rule allows any shell command", async () => {
   };
   choose(effect, "allow");
   choose(named("select", "Tool"), "shell");
+  type(await until("the command", () => named("input", "Command")), "*");
   await sleep(100);
   withText("button", "Add rule").click();
   await until("the rule", () => all(".rule-list li, ul li").some((li) => /allow\s+shell/i.test(li.textContent)), 5000);

@@ -296,9 +296,16 @@ await step("a request is answered from the phone, without the passkey again", as
   if (!card) return;
   // What it would allow, not only the file's name (review of 2026-12-23).
   check("the card shows what the file would hold", card.textContent.includes("Written by the FreeLoop scripted demo."), card.textContent.slice(0, 200));
+  const another = () => all(".phone-conversation .phone-request").find((c) => c !== card && withText("button", "Allow once", c));
+  const early = earlyClick(another);
   withText("button", "Allow once", card).click();
   const answered = await until("answered", () => !card.isConnected || !withText("button", "Allow once", card), 10000).catch(() => null);
   check("Allow once goes at once", !!answered, card.textContent.slice(0, 120));
   check("and asks for no passkey", window.__passkeys.got.length === 1 && !document.querySelector(".phone-passkey"), `${window.__passkeys.got.length} checks`);
+  // GUI-006: the second tap of a double tap finds the next request, and does not answer it.
+  const next = await until("the next request", another, 20000);
+  withText("button", "Allow once", next).dispatchEvent(early());
+  await sleep(800);
+  check("a tap made as the next request comes does not answer it", next.isConnected && !!withText("button:not(:disabled)", "Allow once", next), next.textContent.slice(0, 120));
 });
 return results;

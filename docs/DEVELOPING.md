@@ -442,6 +442,8 @@ Pure rules are in `frontend/src/a11y.ts`, and `a11y.test.ts` computes the contra
 
 Put the message box's caret, and the focus that goes with it, as React draws the text (a layout effect, as `caretTo` in `SessionView.tsx` does), not a frame later: frames come late on a busy machine and not at all in a window behind others, and a late one set the caret in what was typed since, so dictated words went to the end of the box, and took the focus from a dialog opened meanwhile.
 
+A card or a list whose buttons answer, approve or delete without asking first takes `useSteady` (`steady.ts`, GUI-006): once one goes, the next moves up under the pointer, where the second half of a double click must not count.
+
 To check with VoiceOver (⌘F5), which no test can replace:
 
 1. Move through the sidebar with Tab: each session says its title and status, and opening one says its title.
