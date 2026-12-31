@@ -34,6 +34,8 @@ type calledTool struct {
 	mcp string
 	// said is false while the agent has said neither.
 	said bool
+	// claude is the name of a tool of Claude Code's own.
+	claude string
 	// goose is the tool of goose's own it is, which says what the call does, and title is
 	// what goose's question about it begins with (goose.go).
 	goose gooseTool
@@ -65,7 +67,7 @@ func markedTool(meta map[string]any, input any) calledTool {
 				server, tool, _ := strings.Cut(rest, "__")
 				return calledTool{mcp: harness.MCPToolName(server, tool), said: true}
 			}
-			return calledTool{said: true}
+			return calledTool{said: true, claude: name}
 		}
 	}
 	if mark, ok := meta["goose"].(map[string]any); ok {

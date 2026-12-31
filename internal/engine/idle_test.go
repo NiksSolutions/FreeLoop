@@ -5,8 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/harness/acp/acptest"
 	"github.com/FinanceNik/Freeloop/internal/permission"
 )
 
@@ -176,6 +178,111 @@ func TestASessionWithWorkIsNeverStopped(t *testing.T) {
 	e.terms.mu.Lock()
 	e.terms.open = nil // the stand-in has no shell to close
 	e.terms.mu.Unlock()
+}
+
+// idleFor has a session be idle for this long already.
+func (r *runtime) idleFor(d time.Duration) { r.activeAt(time.Now().Add(-d)) }
+
+// idle is how long a session is idle for by now.
+func (r *runtime) idle() time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return time.Since(r.idleSince)
+}
+
+// NFR-PERF-004: an agent that goes on after its turn is not idle, whether it works or waits
+// for something it left running, and its time counts from the end of that. Only one that
+// works holds up quitting (GUI-027).
+func TestAnAgentThatGoesOnIsNotIdle(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		begins, ends acptest.Step
+		working      int
+	}{
+		{"works", acptest.Step{State: "running"}, acptest.Step{State: "idle"}, 1},
+		{"waits", acptest.Background(false), acptest.Background(), 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			// An agent as Claude Code is, which is asked for its word on it.
+			f := familyOf(t, "ask", "skills: "+config.SkillsClaudePlugin)
+			gate, open := acptest.Gate()
+			f.sends(t, c.begins, acptest.Step{Answer: "end_turn"}, gate, c.ends)
+			f.rests(t)
+			r := f.e.live(f.sid)
+			goesOn := func() bool { works, waits := r.afterTurn(); return works || waits }
+			until(t, "the agent's word on what goes on", goesOn)
+			r.idleFor(time.Hour)
+			f.e.stopIdle(time.Now())
+			if f.e.live(f.sid) != r {
+				t.Fatal("stopped while its agent went on")
+			}
+			if got := f.e.CheckQuit(context.Background()).Working; got != c.working {
+				t.Errorf("a quit would stop %d sessions, want %d", got, c.working)
+			}
+			open()
+			until(t, "the end of that", func() bool { return !goesOn() })
+			if got := f.e.CheckQuit(context.Background()); !got.Empty() {
+				t.Errorf("a quit would still stop %+v", got)
+			}
+			f.e.stopIdle(time.Now().Add(29 * time.Minute))
+			if f.e.live(f.sid) != r {
+				t.Fatal("stopped before the time, which counts from the end of what went on")
+			}
+			f.e.stopIdle(time.Now().Add(31 * time.Minute))
+			if hasRuntime(f.e, f.sid) {
+				t.Fatal("still running after the time")
+			}
+		})
+	}
+}
+
+// NFR-PERF-004: what an agent does between turns counts as work, also when it does not say
+// that it works. What it only reports does not.
+func TestWhatAnAgentDoesBetweenTurnsIsWork(t *testing.T) {
+	t.Parallel()
+	f := familyOf(t, "ask")
+	gate, open := acptest.Gate()
+	f.sends(t, acptest.Step{Answer: "end_turn"}, gate, acptest.Says("", "and more"))
+	f.rests(t)
+	r := f.e.live(f.sid)
+	r.idleFor(20 * time.Minute)
+	r.noteWork(event.UsageUpdate)
+	if r.idle() < 20*time.Minute {
+		t.Error("a report of its usage counted as work")
+	}
+	open()
+	until(t, "the time to count from what it said", func() bool { return r.idle() < time.Minute })
+}
+
+// NFR-PERF-004: what a command left running, such as a dev server, ends with the session, so
+// it keeps it.
+func TestWhatACommandLeftRunningKeepsTheSession(t *testing.T) {
+	t.Parallel()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	ses, _ := demoSession(t, e, "server", "ask")
+	r := putIdleRuntime(e, ses.ID)
+	host, _, err := e.hostEnv(ses, config.Environment{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.host = host
+	defer host.StopLingering()
+	if _, err := host.Exec(context.Background(), environment.ExecSpec{Command: "sleep 60 >/dev/null 2>&1 &"}); err != nil {
+		t.Fatal(err)
+	}
+	r.idleFor(time.Hour)
+	e.stopIdle(time.Now())
+	if !hasRuntime(e, ses.ID) {
+		t.Fatal("stopped with a dev server running")
+	}
+	host.StopLingering()
+	r.idleFor(time.Hour)
+	e.stopIdle(time.Now())
+	if hasRuntime(e, ses.ID) {
+		t.Fatal("kept for a dev server that ended")
+	}
 }
 
 // OQ-053: what a stopped session held goes with it.

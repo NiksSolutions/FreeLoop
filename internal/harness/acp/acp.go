@@ -138,6 +138,8 @@ type session struct {
 	// anything was heard of it.
 	states, atRest bool
 	heard          time.Time
+	// after is what the agent goes on with once a turn is over (afterturn.go).
+	after afterTurn
 	// closing says the app ends the agent, and gone that it is there no more.
 	closing, gone bool
 }
@@ -868,6 +870,9 @@ func (s *session) Prompt(ctx context.Context, p harness.Prompt) (harness.StopRea
 		}
 	} else if ctx.Err() != nil {
 		stop = harness.StopCancelled
+	}
+	if stop == harness.StopError || stop == harness.StopCancelled {
+		s.dropCalls(turn)
 	}
 	if !answered {
 		s.p.Emit(event.Notice, event.NoticeData{Message: fmt.Sprintf("%s did not stop when asked to, so FreeLoop stopped it.", s.preset.Name)})

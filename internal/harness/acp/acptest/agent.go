@@ -155,9 +155,10 @@ type agent struct {
 	// beside it as an administrator's (SEC-015).
 	plugin  string
 	managed any
-	// callTokens is set when session/new asked for the SDK's own messages, and states when
-	// it asked for its word on whether it works too.
-	callTokens, states bool
+	// callTokens is set when session/new asked for the SDK's own messages, and system are the
+	// subtypes of its system messages it asked for.
+	callTokens bool
+	system     []string
 	// mode is the mode setting's value, with ModeOptionVar.
 	mode string
 	// asked counts the questions for its subagents' provider, with SubagentProviderVar.
@@ -188,13 +189,16 @@ func asksForCalls(meta sdk.Meta) bool {
 	return claudeCode(meta)["emitRawSDKMessages"] != nil
 }
 
-// asksForStates reports that the messages asked for hold session_state_changed.
-func asksForStates(meta sdk.Meta) bool {
+// systemMessages are the subtypes of the SDK's system messages a request asks for.
+func systemMessages(meta sdk.Meta) (subtypes []string) {
 	filter, _ := claudeCode(meta)["emitRawSDKMessages"].([]any)
-	return slices.ContainsFunc(filter, func(f any) bool {
-		of, _ := f.(map[string]any)
-		return of["type"] == "system" && of["subtype"] == "session_state_changed"
-	})
+	for _, f := range filter {
+		if of, _ := f.(map[string]any); of["type"] == "system" {
+			subtype, _ := of["subtype"].(string)
+			subtypes = append(subtypes, subtype)
+		}
+	}
+	return subtypes
 }
 
 // claudeCode is a request's _meta.claudeCode.
@@ -287,7 +291,7 @@ func (a *agent) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewS
 		return sdk.NewSessionResponse{}, sdk.NewAuthRequired(nil)
 	}
 	a.plugin, a.managed = pluginOf(r.Meta), optionsOf(r.Meta)["managedSettings"]
-	a.callTokens, a.states = asksForCalls(r.Meta), asksForStates(r.Meta)
+	a.callTokens, a.system = asksForCalls(r.Meta), systemMessages(r.Meta)
 	a.mcp = serversOf(r.McpServers)
 	a.servers = r.McpServers
 	a.cwd = r.Cwd
@@ -588,7 +592,7 @@ func serversOf(servers []sdk.McpServer) []string {
 
 func (a *agent) LoadSession(ctx context.Context, r sdk.LoadSessionRequest) (sdk.LoadSessionResponse, error) {
 	a.loaded = string(r.SessionId)
-	a.states = asksForStates(r.Meta)
+	a.system = systemMessages(r.Meta)
 	a.plugin, a.managed = pluginOf(r.Meta), optionsOf(r.Meta)["managedSettings"]
 	a.mcp = serversOf(r.McpServers)
 	a.cwd = r.Cwd

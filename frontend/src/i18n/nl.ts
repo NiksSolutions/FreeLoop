@@ -129,7 +129,7 @@ export const nl = translationOf<typeof en>()({
   "settings.idle.hours": "{n} uur",
   "settings.idle.never": "Nooit",
   "settings.idle.note":
-    "Een sessie zonder lopende beurt, zonder wachtende goedkeuring, zonder wachtend bericht en zonder open terminal geeft na deze tijd het proces of de container van haar agent vrij. Het volgende bericht start hem weer, met het gesprek zoals het was. Een bestand kan in sessions.idleStop elke tijd vanaf een minuut instellen.",
+    "Een sessie geeft het proces of de container van haar agent vrij als er zo lang niets meer in gebeurde: geen beurt, geen opdracht die de agent liet doorlopen, geen wachtende goedkeuring of bericht, geen open terminal. Het volgende bericht start hem weer, met het gesprek zoals het was. Een bestand kan in sessions.idleStop elke tijd vanaf een minuut instellen.",
   "settings.helpers.title": "Helpers",
   "settings.helpers.label": "Helpers die tegelijk werken, per sessie",
   "settings.helpers.note":

@@ -18,6 +18,10 @@ type callSaid struct {
 	title string
 	// tool is the tool it uses, once the agent said (mcptool.go).
 	tool calledTool
+	// turn is the turn the agent reported the call in, 0 for one it did not report or whose
+	// turn was stopped, and given what one of Claude Code's own tools was given (afterturn.go).
+	turn  int
+	given map[string]any
 }
 
 // noteCall keeps what an update says about its call, and puts the file the call is about
@@ -36,7 +40,7 @@ func (s *session) noteCall(in *conversation, t event.Type, m, meta map[string]an
 	c, known := in.calling[id]
 	if t == event.ToolCall {
 		// A new call, whatever an earlier one of the same ID said.
-		c, known = callSaid{}, true
+		c, known = callSaid{turn: s.turns}, true
 	}
 	if kind, ok := m["kind"].(string); ok {
 		c.execute = permission.Kind(kind) == permission.KindExecute
@@ -50,6 +54,9 @@ func (s *session) noteCall(in *conversation, t event.Type, m, meta map[string]an
 	if c.tool == (calledTool{}) {
 		c.tool = markedTool(meta, m["rawInput"])
 	}
+	if in, ok := m["rawInput"].(map[string]any); ok && c.tool.claude != "" {
+		c.given = in
+	}
 	if does, _ := s.gooseDoes(c.tool.goose, m["rawInput"]); does != "" && t == event.ToolCall {
 		m["kind"] = string(does)
 		c.execute = does == permission.KindExecute
@@ -58,6 +65,9 @@ func (s *session) noteCall(in *conversation, t event.Type, m, meta map[string]an
 		c.tool = titledTool(c.title, s.preset.MCPTitle, s.p.MCPServers)
 	}
 	if status, _ := m["status"].(string); status == "completed" || status == "failed" {
+		if status == "completed" {
+			s.after.sets(c.tool.claude, id, c.given, m["rawOutput"])
+		}
 		delete(in.calling, id)
 	} else if known || c.execute || len(c.paths) > 0 || c.tool.said {
 		// Not for an update that only retitles a call that ended.

@@ -507,6 +507,13 @@ type SubagentStopper interface {
 	StopSubagent(id string) error
 }
 
+// AfterTurn is implemented by sessions on an agent that may go on once its turn is over
+// (NFR-PERF-004): works says that it is at work by itself now, and waits that there is
+// something it comes back to, such as a command it left running or a time it set itself.
+type AfterTurn interface {
+	AfterTurn() (works, waits bool)
+}
+
 // Fallback is the model a call goes to when the session's model keeps
 // failing with retryable errors (PRV-010).
 type Fallback struct {

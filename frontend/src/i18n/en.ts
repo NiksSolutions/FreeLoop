@@ -129,7 +129,7 @@ export const en = {
   "settings.idle.hours": "{n} hours",
   "settings.idle.never": "Never",
   "settings.idle.note":
-    "A session with no turn running, no approval waiting, no queued message and no open terminal gives up its agent's process or container after this time. Your next message starts it again with the conversation as it was. A file can set any time of a minute or more in sessions.idleStop.",
+    "A session gives up its agent's process or container when nothing has gone on in it for this time: no turn, no command the agent left running, no approval or message waiting, no open terminal. Your next message starts it again with the conversation as it was. A file can set any time of a minute or more in sessions.idleStop.",
   "settings.helpers.title": "Helpers",
   "settings.helpers.label": "Helpers working at once, per session",
   "settings.helpers.note":

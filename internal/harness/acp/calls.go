@@ -45,7 +45,7 @@ const (
 // the connection's queue.
 func sdkMessageFilter() []map[string]any {
 	return []map[string]any{{"type": "stream_event"}, {"type": "assistant"}, {"type": "result"}, {"type": "rate_limit_event"},
-		{"type": "system", "subtype": stateChanged}}
+		{"type": "system", "subtype": stateChanged}, {"type": "system", "subtype": tasksChanged}}
 }
 
 // stateChanged is Claude Code's word on whether it works or rests, which it does only once it
@@ -86,9 +86,13 @@ type sdkModelMessage struct {
 }
 
 type sdkMessage struct {
-	Type    string          `json:"type"`
-	Subtype string          `json:"subtype"`
-	State   string          `json:"state"`
+	Type    string `json:"type"`
+	Subtype string `json:"subtype"`
+	State   string `json:"state"`
+	// Tasks are what it has in the background; an ambient one is no work of its own.
+	Tasks []struct {
+		Ambient bool `json:"ambient"`
+	} `json:"tasks"`
 	Parent  *string         `json:"parent_tool_use_id"`
 	Message sdkModelMessage `json:"message"`
 	Event   struct {
@@ -157,11 +161,22 @@ func (s *session) HandleExtensionMethod(_ context.Context, method string, params
 	}
 	// One that cannot be read is skipped: usage is not worth ending a session for.
 	if json.Unmarshal(params, &p) == nil {
-		if p.Message.Subtype == stateChanged {
+		switch p.Message.Subtype {
+		case stateChanged:
 			s.mu.Lock()
 			s.states, s.atRest = true, p.Message.State == "idle"
+			s.after.works = !s.atRest
 			s.mu.Unlock()
 			s.moved()
+		case tasksChanged:
+			s.mu.Lock()
+			s.after.tasks = 0
+			for _, t := range p.Message.Tasks {
+				if !t.Ambient {
+					s.after.tasks++
+				}
+			}
+			s.mu.Unlock()
 		}
 		s.countCall(p.Message)
 		s.reportLimits(p.Message.RateLimit)

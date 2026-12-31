@@ -297,6 +297,22 @@ func isBatch(program string) bool {
 	return false
 }
 
+// Lingers reports something this environment's finished commands left running that runs on.
+func (l *Local) Lingers() bool {
+	l.lingerMu.Lock()
+	defer l.lingerMu.Unlock()
+	for pgid, e := range l.lingering {
+		if groupAlive(pgid) && still(e) {
+			return true
+		}
+	}
+	return false
+}
+
+// still reports that a group left running is the one it was: one that ended by itself may
+// have left its number to another since.
+func still(e ledgerEntry) bool { return ProcessStarted == nil || leftover(e) }
+
 // StopLingering stops what this environment's finished commands left running in the
 // background, such as a dev server an agent started, and looks through what those in a
 // sandbox did last. A session calls it when it stops, and so on quitting (NFR-REL-005).
@@ -306,8 +322,7 @@ func (l *Local) StopLingering() {
 	l.lingering = nil
 	l.lingerMu.Unlock()
 	for pgid, e := range groups {
-		// A group that ended by itself may have left its number to another since.
-		if ProcessStarted == nil || leftover(e) {
+		if still(e) {
 			stopGroup(pgid)
 		}
 		untrack(pgid, e.Started)

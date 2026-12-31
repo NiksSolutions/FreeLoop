@@ -102,8 +102,8 @@ func TestWindowsJobs(t *testing.T) {
 	l.lingerMu.Lock()
 	n := len(l.lingering)
 	l.lingerMu.Unlock()
-	if n != 1 {
-		t.Fatalf("%d lingering groups, want 1", n)
+	if n != 1 || !l.Lingers() {
+		t.Fatalf("%d lingering groups, want 1; something runs on: %v", n, l.Lingers())
 	}
 	l.StopLingering()
 	l.lingerMu.Lock()

@@ -84,8 +84,8 @@ type runtime struct {
 
 	mu   sync.Mutex
 	busy bool
-	// idleSince is when the last turn ended, or the runtime started; the idle
-	// stop counts from it (OQ-053).
+	// idleSince is when the last turn ended, or what the agent went on with after it, or
+	// the runtime started; the idle stop counts from it (OQ-053).
 	idleSince time.Time
 	// stopped is set once stop began: nothing starts on this runtime
 	// again, and a caller that fetched it earlier fetches a new one.
@@ -430,6 +430,7 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 				return
 			}
 			e.emit(sid, typ, data)
+			r.noteWork(typ)
 			if e.toolHooks(r, sid, typ, data) || typ == event.TurnEnded {
 				e.refreshGitLater(r)
 			}

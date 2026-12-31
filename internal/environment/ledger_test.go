@@ -146,9 +146,24 @@ func TestBackgroundedProcessesStop(t *testing.T) {
 	if server == 0 || syscall.Kill(server, 0) != nil {
 		t.Fatalf("the background process did not start: %q", res.Output)
 	}
+	if !l.Lingers() {
+		t.Error("nothing is said to run on (NFR-PERF-004)")
+	}
+	// The number of a group that ended may be another's since, which is none of the session's.
+	for pgid, e := range l.lingering {
+		was := e
+		e.Started, e.Lingering = e.Started.Add(-time.Hour), e.Lingering.Add(-time.Hour)
+		if l.lingering[pgid] = e; l.Lingers() {
+			t.Error("another's processes are taken for what a command left")
+		}
+		l.lingering[pgid] = was
+	}
 	l.StopLingering()
 	if !gone(server) {
 		t.Error("the background process outlived its session")
+	}
+	if l.Lingers() {
+		t.Error("something is said to run on after it was stopped")
 	}
 
 	// One that keeps the command's output open: the command ended all the same, as it says.

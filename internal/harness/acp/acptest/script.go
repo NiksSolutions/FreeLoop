@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,8 +26,9 @@ type Step struct {
 	// Send is an update, as it goes over the wire.
 	Send map[string]any `json:"send,omitempty"`
 	// State is Claude Code's word on whether it works, running or idle, for a client that
-	// asked for it.
+	// asked for it, and Tasks what it has in the background (Background).
 	State string `json:"state,omitempty"`
+	Tasks *[]any `json:"tasks,omitempty"`
 	// Do is a prompt's text, which is done as if it had come to that session. CANCELS says
 	// which sessions were told to stop, in order.
 	Do string `json:"do,omitempty"`
@@ -103,6 +105,30 @@ func Message(on, id, text string) Step {
 	s := Says(on, text)
 	s.Send["messageId"] = id
 	return s
+}
+
+// Background is Claude Code's list of what it has in the background: a command each, with
+// true one that is no work of its own.
+func Background(ambient ...bool) Step {
+	tasks := []any{}
+	for i, a := range ambient {
+		tasks = append(tasks, map[string]any{"task_id": strconv.Itoa(i), "task_type": "local_bash", "description": "make test", "ambient": a})
+	}
+	return Step{Tasks: &tasks}
+}
+
+// Uses is a call of Claude Code's own tool that sets something: what it is given, and what
+// it answers.
+func Uses(id, tool string, input map[string]any, answer string) []Step {
+	update := func(fields map[string]any) Step {
+		fields["toolCallId"], fields["_meta"] = id, map[string]any{"claudeCode": map[string]any{"toolName": tool}}
+		return Step{Send: fields}
+	}
+	return []Step{
+		update(map[string]any{"sessionUpdate": "tool_call", "title": tool, "status": "pending", "rawInput": map[string]any{}}),
+		update(map[string]any{"sessionUpdate": "tool_call_update", "rawInput": input}),
+		update(map[string]any{"sessionUpdate": "tool_call_update", "status": "completed", "rawOutput": answer}),
+	}
 }
 
 // own is a session's ID, the agent's own for none.
@@ -184,6 +210,13 @@ func (a *agent) script(sid sdk.SessionId, text string) (sdk.PromptResponse, erro
 	return sdk.PromptResponse{StopReason: sdk.StopReason(<-answer)}, nil
 }
 
+// says sends one of the SDK's system messages to a client that asked for it.
+func (a *agent) says(ctx context.Context, sid sdk.SessionId, subtype, key string, value any) {
+	if slices.Contains(a.system, subtype) {
+		a.conn.NotifyExtension(ctx, "_claude/sdkMessage", map[string]any{"sessionId": sid, "message": map[string]any{"type": "system", "subtype": subtype, key: value}})
+	}
+}
+
 func (a *agent) take(ctx context.Context, sid sdk.SessionId, steps []Step, answer chan string) {
 	var beside sync.WaitGroup
 	defer beside.Wait()
@@ -199,7 +232,7 @@ func (a *agent) take(ctx context.Context, sid sdk.SessionId, steps []Step, answe
 		case !a.subagents && s.Send["sessionUpdate"] == "subagent_update":
 			title, _ := s.Send["title"].(string)
 			a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: sid, Update: sdk.StartToolCall("agent", title, sdk.WithStartKind(sdk.ToolKindThink))})
-		case !a.subagents && s.Send["sessionUpdate"] == "session_message", s.State != "" && !a.states:
+		case !a.subagents && s.Send["sessionUpdate"] == "session_message":
 		case s.Send != nil:
 			b, _ := json.Marshal(s.Send)
 			var u sdk.SessionUpdate
@@ -208,7 +241,9 @@ func (a *agent) take(ctx context.Context, sid sdk.SessionId, steps []Step, answe
 			}
 			a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: on, Update: u})
 		case s.State != "":
-			a.conn.NotifyExtension(ctx, "_claude/sdkMessage", map[string]any{"sessionId": sid, "message": map[string]any{"type": "system", "subtype": "session_state_changed", "state": s.State}})
+			a.says(ctx, sid, "session_state_changed", "state", s.State)
+		case s.Tasks != nil:
+			a.says(ctx, sid, "background_tasks_changed", "tasks", *s.Tasks)
 		case s.Do == "CANCELS":
 			a.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: on, Update: sdk.UpdateAgentMessageText("told to stop: " + a.cancels.told())})
 		case s.Do != "":

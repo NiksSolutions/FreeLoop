@@ -187,7 +187,7 @@ func (w *lookover) look() {
 		w.next.Stop()
 		w.next = nil
 	}
-	runs := w.runs > 0 || w.l.lingers()
+	runs := w.runs > 0 || w.l.Lingers()
 	if runs {
 		w.since = began
 	}
@@ -279,16 +279,4 @@ func (w *lookover) changed(p string) time.Time {
 		}
 	}
 	return time.Unix(0, at)
-}
-
-// lingers reports a command that has ended and left something running.
-func (l *Local) lingers() bool {
-	l.lingerMu.Lock()
-	defer l.lingerMu.Unlock()
-	for pgid := range l.lingering {
-		if groupAlive(pgid) {
-			return true
-		}
-	}
-	return false
 }

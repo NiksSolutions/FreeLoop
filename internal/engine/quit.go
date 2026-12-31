@@ -31,7 +31,12 @@ func (e *Engine) CheckQuit(ctx context.Context) QuitCheck {
 		return c
 	}
 	for _, s := range list {
-		if e.live(s.ID) != nil && (busy(s.Status) || e.subagentsWork(s.ID)) {
+		r := e.live(s.ID)
+		if r == nil {
+			continue
+		}
+		// An agent may work by itself after its turn (NFR-PERF-004).
+		if works, _ := r.afterTurn(); works || busy(s.Status) || e.subagentsWork(s.ID) {
 			c.Working++
 		}
 	}

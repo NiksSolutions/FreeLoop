@@ -130,7 +130,7 @@ export const de = translationOf<typeof en>()({
   "settings.idle.hours": "{n} Stunden",
   "settings.idle.never": "Nie",
   "settings.idle.note":
-    "Eine Sitzung ohne laufenden Durchgang, ohne wartende Freigabe, ohne wartende Nachricht und ohne offenes Terminal gibt nach dieser Zeit den Prozess oder Container ihres Agenten frei. Die nächste Nachricht startet ihn wieder, mit dem Gespräch wie zuvor. Eine Datei kann in sessions.idleStop jede Zeit ab einer Minute setzen.",
+    "Eine Sitzung gibt den Prozess oder Container ihres Agenten frei, wenn in ihr so lange nichts mehr vorging: kein Durchgang, kein Befehl, den der Agent weiterlaufen ließ, keine wartende Freigabe oder Nachricht, kein offenes Terminal. Die nächste Nachricht startet ihn wieder, mit dem Gespräch wie zuvor. Eine Datei kann in sessions.idleStop jede Zeit ab einer Minute setzen.",
   "settings.helpers.title": "Helfer",
   "settings.helpers.label": "Gleichzeitig arbeitende Helfer je Sitzung",
   "settings.helpers.note":

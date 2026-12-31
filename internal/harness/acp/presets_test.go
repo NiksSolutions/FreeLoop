@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -596,9 +597,12 @@ func standInResponses(w http.ResponseWriter, req map[string]any, do standIn) {
 					}
 					// Past Codex's read-only sandbox, as a model does once it has
 					// been refused, which is what asks for approval.
-					item = map[string]any{"type": "function_call", "id": "fc_1", "call_id": "call_1", "status": "completed", "name": name, "arguments": marshal(map[string]any{
-						arg: "echo made > " + filepath.Base(target), "sandbox_permissions": "require_escalated", "justification": "To create the file.",
-					})}
+					args := map[string]any{arg: "echo made > " + filepath.Base(target), "sandbox_permissions": "require_escalated", "justification": "To create the file."}
+					if do.command != "" {
+						args[arg] = do.command
+						maps.Copy(args, do.input)
+					}
+					item = map[string]any{"type": "function_call", "id": "fc_1", "call_id": "call_1", "status": "completed", "name": name, "arguments": marshal(args)}
 					break
 				}
 			}

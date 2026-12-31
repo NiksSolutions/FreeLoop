@@ -109,9 +109,7 @@ func (o *ownSubagent) Emit(typ event.Type, data any) {
 		o.e.refreshGitLater(o.r)
 	}
 	if typ == event.TurnEnded {
-		o.r.mu.Lock()
-		o.r.idleSince = time.Now()
-		o.r.mu.Unlock()
+		o.r.activeAt(time.Now())
 	}
 }
 

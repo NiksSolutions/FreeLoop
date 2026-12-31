@@ -1,34 +1,86 @@
 package engine
 
-import "time"
+import (
+	"log"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/harness"
+)
 
 // stopIdle stops the runtime of every session that has sat idle for the time in
-// settings (OQ-053): no turn, no waiting approval, no queued message and no
-// open terminal for that long. The agent's process or container goes with it,
-// and the next message starts them again with the session's history, as after
-// a restart of the app. The config watch calls it on every poll.
+// settings (OQ-053): no turn, no waiting approval, no queued message, no open
+// terminal and nothing its agent goes on with for that long. The agent's process or
+// container goes with it, and the next message starts them again with the session's
+// history, as after a restart of the app. The config watch calls it on every poll.
 func (e *Engine) stopIdle(now time.Time) {
 	after, on := e.Config().Sessions.IdleStopAfter()
 	if !on {
 		return
 	}
 	cutoff := now.Add(-after)
-	var due []string
 	e.mu.Lock()
-	for sid, r := range e.runtimes {
-		r.mu.Lock()
-		if !r.busy && len(r.queue) == 0 && r.idleSince.Before(cutoff) {
-			due = append(due, sid)
-		}
-		r.mu.Unlock()
-	}
+	running := slices.Collect(maps.Values(e.runtimes))
 	e.mu.Unlock()
-	for _, sid := range due {
-		if e.holdsWork(sid) {
+	for _, r := range running {
+		// Asked at every poll, so that the time counts from the end of it: an agent takes
+		// up what a command of its left a moment after that is over.
+		if works, waits := r.afterTurn(); works || waits {
+			r.activeAt(now)
 			continue
 		}
-		e.stopIdleRuntime(sid, cutoff)
+		r.mu.Lock()
+		due, since := !r.busy && len(r.queue) == 0 && r.idleSince.Before(cutoff), r.idleSince
+		r.mu.Unlock()
+		if !due || e.holdsWork(r.sid) {
+			continue
+		}
+		if r.lingers() {
+			r.activeAt(now)
+			continue
+		}
+		if e.stopIdleRuntime(r.sid, cutoff) {
+			log.Printf("engine: session %s was idle since %s, so its agent was stopped", r.sid, since.Format(time.TimeOnly))
+		}
 	}
+}
+
+// activeAt has the time a session is idle for count from t.
+func (r *runtime) activeAt(t time.Time) {
+	r.mu.Lock()
+	r.idleSince = t
+	r.mu.Unlock()
+}
+
+// noteWork has what the agent does between turns, as it reports it, count as work.
+func (r *runtime) noteWork(typ event.Type) {
+	switch typ {
+	case event.AgentMessageChunk, event.AgentThoughtChunk, event.ToolCall, event.ToolCallUpdate, event.Plan:
+		r.activeAt(time.Now())
+	}
+}
+
+// afterTurn is what the session's agent goes on with once its turn is over: it works, or
+// waits for something (harness.AfterTurn).
+func (r *runtime) afterTurn() (works, waits bool) {
+	if a, ok := r.hs.(harness.AfterTurn); ok {
+		return a.AfterTurn()
+	}
+	return false, false
+}
+
+// lingers reports something the session's commands left running on this computer, such as a
+// dev server. What they left in a container or over SSH is not known.
+func (r *runtime) lingers() bool {
+	for _, env := range []environment.Environment{r.env, r.host} {
+		if l, ok := env.(interface{ Lingers() bool }); ok && l.Lingers() {
+			return true
+		}
+	}
+	return false
 }
 
 // holdsWork says whether something other than a turn keeps a session's runtime:

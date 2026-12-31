@@ -140,12 +140,12 @@ func TestASessionRecordsItsSettings(t *testing.T) {
 }
 
 // referenceAgentSession is a session on the reference ACP agent.
-func referenceAgentSession(t *testing.T, dir string) (*Engine, session.Session) {
+func referenceAgentSession(t *testing.T, dir string, preset ...string) (*Engine, session.Session) {
 	t.Helper()
 	exe, _ := os.Executable()
 	os.MkdirAll(filepath.Join(dir, config.PresetsDir), 0o700)
 	os.WriteFile(filepath.Join(dir, config.PresetsDir, "ref.yaml"),
-		[]byte("name: Reference agent\ncommand: "+exe+"\nenv:\n  "+acptest.EnvVar+": \"1\"\n"), 0o600)
+		[]byte(strings.Join(append(preset, "name: Reference agent\ncommand: "+exe+"\nenv:\n  "+acptest.EnvVar+": \"1\"\n"), "\n")), 0o600)
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "notes.txt"), []byte("hello"), 0o644)
 	e := openTest(t, dir)

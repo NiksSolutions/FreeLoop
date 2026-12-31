@@ -29,9 +29,10 @@ type family struct {
 	root string
 }
 
-func familyOf(t *testing.T, mode string) family {
+// familyOf starts one, with preset what its preset says besides.
+func familyOf(t *testing.T, mode string, preset ...string) family {
 	t.Helper()
-	e, ses := referenceAgentSession(t, t.TempDir())
+	e, ses := referenceAgentSession(t, t.TempDir(), preset...)
 	t.Cleanup(func() { e.Close() })
 	if err := e.SetMode(context.Background(), ses.ID, mode); err != nil {
 		t.Fatal(err)
