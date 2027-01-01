@@ -350,23 +350,29 @@ await step("an agent's own subagents show while they work", async () => {
   await soon("the Helpers tab keeps them", () => kept().length === 2 && kept().every((r) => r.includes("Done")), () => kept().join(" | "));
 });
 
+// sendIn opens a session, sends it a message and gives its pane.
+const sendIn = async (title, text) => {
+  openSession(title);
+  await until(title, () => activePane().querySelector(".session-titleline h2")?.textContent === title);
+  const pane = activePane();
+  const box = await until("the message box", () => pane.querySelector(".composer textarea"));
+  box.focus();
+  type(box, text);
+  await sleep(80);
+  (await until("Send", () => { const b = pane.querySelector(".composer-send"); return b && !b.disabled && b; })).click();
+  return pane;
+};
+
 // HRN-026: what an agent goes on to do by itself once its turn is over is a turn of its own. The
 // session shows as working, the conversation says who began it, and Stop stops it.
 await step("what an agent goes on to do by itself shows and can be stopped", async () => {
-  openSession("Goes on by itself");
-  await until("Goes on by itself", () => activePane().querySelector(".session-titleline h2")?.textContent === "Goes on by itself");
-  const pane = activePane();
   const says = (text) => ({ send: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } });
   const steps = [
     { state: "running" }, says("The tests run."), { answer: "end_turn" }, { state: "idle" },
     { after: 2500 },
     { state: "running" }, says("I look at what they say."), { stopped: true }, { state: "idle" },
   ];
-  const box = await until("the message box", () => pane.querySelector(".composer textarea"));
-  box.focus();
-  type(box, `SCRIPT ${JSON.stringify(steps)}`);
-  await sleep(80);
-  (await until("Send", () => { const b = pane.querySelector(".composer-send"); return b && !b.disabled && b; })).click();
+  const pane = await sendIn("Goes on by itself", `SCRIPT ${JSON.stringify(steps)}`);
   const row = () => withText(".session-row", "Goes on by itself");
   const works = () => !!pane.querySelector(".composer-stop") && !!row().querySelector(".status-running");
   const seen = () => `${endedTurns(pane)} turns ended, Stop ${!!pane.querySelector(".composer-stop")}, ${row().querySelector(".status-dot")?.className}: ${pane.querySelector(".conversation").textContent.slice(-200)}`;
@@ -375,6 +381,25 @@ await step("what an agent goes on to do by itself shows and can be stopped", asy
   check("the conversation says that the agent went on by itself", !!withText(".conversation *", "The agent went on by itself.", pane), seen());
   pane.querySelector(".composer-stop")?.click();
   await soon("Stop stops it", () => endedTurns(pane) === 2 && !works(), seen, 8000);
+});
+
+// HRN-022: an agent that is not signed in asks for it in red, with a button. Once the user
+// signed it in there, no session on that agent asks any more, and the next message is taken.
+await step("an agent signed in from one session asks for it in none", async () => {
+  const [first, second] = ["Signs in later", "Signs in too"];
+  const failed = (title) => !!withText(".session-row", title).querySelector(".status-error");
+  const asks = (pane) => pane.querySelector(".banner.error button");
+  const other = await sendIn(second, "hello");
+  await soon("the agent asks to be signed in", () => asks(other) && failed(second), () => other.querySelector(".conversation").textContent.slice(-300), 10000);
+  const pane = await sendIn(first, "hello");
+  const seen = () => `${failed(first)}, ${failed(second)}: ${pane.querySelector(".conversation").textContent.slice(-300)}`;
+  await soon("so it does in another session", () => asks(pane) && failed(first), seen, 10000);
+  asks(pane)?.click();
+  await soon("signed in, neither is in error", () => !asks(pane) && !failed(first) && !failed(second), seen, 15000);
+  check("the conversation says so quietly", ["The agent was not signed in.", "Signed in to Agent that signs in. Send your message again."].every((line) => withText(".turn-end:not(.turn-end-warn)", line, pane)), seen());
+  const steps = [{ send: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Here I am." } } }, { answer: "end_turn" }];
+  await sendIn(first, `SCRIPT ${JSON.stringify(steps)}`);
+  await soon("the next message is answered", () => withText(".conversation *", "Here I am.", pane) && endedTurns(pane) === 2 && !asks(pane), seen, 10000);
 });
 
 await step("every control has a name", async () => {

@@ -277,7 +277,7 @@ func TestNothingOpensOnceItsStartHasEnded(t *testing.T) {
 	}); !errors.Is(err, context.Canceled) {
 		t.Errorf("getting into the container came to %v", err)
 	}
-	refused := func(ctx context.Context, sid string, env environment.Environment, done func(), want error) {
+	refused := func(ctx context.Context, sid string, env environment.Environment, done func(int), want error) {
 		t.Helper()
 		if _, err := e.startTerminal(ctx, sid, env, done, environment.TerminalSpec{}); !errors.Is(err, want) {
 			t.Errorf("the terminal came to %v", err)

@@ -1241,6 +1241,35 @@ test("the Helpers tab lists an agent's own subagents that wait first, then those
   assert.equal(list[0].sessionId, "a", "the transcript's own list stays as it is");
 });
 
+// HRN-022: that the agent is not signed in is an error with a button only while the session is
+// in error for it. Once the user signed in, or sent another message, one quiet line is left.
+test("an agent that is signed in asks for it no more", () => {
+  const items = (events: TranscriptEvent[]) => buildView(events).items.map((i) => (i.kind === "error" ? [i.message, i.signIn] : i.kind === "notice" ? [i.message, i.warn] : i.kind));
+  const refused = (seq: number) => [
+    at(seq, "turn_started", {}),
+    at(seq + 1, "error", { message: "Click Sign in.", signIn: true }),
+    at(seq + 2, "turn_ended", { stopReason: "error" }),
+    at(seq + 3, "session_status", { status: "error" }),
+  ];
+  const [asks, asked] = [
+    ["Click Sign in.", true],
+    ["The agent was not signed in.", false],
+  ];
+  assert.deepEqual(items(refused(1)), [asks, "turn_end"]);
+  assert.deepEqual(items([...refused(1), at(5, "session_status", { status: "idle" }), at(6, "notice", { message: "engine's words", signedIn: "Claude Code" })]), [
+    asked,
+    "turn_end",
+    ["Signed in to Claude Code. Send your message again.", false],
+  ]);
+  const again = [...refused(1), at(5, "session_status", { status: "running" })];
+  assert.deepEqual(items(again), [asked, "turn_end"]);
+  // The next message may find it signed out all the same, as may a session that does not start.
+  assert.deepEqual(items([...again, ...refused(6)]), [asked, "turn_end", asks, "turn_end"]);
+  assert.deepEqual(items([refused(1)[1], refused(1)[3], ...refused(5)]), [asked, asks, "turn_end"]);
+  // Any other error stands.
+  assert.deepEqual(items([at(1, "error", { message: "No network." }), at(2, "session_status", { status: "running" })]), [["No network.", undefined]]);
+});
+
 // ENV-012: a host the sandbox kept a program from can be allowed where the conversation says
 // so, until it was, and both are said in the window's language.
 test("a host the sandbox refused is offered until it is allowed", () => {

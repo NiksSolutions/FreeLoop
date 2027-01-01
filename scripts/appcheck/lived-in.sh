@@ -23,6 +23,15 @@ skills: claude-plugin
 env:
   FREELOOP_ACP_TEST_AGENT: "1"
 YAML
+  # And as one that is not signed in until its own command has run (HRN-022).
+  cat > "$home/presets/harnesses/signs-in.yaml" <<YAML
+name: Agent that signs in
+command: $2
+signIn: [touch, $2-login]
+env:
+  FREELOOP_ACP_TEST_AGENT: "1"
+  FREELOOP_ACP_TEST_AUTH: $2-login
+YAML
   # A default profile on an external agent, a default token optimizer (waiting for
   # its approval, as one chosen in a file does), a larger font, a hook written by hand.
   # And Nord chosen under an older version of the app, which held fewer of its colours
@@ -112,6 +121,8 @@ lived_in_agent_sessions() {
   printf 'hello\n' > "$2/projects/shop/notes.txt"
   "$1" new "$2/projects/shop" -title "Own subagents" -profile own-agent -mode ask >/dev/null
   "$1" new "$2/projects/shop" -title "Goes on by itself" -profile going-on -mode ask >/dev/null
+  "$1" new "$2/projects/shop" -title "Signs in later" -profile signs-in -mode ask >/dev/null
+  "$1" new "$2/projects/shop" -title "Signs in too" -profile signs-in -mode ask >/dev/null
 }
 
 # lived_in_long_session makes the made-up long session (80,000 events, issue 040) in

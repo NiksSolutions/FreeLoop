@@ -49,8 +49,9 @@ type TerminalOutput struct {
 type terminal struct {
 	info TerminalInfo
 	t    environment.Terminal
-	// done is called once the shell has ended: it gets it out of the session's container.
-	done func()
+	// done is called once the shell has ended, with its exit code: it gets it out of the
+	// session's container.
+	done func(code int)
 
 	mu         sync.Mutex
 	scrollback []byte
@@ -70,6 +71,9 @@ type terminals struct {
 	pumps sync.WaitGroup
 }
 
+// notRun is the exit code of a shell that did not start, or whose own is not known.
+const notRun = -1
+
 // maxKept bounds the terminals kept, ended ones included; the oldest ended
 // one goes first.
 const maxKept = 64
@@ -85,7 +89,7 @@ func (e *Engine) OpenTerminal(ctx context.Context, sid string, cols, rows int) (
 // when the terminal's shell has ended, and what says what runs in it there. It is a start
 // of the session's (startCtx) until the terminal is one of those closeTerminals ends.
 func (e *Engine) openIn(ctx context.Context, sid string,
-	where func(context.Context, string) (environment.Environment, func(), error),
+	where func(context.Context, string) (environment.Environment, func(code int), error),
 	what func(environment.Environment) (environment.TerminalSpec, error)) (info TerminalInfo, err error) {
 	if err := e.terminalRoom(ctx, sid); err != nil {
 		return TerminalInfo{}, err
@@ -101,7 +105,7 @@ func (e *Engine) openIn(ctx context.Context, sid string,
 	}
 	spec, err := what(env)
 	if err != nil {
-		done()
+		done(notRun)
 		return TerminalInfo{}, err
 	}
 	return e.startTerminal(ctx, sid, env, done, spec)
@@ -115,7 +119,7 @@ func (e *Engine) openIn(ctx context.Context, sid string,
 // shell, as what the user types there is their own; a sandbox that is a container
 // (ENV-012) is entered as any container. Another computer is reached through the
 // session's runtime.
-func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environment, func(), error) {
+func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environment, func(code int), error) {
 	// A new worktree is set up before anything runs in it (SES-016).
 	if err := e.waitSetup(ctx, sid); err != nil {
 		return nil, nil, err
@@ -129,27 +133,28 @@ func (e *Engine) shellEnv(ctx context.Context, sid string) (environment.Environm
 		return nil, nil, err
 	}
 	if envCfg.Kind == string(environment.KindDocker) {
-		return e.joinContainer(ctx, ses, envCfg)
+		d, leave, err := e.joinContainer(ctx, ses, envCfg)
+		return d, func(int) { leave() }, err
 	}
 	if isSSH(envCfg) {
 		r, err := e.runtimeFor(ctx, sid)
 		if err != nil {
 			return nil, nil, err
 		}
-		return r.env, func() {}, nil
+		return r.env, func(int) {}, nil
 	}
 	if r := e.live(sid); r != nil {
-		return r.host, func() {}, nil
+		return r.host, func(int) {}, nil
 	}
 	host, _, err := e.hostEnv(ses, envCfg)
-	return host, func() {}, err
+	return host, func(int) {}, err
 }
 
 // openTerminal runs command in a terminal tab instead of a shell, through the user's
 // login shell so their PATH applies: on this computer in the session's runtime, whose
 // sandbox holds it.
 func (e *Engine) openTerminal(ctx context.Context, sid, command string) (TerminalInfo, error) {
-	where := func(ctx context.Context, sid string) (environment.Environment, func(), error) {
+	where := func(ctx context.Context, sid string) (environment.Environment, func(int), error) {
 		env, done, err := e.shellEnv(ctx, sid)
 		if _, local := env.(*environment.Local); err != nil || !local {
 			return env, done, err
@@ -204,10 +209,10 @@ func (e *Engine) terminalRoom(ctx context.Context, sid string) error {
 // terminal outlives the call: Close or the session's end stops it, and done is called
 // when it has ended, or did not open. It ends at once when ctx has ended or the app quits,
 // as closeTerminals may have run.
-func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.Environment, done func(), spec environment.TerminalSpec) (TerminalInfo, error) {
+func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.Environment, done func(code int), spec environment.TerminalSpec) (TerminalInfo, error) {
 	opener, ok := env.(environment.Terminals)
 	if !ok {
-		done()
+		done(notRun)
 		return TerminalInfo{}, errors.New("this session's environment has no terminal")
 	}
 	// With TERM_PROGRAM, which every terminal gets, a shell's configuration
@@ -218,7 +223,7 @@ func (e *Engine) startTerminal(ctx context.Context, sid string, env environment.
 	spec.Env["TERM_PROGRAM_VERSION"] = AppVersion
 	t, err := opener.OpenTerminal(context.WithoutCancel(ctx), spec)
 	if err != nil {
-		done()
+		done(notRun)
 		return TerminalInfo{}, err
 	}
 	where := cmp.Or(spec.Cwd, env.Root())
@@ -270,14 +275,17 @@ func (e *Engine) pumpTerminal(term *terminal) {
 			break
 		}
 	}
-	code, _ := term.t.Wait()
+	code, err := term.t.Wait()
+	if err != nil && code == 0 {
+		code = notRun // how it ended is not known
+	}
 	term.t.Close()
 	term.mu.Lock()
 	term.exited, term.code = true, code
 	end := term.written
 	term.mu.Unlock()
 	e.publishTerminal(TerminalOutput{ID: term.info.ID, Exited: true, ExitCode: code, Offset: end})
-	term.done()
+	term.done(code)
 }
 
 // publishTerminal hands out to every subscriber; a subscriber that falls a

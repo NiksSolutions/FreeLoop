@@ -429,6 +429,16 @@ function newFold(): Fold {
   };
   const last = () => items[items.length - 1];
 
+  // Where it says that the agent is not signed in, while the session is in error for that.
+  // Once the user signed in, or sent another message, it is no alarm any more (HRN-022).
+  let asksSignIn = -1;
+  const signInSettled = () => {
+    if (asksSignIn < 0) return;
+    const { key, rewound } = items[asksSignIn];
+    put(asksSignIn, { kind: "notice", key, message: t("transcript.notSignedIn"), warn: false, rewound });
+    asksSignIn = -1;
+  };
+
   // The right panel's lists and the approvals waiting, kept by where their items stand
   // and made again only when one of those items changed (panelData).
   const waitingAt = new Set<number>();
@@ -860,6 +870,8 @@ function newFold(): Fold {
           push({ kind: "notice", key, message: t("transcript.hostAllowed", { host }), warn: false });
         } else if (host) {
           push({ kind: "notice", key, message: t("transcript.hostRefused", { host }), warn: true, host });
+        } else if (d.signedIn) {
+          push({ kind: "notice", key, message: t("transcript.signedIn", { name: String(d.signedIn) }), warn: false });
         } else {
           // Another session's rewind put back this folder's files (SES-014): said in the
           // window's language; any other notice as given.
@@ -901,11 +913,16 @@ function newFold(): Fold {
         // files (SES-014), and Stop is offered from then; one at rest ends it.
         if (status === "running") running = true;
         else if (status === "idle" || status === "error" || status === "archived") running = false;
+        if (status !== "error") signInSettled();
         break;
       case "git_state":
         git = { repo: !!d.repo, branch: d.branch ?? "", head: d.head ?? "", dirty: d.dirty ?? 0, baseCommit: d.baseCommit ?? "" };
         break;
       case "error":
+        if (d.signIn === true) {
+          signInSettled();
+          asksSignIn = items.length;
+        }
         push({ kind: "error", key, message: d.message ?? t("transcript.unknownError"), signIn: d.signIn === true || undefined });
         break;
     }

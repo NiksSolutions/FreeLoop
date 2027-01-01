@@ -27,6 +27,8 @@ import (
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
+
+	"github.com/FinanceNik/Freeloop/internal/environment"
 )
 
 // EnvVar, set to 1, makes a test binary serve the agent instead of running
@@ -34,9 +36,9 @@ import (
 const EnvVar = "FREELOOP_ACP_TEST_AGENT"
 
 // AuthVar, set to 1, makes the agent refuse every prompt as not signed in
-// (the protocol's -32000), as an agent with an expired login does. Set to
-// "session", it offers a way to sign in and refuses to open a session, as Copilot
-// CLI does before its first sign-in.
+// (the protocol's -32000), as an agent with an expired login does, and set to a
+// path, until a file is there. Set to "session", it offers a way to sign in and
+// refuses to open a session, as Copilot CLI does before its first sign-in.
 const AuthVar = "FREELOOP_ACP_TEST_AUTH"
 
 // LoadVar, set to 1, makes the agent support session/load: it replays one
@@ -330,7 +332,7 @@ func (a *agent) HandleExtensionMethod(_ context.Context, method string, params j
 }
 
 func (a *agent) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptResponse, error) {
-	if os.Getenv(AuthVar) == "1" {
+	if auth := os.Getenv(AuthVar); auth == "1" || filepath.IsAbs(auth) && !environment.Exists(auth) {
 		time.Sleep(300 * time.Millisecond) // long enough for a second prompt to queue
 		return sdk.PromptResponse{}, sdk.NewAuthRequired(nil)
 	}

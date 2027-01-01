@@ -1133,6 +1133,10 @@ export const en = {
   // What the conversation writes itself (transcript.ts). A tool call without a title.
   "transcript.toolCall": "Tool call",
   "transcript.unknownError": "Unknown error",
+  // Where an error asked the user to sign the agent in, once they did or went on.
+  "transcript.notSignedIn": "The agent was not signed in.",
+  // {name} is the agent's, such as Claude Code.
+  "transcript.signedIn": "Signed in to {name}. Send your message again.",
   // Something the policy held that has no name of its own.
   "transcript.aRequest": "A request",
   // Who held a request (SEC-014), in the Info tab and on the usage page.

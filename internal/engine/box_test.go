@@ -361,6 +361,24 @@ func TestAgentsInTheSandbox(t *testing.T) {
 			if got := sees(config.LoginDir); len(got) != 0 {
 				t.Errorf("signed out, its login's folder has %q", got)
 			}
+
+			// Its own sign-in ends as one that failed when the user gives it up: that it ended
+			// well is how the app knows of a login (HRN-022).
+			out, cancel := e.SubscribeTerminals()
+			defer cancel()
+			info := must(e.SignInAgent(ctx, ses.ID))(t)
+			giveUp := time.NewTicker(3 * time.Second)
+			defer giveUp.Stop()
+			for ended := false; !ended; {
+				select {
+				case o := <-out:
+					if ended = o.ID == info.ID && o.Exited; ended && o.ExitCode == 0 {
+						t.Error("its sign-in ended well with no login")
+					}
+				case <-giveUp.C:
+					e.WriteTerminal(info.ID, []byte{3}) // ^C
+				}
+			}
 		})
 	}
 }

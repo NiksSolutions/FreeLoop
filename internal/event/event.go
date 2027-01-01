@@ -507,6 +507,9 @@ type NoticeData struct {
 	// for the window to offer to allow. Allowed says the user did (ENV-012).
 	Host    string `json:"host,omitempty"`
 	Allowed bool   `json:"allowed,omitempty"`
+	// SignedIn names the session's agent once the user signed it in, for the window to say
+	// so in its language (HRN-022).
+	SignedIn string `json:"signedIn,omitempty"`
 }
 
 // SessionRef names a session in another's event.

@@ -88,7 +88,7 @@ modes:                            # the app's modes to the agent's session modes
   accept_edits: acceptEdits
   plan: plan
 notes: Sign in once with `my-agent login` in a terminal.
-signIn: [npx, -y, my-agent@1.2.3, login] # optional: its own command to sign in, which Sign in runs in a terminal tab (HRN-022)
+signIn: [npx, -y, my-agent@1.2.3, login] # optional: its own command to sign in, which Sign in runs in a terminal tab (HRN-022); exit code 0 says that the user did, unless it has no arguments
 signInContainer: [npx, -y, my-agent@1.2.3, login, --device-code] # optional: the one for a session's container, when signIn has the browser come back to a port, which it cannot reach there
 sandbox:                          # optional: what the agent needs in the sandbox's container (ENV-012), which npx's package is put into by itself
   hosts: [api.example.com]        # those it cannot do without, for its model and to sign in

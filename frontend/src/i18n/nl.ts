@@ -1046,6 +1046,8 @@ export const nl = translationOf<typeof en>()({
 
   "transcript.toolCall": "Tool-aanroep",
   "transcript.unknownError": "Onbekende fout",
+  "transcript.notSignedIn": "De agent was niet aangemeld.",
+  "transcript.signedIn": "Aangemeld bij {name}. Het bericht opnieuw versturen.",
   "transcript.aRequest": "Een verzoek",
   "transcript.held.user": "Handmatig geweigerd",
   "transcript.held.rule": "Door een regel geweigerd",

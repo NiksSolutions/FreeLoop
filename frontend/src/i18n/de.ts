@@ -1047,6 +1047,8 @@ export const de = translationOf<typeof en>()({
 
   "transcript.toolCall": "Werkzeugaufruf",
   "transcript.unknownError": "Unbekannter Fehler",
+  "transcript.notSignedIn": "Der Agent war nicht angemeldet.",
+  "transcript.signedIn": "Bei {name} angemeldet. Die Nachricht noch einmal senden.",
   "transcript.aRequest": "Eine Anfrage",
   "transcript.held.user": "Manuell abgelehnt",
   "transcript.held.rule": "Von einer Regel abgelehnt",
