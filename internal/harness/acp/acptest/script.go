@@ -50,13 +50,30 @@ type Step struct {
 }
 
 // Gate returns a step that waits until open is called: it connects to a port of this
-// computer, and open closes that.
+// computer, and open has what answers there hang up. The port closes only a while later: one
+// that closes as a step connects to it leaves that waiting for good now and then, on Linux.
 func Gate() (wait Step, open func()) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		panic(err)
 	}
-	return Step{Until: l.Addr().String()}, func() { l.Close() }
+	opened := make(chan struct{})
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				<-opened
+				c.Close()
+			}()
+		}
+	}()
+	return Step{Until: l.Addr().String()}, sync.OnceFunc(func() {
+		close(opened)
+		time.AfterFunc(5*time.Second, func() { l.Close() })
+	})
 }
 
 // Script is the prompt the agent takes these steps on.
