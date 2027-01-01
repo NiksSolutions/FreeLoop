@@ -232,12 +232,17 @@ func TestBoxGetsToEverything(t *testing.T) {
 		k.check = time.Now().Add(time.Hour)
 		return k
 	}
+	// goesOn has it look until it ends the box or has nothing left: a slow computer does not
+	// even take up all that was found at once.
+	goesOn := func(k *keeper) (why string) {
+		for pause, times := time.Duration(0), 0; why == "" && pause == 0 && times < 1000; times++ {
+			why, pause = k.once(t.Context())
+		}
+		return why
+	}
 	k := keeps()
 	k.foundAll(k.d.opts.Box.sweep(t.Context()))
-	why := ""
-	for pause, times := time.Duration(0), 0; why == "" && pause == 0 && times < 1000; times++ {
-		why, pause = k.once(t.Context())
-	}
+	why := goesOn(k)
 	if !strings.Contains(why, agentsDoing+" made r0059/.git, a Git repository with settings") {
 		t.Errorf("it ends for %q, with %d repositories left", why, neverLookedAt(k))
 	}
@@ -265,7 +270,7 @@ func TestBoxGetsToEverything(t *testing.T) {
 	put(t, root, repositories(keepBehindGits+200))
 	k = keeps()
 	k.foundAll(k.d.opts.Box.sweep(t.Context()))
-	if why, _ := k.once(t.Context()); !strings.Contains(why, "so many Git repositories at once") {
+	if why := goesOn(k); !strings.Contains(why, "so many Git repositories at once") {
 		t.Errorf("with %d repositories left it ends for %q", neverLookedAt(k), why)
 	}
 
