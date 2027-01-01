@@ -138,6 +138,9 @@ test("each catalogue has the English keys, forms and placeholders", () => {
 // Agent, Code, Model, Project, Context, Tokens and Servers, all OK.
 const SAME_WORD = {
   de: new Set([
+    // Units, written alike.
+    "sidebar.age.minutes",
+    "sidebar.age.hours",
     "voice.megabytes",
     "voice.dialog.progress",
     "phone.pair.code",
@@ -208,6 +211,9 @@ const SAME_WORD = {
     "subscriptions.times",
   ]),
   nl: new Set([
+    // Units, written alike.
+    "sidebar.age.minutes",
+    "sidebar.age.days",
     "voice.megabytes",
     "transcript.picture.zoom",
     "voice.dialog.progress",

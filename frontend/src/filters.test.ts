@@ -10,6 +10,7 @@ import {
   harnessOf,
   isEmpty,
   LAST_USED_CHOICES,
+  lastUsedAge,
   lastUsedText,
   matches,
   NO_FILTER,
@@ -257,5 +258,19 @@ test("dateGroups names its days in the language in force, and keeps an id that d
     dateGroups(list, now).map((g) => g.label),
     ["Vandaag", "Gisteren", "Afgelopen 7 dagen", "Afgelopen 30 dagen", "Ouder"],
   );
+  setLanguage("en");
+});
+
+test("lastUsedAge is short, in the language in force, and a date after a month", () => {
+  const now = new Date(2026, 11, 31, 12, 0);
+  const age = (ms: number) => lastUsedAge(new Date(now.getTime() - ms).toISOString(), now);
+  const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
+  assert.deepEqual([age(0), age(-minute), age(59 * minute), age(hour), age(23 * hour), age(day), age(30 * day)], ["now", "now", "59 min", "1 h", "23 h", "1 d", "30 d"]);
+  assert.match(lastUsedAge(new Date(2026, 5, 1).toISOString(), now), /Jun/);
+  assert.doesNotMatch(lastUsedAge(new Date(2026, 5, 1).toISOString(), now), /2026/);
+  assert.match(lastUsedAge(new Date(2025, 5, 1).toISOString(), now), /2025/);
+  assert.equal(lastUsedAge("not a time", now), "");
+  setLanguage("nl");
+  assert.equal(age(2 * hour), "2 uur");
   setLanguage("en");
 });

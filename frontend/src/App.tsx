@@ -37,7 +37,7 @@ import { formatCost, type PriceEntry } from "./cost.ts";
 import { windowSession } from "./windows.ts";
 import PaneBoundary from "./PaneBoundary.tsx";
 import * as ws from "./workspace.ts";
-import { agentChoices, agentName, allTags, LAST_USED_CHOICES, lastUsedText, sameFilter, SESSION_STATUSES, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
+import { agentChoices, agentName, allTags, LAST_USED_CHOICES, lastUsedAge, lastUsedText, sameFilter, SESSION_STATUSES, statusSummary, statusText, type SavedFilter, type SessionFilter } from "./filters.ts";
 import { Palette, PaletteContext, useRegistry } from "./Palette.tsx";
 import type { PaletteItem } from "./palette.ts";
 import SessionView from "./SessionView.tsx";
@@ -85,7 +85,7 @@ import SubagentRows from "./SubagentRows.tsx";
 import GitMark from "./GitMark.tsx";
 import { HoldMark } from "./Hold.tsx";
 import { contextHigh, contextLabel, contextTitle } from "./contextMeter.ts";
-import { sourceIndex, type SourceChoices } from "./source.ts";
+import { sourceColor, sourceIndex, type Source, type SourceChoices } from "./source.ts";
 import ContextMenu, { type MenuItem } from "./ContextMenu.tsx";
 import { ask } from "./ask.ts";
 import { trustLines } from "./trust.ts";
@@ -207,6 +207,19 @@ function RowProject({ session, project }: { session: Session; project?: ProjectI
       {untrusted && <span className="untrusted" role="img" aria-label={t("sidebar.project.untrusted")} />}
       <span className="session-project-name">{name}</span>
     </span>
+  );
+}
+
+// RowSource names what a session runs on, on its row's second line (GUI-034), after the
+// picture the user chose for it, if any.
+function RowSource({ source, detail }: { source: Source; detail?: string }) {
+  return (
+    <>
+      {source.icon && <SourceMark source={source} detail={detail} />}
+      <span className="session-source" title={t("marks.provider", { name: source.name }) + (detail ? ` · ${detail}` : "")}>
+        {source.name}
+      </span>
+    </>
   );
 }
 
@@ -1181,10 +1194,18 @@ export default function App() {
     settingsSaver.change({ filters })?.catch(report);
   };
   const tagsInUse = allTags(sessions.filter((s) => s.status !== "archived"));
+  const now = new Date();
+  // The rows say how long ago each session was last used, so the window draws again each
+  // minute when nothing else has it do so.
+  const [, setMinute] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setMinute((n) => n + 1), 60000);
+    return () => clearInterval(timer);
+  }, []);
   // Sessions grouped under their projects (GUI-001) or by day, in the list's order, with
   // what each row looks up, built once here so no row scans the list (sidebar.ts).
   const own = { kept: keptRef.current, held: heldRows, all: allSubagents };
-  const view = sidebarView(sessions, { projects, filter, showArchived, groupBy, collapsed: collapsedProjects, now: new Date(), own });
+  const view = sidebarView(sessions, { projects, filter, showArchived, groupBy, collapsed: collapsedProjects, now, own });
   const { groups, visible, isCollapsed } = view;
   // Subagents are listed under the session that started them (HRN-014).
   const subagents = view.subagents;
@@ -1631,7 +1652,7 @@ export default function App() {
                   )}
                 </h2>
                 <ul hidden={isCollapsed(g.key)}>
-                  {g.sessions.map((s) => (
+                  {g.sessions.map((s, i) => (
                     <li key={s.id}>
                       {renamingRow?.id === s.id ? (
                         <form
@@ -1660,7 +1681,8 @@ export default function App() {
                         </form>
                       ) : (
                       <button
-                        className="session-row"
+                        className={`session-row session-bar${view.barJoins(g.sessions[i - 1], s) ? " session-bar-joins" : ""}`}
+                        style={{ "--project": sourceColor(view.projectSlot(s)) } as CSSProperties}
                         aria-haspopup="menu"
                         onContextMenu={(e) => {
                           e.preventDefault();
@@ -1681,19 +1703,29 @@ export default function App() {
                         onClick={(e) => openSession(s.id, undefined, primaryKey(e) ? "new" : "active")}
                       >
                         <span className="session-line">
-                          <SourceMark source={sourceOf(s)} detail={s.model || undefined} />
                           <StatusDot status={s.status} />
                           {unreadIds.has(s.id) && <span className="unread-dot" role="img" aria-label={t("status.unread")} title={t("sidebar.row.unreadTitle")} />}
                           {view.helperWaiting(s.id) && <span className="helper-waiting-dot" role="img" aria-label={t("sidebar.row.helperWaiting")} title={t("sidebar.row.helperWaiting")} />}
                           <span className="session-title">{s.title}</span>
                           <HoldMark by={s.heldBy} />
                           {s.branch && <GitMark branch={s.branch} />}
+                        </span>
+                        <span className="session-line session-below">
+                          <span className="session-where">
+                            {groupBy === "date" && <RowProject session={s} project={view.project(s.projectId)} />}
+                            <RowSource source={sourceOf(s)} detail={s.model || undefined} />
+                          </span>
                           {contextHigh(activities[s.id]?.context) && (
                             <span className="context-meter context-high" title={contextTitle(activities[s.id].context!)}>
                               {contextLabel(activities[s.id].context)}
                             </span>
                           )}
-                          {groupBy === "date" && <RowProject session={s} project={view.project(s.projectId)} />}
+                          {s.status === "idle" || s.status === "archived" ? (
+                            <span className="session-age">{lastUsedAge(s.updatedAt, now)}</span>
+                          ) : (
+                            // The dot before the title says it to a screen reader.
+                            <span className="session-age" aria-hidden="true">{statusText(s.status)}</span>
+                          )}
                         </span>
                         {/* Tags are in the tooltip, the filter menu and the palette, not on a line of their own. */}
                         {(s.tags ?? []).length > 0 && <span className="sr-only">{(s.tags ?? []).map((tag) => `#${tag}`).join(" ")}</span>}

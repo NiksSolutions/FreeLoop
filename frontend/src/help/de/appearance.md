@@ -18,7 +18,7 @@ Ein Stil legt alle Farben auf einmal fest; **Jede Farbe einzeln einstellen** unt
 
 ## Anbieterkennzeichen
 
-Worauf eine Sitzung läuft, zeigt ein kleines Kennzeichen in der Seitenleiste und in ihrem Bereich: zwei Buchstaben in einem Rahmen, in der Farbe dessen, worauf sie läuft. Unter **Anbieterkennzeichen** lassen sich die Farbe ändern, Buchstaben eingeben oder mit **Bild…** ein eigenes Bild wählen. FreeLoop zeigt kein Logo eines Herstellers und holt keines; ein gewähltes Bild wird zu einem kleinen PNG verkleinert und in `config.yaml` gespeichert, nur auf diesem Computer.
+Worauf eine Sitzung läuft, steht in der Seitenleiste in Worten, und in ihrem Bereich zeigt es ein kleines Kennzeichen: zwei Buchstaben in einem Rahmen, in der Farbe dessen, worauf sie läuft. Der Balken vor einer Sitzung in der Seitenleiste hat die Farbe ihres Projekts, nicht die des Kennzeichens. Unter **Anbieterkennzeichen** lassen sich die Farbe ändern, Buchstaben eingeben oder mit **Bild…** ein eigenes Bild wählen. FreeLoop zeigt kein Logo eines Herstellers und holt keines; ein gewähltes Bild wird zu einem kleinen PNG verkleinert und in `config.yaml` gespeichert, nur auf diesem Computer.
 
 ## Stile
 

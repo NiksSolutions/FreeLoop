@@ -244,6 +244,32 @@
   border-color: transparent;
 }
 
+/* A bar in the colour of the session's project, joined to the row above when that one is
+   of the same project (GUI-026); the project's name is in words beside it or over it. */
+.session-bar {
+  position: relative;
+  gap: 0;
+  padding-left: 17px;
+}
+
+.session-bar::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 6px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--project);
+}
+
+/* Up over this row's inset, the outlines and the gap, to where the bar above ends. */
+.session-bar-joins::before {
+  top: -8px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 /* A session's status as a dot before its title; the word is in its tooltip. */
 .status-dot {
   flex: none;
@@ -302,15 +328,48 @@
   flex: none;
 }
 
+/* The second line, in grey: the project and what the session runs on, then at the end
+   when it was last used, or its status while it is not idle. */
+.session-below {
+  font-size: calc(11rem / 14);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.session-where {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
 .session-project {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex: 0 1 auto;
   min-width: 2em;
-  max-width: 45%;
-  margin-left: auto;
-  font-size: calc(11rem / 14);
+}
+
+.session-source {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-where > .session-project ~ .session-source::before,
+.session-where > .badge ~ .session-source::before {
+  content: "·";
+  margin-right: 4px;
+}
+
+.session-age {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .session-project-name {

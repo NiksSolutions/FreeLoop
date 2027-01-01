@@ -18,7 +18,7 @@ A style sets all colors at once; **Set each color yourself** under **Colors** op
 
 ## Provider marks
 
-What a session runs on shows in the sidebar and on its pane as a small mark: two letters in an outline, in the colour of what it runs on. Under **Provider marks** you can change a mark's colour, type its letters, or choose a picture of your own with **Picture…**. FreeLoop shows no maker's logo and fetches none; a picture you choose is scaled down to a small PNG and kept in `config.yaml`, on this computer only.
+What a session runs on shows in words in the sidebar, and on its pane as a small mark: two letters in an outline, in the colour of what it runs on. The bar before a session in the sidebar is its project's colour, not the mark's. Under **Provider marks** you can change a mark's colour, type its letters, or choose a picture of your own with **Picture…**. FreeLoop shows no maker's logo and fetches none; a picture you choose is scaled down to a small PNG and kept in `config.yaml`, on this computer only.
 
 ## Styles
 

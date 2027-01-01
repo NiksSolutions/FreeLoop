@@ -6,6 +6,7 @@
 import type { ProjectInfo, Session } from "./api.ts";
 import { dateGroups, isEmpty, matches, type SessionFilter } from "./filters.ts";
 import { basename } from "./paths.ts";
+import { assignSlots } from "./source.ts";
 
 export interface SidebarGroup {
   key: string;
@@ -58,6 +59,10 @@ export interface SidebarView {
   // Whether a helper of the session waits for the user (HRN-023).
   helperWaiting: (id: string) => boolean;
   project: (id: string) => ProjectInfo | undefined;
+  // The colour slot (source.ts) of the bar before a session's row, its project's.
+  projectSlot: (s: Session) => number;
+  // Whether the bar goes on from the row above: the same project, nothing between them.
+  barJoins: (above: Session | undefined, s: Session) => boolean;
   // What the sidebar shows, top to bottom: the sessions of the groups not collapsed,
   // and each one's place in it, from 0.
   shown: Session[];
@@ -111,6 +116,9 @@ export function sidebarView(sessions: readonly Session[], c: SidebarChoices): Si
     children.set(id, [...(children.get(id) ?? NONE), ...(all.has(id) ? list : first)]);
     for (const s of list) own.add(s.id);
   }
+  const projectKey = (s: Session) => projects.get(s.projectId)?.id ?? s.projectRoot;
+  // Every project counts, listed or not, so a filter changes no colour.
+  const slots = assignSlots([...projects.keys(), ...sessions.filter((s) => !s.parentId && !projects.has(s.projectId)).map((s) => s.projectRoot)], null);
   const visible = listable.filter((s) => matches(s, c.filter, c.now));
   const groups: SidebarGroup[] = [];
   if (c.groupBy === "date") {
@@ -119,7 +127,7 @@ export function sidebarView(sessions: readonly Session[], c: SidebarChoices): Si
     const byKey = new Map<string, SidebarGroup>();
     for (const s of visible) {
       const project = projects.get(s.projectId);
-      const key = project?.id ?? s.projectRoot;
+      const key = projectKey(s);
       let g = byKey.get(key);
       if (!g) {
         g = { key, name: project?.name ?? basename(s.projectRoot), project, sessions: [] };
@@ -142,6 +150,8 @@ export function sidebarView(sessions: readonly Session[], c: SidebarChoices): Si
     own,
     helperWaiting: (id) => waiting.has(id),
     project: (id) => projects.get(id),
+    projectSlot: (s) => slots.get(projectKey(s)) ?? 0,
+    barJoins: (above, s) => !!above && projectKey(above) === projectKey(s) && !children.has(above.id),
     shown,
     places: new Map(shown.map((s, i) => [s.id, i])),
   };
