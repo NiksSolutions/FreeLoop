@@ -263,9 +263,10 @@
   background: var(--project);
 }
 
-/* Up over this row's inset, the outlines and the gap, to where the bar above ends. */
+/* Up over this row's inset, the outlines and the gap to where the bar above ends, and over
+   its round end, which would leave a nick. */
 .session-bar-joins::before {
-  top: -8px;
+  top: -10px;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
@@ -358,6 +359,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A picture the user chose, as high as the line's words. */
+.session-source .source-mark-picture,
+.session-source .source-mark-picture img {
+  width: 13px;
+  min-width: 13px;
+  height: 13px;
+  border-radius: 3px;
+}
+
+.session-source .source-mark-picture {
+  margin-right: 4px;
+  vertical-align: text-bottom;
 }
 
 .session-where > .session-project ~ .session-source::before,

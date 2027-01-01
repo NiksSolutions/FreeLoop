@@ -211,15 +211,17 @@ function RowProject({ session, project }: { session: Session; project?: ProjectI
 }
 
 // RowSource names what a session runs on, on its row's second line (GUI-034), after the
-// picture the user chose for it, if any.
+// picture the user chose for it, if any, which the name says to a screen reader.
 function RowSource({ source, detail }: { source: Source; detail?: string }) {
   return (
-    <>
-      {source.icon && <SourceMark source={source} detail={detail} />}
-      <span className="session-source" title={t("marks.provider", { name: source.name }) + (detail ? ` · ${detail}` : "")}>
-        {source.name}
-      </span>
-    </>
+    <span className="session-source" title={t("marks.provider", { name: source.name }) + (detail ? ` · ${detail}` : "")}>
+      {source.icon && (
+        <span aria-hidden="true">
+          <SourceMark source={source} detail={detail} />
+        </span>
+      )}
+      {source.name}
+    </span>
   );
 }
 
@@ -1681,7 +1683,8 @@ export default function App() {
                         </form>
                       ) : (
                       <button
-                        className={`session-row session-bar${view.barJoins(g.sessions[i - 1], s) ? " session-bar-joins" : ""}`}
+                        // Not to a row that is a field while it is renamed.
+                        className={`session-row session-bar${view.barJoins(g.sessions[i - 1], s) && renamingRow?.id !== g.sessions[i - 1].id ? " session-bar-joins" : ""}`}
                         style={{ "--project": sourceColor(view.projectSlot(s)) } as CSSProperties}
                         aria-haspopup="menu"
                         onContextMenu={(e) => {

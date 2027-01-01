@@ -294,7 +294,7 @@ await step("a mark is two letters, and the user's own picture shows before them"
   chooser.dispatchEvent(new Event("change", { bubbles: true }));
   const picture = await until("the picture", () => mark()?.querySelector("img"), 5000).catch(() => null);
   check("a picture chosen shows in its mark, as a PNG, and its script did not run", !!picture && picture.src.startsWith("data:image/png;base64,") && window.pwned === undefined, `${picture?.src.slice(0, 30)} pwned ${window.pwned}`);
-  const inSidebar = await until("the picture in the sidebar", () => all(".session-row .source-mark-picture img").length > 0, 8000).catch(() => false);
+  const inSidebar = await until("the picture in the sidebar", () => all(".session-row .session-source .source-mark-picture img").length > 0, 8000).catch(() => false);
   check("the sidebar's sessions on it show the picture", !!inSidebar);
   named("button", "Remove the picture of Scripted demo", demo).click();
   await until("the letters again", () => !mark()?.querySelector("img"), 5000).catch(() => {});
