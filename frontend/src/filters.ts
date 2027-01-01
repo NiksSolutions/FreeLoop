@@ -1,6 +1,6 @@
 // Sidebar filters, session tags and statuses (SES-004, SES-013, GUI-001). Pure, so
 // filters.test.ts covers them.
-import { t, type PlainKey } from "./i18n.ts";
+import { locale, t, type PlainKey } from "./i18n.ts";
 
 // harness is the agent the sessions run on, by its harness's ID, and lastUsed how
 // far back they were last used (one of LAST_USED_CHOICES); empty for any.
@@ -108,6 +108,21 @@ const dayStart = (now: Date, back: number) => new Date(now.getFullYear(), now.ge
 function usedAt(s: { updatedAt?: unknown }): number {
   const at = new Date(s.updatedAt as string).getTime();
   return Number.isNaN(at) ? -Infinity : at;
+}
+
+// lastUsedAge says how long ago a session was last used, as short as a sidebar row
+// needs: minutes, hours and days, then the date. A time that does not read says nothing.
+export function lastUsedAge(updatedAt: unknown, now: Date): string {
+  const at = new Date(updatedAt as string);
+  if (Number.isNaN(at.getTime())) return "";
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60000);
+  if (minutes < 1) return t("sidebar.age.now");
+  if (minutes < 60) return t("sidebar.age.minutes", { minutes });
+  if (minutes < 24 * 60) return t("sidebar.age.hours", { hours: Math.floor(minutes / 60) });
+  const days = Math.floor(minutes / (24 * 60));
+  if (days <= 30) return t("sidebar.age.days", { days });
+  const year = at.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  return at.toLocaleDateString(locale(), { day: "numeric", month: "short", year });
 }
 
 // isEmpty reports whether a filter shows everything.

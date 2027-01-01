@@ -551,6 +551,11 @@ export const en = {
   "sidebar.row.click.other": "Ctrl+click",
   "sidebar.row.unreadTitle": "Finished while you were away",
   "sidebar.row.helperWaiting": "A helper waits for you",
+  // How long ago a session was last used, at the end of its row: as short as can be.
+  "sidebar.age.now": "now",
+  "sidebar.age.minutes": "{minutes} min",
+  "sidebar.age.hours": "{hours} h",
+  "sidebar.age.days": "{days} d",
   "sidebar.row.subagents": "Helpers and subagents of {title}",
   "sidebar.row.moreSubagents": { one: "{count} more subagent", other: "{count} more subagents" },
   "sidebar.row.fewerSubagents": "Show fewer",

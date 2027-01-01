@@ -179,3 +179,21 @@ test("of many own subagents the first few are listed, and those that wait or are
   assert.deepEqual(rows(7, { all: new Set(["lead"]) }), ["s0 s1 s2 s3 s4 s5 s6", 2]);
   assert.deepEqual(rows(7, { all: new Set(["other"]) }), ["s0 s1 s2 s3 s4", 2]);
 });
+
+test("a row's bar has its project's colour, and joins the row above only when that is the same project's", () => {
+  const two = { projectId: "p2", projectRoot: "/code/two" };
+  const list = [ses("a"), ses("b"), ses("c", two), ses("d", two), ses("helper", { parentId: "c" }), ses("old", { projectId: "", projectRoot: "/code/legacy" })];
+  const view = sidebarView(list, choices({ groupBy: "date" }));
+  const [a, b, c, d, , old] = list;
+  assert.equal(view.projectSlot(a), view.projectSlot(b));
+  assert.equal(new Set([a, c, old].map(view.projectSlot)).size, 3);
+  assert.ok([a, c, old].every((s) => view.projectSlot(s) >= 1));
+  assert.equal(view.barJoins(undefined, a), false);
+  assert.equal(view.barJoins(a, b), true);
+  assert.equal(view.barJoins(b, c), false);
+  // c's helper is listed between them.
+  assert.equal(view.barJoins(c, d), false);
+  // A filter changes no colour.
+  const filtered = sidebarView(list, choices({ groupBy: "date", filter: { ...NO_FILTER, query: "legacy" } }));
+  assert.equal(filtered.projectSlot(old), view.projectSlot(old));
+});

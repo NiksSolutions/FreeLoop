@@ -18,7 +18,7 @@ Een stijl stelt alle kleuren in één keer in; **Elke kleur apart instellen** on
 
 ## Merktekens van aanbieders
 
-Waarop een sessie draait, staat als een klein merkteken in de zijbalk en op het paneel van de sessie: twee letters in een kader, in de kleur van waarop ze draait. Onder **Merktekens van aanbieders** zijn de kleur te wijzigen, letters te typen of met **Afbeelding…** een eigen afbeelding te kiezen. FreeLoop toont geen logo van een maker en haalt er geen op; een gekozen afbeelding wordt verkleind tot een kleine PNG en bewaard in `config.yaml`, alleen op deze computer.
+Waarop een sessie draait, staat in de zijbalk in woorden, en op het paneel van de sessie als een klein merkteken: twee letters in een kader, in de kleur van waarop ze draait. De balk voor een sessie in de zijbalk heeft de kleur van het project, niet die van het merkteken. Onder **Merktekens van aanbieders** zijn de kleur te wijzigen, letters te typen of met **Afbeelding…** een eigen afbeelding te kiezen. FreeLoop toont geen logo van een maker en haalt er geen op; een gekozen afbeelding wordt verkleind tot een kleine PNG en bewaard in `config.yaml`, alleen op deze computer.
 
 ## Stijlen
 

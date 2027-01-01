@@ -3,10 +3,12 @@ await until("the session list, in English", () => document.documentElement.lang 
 check("the sidebar shows the mark", all(".sidebar h1 svg.logo circle").length === 3);
 
 await step("a session shows what it runs on", async () => {
-  const mark = (title) => withText(".session-row", title)?.querySelector(".source-mark");
-  const demo = mark("Check alpha");
-  const agent = mark("Check agent");
-  check("a sidebar row has a mark", demo && agent);
+  // A row says it in words on its second line, after its project (GUI-026, GUI-034).
+  const listed = (title) => withText(".session-row", title);
+  const source = (title) => listed(title)?.querySelector(".session-source");
+  check("a sidebar row names what it runs on, with no letters", source("Check alpha") && source("Check agent") && !listed("Check alpha").querySelector(".source-mark"), listed("Check alpha")?.textContent);
+  const bar = getComputedStyle(listed("Check alpha"), "::before");
+  check("and has a bar in its project's colour", bar.width === "3px" && bar.backgroundColor !== "rgba(0, 0, 0, 0)", `${bar.width}, ${bar.backgroundColor}`);
   // A session in a git repository says so, and on which branch (GUI-044).
   const git = withText(".session-row", "Check alpha")?.querySelector(".git-mark");
   check("a row in a repository has the git mark", git && /^Git repository, on \S+/.test(git.getAttribute("aria-label")), git?.getAttribute("aria-label"));
@@ -17,33 +19,22 @@ await step("a session shows what it runs on", async () => {
   probe.remove();
   check("the git mark has its own colour", git && getComputedStyle(git).color === gitColour && gitColour !== getComputedStyle(withText(".session-row", "Check alpha").querySelector(".session-title")).color, `${git && getComputedStyle(git).color} and ${gitColour}`);
   const title = withText(".session-row", "Check alpha").querySelector(".session-title");
-  const gap = title.getBoundingClientRect().left - demo.getBoundingClientRect().right;
-  const inner = document.createRange();
-  inner.selectNodeContents(title);
-  check("the title stands next to its mark", gap < 14 && inner.getBoundingClientRect().left - demo.getBoundingClientRect().right < 14, `${Math.round(inner.getBoundingClientRect().left - demo.getBoundingClientRect().right)} px apart`);
-  const startColour = agent && getComputedStyle(agent).color;
-  check("a provider has its colour before the list of agents arrives", getComputedStyle(mark("Check agent")).color !== getComputedStyle(document.documentElement).getPropertyValue("--source-none"));
+  const right = listed("Check alpha").getBoundingClientRect().right - git.getBoundingClientRect().right;
+  check("the git mark stands at the row's right end, on the title's line", right < 14 && git.getBoundingClientRect().left >= title.getBoundingClientRect().right && git.getBoundingClientRect().bottom <= source("Check alpha").getBoundingClientRect().top + 2, `${Math.round(right)} px from the end`);
   // The agents take a moment to list, each looked for through the login shell.
-  await until("the agent's name", () => /^Provider: Claude Code/.test(mark("Check agent").getAttribute("aria-label")), 20000);
-  check("the mark names the provider for a screen reader", /^Provider: Scripted demo/.test(demo.getAttribute("aria-label")), demo.getAttribute("aria-label"));
-  check("two providers differ in letters", mark("Check alpha").textContent !== mark("Check agent").textContent, `${mark("Check alpha").textContent} and ${mark("Check agent").textContent}`);
-  check("its colour stays once the list has arrived", getComputedStyle(mark("Check agent")).color === startColour, `${startColour} became ${getComputedStyle(mark("Check agent")).color}`);
-  check("two providers differ in colour", getComputedStyle(mark("Check alpha")).color !== getComputedStyle(mark("Check agent")).color, getComputedStyle(mark("Check alpha")).color);
-  const look = getComputedStyle(mark("Check alpha"));
-  check("a mark is its letters in an outline of its colour, with no fill (GUI-034)", look.backgroundColor === "rgba(0, 0, 0, 0)" && look.borderTopColor === look.color && look.borderTopStyle === "solid", `${look.backgroundColor}, ${look.borderTopStyle} ${look.borderTopColor}, ${look.color}`);
-  // The providers' list comes on its own; the colours settle once it has. Both marks
-  // are looked up now: the sidebar may have drawn the rows again since (CI, 2026-11-29,
-  // read the first one's colour off a row no longer in the page).
-  const colour = (title) => getComputedStyle(mark(title)).color;
-  const same = await until("one provider's colour", () => colour("Check alpha") === colour("Check long"), 5000).catch(() => false);
-  check("the sessions of one provider match", same, `${colour("Check alpha")} and ${colour("Check long")}`);
+  await until("the agent's name", () => source("Check agent").textContent === "Claude Code", 20000);
+  await soon("the row names its provider", () => source("Check alpha").textContent === "Scripted demo" && /^Provider: Scripted demo/.test(source("Check alpha").title), () => source("Check alpha").title);
 
   openSession("Check alpha");
   // DIAGNOSIS (CI): how long opening a session takes there, which once ran past 15 s.
   const opening = Date.now();
   await until("the header", () => document.querySelector(".session-header h2")?.textContent === "Check alpha" && document.querySelector(".session-header .source-mark"), 30000);
   results.push({ name: "DIAGNOSIS opening a session", ok: true, detail: `${Date.now() - opening} ms` });
-  check("the top bar has the mark and the name", document.querySelector(".session-header .source-mark").textContent === demo.textContent && document.querySelector(".session-sub").textContent.startsWith("Scripted demo"), document.querySelector(".session-sub").textContent);
+  const mark = document.querySelector(".session-header .source-mark");
+  const look = getComputedStyle(mark);
+  check("a mark is its letters in an outline of its colour, with no fill (GUI-034)", look.backgroundColor === "rgba(0, 0, 0, 0)" && look.borderTopColor === look.color && look.borderTopStyle === "solid", `${look.backgroundColor}, ${look.borderTopStyle} ${look.borderTopColor}, ${look.color}`);
+  check("the mark names the provider for a screen reader", /^Provider: Scripted demo/.test(mark.getAttribute("aria-label")), mark.getAttribute("aria-label"));
+  check("the top bar has the mark and the name", /^\S{1,2}$/.test(mark.textContent) && document.querySelector(".session-sub").textContent.startsWith("Scripted demo"), document.querySelector(".session-sub").textContent);
 
   // In a grid: each pane its own line, and nothing past a pane or row.
   document.querySelector('.layout-switch button[aria-label="2 panes"]').click();
@@ -79,9 +70,11 @@ await step("a session shows what it runs on", async () => {
   letters.blur();
   await sleep(800);
   document.querySelector(".settings-nav .settings-back").click();
-  await until("the sidebar row", () => mark("Check agent"));
-  await soon("chosen letters apply", () => mark("Check agent").textContent === "Zz", () => mark("Check agent").textContent);
-  check("a chosen colour applies", getComputedStyle(mark("Check agent")).color === chosen, getComputedStyle(mark("Check agent")).color);
+  openSession("Check agent");
+  const agentMark = () => document.querySelector(".session-header h2")?.textContent === "Check agent" && document.querySelector(".session-header .source-mark");
+  await until("Check agent's mark", agentMark);
+  await soon("chosen letters apply", () => agentMark().textContent === "Zz", () => agentMark().textContent);
+  check("a chosen colour applies", getComputedStyle(agentMark()).color === chosen, getComputedStyle(agentMark()).color);
 });
 
 // GUI-056: glass. Ticked in Settings → Appearance, the frame is blurred glass, the reading
@@ -650,14 +643,12 @@ await step("subagents are indented under their parent", async () => {
   const style = getComputedStyle(list);
   check("subagents are indented under their parent", parseInt(style.marginLeft) + parseInt(style.paddingLeft) >= 20, `${style.marginLeft} and ${style.paddingLeft}`);
   list.remove();
-  // Rows are flat: no outline, a background only on the open one, the agent's mark
-  // quiet until its row is open, and no status pill or line of tags.
+  // Rows are flat: no outline, a background only on the open one, and no status pill or
+  // line of tags.
   const flat = getComputedStyle(document.querySelector(".session-row:not([aria-current]):not(:hover)"));
   check("rows have no outline", flat.borderTopColor === "rgba(0, 0, 0, 0)" && flat.backgroundColor === "rgba(0, 0, 0, 0)", `${flat.borderTopColor}, ${flat.backgroundColor}`);
   const open = document.querySelector('.session-row[aria-current="true"]');
   check("the open session's row stands out", open && getComputedStyle(open).backgroundColor !== "rgba(0, 0, 0, 0)");
-  const quiet = document.querySelector(".session-row:not([aria-current]):not(:hover) .source-mark");
-  check("other rows' marks are quiet, the open one's in colour", quiet && getComputedStyle(quiet).filter !== "none" && getComputedStyle(open.querySelector(".source-mark")).filter === "none", quiet && getComputedStyle(quiet).filter);
   check("no row has a status pill or a line of tags", !document.querySelector(".session-row .badge-running, .session-row .badge-waiting_permission, .session-row .tag"));
 });
 
@@ -3423,7 +3414,7 @@ await step("a workflow slices a brief and runs its issues AFK", async () => {
   named(".footer-links button", "Board").click();
   await until("the Board again", laneEl, 8000);
   const afkRow = all(".session-row").find((r) => /AFK 001/.test(r.textContent));
-  check("the issue's session ran on Demo small", /^Provider: Demo small/.test(afkRow?.querySelector(".source-mark")?.getAttribute("aria-label") ?? ""), afkRow?.querySelector(".source-mark")?.getAttribute("aria-label"));
+  check("the issue's session ran on Demo small", /^Provider: Demo small/.test(afkRow?.querySelector(".session-source")?.title ?? ""), afkRow?.querySelector(".session-source")?.title);
   afkRow.click();
   const lowered = await until("the effort in its session", () => /AFK 001/.test(activePane().querySelector(".session-titleline h2")?.textContent ?? "") && activePane().textContent.includes("Effort set to low"), 8000).catch(() => null);
   check("the issue's session ran at the effort chosen for the run", !!lowered, activePane().querySelector(".session-titleline h2")?.textContent);
