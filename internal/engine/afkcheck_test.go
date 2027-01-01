@@ -235,8 +235,15 @@ func TestARunChecksASessionThatWasNot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			run = moveRun(t, e, run.ID, "the issue's session", func(r config.AFKRun) bool { return len(r.Steps) == 1 && r.Steps[0].SessionID != "" })
-			sid := run.Steps[0].SessionID
+			// No further than to the session's start: the run's next look takes an issue as
+			// done whose session is by then, as a short one may be.
+			var sid string
+			moveRun(t, e, run.ID, "the issue's session", func(config.AFKRun) bool {
+				for _, task := range must(e.Queue())(t).Tasks {
+					sid = task.SessionID
+				}
+				return sid != ""
+			})
 			until(t, "its turn to end", func() bool { return e.taskState(ctx, sid) == config.TaskDone })
 			if c.command == "" {
 				c.command = failsOnce(t)
