@@ -3,6 +3,7 @@ package openaicompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -228,6 +229,7 @@ func TestEffortInTheRequest(t *testing.T) {
 		{"openai", "gpt-4o", "high", nil},
 		{"openai", "gpt-5-chat-latest", "high", nil},
 		{"openrouter", "anthropic/claude-x", "medium", map[string]any{"reasoning": map[string]any{"effort": "medium"}}},
+		{"openrouter", "openai/gpt-5.5", "high", map[string]any{"reasoning": map[string]any{"effort": "high"}}},
 		{"vllm", "qwen", "high", nil},
 	} {
 		var sent map[string]any
@@ -248,6 +250,127 @@ func TestEffortInTheRequest(t *testing.T) {
 		}
 		if caps := p.Capabilities(c.model); caps.Effort != (c.want != nil) {
 			t.Errorf("%s %s: caps.Effort = %v", c.preset, c.model, caps.Effort)
+		}
+	}
+}
+
+// PRV-001: a request's own limit, as a commit message's, goes to OpenAI under the name its
+// reasoning models take, which refuse max_tokens; endpoints that follow its API know the old one.
+func TestTheNameOfARequestsLimit(t *testing.T) {
+	for _, c := range []struct{ preset, sent, not string }{
+		{"openai", "max_completion_tokens", "max_tokens"},
+		{"openrouter", "max_tokens", "max_completion_tokens"},
+		{"custom", "max_tokens", "max_completion_tokens"},
+	} {
+		for _, limit := range []int{4000, 0} {
+			var body map[string]any
+			srv := server(t, []string{`{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`}, func(b map[string]any, r *http.Request) { body = b })
+			r := req
+			r.Model, r.MaxTokens = "gpt-5.5", limit
+			collect(t, New(Options{Preset: c.preset, BaseURL: srv.URL + "/v1", APIKey: "k"}), r)
+			srv.Close()
+			if got, asked := body[c.sent]; asked != (limit > 0) || (asked && got != float64(limit)) {
+				t.Errorf("%s with a limit of %d: %s = %v", c.preset, limit, c.sent, got)
+			}
+			if got, asked := body[c.not]; asked {
+				t.Errorf("%s with a limit of %d: %s = %v is sent too", c.preset, limit, c.not, got)
+			}
+		}
+	}
+}
+
+// PRV-011: from GPT-5.4 on OpenAI's Chat Completions gives a model tools or reasoning. Beside
+// tools a model that takes "none" is sent it, since left alone it may reason and be refused,
+// and one that refuses "none" is sent nothing; without tools the effort goes as it always did.
+// No such model offers an effort, since an agent's always have tools.
+func TestOpenAIGivesToolsOrReasoning(t *testing.T) {
+	for _, c := range []struct {
+		preset, model string
+		tools, bare   any // the reasoning_effort sent beside tools, and without
+		offered       bool
+	}{
+		{"openai", "o3", "high", "high", true},
+		{"openai", "gpt-5.2", "high", "high", true},
+		{"openai", "gpt-5.3-codex", "high", "high", true},
+		{"openai", "gpt-5.4", "none", "high", false},
+		{"openai", "gpt-5.4-mini-2026-03-17", "none", "high", false},
+		{"openai", "gpt-5.5", "none", "high", false},
+		{"openai", "gpt-5.5-pro", nil, "high", false},
+		{"openai", "gpt-5.6-terra", "none", "high", false},
+		{"openai", "gpt-6-luna", "none", "high", false},
+		{"openai", "gpt-6-sol", "none", "high", false},
+		{"openai", "gpt-6-astra", nil, "high", false},
+		{"openai", "gpt-6.1-sol", nil, "high", false},
+		{"openai", "gpt-6.1-terra", nil, "high", false},
+		{"openai", "gpt-6.3-astra", nil, "high", false},
+		{"openai", "gpt-4.1", nil, nil, false},
+		{"custom", "gpt-5.5", nil, nil, false},
+		{"lmstudio", "gpt-5.5", nil, nil, false},
+		{"snowflake", "openai-gpt-5.4", nil, nil, false},
+	} {
+		var sent map[string]any
+		srv := server(t, []string{`{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`}, func(body map[string]any, r *http.Request) { sent = body })
+		p := New(Options{ID: "x", Preset: c.preset, BaseURL: srv.URL + "/v1", APIKey: "k"})
+		r := req
+		r.Model, r.Effort = c.model, "high"
+		collect(t, p, r)
+		if got := sent["reasoning_effort"]; got != c.tools {
+			t.Errorf("%s %s beside tools: sent %v, want %v", c.preset, c.model, got, c.tools)
+		}
+		r.Tools = nil
+		collect(t, p, r)
+		if got := sent["reasoning_effort"]; got != c.bare {
+			t.Errorf("%s %s without tools: sent %v, want %v", c.preset, c.model, got, c.bare)
+		}
+		srv.Close()
+		if caps := p.Capabilities(c.model); caps.Effort != c.offered || caps.Reasoning != c.offered {
+			t.Errorf("%s %s: caps = %+v", c.preset, c.model, caps)
+		}
+	}
+	if note := PresetByID("openai").Note; !strings.Contains(note, "OpenAI (Responses API)") {
+		t.Errorf("the preset's note does not say where reasoning goes with tools: %q", note)
+	}
+}
+
+// PRV-011: what OpenAI serves on its Responses API alone is refused here in words that say
+// where to go, with its own behind them. Other refusals, and other endpoints', stay as they are.
+func TestWhatNeedsTheResponsesAPISaysSo(t *testing.T) {
+	const notChat = "This is not a chat model and thus not supported in the v1/chat/completions endpoint."
+	for _, c := range []struct {
+		preset, model string
+		status        int
+		said          string
+		points        bool
+	}{
+		{"openai", "gpt-6-cyber", 404, "This model is only supported in v1/responses and not in v1/chat/completions.", true},
+		{"openai", "gpt-6-astra", 400, "Function tools are not supported for this model. Please use the Responses API instead.", true},
+		{"openai", "gpt-5.5-pro", 404, notChat, true},
+		{"openai", "gpt-6-sol", 400, "Unsupported value: 'reasoning_effort' does not support 'none' with this model.", true},
+		{"openai", "gpt-5.2", 400, "Unsupported value: 'reasoning_effort' does not support 'high' with this model.", false},
+		{"openai", "babbage-002", 404, notChat, false},
+		{"openai", "gpt-5.5", 400, "Invalid schema for function 'read_file'.", false},
+		{"openai", "gpt-5.5", 500, "The Responses API is down.", false},
+		{"openrouter", "openai/gpt-6-astra", 400, "Please use /v1/responses instead.", false},
+		{"custom", "gpt-6-astra", 404, "This model is only supported in v1/responses.", false},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(c.status)
+			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": c.said}})
+		}))
+		r := req
+		r.Model, r.Effort = c.model, "high"
+		_, err := New(Options{Preset: c.preset, BaseURL: srv.URL + "/v1", APIKey: "k"}).Stream(context.Background(), r)
+		srv.Close()
+		var refused *provider.HTTPError
+		if !errors.As(err, &refused) || refused.Status != c.status || !strings.Contains(err.Error(), c.said) {
+			t.Errorf("%s %s: err = %v", c.preset, c.model, err)
+			continue
+		}
+		if points := strings.Contains(err.Error(), "OpenAI (Responses API)"); points != c.points || (points && !strings.Contains(err.Error(), c.model)) {
+			t.Errorf("%s %s: %q points there: %v, want %v", c.preset, c.model, err, points, c.points)
+		}
+		if errors.Is(err, provider.ErrContextOverflow) {
+			t.Errorf("%s %s: %q counts as a conversation that is too long", c.preset, c.model, err)
 		}
 	}
 }

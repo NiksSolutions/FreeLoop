@@ -26,7 +26,7 @@ Choosing a kind fills in the Base URL, and for Anthropic, OpenAI (Responses API)
 | Anthropic | Needs an API key. |
 | OpenAI (Responses API) | OpenAI's native API. It keeps reasoning summaries and reasoning across tool calls. |
 | Google Gemini | Needs an API key from Google AI Studio. |
-| OpenAI | OpenAI through the Chat Completions API. |
+| OpenAI | OpenAI through the Chat Completions API. There, models from GPT-5.4 on don't reason while they have tools, as an agent's always do, and some GPT-6 models can't use tools. For reasoning together with tools, pick OpenAI (Responses API). |
 | OpenRouter | Not every model on it supports tools. Pick one that does. |
 | Ollama (local) | Pull a model with tool support first, for example `ollama pull qwen3`. FreeLoop runs a model with up to 32,768 tokens of context, or its Modelfile's `num_ctx`; set a context limit for the model to use another size. This overrides Ollama's own context setting. |
 | LM Studio (local) | A local server. |

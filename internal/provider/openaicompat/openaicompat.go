@@ -44,9 +44,9 @@ type Preset struct {
 	// Cloud endpoints whose models all call tools reliably.
 	ToolsKnown bool `json:"-"`
 	// Effort says how the endpoint takes a reasoning effort (PRV-011):
-	// "openai" as reasoning_effort, for its reasoning models only;
-	// "openrouter" as reasoning.effort, which models without reasoning
-	// ignore; empty for not at all.
+	// "openai" as reasoning_effort, for its reasoning models only, and from
+	// GPT-5.4 on not beside tools; "openrouter" as reasoning.effort, which
+	// models without reasoning ignore; empty for not at all.
 	Effort string `json:"-"`
 	// AddressHint shows what the address looks like when the preset has none of
 	// its own, as one on the user's own account.
@@ -68,7 +68,8 @@ type Preset struct {
 
 // Presets are the endpoints offered in the provider form (PRV-001).
 var Presets = []Preset{
-	{ID: "openai", Name: "OpenAI", BaseURL: "https://api.openai.com/v1", NeedsKey: true, StreamUsage: true, ToolsKnown: true, Effort: "openai"},
+	{ID: "openai", Name: "OpenAI", BaseURL: "https://api.openai.com/v1", NeedsKey: true, StreamUsage: true, ToolsKnown: true, Effort: "openai",
+		Note: "Uses Chat Completions, where models from GPT-5.4 on do not reason while they have tools, as an agent's always do, and some GPT-6 models take no tools. Reasoning together with tools needs OpenAI (Responses API)."},
 	{ID: "openrouter", Name: "OpenRouter", BaseURL: "https://openrouter.ai/api/v1", NeedsKey: true, StreamUsage: true, ToolsKnown: true, Effort: "openrouter",
 		Headers: map[string]string{"HTTP-Referer": "https://github.com/NiksSolutions/FreeLoop", "X-Title": "FreeLoop"},
 		Note:    "Not every OpenRouter model supports tools; pick one that does."},
@@ -148,7 +149,9 @@ func (p *Provider) Capabilities(model string) provider.ModelCaps {
 		return provider.ModelCaps{Source: provider.CapsStatic, Tools: tools}
 	}
 	if p.preset.ToolsKnown {
-		effort := p.takesEffort(model)
+		// An agent always offers tools, so an effort that goes only without them is none
+		// to choose.
+		effort := p.takesEffort(model) && !p.toolsOrReasoning(model)
 		return provider.ModelCaps{Source: provider.CapsStatic, Tools: true, Reasoning: effort, Effort: effort}
 	}
 	return provider.ModelCaps{Source: provider.CapsUnknown}
@@ -156,7 +159,20 @@ func (p *Provider) Capabilities(model string) provider.ModelCaps {
 
 // openAIReasoning matches OpenAI's reasoning models, which take
 // reasoning_effort; its other models reject the parameter.
-var openAIReasoning = regexp.MustCompile(`^(o[1-9]|gpt-5)`)
+var openAIReasoning = regexp.MustCompile(`^(o[1-9]|gpt-[56])`)
+
+// openAIToolsOrReasoning matches OpenAI's models from GPT-5.4 on, to which its Chat
+// Completions gives tools or reasoning, not both; its Responses API gives both.
+var openAIToolsOrReasoning = regexp.MustCompile(`^gpt-(5\.([4-9]|\d\d)|6)`)
+
+// openAITakesNone matches those of them that can be told not to reason; a -pro model
+// cannot. The others refuse "none", or take no tools on Chat Completions at all.
+var openAITakesNone = regexp.MustCompile(`^gpt-(5\.|6-(luna|sol))`)
+
+// toolsOrReasoning reports whether the endpoint gives model only one of the two.
+func (p *Provider) toolsOrReasoning(model string) bool {
+	return p.preset.Effort == "openai" && openAIToolsOrReasoning.MatchString(model)
+}
 
 // takesEffort reports whether a request for model carries the effort.
 func (p *Provider) takesEffort(model string) bool {
@@ -459,6 +475,27 @@ func (p *Provider) retryWithout(ctx context.Context, body map[string]any, resp *
 	return resp, err
 }
 
+// needsResponses says in plain words where to go when OpenAI refuses a request that only
+// its Responses API serves (PRV-011); any other error stays as it is. OpenAI says so in
+// words alone, which its documentation does not list. unreasoned is a request that asked
+// for no reasoning: a model from GPT-5.4 on that refuses that has no tools on this API.
+func (p *Provider) needsResponses(model string, unreasoned bool, err error) error {
+	var refused *provider.HTTPError
+	if p.preset.Effort != "openai" || !errors.As(err, &refused) || (refused.Status != http.StatusBadRequest && refused.Status != http.StatusNotFound) {
+		return err
+	}
+	said := strings.ToLower(refused.Message)
+	named := strings.Contains(said, "v1/responses") || strings.Contains(said, "responses api")
+	notChat := openAIReasoning.MatchString(model) && strings.Contains(said, "not a chat model")
+	mustReason := unreasoned && strings.Contains(said, "reasoning_effort")
+	if !named && !notChat && !mustReason {
+		return err
+	}
+	// OpenAI's own words follow the first colon of what statusError made of them.
+	_, own, _ := strings.Cut(refused.Message, ": ")
+	return &provider.HTTPError{Status: refused.Status, Message: fmt.Sprintf("%s needs OpenAI's Responses API for this. Add the provider OpenAI (Responses API) in Settings → Providers, with the same key, and choose the model there. OpenAI said: %s", model, own)}
+}
+
 type callAcc struct {
 	id   string
 	name string
@@ -479,14 +516,26 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 	switch {
 	case p.preset.OutputLimit > 0:
 		body["max_completion_tokens"] = cmp.Or(req.MaxTokens, p.preset.OutputLimit)
+	case req.MaxTokens > 0 && p.preset.Effort == "openai":
+		// OpenAI's reasoning models refuse the older name; all of its models take this one.
+		body["max_completion_tokens"] = req.MaxTokens
 	case req.MaxTokens > 0:
 		body["max_tokens"] = req.MaxTokens
 	}
-	if e := provider.UpToHigh(req.Effort); e != "" && p.takesEffort(req.Model) {
+	effort := provider.UpToHigh(req.Effort)
+	if len(req.Tools) > 0 && p.toolsOrReasoning(req.Model) {
+		// Said outright to a model that takes it: with nothing said its own default
+		// applies, which for most is to reason, and the request is refused.
+		effort = ""
+		if openAITakesNone.MatchString(req.Model) && !strings.Contains(req.Model, "-pro") {
+			effort = "none"
+		}
+	}
+	if effort != "" && p.takesEffort(req.Model) {
 		if p.preset.Effort == "openrouter" {
-			body["reasoning"] = map[string]any{"effort": e}
+			body["reasoning"] = map[string]any{"effort": effort}
 		} else {
-			body["reasoning_effort"] = e
+			body["reasoning_effort"] = effort
 		}
 	}
 	if len(req.Tools) > 0 {
@@ -509,7 +558,7 @@ func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan
 		resp, err = p.retryWithout(ctx, body, resp, err, func() { delete(body, "stream_options") }, &p.noStreamUsage)
 	}
 	if err != nil {
-		return nil, err
+		return nil, p.needsResponses(req.Model, body["reasoning_effort"] == "none", err)
 	}
 	turn := p.calls.Response()
 

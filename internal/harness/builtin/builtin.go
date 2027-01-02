@@ -136,6 +136,9 @@ type session struct {
 	// nested are AGENTS.md files below the root, as paths relative to it,
 	// found when a tool call touched their folder (HRN-010).
 	nested []string
+	// date is the one the system prompt names, that of this run's first model call
+	// (sayDate).
+	date string
 }
 
 // maxNested caps how many nested instruction files join the prompt.
@@ -371,6 +374,7 @@ func (s *session) loop(ctx context.Context) (harness.StopReason, error) {
 		s.mu.Lock()
 		effort := s.effort
 		s.mu.Unlock()
+		s.sayDate(time.Now())
 		req := provider.ChatRequest{
 			Model:    model,
 			System:   s.systemPrompt(mode),
@@ -667,8 +671,9 @@ func (s *session) runTool(ctx context.Context, c provider.Part, mode permission.
 	if ctx.Err() != nil {
 		return fail("Cancelled before it ran.", "failed")
 	}
+	// An error is cut as a result is: one from an MCP server can be of any length.
 	if prepErr != nil {
-		return fail(prepErr.Error(), "failed")
+		return fail(truncate(prepErr.Error(), maxToolOutput), "failed")
 	}
 
 	d := s.p.Broker.Request(ctx, permission.Context{Mode: mode, Root: s.env.Root()}, permission.Request{
@@ -716,7 +721,7 @@ func (s *session) runTool(ctx context.Context, c provider.Part, mode permission.
 		if ctx.Err() != nil {
 			return fail("Cancelled while running.", "failed")
 		}
-		return fail(err.Error(), "failed")
+		return fail(truncate(err.Error(), maxToolOutput), "failed")
 	}
 	text := res.text
 	if len(text) > maxToolOutput {
@@ -754,9 +759,32 @@ func osFacts(goos string, kind environment.Kind) string {
 	return "- OS: " + goos + "\n"
 }
 
+// dateNote begins what tells the model that the date changed.
+const dateNote = "Note from FreeLoop, not from the user: the date is now "
+
+// sayDate leaves the system prompt the date of this run's first call and says another one
+// at the end of the conversation, unless that was the last it said. Changed in the prompt,
+// the date would cost the cache and the model's earlier thinking, and some models then
+// refuse the request (PRV-009, PRV-010).
+func (s *session) sayDate(now time.Time) {
+	date := now.Format(time.DateOnly)
+	s.date = cmp.Or(s.date, date)
+	said := s.date
+	for _, m := range s.history {
+		for _, p := range m.Parts {
+			if d, ok := strings.CutPrefix(p.Text, dateNote); ok {
+				said = d
+			}
+		}
+	}
+	if said != date {
+		s.appendUser(provider.Part{Type: provider.PartText, Text: dateNote + date})
+	}
+}
+
 // systemPrompt assembles the system prompt (HRN-010): the harness's own
 // instructions, facts about the environment, the mode, and the project's
-// instruction file, read fresh for each call.
+// instruction file, read fresh for each call but for the date (sayDate).
 func (s *session) systemPrompt(mode permission.Mode) string {
 	var sb strings.Builder
 	sb.WriteString(basePrompt)
@@ -773,7 +801,7 @@ func (s *session) systemPrompt(mode permission.Mode) string {
 			fmt.Fprintf(&sb, "  - %s\n", environment.Inside(s.env, f.Path))
 		}
 	}
-	fmt.Fprintf(&sb, "%s- Date: %s\n", osFacts(runtime.GOOS, s.env.Kind()), time.Now().Format("2006-01-02"))
+	fmt.Fprintf(&sb, "%s- Date: %s\n", osFacts(runtime.GOOS, s.env.Kind()), cmp.Or(s.date, time.Now().Format(time.DateOnly)))
 	// Where commands run, when that is not the project root.
 	if d, ok := s.env.(interface{ Describe() string }); ok {
 		fmt.Fprintf(&sb, "- %s\n", d.Describe())

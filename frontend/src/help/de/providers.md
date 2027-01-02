@@ -26,7 +26,7 @@ Die Wahl einer Art füllt die Basis-URL aus, bei Anthropic, OpenAI (Responses AP
 | Anthropic | Braucht einen API-Key. |
 | OpenAI (Responses API) | Die native API von OpenAI. Sie behält Zusammenfassungen des Denkens und das Denken über Werkzeugaufrufe hinweg. |
 | Google Gemini | Braucht einen API-Key aus Google AI Studio. |
-| OpenAI | OpenAI über die Chat Completions API. |
+| OpenAI | OpenAI über die Chat Completions API. Dort denken Modelle ab GPT-5.4 nicht, solange sie Werkzeuge haben, was bei einem Agenten immer so ist, und manche GPT-6-Modelle können keine Werkzeuge nutzen. Für Denken zusammen mit Werkzeugen OpenAI (Responses API) wählen. |
 | OpenRouter | Nicht jedes Modell dort unterstützt Werkzeuge. Eines wählen, das es tut. |
 | Ollama (lokal) | Zuerst ein Modell mit Werkzeugunterstützung laden, zum Beispiel `ollama pull qwen3`. FreeLoop führt ein Modell mit bis zu 32.768 Tokens Kontext aus, oder mit dem `num_ctx` aus seinem Modelfile; für eine andere Größe ein Kontextlimit für das Modell festlegen. Das hat Vorrang vor Ollamas eigener Kontexteinstellung. |
 | LM Studio (lokal) | Ein lokaler Server. |

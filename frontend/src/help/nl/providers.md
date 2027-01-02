@@ -26,7 +26,7 @@ Het kiezen van een soort vult de basis-URL in, en voor Anthropic, OpenAI (Respon
 | Anthropic | Vraagt een API-key. |
 | OpenAI (Responses API) | De eigen API van OpenAI. Die bewaart samenvattingen van de redenering en de redenering zelf over tool-aanroepen heen. |
 | Google Gemini | Vraagt een API-key uit Google AI Studio. |
-| OpenAI | OpenAI via de Chat Completions API. |
+| OpenAI | OpenAI via de Chat Completions API. Daar redeneren modellen vanaf GPT-5.4 niet zolang ze hulpprogramma's hebben, wat bij een agent altijd zo is, en sommige GPT-6-modellen kunnen geen hulpprogramma's gebruiken. Voor redeneren samen met hulpprogramma's OpenAI (Responses API) kiezen. |
 | OpenRouter | Niet elk model daar ondersteunt hulpprogramma's. Een model kiezen dat dat wel doet. |
 | Ollama (lokaal) | Eerst een model met ondersteuning voor hulpprogramma's binnenhalen, bijvoorbeeld `ollama pull qwen3`. FreeLoop draait een model met maximaal 32.768 tokens context, of met de `num_ctx` uit zijn Modelfile; stel een contextlimiet in voor het model voor een andere grootte. Dit gaat voor de eigen contextinstelling van Ollama. |
 | LM Studio (lokaal) | Een lokale server. |

@@ -248,6 +248,27 @@ func TestStreamErrorsAndChatModels(t *testing.T) {
 	}
 }
 
+// PRV-012: every GPT-6 model reasons, so it offers an effort, and its requests carry it and
+// ask for the encrypted reasoning that the next one has to send back.
+func TestWhichModelsReason(t *testing.T) {
+	p := New(Options{APIKey: "k"})
+	for model, want := range map[string]bool{
+		"o3": true, "gpt-5.5": true, "codex-mini-latest": true,
+		"gpt-6-sol": true, "gpt-6-luna": true, "gpt-6-astra": true, "gpt-6.1-terra": true, "gpt-6.3-astra": true,
+		"gpt-4.1": false, "chat-latest": false,
+	} {
+		if caps := p.Capabilities(model); caps.Effort != want || caps.Reasoning != want {
+			t.Errorf("%s: caps = %+v", model, caps)
+		}
+		body, _ := json.Marshal(p.params(provider.ChatRequest{Model: model, Effort: "max"}))
+		for _, part := range []string{`"effort":"high"`, `"reasoning.encrypted_content"`} {
+			if strings.Contains(string(body), part) != want {
+				t.Errorf("%s: %s in the request, want it %v: %s", model, part, want, body)
+			}
+		}
+	}
+}
+
 // SES-015: a user message's picture goes out in this API's own shape.
 func TestImagesInRequests(t *testing.T) {
 	var body []byte

@@ -107,7 +107,7 @@ func (p *Provider) ListModels(ctx context.Context) ([]provider.ModelInfo, error)
 
 // reasoningModel matches the models that reason and take an effort; the
 // -chat ones under gpt-5 do not.
-var reasoningModel = regexp.MustCompile(`^(o[1-9]|gpt-5|codex-)`)
+var reasoningModel = regexp.MustCompile(`^(o[1-9]|gpt-[56]|codex-)`)
 
 func reasons(model string) bool {
 	return reasoningModel.MatchString(model) && !strings.Contains(model, "-chat")

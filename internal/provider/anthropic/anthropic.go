@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
+	"sync"
 
 	sdk "github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
@@ -31,6 +33,9 @@ type Options struct {
 type Provider struct {
 	id     string
 	client sdk.Client
+	// dropsThinking has the models that refused a conversation over its earlier thinking
+	// and took it with dropMismatched, which goes with their requests from then on.
+	dropsThinking sync.Map
 }
 
 // New returns a provider for opts.
@@ -212,8 +217,54 @@ func toParams(msgs []provider.Message) []sdk.MessageParam {
 	return out
 }
 
+// boundElsewhere is what the API says of a thinking block that comes back after the system
+// prompt, the tools or a message before it changed. The rest of that answer varies.
+const boundElsewhere = "bound to a different conversation"
+
+// dropMismatched asks the API to drop such a block rather than refuse the request. It is a
+// beta, whose header joins one the user configured, and goes only with adaptive thinking,
+// which every model that refuses so takes, also one under a name modern does not know:
+// https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks
+var dropMismatched = []option.RequestOption{
+	option.WithHeaderAdd("anthropic-beta", "thinking-binding-controls-2026-08-01"),
+	option.WithJSONSet("thinking.type", "adaptive"),
+	option.WithJSONSet("thinking.block_binding.prefix_mismatch_behavior", "drop_block"),
+}
+
+// refusal is what the API said of a request it refused as invalid, or "" when it did not.
+func refusal(err error) string {
+	var apiErr *sdk.Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest {
+		return ""
+	}
+	return apiErr.Error()
+}
+
 func (p *Provider) Stream(ctx context.Context, req provider.ChatRequest) (<-chan provider.Event, error) {
-	stream := p.client.Messages.NewStreaming(ctx, p.params(req))
+	params := p.params(req)
+	var opts []option.RequestOption
+	if _, drops := p.dropsThinking.Load(req.Model); drops {
+		opts = dropMismatched
+	}
+	stream := p.client.Messages.NewStreaming(ctx, params, opts...)
+	// The mode, a folder's instructions and a compaction each change the system prompt or
+	// the tools of a conversation, and some models then refuse every request that sends
+	// their earlier thinking back (PRV-010). Such a request is asked once more, without the
+	// thinking that no longer matches. Not before it is refused: an older model, or an
+	// endpoint that only follows this API, need not know the setting, and a model that
+	// lets the request pass keeps its thinking.
+	if len(opts) == 0 && strings.Contains(refusal(stream.Err()), boundElsewhere) {
+		again := p.client.Messages.NewStreaming(ctx, params, dropMismatched...)
+		switch err := again.Err(); {
+		case err == nil:
+			p.dropsThinking.Store(req.Model, true)
+			stream = again
+		case refusal(err) == "", errors.Is(describe(err), provider.ErrContextOverflow):
+			// A failure that passes, or a conversation too long, which the harness handles;
+			// where the setting itself is refused, the first answer says what is wrong.
+			stream = again
+		}
+	}
 	return provider.Events(ctx, func(send func(provider.Event) bool) (provider.Event, error) {
 		defer stream.Close()
 		var msg sdk.Message
