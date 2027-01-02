@@ -97,9 +97,10 @@ func (e *Engine) SetQueue(paused bool, limit int) (config.Queue, error) {
 
 // runQueue brings running tasks' states up to date and starts what there is room for.
 // A task is saved as starting, with the ID its session will have, before its session
-// starts, and sessions start outside queueMu. A task a pass finds still starting was
-// started by one that could not record it (the app stopped, or the save failed): it
-// runs if its session is there and waits again if not, so it never starts twice. One
+// starts, and sessions start beside the pass and outside queueMu (startTasks): one that is
+// being started holds its place and is left alone. A task a pass finds still starting that
+// is not was started by one that could not record it (the app stopped, or the save failed):
+// it runs if its session is there and waits again if not, so it never starts twice. One
 // whose session never got its prompt, since the app stopped before it was sent, waits
 // again with that session, which then gets it. A task of an AFK run that has ended does
 // not start and holds no place. One that waits to go on after a limit (goOnLater) runs
@@ -126,6 +127,10 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 				t.State, t.Note, t.Until = config.TaskRunning, "", time.Time{}
 			}
 			if t.State != config.TaskRunning {
+				continue
+			}
+			if t.Starting && e.startingNow[t.ID] {
+				running++
 				continue
 			}
 			if t.Starting {
@@ -155,6 +160,10 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 			}
 			running++
 		}
+		if err := ctx.Err(); err != nil {
+			// The app is quitting: a session that could not be read for that has not failed.
+			return err
+		}
 		q.Tasks = slices.DeleteFunc(q.Tasks, func(t config.Task) bool {
 			if t.State != config.TaskWaiting || t.RunID == "" || runsErr != nil || runs.Active(t.RunID) {
 				return false
@@ -182,7 +191,8 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 		configured := e.Config().Budgets
 		for i := range q.Tasks {
 			t := &q.Tasks[i]
-			if t.State != config.TaskWaiting {
+			// One that waits again before its last start is quite over is for the next pass.
+			if t.State != config.TaskWaiting || e.startingNow[t.ID] {
 				continue
 			}
 			// A paused run starts none of its tasks; the queue goes on with the others,
@@ -244,40 +254,92 @@ func (e *Engine) runQueue(ctx context.Context, now time.Time) {
 	for _, t := range unsent {
 		e.stoppedBeforeStart(t.SessionID, queued{text: t.Prompt}, errRunEnded.Error())
 	}
-	if len(start) == 0 {
+	if len(start) > 0 {
+		e.startTasks(start)
+	}
+}
+
+// startTasks starts tasks saved as starting, each beside the others and the schedule loop:
+// a worktree's setup can take minutes, and neither the next task nor a schedule or a
+// budget's check waits for it. Called with queueRun held, so that no pass sees one of them
+// before it is in startingNow. Close waits for the starts. None begins after it: the tasks
+// stay saved as starting, for the app's next start.
+func (e *Engine) startTasks(tasks []config.Task) {
+	e.mu.Lock()
+	closing := e.closing
+	if !closing {
+		e.scheduling.Add(len(tasks))
+	}
+	e.mu.Unlock()
+	if closing {
 		return
 	}
-	failed := map[string]error{}
-	sids := map[string]string{}
-	for _, t := range start {
+	e.queueMu.Lock()
+	for _, t := range tasks {
+		e.startingNow[t.ID] = true
+	}
+	e.queueMu.Unlock()
+	for _, t := range tasks {
+		go e.startBeside(t)
+	}
+}
+
+// startBeside starts a task and records what came of it, and then has the schedule loop
+// look at the queue and the runs. A panic fails the task alone (NFR-REL-007).
+func (e *Engine) startBeside(t config.Task) {
+	defer e.scheduling.Done()
+	defer e.KickRuns()
+	defer func() {
+		e.queueMu.Lock()
+		defer e.queueMu.Unlock()
+		delete(e.startingNow, t.ID)
+	}()
+	sid, err := "", errStartPanicked
+	e.safely("starting a task of the queue", func() {
 		if e.taskStarting != nil {
 			e.taskStarting(t)
 		}
-		sid, err := e.startTask(ctx, t)
-		sids[t.ID] = sid
-		if err != nil {
-			failed[t.ID] = err
+		sid, err = e.startTask(e.scheduleCtx, t)
+	})
+	e.safely("recording the start of a task of the queue", func() { e.recordStart(t, sid, err) })
+}
+
+// errStartPanicked is what a task failed with whose start met a bug.
+var errStartPanicked = errors.New("Something went wrong inside FreeLoop while this session started. The details are in its log.")
+
+// recordStart records what came of a task's start: its session sid, "" without one, and why
+// it failed, if it did.
+func (e *Engine) recordStart(t config.Task, sid string, failed error) {
+	if failed != nil && !errors.Is(failed, errRunEnded) && e.isClosing() {
+		// Cut off by the app quitting, not failed. It stays saved as starting, and goes on
+		// at the app's next start.
+		return
+	}
+	if errors.Is(failed, errStartPanicked) {
+		// Its session may have been made by then.
+		if _, err := e.store.GetSession(e.scheduleCtx, t.SessionID); err == nil {
+			sid = t.SessionID
 		}
 	}
-	_, err = e.changeQueue(func(q *config.Queue) error {
+	_, err := e.changeQueue(func(q *config.Queue) error {
+		i := slices.IndexFunc(q.Tasks, func(have config.Task) bool { return have.ID == t.ID && have.Starting })
+		if i < 0 {
+			return nil // taken off the queue meanwhile
+		}
 		// A task of an AFK run that ended meanwhile was stopped, not failed.
-		q.Tasks = slices.DeleteFunc(q.Tasks, func(t config.Task) bool { return errors.Is(failed[t.ID], errRunEnded) })
-		for i := range q.Tasks {
-			t := &q.Tasks[i]
-			sid, ok := sids[t.ID]
-			if !ok || !t.Starting {
-				continue
-			}
-			t.Starting = false
-			if err := failed[t.ID]; err != nil {
-				t.State, t.SessionID, t.Note = config.TaskFailed, sid, err.Error()
-			}
+		if errors.Is(failed, errRunEnded) {
+			q.Tasks = slices.Delete(q.Tasks, i, i+1)
+			return nil
+		}
+		q.Tasks[i].Starting = false
+		if failed != nil {
+			q.Tasks[i].State, q.Tasks[i].SessionID, q.Tasks[i].Note = config.TaskFailed, sid, failed.Error()
 		}
 		return nil
 	})
 	if err != nil {
-		// The tasks stay saved as starting: the next pass finds their sessions.
-		log.Printf("engine: queue: recording %d started tasks: %v", len(start), err)
+		// The task stays saved as starting: the next pass finds its session.
+		log.Printf("engine: queue: recording a started task: %v", err)
 	}
 }
 
@@ -497,6 +559,23 @@ func (e *Engine) resumeStart(ctx context.Context, ses session.Session, ownWorktr
 	return rules, nil
 }
 
+// makeSession makes a task's session, one at a time in all projects: two made at once would
+// be given the same ports, and git commands that change one repository can fail on each
+// other's locks. What can take minutes, the setup of its worktree, comes after.
+func (e *Engine) makeSession(ctx context.Context, t config.Task, req CreateSessionRequest) (session.Session, error) {
+	defer e.KickRuns() // for a run whose own worktree could not be made meanwhile (runWorktree)
+	e.making.Lock()
+	defer e.making.Unlock()
+	// It may have waited here long enough for the app to quit, or its run to end.
+	if err := ctx.Err(); err != nil {
+		return session.Session{}, err
+	}
+	if err := e.runGate(t); err != nil {
+		return session.Session{}, err
+	}
+	return e.CreateSession(ctx, req)
+}
+
 // startTask starts a task's session, with the ID saved for it, and sends its prompt. A
 // task whose AFK run ends meanwhile sends none: it is asked here before each step that
 // takes long, and once more as the turn starts, when StopAFK can already stop the turn.
@@ -540,7 +619,7 @@ func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
 	case !errors.Is(err, store.ErrNotFound):
 		return "", err
 	default:
-		if ses, err = e.CreateSession(ctx, req); err != nil {
+		if ses, err = e.makeSession(ctx, t, req); err != nil {
 			return "", err
 		}
 	}
@@ -564,6 +643,9 @@ func (e *Engine) startTask(ctx context.Context, t config.Task) (string, error) {
 			e.stoppedBeforeStart(ses.ID, prompt, err.Error())
 			return ses.ID, err
 		}
+	} else if ctx.Err() != nil {
+		// The app quit while it waited.
+		return ses.ID, err
 	}
 	// The model chosen for it, switched as the session's own model list would (WFL-010).
 	// A model that cannot be had fails the task rather than run on a costlier one.

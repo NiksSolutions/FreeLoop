@@ -1081,7 +1081,9 @@ func (e *Engine) followIssue(ctx context.Context, r config.AFKRun, s config.AFKS
 			})
 		}
 	case config.TaskRunning:
-		if t.SessionID != "" && s.SessionID == "" {
+		// Once its start is over: a run stopped before that takes the task off the queue, and
+		// one that fails may leave no session.
+		if t.SessionID != "" && !t.Starting && s.SessionID == "" {
 			e.adoptSession(ctx, r.ID, s.Issue, t.SessionID)
 		}
 	case config.TaskFailed:
@@ -1384,13 +1386,13 @@ func (e *Engine) commitLeftovers(ctx context.Context, env environment.Environmen
 // issues at once (CI, 2026-12-13 and 2026-12-15).
 const lockWait = 10 * time.Second
 
-// gitOKWaiting is gitOK that tries again, for up to lockWait, while git says another
+// gitOKWaiting is gitWrite that tries again, for up to lockWait, while git says another
 // process holds the index. A lock that stays still fails, with git's words.
 func gitOKWaiting(ctx context.Context, env environment.Environment, args ...string) error {
 	deadline := time.Now().Add(lockWait)
 	var locked error
 	for {
-		_, err := gitOK(ctx, env, args...)
+		_, err := gitWrite(ctx, env, args...)
 		if err != nil && locked != nil && ctx.Err() != nil {
 			return locked // cut off while it waited: the lock is why
 		}

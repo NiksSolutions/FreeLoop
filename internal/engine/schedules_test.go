@@ -4,11 +4,14 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/event"
+	"github.com/FinanceNik/Freeloop/internal/secrets"
 )
 
 // A due schedule starts one tagged session with its prompt, records the
@@ -79,6 +82,56 @@ func TestSchedules(t *testing.T) {
 	if list, _ := e.Schedules(); len(list) != 0 {
 		t.Errorf("after delete: %+v", list)
 	}
+}
+
+// SES-012, SES-025: a schedule runs on time while a task of the queue is being started, which
+// can take minutes: the loop that looks for both does not wait for the start.
+func TestSchedulesRunWhileATaskIsBeingStarted(t *testing.T) {
+	t.Parallel()
+	e, err := Open(Options{DataDir: t.TempDir(), Secrets: secrets.NewMemory(), Home: t.TempDir(), WatchInterval: -1, ScheduleInterval: 20 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := make(chan struct{})
+	open := sync.OnceFunc(func() { close(gate) })
+	t.Cleanup(func() {
+		open()
+		e.Close()
+	})
+	withScript(e, "s") // a reply to each prompt
+	if err := e.SaveProfileYAML("main", "name: Main\nprovider: s\nmodel: m\n"); err != nil {
+		t.Fatal(err)
+	}
+	var begun atomic.Bool
+	e.taskStarting = func(config.Task) {
+		begun.Store(true)
+		<-gate
+	}
+	if _, err := e.AddTask(config.Task{Prompt: "slow", ProjectRoot: t.TempDir(), ProfileID: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the task's start to begin", begun.Load)
+
+	if _, err := e.SaveSchedule(config.Schedule{Name: "Nightly", Prompt: "check the build", ProjectRoot: t.TempDir(), ProfileID: "main", Repeat: config.RepeatDaily, At: "09:00", Mode: "ask", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	// As if it was made two days ago, and so due.
+	e.schedules.Lock()
+	list, err := config.LoadSchedules(e.dataDir)
+	if err == nil {
+		list[0].CreatedAt = list[0].CreatedAt.Add(-48 * time.Hour)
+		err = config.SaveSchedules(e.dataDir, list)
+	}
+	e.schedules.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the schedule to run", func() bool { return len(scheduledSessions(t, e)) == 1 })
+	if q, _ := e.Queue(); len(q.Tasks) != 1 || !q.Tasks[0].Starting {
+		t.Errorf("the queue has %+v, and its task was to be starting still", q.Tasks)
+	}
+	open()
+	until(t, "the task to be done", func() bool { q, _ := e.Queue(); return q.Tasks[0].State == config.TaskDone })
 }
 
 func scheduledSessions(t *testing.T, e *Engine) []string {

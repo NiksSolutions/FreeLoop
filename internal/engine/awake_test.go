@@ -37,7 +37,9 @@ func TestWhichRunsGoOnWithoutTheUser(t *testing.T) {
 		paused bool
 		// The other tasks at work on the queue, by their sessions' status.
 		others []session.Status
-		want   bool
+		// One more is being started, and its session is not there yet.
+		starting bool
+		want     bool
 	}{
 		{name: "an issue is worked on", steps: []step{{config.StepWorking, works, nil}}, want: true},
 		{name: "a review", steps: []step{{config.StepQA, over, nil}, {config.StepReviewing, works, nil}}, want: true},
@@ -59,6 +61,7 @@ func TestWhichRunsGoOnWithoutTheUser(t *testing.T) {
 		{name: "a budget", steps: []step{{config.StepWorking, "", &config.Task{State: config.TaskWaiting, Note: "a budget"}}}},
 		{name: "room, which one at work has", steps: []step{{config.StepWorking, "", &config.Task{State: config.TaskWaiting}}}, others: []session.Status{asks, works}, want: true},
 		{name: "room, which one that asks has", steps: []step{{config.StepWorking, "", &config.Task{State: config.TaskWaiting}}}, others: []session.Status{asks}},
+		{name: "room, which one being started has", steps: []step{{config.StepWorking, "", &config.Task{State: config.TaskWaiting}}}, others: []session.Status{asks}, starting: true, want: true},
 		{name: "the queue is paused", steps: []step{{config.StepWorking, "", ptr(limit(time.Hour))}}, paused: true},
 		{name: "the queue is paused, and one works", steps: []step{{config.StepWorking, works, nil}}, paused: true, want: true},
 		{name: "the run is paused", run: config.RunPaused, steps: []step{{config.StepWorking, "", ptr(limit(time.Hour))}}},
@@ -105,6 +108,9 @@ func TestWhichRunsGoOnWithoutTheUser(t *testing.T) {
 			}
 			for _, status := range c.others {
 				q.Tasks = append(q.Tasks, config.Task{ID: "other-" + string(status), State: config.TaskRunning, SessionID: in(status)})
+			}
+			if c.starting {
+				q.Tasks = append(q.Tasks, config.Task{ID: "starting", State: config.TaskRunning, Starting: true, SessionID: session.NewID(now)})
 			}
 			if err := e.saveRuns(config.AFKRuns{Runs: []config.AFKRun{run}}); err != nil {
 				t.Fatal(err)

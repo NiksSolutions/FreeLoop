@@ -41,6 +41,10 @@ func openQueueEngine(t *testing.T, dir string) *Engine {
 	return e
 }
 
+// startsOver waits until the starts that passes of the queue left going on are over and
+// recorded. For an engine without a schedule loop alone, which is waited for with them.
+func startsOver(e *Engine) { e.scheduling.Wait() }
+
 func states(q config.Queue) []string {
 	out := []string{}
 	for _, t := range q.Tasks {
@@ -66,6 +70,7 @@ func TestQueueStartsUnderItsLimit(t *testing.T) {
 	ch, cancel := e.Subscribe()
 	defer cancel()
 	e.runQueue(ctx, time.Now())
+	startsOver(e)
 	q, _ := e.Queue()
 	if got := states(q); got[0] != "running" || got[1] != "running" || got[2] != "waiting" {
 		t.Fatalf("after the first check: %v", got)
@@ -111,6 +116,7 @@ func TestQueuePausedAndFailing(t *testing.T) {
 	e.AddTask(config.Task{Prompt: "b", ProjectRoot: root, ProfileID: "no-such-profile"})
 	e.SetQueue(false, 0)
 	e.runQueue(ctx, time.Now())
+	startsOver(e)
 	q, _ := e.Queue()
 	if got := states(q); got[0] != "running" || got[1] != "failed" || q.Tasks[1].Note == "" {
 		t.Errorf("%v, %q", got, q.Tasks[1].Note)

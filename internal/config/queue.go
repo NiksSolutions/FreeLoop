@@ -66,9 +66,9 @@ type Task struct {
 	SessionID string `json:"sessionId,omitempty"`
 	Note      string `json:"note,omitempty"`
 	// Starting says the task was saved as running, with the ID its session gets,
-	// before the session was started, and the start is not recorded yet: the app
-	// stopped or the save after it failed. The next check of the queue looks for the
-	// session, so the task never starts twice (SES-025).
+	// before the session was started, and the start is not recorded yet: this app is
+	// starting it now, or the app stopped or the save after it failed. Then the next check
+	// of the queue looks for the session, so the task never starts twice (SES-025).
 	Starting bool `json:"starting,omitempty"`
 	// GoOn says its session had begun and stopped at a limit of its agent's account: the
 	// task waits for the reset, and then that session gets a message to go on instead of

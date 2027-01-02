@@ -66,8 +66,11 @@ func (e *Engine) stepGoesOn(ctx context.Context, r config.AFKRun, s config.AFKSt
 	case q.Tasks[i].Note != "":
 		return false
 	}
-	// It waits for room, which there is once one of the sessions that have it is done.
-	return slices.ContainsFunc(q.Tasks, func(t config.Task) bool { return t.State == config.TaskRunning && e.worksAlone(ctx, t.SessionID) })
+	// It waits for room, which there is once one of the sessions that have it is done. One
+	// that is being started may not be there yet.
+	return slices.ContainsFunc(q.Tasks, func(t config.Task) bool {
+		return t.State == config.TaskRunning && (t.Starting || e.worksAlone(ctx, t.SessionID))
+	})
 }
 
 // worksAlone reports a session in which something happens without the user: it or a helper

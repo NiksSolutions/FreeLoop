@@ -79,12 +79,15 @@ func untilThen(resets time.Time) string {
 	return "Claude Code's 5-hour limit is at 100 % until " + resets.Local().Format("Mon 15:04")
 }
 
-// moveAt moves the queue and the runs of an engine without a schedule loop on, as at now.
+// moveAt moves the queue and the runs of an engine without a schedule loop on, as at now,
+// and waits for what it started.
 func moveAt(e *Engine, now time.Time) {
 	ctx := context.Background()
 	e.runQueue(ctx, now)
+	startsOver(e)
 	e.runAFK(ctx, now)
 	e.runQueue(ctx, now)
+	startsOver(e)
 }
 
 // moveRunAt is moveRun as at another time.

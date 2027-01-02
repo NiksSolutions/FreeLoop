@@ -121,15 +121,21 @@ type Engine struct {
 	stuck stuckWatch
 	// helpers follows the sessions that sessions started to work for them (HRN-023).
 	helpers helperWatch
-	// queueMu guards queue.json (SES-025).
-	queueMu sync.Mutex
-	// queueRun lets one pass of the queue run at a time, so a task saved as starting
-	// is not being started by another. queueSave saves the queue when set (a test's
+	// queueMu guards queue.json (SES-025) and startingNow, the tasks this process is
+	// starting, by ID. One saved as starting that is not in it was being started when the
+	// app stopped, or its start could not be saved.
+	queueMu     sync.Mutex
+	startingNow map[string]bool
+	// queueRun lets one pass of the queue run at a time, so a task saved as starting is
+	// in startingNow before another looks. queueSave saves the queue when set (a test's
 	// way to make a save fail; under queueMu), and taskStarting is called before a
-	// task's session starts (a test's look at what is saved then).
+	// task's session starts, beside the pass (a test's look at what is saved then).
 	queueRun     sync.Mutex
 	queueSave    func(dir string, q config.Queue) error
 	taskStarting func(config.Task)
+	// making has the sessions of the queue's tasks, and a run's own, made one at a time
+	// (makeSession).
+	making sync.Mutex
 	// onNotice sends a notice (GUI-008); budgets alerted holds which budget periods
 	// have warned at which level, so each says so once (PRV-017).
 	// contextSeen is what was last recorded of each session's kinds of model call
@@ -286,7 +292,8 @@ type Engine struct {
 	updateKindOf func() (string, error)
 	applyUpdate  func(ctx context.Context, file, version, scratch string, run UpdateRunner) ([]string, error)
 	// schedules guards schedules.json and the runs it starts (SES-012);
-	// stopSchedules ends the loop, and Close waits on scheduling.
+	// stopSchedules ends the loop, and Close waits on scheduling, which counts the loop and
+	// the starts of the queue's tasks beside it, those added under mu while not closing.
 	schedules     sync.Mutex
 	stopSchedules chan struct{}
 	scheduling    sync.WaitGroup
@@ -373,6 +380,7 @@ func Open(opts Options) (*Engine, error) {
 		afkKick:       make(chan struct{}, 1),
 		runtimes:      map[string]*runtime{},
 		starting:      map[string]*runtime{},
+		startingNow:   map[string]bool{},
 		going:         map[*goingStart]struct{}{},
 		streams:       map[string]*streamBuf{},
 	}
@@ -1223,6 +1231,9 @@ func (e *Engine) CreateSession(ctx context.Context, req CreateSessionRequest) (s
 			return session.Session{}, err
 		}
 		root, worktree, worktreeBranch = path, path, branch
+		// From here on the session is made even when its caller gives up, as the queue does
+		// when the app quits: what is left is quick, and the worktree would have no session.
+		ctx = context.WithoutCancel(ctx)
 	}
 	// A session with its own worktree gets its own ports (SES-016).
 	portBase := 0

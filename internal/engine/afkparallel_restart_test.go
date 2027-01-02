@@ -247,6 +247,11 @@ func TestParallelRunFinishesAMergeTheAppWasStoppedUnder(t *testing.T) {
 	t.Cleanup(func() { e2.Close() })
 	withScript(e2, "s")
 	request, second := asked(e2, first, e2.moveQueue)
+	// It may ask before its start is recorded, and its step names it after that.
+	until(t, "the step to name the second merge session", func() bool {
+		e2.moveQueue()
+		return slices.ContainsFunc(runNow(t, e2, run.ID).Steps, func(s config.AFKStep) bool { return s.MergeID == second })
+	})
 	cur := runNow(t, e2, run.ID)
 	var merging *config.AFKStep
 	for i := range cur.Steps {

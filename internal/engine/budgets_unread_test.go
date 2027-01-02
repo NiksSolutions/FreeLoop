@@ -87,6 +87,7 @@ func TestQueueHoldsWhenBudgetSpendCannotBeRead(t *testing.T) {
 
 	restore()
 	e.runQueue(ctx, time.Now())
+	startsOver(e)
 	q, _ := e.Queue()
 	if q.Tasks[0].State == config.TaskWaiting || q.Tasks[0].Note != "" {
 		t.Errorf("the task once the spend is read again = %+v", q.Tasks[0])
@@ -112,6 +113,7 @@ func TestQueueDoesNotHoldWithoutABudgetToReadFor(t *testing.T) {
 	started := false
 	e.taskStarting = func(config.Task) { started = true; restore() }
 	e.runQueue(ctx, time.Now())
+	startsOver(e)
 	if q, _ := e.Queue(); !started || q.Tasks[0].State == config.TaskWaiting || q.Tasks[0].Note != "" {
 		t.Errorf("the task no budget covers = %+v", q.Tasks[0])
 	}

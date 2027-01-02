@@ -70,7 +70,11 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 	e, root := afkEngine(t)
 	independent(t, root, "", "")
 	marker := filepath.Join(t.TempDir(), "setups")
-	if err := e.SetProjectScripts(ctx, mustProject(t, e, root).ID, config.WorktreeScripts{Setup: `basename "$PWD" >> ` + shPath(marker)}); err != nil {
+	// The setup of each issue's worktree waits for the other's to begin: a start that waited
+	// for the one before it to be over would never come.
+	begun := "$(wc -l < " + shPath(marker) + ")"
+	setup := `basename "$PWD" >> ` + shPath(marker) + "; [ " + begun + " -eq 1 ] || until [ " + begun + " -ge 3 ]; do sleep 0.05; done"
+	if err := e.SetProjectScripts(ctx, mustProject(t, e, root).ID, config.WorktreeScripts{Setup: setup}); err != nil {
 		t.Fatal(err)
 	}
 	plan, _ := e.PrepareAFK(ctx, root, "")
@@ -260,6 +264,24 @@ func TestParallelRunWorksOnTwoIssuesAtOnce(t *testing.T) {
 	// WFL-007, the PRD's open question: where the run's sessions are sandboxed, the
 	// merge session merged in the run's worktree under the sandbox.
 	t.Logf("the run's environment: %q; the merge session's: %q", run.EnvironmentID, ms.EnvironmentID)
+}
+
+// WFL-007: a run's own worktree is not made beside a session of the queue's, and the pass
+// that finds one being made does not wait for it: a later one makes the worktree.
+func TestARunsOwnWorktreeWaitsForASessionBeingMade(t *testing.T) {
+	t.Parallel()
+	e, run := noLoopRun(t, "", nil)
+	e.making.Lock()
+	e.moveQueue()
+	cur := runNow(t, e, run.ID)
+	e.making.Unlock()
+	if !cur.Active() || cur.Worktree != "" || len(cur.Steps) != 0 {
+		t.Fatalf("while a session is made the run is %+v", cur)
+	}
+	e.moveQueue()
+	if cur = runNow(t, e, run.ID); cur.Worktree == "" || len(cur.Steps) != 2 {
+		t.Fatalf("once it is made the run is %+v", cur)
+	}
 }
 
 // WFL-007: two issues that change the same file conflict; the merge session resolves

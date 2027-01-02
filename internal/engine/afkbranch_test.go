@@ -71,6 +71,7 @@ func TestRunStopsAtASessionOnAnotherBranch(t *testing.T) {
 			e, _, run := stillRun(t, atOnce, "")
 			until(t, "the first issue's session", func() bool {
 				e.moveQueue()
+				startsOver(e)
 				cur := runNow(t, e, run.ID)
 				q, _ := e.Queue()
 				return len(cur.Steps) > 0 && len(q.Tasks) > 0 && q.Tasks[0].SessionID != ""

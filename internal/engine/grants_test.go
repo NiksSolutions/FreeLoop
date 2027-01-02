@@ -36,6 +36,7 @@ func TestGrantsFromFilesNeedTheAppsMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.runQueue(ctx, time.Now())
+	startsOver(e)
 	q, _ = e.Queue()
 	if got := states(q); got[0] != "running" || got[1] != "running" || got[2] != "failed" || got[3] != "failed" || got[4] != "running" {
 		t.Errorf("states = %v, notes %q", got, q.Tasks[1].Note)

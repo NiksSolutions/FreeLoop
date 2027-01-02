@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -105,40 +107,80 @@ func TestStoppedRunSendsNoPromptAfterASetup(t *testing.T) {
 				})
 				holdSetups()
 			}
-			moved := make(chan struct{})
-			go func() { defer close(moved); e.moveQueue() }()
-			until(t, "a session's setup", func() bool { return setups() > before })
+			e.moveQueue()
+			until(t, "each session's setup", func() bool { return setups() == before+atOnce })
 			if _, err := e.StopAFK(ctx, run.ID); err != nil {
 				t.Fatal(err)
 			}
 			os.Remove(hold)
-			<-moved
+			startsOver(e)
 			e.moveQueue()
 			stoppedSteps(t, e, run.ID, atOnce)
-			// With two at once the second had no session yet, and gets none.
 			list := issueSessions(t, e)
-			if len(list) != 1 {
+			if len(list) != atOnce {
 				t.Fatalf("%d sessions for issues", len(list))
 			}
-			ses := list[0]
-			if e.turnRunning(ses.ID) || ses.Status != session.StatusIdle {
-				t.Errorf("the session is %s", ses.Status)
-			}
-			evs, _ := e.store.Events(ctx, ses.ID, 0)
-			said := false
-			for _, ev := range evs {
-				switch ev.Type {
-				case event.HistoryMessage, event.AgentMessageChunk, event.ToolCall:
-					t.Fatalf("the agent had the prompt: %s %s", ev.Type, ev.Data)
-				case event.Notice:
-					said = said || strings.Contains(string(ev.Data), "ended before this session started")
+			for _, ses := range list {
+				if e.turnRunning(ses.ID) || ses.Status != session.StatusIdle {
+					t.Errorf("the session %q is %s", ses.Title, ses.Status)
+				}
+				evs, _ := e.store.Events(ctx, ses.ID, 0)
+				said := false
+				for _, ev := range evs {
+					switch ev.Type {
+					case event.HistoryMessage, event.AgentMessageChunk, event.ToolCall:
+						t.Fatalf("the agent had the prompt: %s %s", ev.Type, ev.Data)
+					case event.Notice:
+						said = said || strings.Contains(string(ev.Data), "ended before this session started")
+					}
+				}
+				if !said {
+					t.Errorf("the session %q does not say why it got no prompt", ses.Title)
+				}
+				issue, _, _ := strings.Cut(strings.TrimPrefix(ses.Title, "AFK "), ":")
+				if b, _ := os.ReadFile(filepath.Join(ses.Worktree, "backlog", "issues", issue+".md")); !strings.Contains(string(b), "status: open") {
+					t.Errorf("the issue %s was worked on:\n%s", issue, b)
 				}
 			}
-			if !said {
-				t.Error("the session does not say why it got no prompt")
+		})
+	}
+}
+
+// WFL-005, SES-025: a run that ends while its issue is being started leaves nothing on the
+// queue, whether the user stopped it or it ended by itself. An issue that waits then for
+// another session to be made gets none.
+func TestARunThatEndsDuringAStartLeavesNoTask(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(e *Engine, id string) error{
+		"stopped by the user": func(e *Engine, id string) error {
+			_, err := e.StopAFK(context.Background(), id)
+			return err
+		},
+		"ended by itself": func(e *Engine, id string) error {
+			e.endRunNow(id, config.RunStopped, "Its workflow is gone.")
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e, _, run := stillRun(t, 1, "")
+			e.making.Lock()
+			made := sync.OnceFunc(e.making.Unlock)
+			defer made()
+			var begun atomic.Bool
+			e.taskStarting = func(config.Task) { begun.Store(true) }
+			e.moveQueue()
+			until(t, "the start to begin", begun.Load)
+			if err := end(e, run.ID); err != nil {
+				t.Fatal(err)
 			}
-			if b, _ := os.ReadFile(filepath.Join(ses.Worktree, "backlog", "issues", "001-store.md")); !strings.Contains(string(b), "status: open") {
-				t.Errorf("the issue was worked on:\n%s", b)
+			made()
+			startsOver(e)
+			if q, _ := e.Queue(); len(q.Tasks) != 0 {
+				t.Errorf("still on the queue: %+v", q.Tasks)
+			}
+			if list := issueSessions(t, e); len(list) != 0 {
+				t.Errorf("%d sessions were made for issues of a run that had ended", len(list))
 			}
 		})
 	}
@@ -224,6 +266,7 @@ func TestPausedRunStartsNoQueuedIssue(t *testing.T) {
 	}
 	e.moveQueue()
 	e.moveQueue()
+	startsOver(e)
 	if list := issueSessions(t, e); len(list) != 1 || !strings.HasPrefix(list[0].Title, "AFK 001-store") {
 		t.Fatalf("resumed, these started: %+v", list)
 	}

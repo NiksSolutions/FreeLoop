@@ -252,7 +252,8 @@ func scheduleAllow(s config.Schedule) []string {
 }
 
 // moveQueue brings the queue up to date, moves the AFK runs on, and starts what
-// they queued.
+// they queued. It does not wait for the starts: each has the loop move on again once it
+// is over.
 func (e *Engine) moveQueue() {
 	e.runQueue(e.scheduleCtx, time.Now())
 	e.runAFK(e.scheduleCtx, time.Now())
@@ -260,8 +261,9 @@ func (e *Engine) moveQueue() {
 	e.goesOn.Store(e.runGoesOn(e.scheduleCtx, time.Now()))
 }
 
-// scheduleLoop checks for due schedules until Close, which waits for it
-// before stopping sessions, so no run starts while the app quits.
+// scheduleLoop checks for due schedules until Close, which waits for it, and for the
+// starts of the queue's tasks beside it, before stopping sessions, so no run starts
+// while the app quits.
 func (e *Engine) scheduleLoop(interval time.Duration) {
 	defer e.scheduling.Done()
 	t := time.NewTicker(interval)
@@ -281,8 +283,12 @@ func (e *Engine) scheduleLoop(interval time.Duration) {
 			case <-t.C:
 				kicked = false
 			case <-e.afkKick:
-				// A session of the queue's ended: move the queue and the runs on now.
-				e.safely("moving the queue", e.moveQueue)
+				// A session of the queue's ended, or the start of one: move the queue and the
+				// runs on now. Not once the app quits, which ends the starts going on: what a
+				// pass could not read then would count as failed.
+				if e.scheduleCtx.Err() == nil {
+					e.safely("moving the queue", e.moveQueue)
+				}
 			}
 		}
 	}

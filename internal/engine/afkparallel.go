@@ -184,6 +184,12 @@ func (e *Engine) runWorktree(ctx context.Context, r config.AFKRun) (session.Sess
 		if perr != nil {
 			return session.Session{}, false
 		}
+		// Not beside a session of the queue's (makeSession), whose checkout can take long: the
+		// loop does not wait for it, and looks again once it is made.
+		if !e.making.TryLock() {
+			return session.Session{}, false
+		}
+		defer e.making.Unlock()
 		anchor, err = e.CreateSession(ctx, CreateSessionRequest{Title: "AFK run: " + project.Name, ProjectRoot: project.Root, ProfileID: r.ProfileID, Worktree: true,
 			Mode: r.Mode, EnvironmentID: r.EnvironmentID, outside: r.Outside, Workflow: r.WorkflowID, doing: true, id: r.Anchor})
 		if err != nil {
@@ -554,10 +560,11 @@ func (e *Engine) followMerge(ctx context.Context, r config.AFKRun, s config.AFKS
 	}
 }
 
-// mergeWaits records what an issue's merge task waits for, and its session once it has one.
+// mergeWaits records what an issue's merge task waits for, and its session once it has one:
+// while the task is being started, its session may not be made yet.
 func (e *Engine) mergeWaits(id string, s config.AFKStep, q config.Queue, t config.Task) {
 	waiting, sid := waitsFor(q, t), s.MergeID
-	if t.State != config.TaskWaiting || t.GoOn {
+	if t.State != config.TaskWaiting && !t.Starting || t.GoOn {
 		sid = cmp.Or(sid, t.SessionID)
 	}
 	if waiting != s.Waiting || sid != s.MergeID {
@@ -651,7 +658,7 @@ func (e *Engine) fastForward(ctx context.Context, env environment.Environment, r
 	if out, _ := git(ctx, env, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"); strings.TrimSpace(out) != "" {
 		return branch, errors.New("the run's worktree has uncommitted changes")
 	}
-	if _, err := gitOK(ctx, env, "merge", "--ff-only", "--quiet", issue); err != nil {
+	if _, err := gitWrite(ctx, env, "merge", "--ff-only", "--quiet", issue); err != nil {
 		return branch, fmt.Errorf("git merge --ff-only: %w", err)
 	}
 	return branch, nil
