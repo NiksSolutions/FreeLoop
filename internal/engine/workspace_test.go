@@ -15,7 +15,7 @@ func TestWorkspaceIsKept(t *testing.T) {
 	if w := e.Workspace(); w.Layout != 1 || len(w.Panes) != 1 {
 		t.Errorf("fresh = %+v", w)
 	}
-	if err := e.SaveWorkspace(config.Workspace{Layout: 3, Panes: []string{"a", "", "b"}, Active: 2}); err != nil {
+	if err := e.SaveWorkspace(config.Workspace{Layout: 3, Panes: []string{"a", "", "b"}, Active: 2, ThreeColumns: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.SaveWorkspace(config.Workspace{Layout: 5, Panes: make([]string, 5)}); err == nil {
@@ -24,7 +24,7 @@ func TestWorkspaceIsKept(t *testing.T) {
 	e.Close()
 	e = openTest(t, dir)
 	defer e.Close()
-	if w := e.Workspace(); w.Layout != 3 || !slices.Equal(w.Panes, []string{"a", "", "b"}) || w.Active != 2 {
+	if w := e.Workspace(); w.Layout != 3 || !slices.Equal(w.Panes, []string{"a", "", "b"}) || w.Active != 2 || !w.ThreeColumns {
 		t.Errorf("after a restart = %+v", w)
 	}
 }

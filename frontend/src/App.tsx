@@ -878,7 +878,7 @@ export default function App() {
     if (!workLoaded.current) return;
     const saved = ws.withoutFailed(work, failedPanes);
     const timer = setTimeout(() => {
-      EngineService.SaveWorkspace({ layout: saved.layout, panes: saved.panes.map((x) => x ?? ""), active: saved.active }).catch(() => {});
+      EngineService.SaveWorkspace({ layout: saved.layout, panes: saved.panes.map((x) => x ?? ""), active: saved.active, threeColumns: !!saved.threeColumns }).catch(() => {});
     }, 400);
     return () => clearTimeout(timer);
   }, [work, failedPanes]);
@@ -1290,9 +1290,17 @@ export default function App() {
       page("attention", t("app.needsAttention"), () => (refreshAttention(), setScreen({ kind: "attention" })), { shortcut: keyLabel(bindingOf("attention")), detail: attentionCount ? t("app.palette.waiting", { count: attentionCount }) : undefined }),
       ...(STANDALONE
         ? []
-        : ([1, 2, 3, 4] as const).map((n) =>
-            page(`panes-${n}`, n === 1 ? t("app.layout.onePane") : t("app.layout.panesSideBySide", { count: n }), () => showWork(ws.chooseLayout(workRef.current, n)), { keywords: "workspace layout split columns grid" }),
-          )),
+        : ws.ARRANGEMENTS.map((a) => {
+            const title =
+              a === 1
+                ? t("app.layout.onePane")
+                : a === 3
+                  ? t("app.layout.threeStacked")
+                  : a === "columns"
+                    ? t("app.layout.threeColumns")
+                    : t("app.layout.panesSideBySide", { count: a });
+            return page(`panes-${a}`, title, () => showWork(ws.chooseLayout(workRef.current, a)), { keywords: "workspace layout split columns grid" });
+          })),
       page("board", t("app.board"), () => setScreen({ kind: "board" }), { keywords: "cards overview columns kanban" }),
       page("providers", t("settings.page.providers"), () => setScreen({ kind: "providers" }), { keywords: "api keys models" }),
       page("profiles", t("settings.page.profiles"), () => setScreen({ kind: "profiles" }), { keywords: "harness agents" }),
@@ -1814,8 +1822,8 @@ export default function App() {
             onAttention={openAttention}
             today={today}
             budgets={budgets}
-            layout={work.layout}
-            onLayout={(n) => showWork(ws.chooseLayout(work, n))}
+            layout={ws.arrangementOf(work)}
+            onLayout={(a) => showWork(ws.chooseLayout(work, a))}
           />
           <Splitter
             className="splitter-sidebar"

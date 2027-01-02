@@ -126,18 +126,19 @@ await step("the agent registry opens from Profiles, connecting to nothing yet", 
 
 // A profile on an agent with its own sign-in hides the provider, and says how to get it.
 // The sidebar's footer: the three icons at the left of the top row (the Queue's went on
-// 2026-12-15) sit over the first three of the four layout icons, whether or not the bell
+// 2026-12-15) sit over the first three of the five layout icons, whether or not the bell
 // is shown, and Help and Settings stack at the right.
 await step("the footer's icons line up, with Settings at the lower right", async () => {
   const centre = (e) => { const r = e.getBoundingClientRect(); return Math.round(r.left + r.width / 2); };
   const icons = [...document.querySelector(".footer-links").children].filter((e) => !e.classList.contains("footer-cost"));
   const top = icons.slice(0, 3);
   const layout = [...document.querySelectorAll(".layout-switch button")];
-  check("three icons and Help above, four layout icons below", icons.length === 4 && icons[3].classList.contains("footer-help") && layout.length === 4, `${icons.length} and ${layout.length}`);
+  check("three icons and Help above, five layout icons below", icons.length === 4 && icons[3].classList.contains("footer-help") && layout.length === 5, `${icons.length} and ${layout.length}`);
+  check("the layout icons stand on one line", layout.every((e) => Math.abs(e.getBoundingClientRect().top - layout[0].getBoundingClientRect().top) <= 1));
   check("each layout icon is under the one above it", top.every((e, i) => Math.abs(centre(e) - centre(layout[i])) <= 1), `${top.map(centre)} vs ${layout.map(centre)}`);
   const settings = document.querySelector(".footer-row .settings-link").getBoundingClientRect();
   const row = document.querySelector(".footer-row").getBoundingClientRect();
-  check("Settings is at the right end of the bottom row, after the layout icons", settings.left >= layout[3].getBoundingClientRect().right && Math.abs(settings.right - row.right) <= 2, `${settings.left}-${settings.right} in ${row.right}`);
+  check("Settings is at the right end of the bottom row, after the layout icons", settings.left >= layout.at(-1).getBoundingClientRect().right &&Math.abs(settings.right - row.right) <= 2, `${settings.left}-${settings.right} in ${row.right}`);
   const help = document.querySelector(".footer-help").getBoundingClientRect();
   check("Help is right over Settings", Math.abs(help.right - settings.right) <= 1 && help.bottom <= settings.top, JSON.stringify([help.right, settings.right]));
   const cost = document.querySelector(".footer-cost")?.getBoundingClientRect();
@@ -2058,6 +2059,95 @@ await step("panes fit, and the keyboard moves between them", async () => {
   await sleep(200);
 });
 
+// GUI-017: three sessions as three columns, beside the three panes with two of them stacked.
+await step("three sessions stand side by side in columns", async () => {
+  const columnsButton = () => document.querySelector('.layout-switch button[aria-label="3 panes side by side in columns"]');
+  const byPlace = () => all(".pane").sort((a, b) => a.dataset.position - b.dataset.position);
+  const boxes = () => byPlace().map((p) => p.getBoundingClientRect());
+  const widths = () => boxes().map((b) => Math.round(b.width));
+  const inARow = () => {
+    const b = boxes();
+    return b.length === 3 && b.every((x, i) => Math.abs(x.top - b[0].top) <= 1 && Math.abs(x.height - b[0].height) <= 1 && (i === 0 || x.left >= b[i - 1].right));
+  };
+  // What runs past a pane, but for what a box of its own scrolls, such as a line of code;
+  // the conversation is such a box, and must not scroll sideways itself.
+  const scrolled = (e, p) => {
+    for (let x = e.parentElement; x && x !== p; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowX)) return true;
+    return false;
+  };
+  const past = () => byPlace().flatMap((p) => {
+    const right = p.getBoundingClientRect().right;
+    const over = all("*", p).filter((e) => !e.closest(".export-options") && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > right + 1 && !scrolled(e, p));
+    return [...over, ...all(".conversation", p).filter((c) => c.scrollWidth > c.clientWidth + 1)];
+  });
+  // The header's marks and title end before its buttons start.
+  const headersClear = () => all(".pane .session-header").every((h) => {
+    const buttons = h.querySelector(".session-actions").getBoundingClientRect().left;
+    return all(".session-titleline > *", h).every((e) => e.getBoundingClientRect().width === 0 || e.getBoundingClientRect().right <= buttons + 1);
+  });
+  const [wide, tall] = [innerWidth, innerHeight];
+  openSession("Check alpha");
+  await until("Check alpha", () => document.querySelector(".session-titleline h2")?.textContent === "Check alpha");
+  columnsButton().click();
+  try {
+    for (const title of ["Check beta", "Check agent"]) {
+      const shown = all(".pane .session-header").length;
+      // The pane to fill next is the active one; the one after it is empty too.
+      (await until(`an offer of ${title}`, () => withText(".pane-offer", title))).click();
+      await until(`${title} in a pane`, () => all(".pane .session-header").length === shown + 1);
+    }
+    await sleep(300);
+    check("its icon says it is chosen, and no other", columnsButton().getAttribute("aria-pressed") === "true" && all('.layout-switch button[aria-pressed="true"]').length === 1);
+    check("three panes stand in a row, each the full height", inARow(), JSON.stringify(boxes()));
+    check("they are as wide as each other", Math.max(...widths()) - Math.min(...widths()) <= 2, widths().join(", "));
+    check("nothing runs past a column", past().length === 0, `${past().length} elements, such as ${past()[0]?.className}`);
+
+    // Each divider moves the two columns beside it and leaves the third.
+    const lines = () => all(".splitter-panes").sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    check("two dividers, each with a name of its own", lines().length === 2 && lines()[0].getAttribute("aria-label") !== lines()[1].getAttribute("aria-label"), lines().map((l) => l.getAttribute("aria-label")).join(" | "));
+    const was = widths();
+    lines()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    await soon("the right divider moves the second and third columns", () => widths()[1] > was[1] + 5 && widths()[2] < was[2] - 5 && Math.abs(widths()[0] - was[0]) <= 2, () => `${was} became ${widths()}`);
+    lines()[1].dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await soon("a double click evens the columns", () => Math.max(...widths()) - Math.min(...widths()) <= 2, () => widths().join(", "));
+
+    const at = () => document.querySelector(".pane-active").dataset.position;
+    const go = async (key) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, shiftKey: true, bubbles: true }));
+      await sleep(150);
+      return at();
+    };
+    byPlace()[0].dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await until("the first column", () => at() === "0");
+    const walked = [await go("ArrowRight"), await go("ArrowRight"), await go("ArrowRight"), await go("ArrowDown")];
+    check("the arrows walk along the columns and come round", walked.join("") === "1200", walked.join(", "));
+
+    // In the window the app opens with, the narrowest the columns are usually seen.
+    await window.webkit.messageHandlers.resize.postMessage([1200, tall]);
+    await sleep(400);
+    check("the window the app opens with has room for them", inARow() && !document.querySelector(".pane-tabs"), widths().join(", "));
+    check("nothing runs past a narrow column", past().length === 0, `${past().length} elements, such as ${past()[0]?.className}`);
+    check("a narrow column's title and marks keep clear of its buttons", headersClear());
+    await window.webkit.messageHandlers.resize.postMessage([1000, tall]);
+    await until("tabs in a window too narrow", () => document.querySelector(".pane-tabs"));
+    check("a window too narrow for them shows tabs", all(".pane-tabs .pane-tab").length === 3);
+    await window.webkit.messageHandlers.resize.postMessage([wide, tall]);
+    await until("the columns again", inARow);
+
+    // The other three: the same sessions, two of them stacked.
+    const titles = () => byPlace().map((p) => p.querySelector("h2")?.textContent).join(", ");
+    const before = titles();
+    document.querySelector('.layout-switch button[aria-label="3 panes"]').click();
+    await soon("the other three panes keep the sessions, two stacked", () => titles() === before && boxes()[2].top > boxes()[1].top + 50, () => `${titles()}; ${JSON.stringify(boxes())}`);
+  } finally {
+    if (innerWidth !== wide) await window.webkit.messageHandlers.resize.postMessage([wide, tall]);
+    openSession("Check alpha");
+    await sleep(100);
+    document.querySelector('.layout-switch button[aria-label="One pane"]').click();
+    await sleep(200);
+  }
+});
+
 // GUI-012: a terminal takes the keyboard where the user opens it, and nowhere else. Drawn
 // again as they came back to its pane, or slow to start, it took the rest of a message.
 await step("a terminal leaves the keyboard with a message", async () => {
@@ -2774,7 +2864,7 @@ await step("no control or heading is clipped in German or Dutch", async () => {
       await sleep(200);
       openSession("Check alpha");
       await until("the workspace", () => document.querySelector(".pane"));
-      document.querySelector('.layout-switch button[aria-label]:nth-child(4)')?.click();
+      document.querySelector(".layout-switch button[aria-label]:last-child")?.click();
       await sleep(300);
       if (!document.querySelector(".pane-usage")) {
         const show = { de: "Nutzung zeigen", nl: "Gebruik tonen" }[lang];

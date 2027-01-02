@@ -8,8 +8,8 @@ import Splitter from "./Splitter.tsx";
 import SourceMark from "./SourceMark.tsx";
 import UsagePane from "./UsagePane.tsx";
 import { sourceColor, type Source } from "./source.ts";
-import { clampSplit, rememberSplit, storedSplit } from "./sizes.ts";
-import { stableOrder, tabbed, USAGE_PANE, type WorkspaceState } from "./workspace.ts";
+import { clampSplits, columnShares, evenSplits, moveSplit, rememberSplits, splitBounds, storedSplits } from "./sizes.ts";
+import { arrangementOf, columns, stableOrder, tabbed, USAGE_PANE, type WorkspaceState } from "./workspace.ts";
 
 // The panes of the main window (GUI-017). The rules are in workspace.ts; this
 // draws them. Every pane stays mounted, tabbed or not, so a hidden pane keeps
@@ -71,14 +71,16 @@ export default function Workspace({ work, sessions, renderSession, onActivate, o
   const asTabs = tabbed(work, width);
   const tabbedNow = useEffectEvent((on: boolean) => onTabbed(on));
   useEffect(() => tabbedNow(asTabs), [asTabs]);
-  // How much of the width the left column of panes takes (GUI-032).
-  const [storedShare, setShare] = useState<number | null>(storedSplit);
+  // Where the dividers between the columns of panes stand, for two columns and for three
+  // (GUI-032); null is even.
+  const [keptSplits, setKeptSplits] = useState(() => ({ 2: storedSplits(2), 3: storedSplits(3) }));
   const columnsApart = split && !asTabs;
-  const share = clampSplit(storedShare ?? 0.5, width);
-  const dragSplit = (next: number) => {
-    const clamped = clampSplit(next, width);
-    setShare(clamped);
-    rememberSplit(clamped);
+  const across = columns(work);
+  const splits = across === 1 ? [] : clampSplits(keptSplits[across] ?? evenSplits(across), width);
+  const keepSplits = (next: number[] | null) => {
+    if (across === 1) return;
+    setKeptSplits((kept) => ({ ...kept, [across]: next }));
+    rememberSplits(across, next);
   };
   // A hidden pane still needs to be able to say it wants the user.
   const statusOf = (sid: string | null) => {
@@ -170,29 +172,31 @@ export default function Workspace({ work, sessions, renderSession, onActivate, o
       <div
         ref={panesBox}
         className="panes"
-        data-layout={asTabs ? 1 : work.layout}
-        style={columnsApart ? { gridTemplateColumns: `minmax(0, ${share}fr) minmax(0, ${1 - share}fr)` } : undefined}
+        data-layout={asTabs ? 1 : arrangementOf(work)}
+        style={columnsApart ? { gridTemplateColumns: columnShares(splits).map((share) => `minmax(0,${share}fr)`).join(" ") } : undefined}
       >
-        {columnsApart && (
-          <Splitter
-            className="splitter-panes"
-            label={t("workspace.width")}
-            style={{ left: `${share * 100}%` }}
-            value={share * 100}
-            min={clampSplit(0, width) * 100}
-            max={clampSplit(1, width) * 100}
-            step={2}
-            fromPointer={(x) => {
-              const box = panesBox.current?.getBoundingClientRect();
-              return box && box.width > 0 ? ((x - box.left) / box.width) * 100 : share * 100;
-            }}
-            onChange={(percent) => dragSplit(percent / 100)}
-            onReset={() => {
-              setShare(null);
-              rememberSplit(null);
-            }}
-          />
-        )}
+        {columnsApart &&
+          splits.map((share, i) => {
+            const [least, most] = splitBounds(splits, i, width);
+            return (
+              <Splitter
+                key={`${across}-${i}`}
+                className="splitter-panes"
+                label={across === 3 ? t("workspace.width.between", { left: i + 1, right: i + 2 }) : t("workspace.width")}
+                style={{ left: `${share * 100}%` }}
+                value={share * 100}
+                min={least * 100}
+                max={most * 100}
+                step={2}
+                fromPointer={(x) => {
+                  const box = panesBox.current?.getBoundingClientRect();
+                  return box && box.width > 0 ? ((x - box.left) / box.width) * 100 : share * 100;
+                }}
+                onChange={(percent) => keepSplits(moveSplit(splits, i, percent / 100, width))}
+                onReset={() => keepSplits(null)}
+              />
+            );
+          })}
         {order.map((key) => {
           const i = keys.indexOf(key);
           const sid = work.panes[i];

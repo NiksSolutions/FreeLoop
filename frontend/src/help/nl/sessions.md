@@ -69,7 +69,7 @@ Om het werk terug te halen: het committen en daarna **Samenvoegen…** kiezen op
 
 | Weergave | Waarvoor |
 | --- | --- |
-| Panelen | De knoppen onderaan de zijbalk tonen één tot vier sessies. Een sessie erin slepen, of er met ⌘-klik op klikken. |
+| Panelen | De knoppen onderaan de zijbalk tonen één tot vier sessies. Drie staan als één naast twee boven elkaar, of naast elkaar in kolommen. Een sessie erin slepen, of er met ⌘-klik op klikken. |
 | Bord | Eén kaart per issue uit de backlog van een werkstroom, een rij per project: Backlog, In behandeling, In beoordeling, Klaar. |
 | Vraagt aandacht (⌘0) | Alles wat op een antwoord wacht, over alle projecten heen. J en K gaan van verzoek naar verzoek. |
 

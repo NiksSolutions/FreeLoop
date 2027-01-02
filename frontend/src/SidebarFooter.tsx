@@ -12,6 +12,14 @@ import { inSettings } from "./settings.ts";
 import type { BudgetState, DayCost } from "./api.ts";
 import { t } from "./i18n.ts";
 
+// sessionsIn says what a layout icon shows; the two with three sessions say how they stand.
+function sessionsIn(a: ws.Arrangement): string {
+  if (a === 1) return t("sidebar.layout.oneSession");
+  if (a === 3) return t("sidebar.layout.threeStacked");
+  if (a === "columns") return t("sidebar.layout.threeColumns");
+  return t("sidebar.layout.sessions", { count: a });
+}
+
 export default function SidebarFooter({
   screenKind,
   onOpen,
@@ -32,8 +40,9 @@ export default function SidebarFooter({
   onAttention: () => void;
   today: DayCost | null;
   budgets: BudgetState[];
-  layout: number;
-  onLayout: (n: 1 | 2 | 3 | 4) => void;
+  // How the panes stand, and another way chosen.
+  layout: ws.Arrangement;
+  onLayout: (arrangement: ws.Arrangement) => void;
 }) {
   return (
     <footer>
@@ -83,29 +92,29 @@ export default function SidebarFooter({
             {`≈ ${formatCost(today?.cost ?? 0)}${today && ((today.models ?? []).some((m) => !m.priced) || (today.unreported ?? 0) > 0) ? "+" : ""}`}
           </button>
         )}
-        {/* At the right end, over Settings: the four icons before the cost stand over
-            the four layout icons, and the two pages about the app itself stack. */}
+        {/* At the right end, over Settings: the icons before the cost stand over the
+            first layout icons, and the two pages about the app itself stack. */}
         <button className="icon-button footer-help" aria-label={t("app.help")} title={t("sidebar.help.title")} aria-current={screenKind === "help" ? "page" : undefined} onClick={() => onOpen("help")}>
           <BookIcon />
         </button>
       </div>
       <div className="footer-row">
         <div className="layout-switch" role="group" aria-label={t("sidebar.layout")}>
-          {([1, 2, 3, 4] as const).map((n) => (
+          {ws.ARRANGEMENTS.map((a) => (
             <button
-              key={n}
+              key={a}
               className="ghost"
-              aria-pressed={layout === n}
-              aria-label={n === 1 ? t("app.layout.onePane") : t("sidebar.layout.panes", { count: n })}
-              title={n === 1 ? t("sidebar.layout.oneSession") : t("sidebar.layout.sessions", { count: n })}
-              onClick={() => onLayout(n)}
+              aria-pressed={layout === a}
+              aria-label={a === 1 ? t("app.layout.onePane") : a === "columns" ? t("app.layout.threeColumns") : t("sidebar.layout.panes", { count: a })}
+              title={sessionsIn(a)}
+              onClick={() => onLayout(a)}
             >
-              <Icon name={`panes-${n}`} />
+              <Icon name={`panes-${a}`} />
             </button>
           ))}
         </div>
         {/* Alone at the lower right, under the cost, so it is always where the eye
-            looks for it, and the four layout icons stay under the four above. */}
+            looks for it, and the layout icons start under the ones above. */}
         <button
           className="settings-link icon-button"
           aria-label={t("settings.title")}

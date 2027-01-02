@@ -69,7 +69,7 @@ Um die Arbeit zurückzuholen, sie committen und dann im Tab „Diff“ **Zusamme
 
 | Ansicht | Wofür |
 | --- | --- |
-| Bereiche | Die Schaltflächen unten in der Seitenleiste zeigen eine bis vier Sitzungen. Eine Sitzung hineinziehen oder mit ⌘-Klick anklicken. |
+| Bereiche | Die Schaltflächen unten in der Seitenleiste zeigen eine bis vier Sitzungen. Drei stehen als eine neben zwei übereinander oder nebeneinander in Spalten. Eine Sitzung hineinziehen oder mit ⌘-Klick anklicken. |
 | Board | Eine Karte je Issue aus dem Backlog eines Arbeitsablaufs, eine Zeile je Projekt: Backlog, In Arbeit, In Prüfung, Erledigt. |
 | Braucht Aufmerksamkeit (⌘0) | Alles, was auf eine Antwort wartet, über alle Projekte hinweg. J und K wechseln zwischen den Anfragen. |
 
