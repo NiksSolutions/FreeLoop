@@ -23,8 +23,9 @@ import {
   type Session,
 } from "./api.ts";
 import type { Transcripts } from "./heldTranscripts.ts";
-import { emptyTranscript, viewOf, type Item } from "./transcript.ts";
-import { heardChange, pickLabel } from "./a11y.ts";
+import { emptyTranscript, viewOf, type Item, type PermissionOption, type ToolItem } from "./transcript.ts";
+import { rowAnswers } from "./attentionview.ts";
+import { heardChange, pickLabel, visibleCommand } from "./a11y.ts";
 import { useDismiss, useDismissOpen } from "./useDismiss.ts";
 import { continueList, placeholder, resourceNote, tabAction } from "./composer.ts";
 import { openSessionEvent } from "./ToolView.tsx";
@@ -53,7 +54,7 @@ import { REVIEW_PLAN_EVENT } from "./PlanReview.tsx";
 import { usePaletteActions } from "./Palette.tsx";
 import DictateButton from "./Dictation.tsx";
 import { insertDictation } from "./voice.ts";
-import type { PaletteItem } from "./palette.ts";
+import { COMMAND_ROOM, type PaletteItem } from "./palette.ts";
 import { holdsPlace, readerScrolling, scrollsByKey, scrollsUpByKey, settledPlace } from "./scrollPlace.ts";
 import { costText, estimate, formatCost, tallyCalls, withHelpers, type CostTally, type HelpersCostInfo, type PriceEntry } from "./cost.ts";
 import { trustLines, trustStep } from "./trust.ts";
@@ -1027,22 +1028,21 @@ export default function SessionView({ session, transcripts, focus, prices, onFor
     run,
     ...extra,
   });
-  const decideFirst = (tool: Item, kind: "allow_once" | "reject") => {
-    // A form is sent from its card, with its answers.
-    if (tool.kind !== "tool" || !tool.permission || (tool.permission.form && kind !== "reject")) return;
-    const opt = tool.permission.options.find((o) => (kind === "reject" ? o.kind.startsWith("reject") : o.kind === kind));
-    if (opt) EngineService.Decide({ requestId: tool.permission.requestId, optionId: opt.optionId, reason: "", scope: "session" }).catch(onError);
+  const decideOnce = (tool: ToolItem, o: PermissionOption) => {
+    EngineService.Decide({ requestId: tool.permission!.requestId, optionId: o.optionId, reason: "", scope: "session" }).catch(onError);
   };
   const actions = () => !active ? [] : [
-    ...waitingTools.flatMap((tool) =>
-      tool.kind !== "tool"
-        ? []
-        : [
-            act(`allow:${tool.toolCallId}`, t("session.palette.allowOnce", { title: tool.title }), () => decideFirst(tool, "allow_once"), { group: "Approval", keywords: "approve yes" }),
-            act(`deny:${tool.toolCallId}`, t("session.palette.deny", { title: tool.title }), () => decideFirst(tool, "reject"), { group: "Approval", keywords: "reject no" }),
-            act(`show:${tool.toolCallId}`, t("session.palette.showRequest", { title: tool.title }), () => showTool(tool.toolCallId), { group: "Approval" }),
-          ],
-    ),
+    ...waitingTools.flatMap((tool) => {
+      const { allow, deny } = rowAnswers(tool, COMMAND_ROOM);
+      const title = visibleCommand(tool.title);
+      const denies = deny ? [act(`deny:${tool.toolCallId}`, t("session.palette.deny", { title }), () => decideOnce(tool, deny), { group: "Approval", keywords: "reject no" })] : [];
+      // A search for "allow" finds the way to the card of what cannot be allowed here.
+      const show = act(`show:${tool.toolCallId}`, t("session.palette.showRequest", { title }), () => showTool(tool.toolCallId), { group: "Approval", keywords: allow ? "" : "allow approve yes" });
+      if (!allow) return [show, ...denies];
+      // What it would allow: the call's title need not say the command.
+      const command = visibleCommand(tool.permission?.command ?? "");
+      return [act(`allow:${tool.toolCallId}`, t("session.palette.allowOnce", { title: command }), () => decideOnce(tool, allow), { group: "Approval", keywords: "approve yes", whole: true }), ...denies, show];
+    }),
     ...(view.running ? [act("stop", t(watched ? "session.watched.stop" : "session.stopTurn"), () => EngineService.Cancel(session.id).catch(onError), { keywords: "cancel interrupt" })] : []),
     act("compose", t("session.palette.compose"), () => input.current?.focus(), { keywords: "composer prompt focus" }),
     ...commands.map((c) =>

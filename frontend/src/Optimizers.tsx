@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { Clipboard } from "@wailsio/runtime";
 import { useEffect, useEffectEvent, useState } from "react";
 import { EngineService, type Config, type OptimizerCheck, type OptimizerStatus } from "./api.ts";
@@ -92,14 +93,14 @@ export default function Optimizers({ config, version, onSaved, onError }: Props)
         const c = checks[o.id];
         return (
           <div className="card" key={o.id}>
-            <h3>{o.name}</h3>
+            <h3>{visibleCommand(o.name)}</h3>
             <p className="muted">
-              {o.source ? `${t("optimizers.fromSource", { source: o.source })} ` : ""}
+              {o.source ? `${t("optimizers.fromSource", { source: visibleCommand(o.source) })} ` : ""}
               {o.path ? t("optimizers.foundAt", { path: o.path }) : t("optimizers.notInstalled")}
             </p>
             {o.needsApproval && (
               <>
-                <p>{tNodes("optimizers.notApproved", { runs: <code>{o.runs}</code> })}</p>
+                <p>{tNodes("optimizers.notApproved", { runs: <code>{visibleCommand(o.runs)}</code> })}</p>
                 <p className="row">
                   <button onClick={() => approve(o)}>{t("optimizers.approve")}</button>
                 </p>
@@ -122,7 +123,7 @@ export default function Optimizers({ config, version, onSaved, onError }: Props)
             )}
             {!o.path && o.install && !o.needsApproval && (
               <p className="row">
-                <code>{o.install}</code>
+                <code>{visibleCommand(o.install)}</code>
                 <button onClick={() => copy(o.id, o.install)}>{copied === o.id ? t("optimizers.copied") : t("optimizers.copy")}</button>
               </p>
             )}

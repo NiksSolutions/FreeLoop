@@ -115,18 +115,66 @@ export function formAnswers(
   return { answers, missing, invalid };
 }
 
+export interface AgentQuestion {
+  question: string;
+  options: string[];
+}
+
 // agentQuestions reads the questions an agent's call carries (HRN-021): Claude Code's
-// AskUserQuestion and the built-in agent's ask_user, so the card shows them as
-// questions, not as the call's input.
-export function agentQuestions(input: unknown): { question: string; options: string[] }[] | null {
+// AskUserQuestion and the built-in agent's ask_user. A list with an entry that asks
+// nothing is not read as questions, which would leave that entry out unsaid.
+export function agentQuestions(input: unknown): AgentQuestion[] | null {
   const list = (input as { questions?: unknown } | null)?.questions;
   if (!Array.isArray(list) || list.length === 0) return null;
-  const out = list
-    .filter((q): q is { question: string; options?: unknown } => !!q && typeof q === "object" && typeof (q as { question?: unknown }).question === "string")
-    .map((q) => ({
+  const out: AgentQuestion[] = [];
+  for (const q of list as ({ question?: unknown; options?: unknown } | null)[]) {
+    if (!q || typeof q.question !== "string" || q.question.trim() === "") return null;
+    out.push({
       question: q.question,
       options: Array.isArray(q.options) ? q.options.map((o) => (o && typeof o === "object" ? String((o as { label?: unknown }).label ?? "") : String(o))).filter(Boolean) : [],
-    }));
-  return out.length ? out : null;
+    });
+  }
+  return out;
+}
+
+// callInput is how a call's card shows what the call was given (HRN-021): the questions it
+// asks, if that is what it does, and the rest of its input. A field named questions does
+// not say so: any tool may take one, and the built-in tools ignore one they do not know,
+// so an agent can put it on any call. The form of its request says so, by showing the
+// questions, and what the form does not show stays in the rest. A call judged without
+// such a form asks no questions. One that was never judged, as in a conversation that came
+// from Claude Code (SES-020), may have asked some: they show beside its whole input.
+export function callInput(
+  input: unknown,
+  permission?: { form?: { message: string; schema?: unknown } | null } | null,
+): { questions: AgentQuestion[] | null; rest?: unknown } {
+  const questions = agentQuestions(input);
+  if (!questions || !permission) return { questions, rest: input };
+  const words = permission.form ? formWords(permission.form) : [];
+  if (!questions.every((q) => allShown(q.question, words))) return { questions: null, rest: input };
+  const { questions: entries, ...others } = input as Record<string, unknown>;
+  if (!allShown(entries, words)) return { questions, rest: input };
+  return { questions, rest: Object.keys(others).length > 0 ? others : undefined };
+}
+
+// formWords is what a form says: its message and, for each field and each of its choices,
+// the label and the description. An MCP server writes its own schema, where these may be
+// anything but text.
+function formWords(form: { message: string; schema?: unknown }): string[] {
+  const said = formFields(form.schema).flatMap((f) => [f, ...(f.options ?? [])]);
+  return [form.message, ...said.flatMap((s) => [s.label, s.description ?? ""])].filter((w) => typeof w === "string");
+}
+
+// The parts a question and its options have (harness.Question).
+const QUESTION_PARTS = ["question", "header", "options", "multiSelect", "label", "description"];
+
+// allShown says whether v, a call's questions or a part of them, holds nothing but what a
+// form with these words shows: a part that questions do not have has no place in it.
+function allShown(v: unknown, words: readonly string[]): boolean {
+  if (typeof v === "string") return words.some((w) => w.includes(v.trim()));
+  if (Array.isArray(v)) return v.every((x) => allShown(x, words));
+  if (v && typeof v === "object") return Object.entries(v).every(([part, x]) => QUESTION_PARTS.includes(part) && allShown(x, words));
+  // A flag such as multiSelect, which the kind of choice shows, or a part left empty.
+  return v === null || typeof v === "boolean";
 }
 

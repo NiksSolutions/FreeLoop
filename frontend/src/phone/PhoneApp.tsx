@@ -3,7 +3,7 @@ import { language, LANGUAGES, setLanguage, t, type Language } from "../i18n.ts";
 import { visibleCommand, visibleText } from "../a11y.ts";
 import { Markdown } from "../Markdown.tsx";
 import { createBatcher } from "../eventBatch.ts";
-import { apply, viewOf, emptyTranscript, hookFailedText, phoneName, transcriptFrom, type Item, type Transcript, type TranscriptEvent } from "../transcript.ts";
+import { apply, viewOf, emptyTranscript, hookFailedText, phoneName, transcriptFrom, turnRuns, type Item, type Transcript, type TranscriptEvent } from "../transcript.ts";
 import { checkFollows, checkRound, checkTitle, fromApp, sentByApp } from "../turnCheck.ts";
 import { MAX_IMAGES, room } from "../images.ts";
 import { unsentOf, unsentText } from "../drafts.ts";
@@ -119,7 +119,8 @@ export default function PhoneApp() {
       </PasskeyState.Provider>
     );
 
-  const title =(sid: string) => summary?.sessions.find((s) => s.id === sid)?.title ?? sid;
+  const row = (sid: string) => summary?.sessions.find((s) => s.id === sid);
+  const title = (sid: string) => row(sid)?.title ?? sid;
   // Below the title in the lists, above the message box in a session: where the eye is.
   const banner = unreachable && (
     <p role="alert" className="phone-unreachable">
@@ -132,7 +133,7 @@ export default function PhoneApp() {
       <div className="phone">
         {screen.kind === "session" ? (
           // Its own for each session: nothing of one, as a message that waits for the passkey, goes to the next (issue 156).
-          <SessionScreen key={screen.id} id={screen.id} title={title(screen.id)} banner={banner} onBack={() => setScreen({ kind: "sessions" })} />
+          <SessionScreen key={screen.id} id={screen.id} title={title(screen.id)} status={row(screen.id)?.status} banner={banner} onBack={() => setScreen({ kind: "sessions" })} />
         ) : (
           <>
             <header className="phone-bar">
@@ -433,14 +434,16 @@ function toEnd() {
   window.scrollTo(0, document.documentElement.scrollHeight);
 }
 
-// How many events a session opens with on the phone: its end, as on the computer (issue 046).
+// How many events a session opens with on the phone: its end, as on the computer (issue 046),
+// which reads the earlier ones right after. The phone does not, so what came before them,
+// such as the start of a long turn, it has from the session's status (turnRuns).
 const PHONE_TAIL = 2000;
 
 type AttachedPicture = Picture & { id: number };
 const NO_PICTURES: AttachedPicture[] = [];
 let nextPicture = 0;
 
-function SessionScreen({ id, title, banner, onBack }: { id: string; title: string; banner: ReactNode; onBack: () => void }) {
+function SessionScreen({ id, title, status, banner, onBack }: { id: string; title: string; status?: string; banner: ReactNode; onBack: () => void }) {
   const [tr, setTr] = useState<Transcript>(emptyTranscript);
   // Kept for the session while the app is open, as on the computer (SES-023): going back
   // to the list loses nothing, and a message on its way still says so.
@@ -493,6 +496,7 @@ function SessionScreen({ id, title, banner, onBack }: { id: string; title: strin
     };
   }, [id]);
   const view = useMemo(() => viewOf(tr), [tr]);
+  const running = turnRuns(view, tr.firstSeq, status);
   useEffect(() => {
     if (atEnd.current) toEnd();
   }, [tr.lastSeq]);
@@ -622,7 +626,7 @@ function SessionScreen({ id, title, banner, onBack }: { id: string; title: strin
             aria-label={t("phone.composer.label")}
             rows={1}
           />
-          {view.running && (
+          {running && (
             <button className="phone-stop" aria-label={t("phone.composer.stop")} onClick={() => api.cancel(id).catch((err) => setError(String(err.message ?? err)))}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
@@ -630,7 +634,7 @@ function SessionScreen({ id, title, banner, onBack }: { id: string; title: strin
             </button>
           )}
           <button className="primary" onClick={send} disabled={sending || (!text.trim() && pictures.length === 0)}>
-            {view.running ? t("phone.composer.queue") : t("phone.composer.send")}
+            {running ? t("phone.composer.queue") : t("phone.composer.send")}
           </button>
         </div>
       </footer>

@@ -8,7 +8,8 @@ import { describeRule } from "./Rules.tsx";
 import RuleCall, { AllowsMCPNote, StarNote, useRuleForm } from "./RuleCall.tsx";
 import { newRule } from "./rules.ts";
 import { EngineService, type EnvironmentInfo, type ProviderInfo, type Rule, type Session } from "./api.ts";
-import { ownInOrder, panelData, type HelperInfo, type SessionView, type ToolItem } from "./transcript.ts";
+import { rowAnswers } from "./attentionview.ts";
+import { ownInOrder, panelData, type HelperInfo, type PermissionOption, type SessionView, type ToolItem } from "./transcript.ts";
 import { AskedBy, openSessionEvent } from "./ToolView.tsx";
 import { HOLD_PLACE } from "./scrollPlace.ts";
 import Splitter from "./Splitter.tsx";
@@ -478,20 +479,21 @@ function RuleText({ rule }: { rule: Rule }) {
   );
 }
 
-// Pending is a waiting request in short. Quick answers only; the card in the conversation
-// has the note, the scope for "Allow always" and the keyboard shortcuts.
+// Pending is a waiting request in short. Quick answers only, as far as the row says what
+// they would allow (rowAnswers); the card in the conversation has the rest of what it asks,
+// the note, the scope for "Allow always" and the keyboard shortcuts.
 function Pending({ item, onError }: { item: ToolItem; onError: (err: unknown) => void }) {
   const box = useRef<HTMLLIElement>(null);
   const steady = useSteady(box, item.permission?.requestId);
-  const decide = (kind: string) => {
-    const opt = item.permission?.options.find((o) => (kind === "reject" ? o.kind.startsWith("reject") : o.kind === kind));
-    // A form is sent from its card, with its answers.
-    if (!opt || (item.permission?.form && kind !== "reject")) return;
-    EngineService.Decide({ requestId: item.permission!.requestId, optionId: opt.optionId, reason: "", scope: "session" }).catch(onError);
+  const form = !!item.permission?.form;
+  const { allow, deny } = rowAnswers(item);
+  const show = () => showTool(item.toolCallId);
+  const decide = (o: PermissionOption) => {
+    EngineService.Decide({ requestId: item.permission!.requestId, optionId: o.optionId, reason: "", scope: "session" }).catch(onError);
   };
   return (
     <li ref={box} onClickCapture={steady} className="panel-pending">
-      <button className="link" onClick={() => showTool(item.toolCallId)}>
+      <button className="link" onClick={show}>
         {visibleCommand(item.title)}
       </button>
       <AskedBy asker={item.permission?.asker} />
@@ -502,19 +504,21 @@ function Pending({ item, onError }: { item: ToolItem; onError: (err: unknown) =>
         </code>
       ))}
       <div className="row">
-        {item.permission?.form ? (
-          <button className="primary" onClick={() => showTool(item.toolCallId)}>
-            {t("panel.approvals.answer")}
-          </button>
-        ) : (
-          <button className="primary" onClick={() => decide("allow_once")}>
+        {allow ? (
+          <button className="primary" onClick={() => decide(allow)}>
             {t("panel.approvals.allowOnce")}
           </button>
+        ) : (
+          <button className="primary" onClick={show}>
+            {form ? t("panel.approvals.answer") : t("panel.approvals.show")}
+          </button>
         )}
-        <button className="danger" onClick={() => decide("reject")}>
-          {item.permission?.form ? t("panel.approvals.decline") : t("panel.approvals.deny")}
-        </button>
-        {!item.permission?.form && <button onClick={() => showTool(item.toolCallId)}>{t("panel.approvals.more")}</button>}
+        {deny && (
+          <button className="danger" onClick={() => decide(deny)}>
+            {form ? t("panel.approvals.decline") : t("panel.approvals.deny")}
+          </button>
+        )}
+        {allow && <button onClick={show}>{t("panel.approvals.more")}</button>}
       </div>
     </li>
   );

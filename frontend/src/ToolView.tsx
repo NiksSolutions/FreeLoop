@@ -1,13 +1,13 @@
 import { AllowedIcon, FileIcon, GlobeIcon, PenIcon, RuleIcon, SearchIcon, TerminalIcon } from "./icons.tsx";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { editMark, kindMark, quietCommand, toolStatusLabel, visibleCommand } from "./a11y.ts";
+import { editMark, kindMark, quietCommand, toolStatusLabel, visibleCommand, visibleText } from "./a11y.ts";
 import { EngineService } from "./api.ts";
 import { McpFormView, useMcpForm } from "./McpForm.tsx";
 import { approvalHint, approvalKey, coveredByDialog, formLabel, isTextField, keyTime, optionKind, optionLabel } from "./shortcuts.ts";
 import { approvalSince, noteApprovalTarget } from "./approvalSight.ts";
-import { awaitingDecision, hookFailedText, lineDiff, noRuleNote, phoneName, type Asker, type Item, type PermissionOption, type ToolContent } from "./transcript.ts";
+import { awaitingDecision, hookFailedText, noRuleNote, phoneName, shownDiff, type Asker, type Item, type PermissionOption, type ToolContent } from "./transcript.ts";
 import { planText } from "./planView.ts";
-import { agentQuestions } from "./forms.ts";
+import { callInput } from "./forms.ts";
 import { proposedEdit } from "./attentionview.ts";
 import { useSteady } from "./steady.ts";
 import { PathText } from "./PathText.tsx";
@@ -120,10 +120,11 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
 
   // A token optimizer ran this command in a shorter form (HRN-019).
   const via = item.via ?? item.content.find((c) => c.via)?.via;
-  // An agent's questions read as questions (HRN-021).
-  const questions = plan === null ? agentQuestions(item.input) : null;
+  // An agent's questions read as questions (HRN-021), and what else it gave the call shows
+  // as any other call's input does.
+  const { questions, rest } = callInput(item.input, item.permission);
   // An edit reads as its change (GUI-006), until the call's result brings its own diff.
-  const edit = plan === null && !questions ? proposedEdit(item.toolKind, item.input) : null;
+  const edit = plan === null ? proposedEdit(item.toolKind, item.input) : null;
   const resultDiff = item.content.some((c) => c.type === "diff");
   // The session that does what the call stands for, such as a subagent's (HRN-014, HRN-025),
   // is a click away on the card's line. A call that names several has them in the card.
@@ -185,19 +186,18 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
       </summary>
       {(startsOpen || opened) && (
         <>
+          {/* The form shows them while it waits; after, the questions stay readable. */}
+          {plan === null && questions && !waiting && (
+            <ul className="agent-questions">
+              {questions.map((q, i) => (
+                <li key={i}>
+                  {q.question} <span className="muted">{q.options.join(" · ")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {plan !== null ? (
             <PlanCard text={plan} />
-          ) : questions ? (
-            // The form shows them while it waits; after, the questions stay readable.
-            !waiting && (
-              <ul className="agent-questions">
-                {questions.map((q, i) => (
-                  <li key={i}>
-                    {q.question} <span className="muted">{q.options.join(" · ")}</span>
-                  </li>
-                ))}
-              </ul>
-            )
           ) : edit ? (
             <>
               {!resultDiff && (
@@ -208,19 +208,19 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
               {/* The input it came as stays one click away. */}
               <details className="tool-input-raw">
                 <summary className="muted">{t("attention.input")}</summary>
-                <pre className="tool-input">{JSON.stringify(item.input, null, 2)}</pre>
+                <pre className="tool-input">{visibleText(JSON.stringify(item.input, null, 2))}</pre>
               </details>
             </>
           ) : (
             // An agent need not say what a call was given; then there is no box for it.
-            item.input != null && <pre className="tool-input">{JSON.stringify(item.input, null, 2)}</pre>
+            rest != null && <pre className="tool-input">{visibleText(JSON.stringify(rest, null, 2))}</pre>
           )}
           {item.content
             // An external agent sends the plan again as text: once is enough.
             .filter((c) => plan === null || (c.content?.text ?? "").trim() !== plan.trim())
             .filter((c) => !session || linkedSession(c) !== session)
             .map((c, i) => (
-              <ContentView key={i} c={c} />
+              <ContentView key={i} c={c} waiting={waiting} />
             ))}
           {shownDecision && decided.reason && <p className="muted">{decided.reason}</p>}
           {decided?.persisted && (
@@ -241,7 +241,7 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
             <div className="approval" role="group" aria-label={form ? t("tool.formAsks", { server: form.server }) : t("tool.approveCall")} data-request={requestId} ref={box} onClickCapture={steady}>
               <AskedBy asker={item.permission?.asker} />
               {form && <McpFormView form={form} state={mcpForm} />}
-              {item.permission?.detail && <p className="approval-detail">{item.permission.detail}</p>}
+              {item.permission?.detail && <p className="approval-detail">{visibleText(item.permission.detail)}</p>}
               {item.permission?.command && (
                 <p>{tNodes("tool.runCommand", { command: <code>{visibleCommand(item.permission.command)}</code> })}</p>
               )}
@@ -252,7 +252,7 @@ export default function ToolView({ sid, item, roots = [], onError }: { sid: stri
                   </code>
                 </p>
               ))}
-              {item.permission?.hookFailed && <p className="warn-text">{hookFailedText(item.permission.hookFailed)}</p>}
+              {item.permission?.hookFailed && <p className="warn-text">{visibleCommand(hookFailedText(item.permission.hookFailed))}</p>}
               {noRuleNote(item.permission?.noRule, scope) && <p className="muted">{noRuleNote(item.permission?.noRule, scope)}</p>}
               {!form && <input aria-label={t("tool.note")} placeholder={t("tool.notePlaceholder")} value={reason} onChange={(e) => setReason(e.target.value)} />}
               <div className="approval-buttons">
@@ -328,7 +328,7 @@ function KindIcon({ kind }: { kind: string }) {
 export function DiffLines({ oldText, newText }: { oldText: string; newText: string }) {
   return (
     <pre>
-      {lineDiff(oldText, newText).map((l, i) => (
+      {shownDiff(oldText, newText).map((l, i) => (
         <div key={i} className={l.sign === "+" ? "add" : l.sign === "-" ? "del" : ""}>
           {l.sign} {l.text}
         </div>
@@ -337,11 +337,13 @@ export function DiffLines({ oldText, newText }: { oldText: string; newText: stri
   );
 }
 
-function ContentView({ c }: { c: ToolContent }) {
+// ContentView is one piece of what a call holds: what the agent says of it while it waits
+// for a decision, which is read before it is allowed, and its result after.
+function ContentView({ c, waiting }: { c: ToolContent; waiting: boolean }) {
   if (c.type === "diff") {
     return (
       <div className="diff">
-        <div className="muted">{c.path}</div>
+        <div className="muted">{visibleCommand(c.path ?? "")}</div>
         <DiffLines oldText={c.oldText ?? ""} newText={c.newText ?? ""} />
       </div>
     );
@@ -360,7 +362,7 @@ function ContentView({ c }: { c: ToolContent }) {
   }
   const session = linkedSession(c);
   if (session) return <SessionLink sid={session} name={c.content?.name} />;
-  return <pre className="tool-output">{c.content?.text}</pre>;
+  return <pre className="tool-output">{waiting ? visibleText(c.content?.text ?? "") : c.content?.text}</pre>;
 }
 
 const SESSION_URI = "freeloop://session/";

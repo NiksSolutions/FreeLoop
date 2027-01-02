@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState } from "react";
 import { secretStore } from "./platform.ts";
 import { EngineService, type ClaudeImport as Preview, type SkillCandidate } from "./api.ts";
@@ -102,11 +103,11 @@ export default function ClaudeImport({ onError }: Props) {
                         checked={picked.includes(it.key)}
                         onChange={(e) => toggle(it.key, e.target.checked)}
                       />
-                      <strong>{it.label}</strong> <span className={`badge import-${it.status}`}>{statusName(it.status)}</span>
+                      <strong>{visibleCommand(it.label)}</strong> <span className={`badge import-${it.status}`}>{statusName(it.status)}</span>
                     </label>
                     <div className="import-detail">
-                      {it.kind === "mcp" && <code>{it.detail}</code>}
-                      {it.destination !== "none" && <div className="muted">→ {it.destination}</div>}
+                      {it.kind === "mcp" && <code>{visibleCommand(it.detail)}</code>}
+                      {it.destination !== "none" && <div className="muted">→ {visibleCommand(it.destination)}</div>}
                       {(it.secrets ?? []).length > 0 && <div className="muted">{t("claudeImport.movedTo", { store: secretStore(), secrets: (it.secrets ?? []).join(", ") })}</div>}
                       {it.note && <div className="muted">{it.note}</div>}
                     </div>

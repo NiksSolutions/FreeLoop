@@ -1,3 +1,4 @@
+import { visibleCommand, visibleText } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ask } from "./ask.ts";
 import type { Dropped } from "./attach.ts";
@@ -244,17 +245,17 @@ export default function Skills({ projects, providers, configVersion, onConfigCha
                   />
                   <strong>{c.name}</strong> <span className={`badge skill-${c.status}`}>{STATUS[c.status] ? t(STATUS[c.status]) : c.status}</span>
                 </label>
-                {c.description && <div>{c.description}</div>}
+                {c.description && <div>{visibleText(c.description)}</div>}
                 {c.issue && <div className="error-text">{c.issue}</div>}
                 {(c.scripts ?? []).length > 0 && (
                   <div className="muted">
-                    {tNodes("skills.preview.scripts", { scripts: <code>{(c.scripts ?? []).join(", ")}</code> })}
+                    {tNodes("skills.preview.scripts", { scripts: <code>{visibleCommand((c.scripts ?? []).join(", "))}</code> })}
                   </div>
                 )}
                 {(c.changes ?? []).length > 0 && (
-                  <pre className="skill-changes">{(c.changes ?? []).join("\n")}</pre>
+                  <pre className="skill-changes">{visibleText((c.changes ?? []).join("\n"))}</pre>
                 )}
-                {c.diff && <pre className="skill-diff">{c.diff}</pre>}
+                {c.diff && <pre className="skill-diff">{visibleText(c.diff)}</pre>}
                 {c.installed && c.status !== "new" && (
                   <div className="muted">
                     {c.installed.importedAt && !c.installed.importedAt.startsWith("0001")
@@ -347,8 +348,8 @@ export default function Skills({ projects, providers, configVersion, onConfigCha
                   <p className="ok">{t("skills.update.same", { source: update.cand.source })}</p>
                 ) : (
                   <>
-                    <p>{t("skills.update.changes", { source: update.cand.source, changes: (update.cand.changes ?? []).join(", ") })}</p>
-                    {update.cand.diff && <pre className="skill-diff">{update.cand.diff}</pre>}
+                    <p>{t("skills.update.changes", { source: update.cand.source, changes: visibleCommand((update.cand.changes ?? []).join(", ")) })}</p>
+                    {update.cand.diff && <pre className="skill-diff">{visibleText(update.cand.diff)}</pre>}
                     <div className="row">
                       <button className="primary" disabled={update.cand.status === "invalid"} onClick={() => applyUpdate(s.name)}>
                         {t("skills.update.apply")}

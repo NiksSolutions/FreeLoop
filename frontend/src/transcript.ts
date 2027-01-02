@@ -1,3 +1,4 @@
+import { visibleText } from "./a11y.ts";
 import { contextResent } from "./contextMeter.ts";
 import { localDay, type ModelCall } from "./cost.ts";
 import type { ModelContext } from "./modelContext.ts";
@@ -145,6 +146,18 @@ function askerOf(ev: TranscriptEvent): Asker | undefined {
   const s = (ev.data as { subagent?: Partial<Asker> | null } | null)?.subagent;
   return s && s.sessionId !== ev.sid ? { sessionId: s.sessionId ?? "", name: s.name ?? "" } : undefined;
 }
+
+// inputOf is what a call that asks was given: all that its report and its request say of
+// it, and where they differ what the request says, which was judged and is what an answer
+// allows. The card then shows what it asks about, and no row takes the call for less than
+// it is (rowAnswers).
+function inputOf(reported: unknown, asked: unknown): unknown {
+  if (saysNothing(asked)) return reported ?? asked;
+  const both = [reported, asked].every((v) => typeof v === "object" && v !== null && !Array.isArray(v));
+  return both ? { ...(reported as object), ...(asked as object) } : asked;
+}
+
+const saysNothing = (input: unknown) => input == null || (typeof input === "object" && Object.keys(input).length === 0);
 
 export interface ToolContent {
   type: string;
@@ -646,7 +659,7 @@ function newFold(): Fold {
         // reaches and that takes the approval keys (issue 107).
         const asked = tools.get(d.toolCallId)?.item;
         if (asked && (asked.asked || awaitingDecision(asked))) {
-          replaceTool({ ...item, key: asked.key, permission: asked.permission, input: item.input ?? asked.input, content: item.content.length > 0 ? item.content : asked.content });
+          replaceTool({ ...item, key: asked.key, permission: asked.permission, input: inputOf(item.input, asked.input), content: item.content.length > 0 ? item.content : asked.content });
           touchTool(d);
           break;
         }
@@ -660,13 +673,14 @@ function newFold(): Fold {
         const item = tools.get(d.toolCallId)?.item;
         if (!item) break;
         touchTool(d);
-        // Agents send the command or path later, as a new title and input.
+        // Agents send the command or path later, as a new title and input. While the call
+        // waits for a decision, what was asked stays on its card.
         const next = {
           ...item,
           status: d.status ?? item.status,
           content: d.content ?? item.content,
           title: d.title || item.title,
-          input: d.rawInput && Object.keys(d.rawInput).length > 0 ? d.rawInput : item.input,
+          input: saysNothing(d.rawInput) ? item.input : awaitingDecision(item) ? inputOf(d.rawInput, item.input) : d.rawInput,
           via: d.via ?? item.via,
         };
         replaceTool(next);
@@ -693,7 +707,7 @@ function newFold(): Fold {
           asker,
         };
         if (item) {
-          replaceTool({ ...item, permission });
+          replaceTool({ ...item, input: inputOf(item.input, d.input), permission });
           break;
         }
         // A request no tool call was announced for (an agent that asks before it
@@ -1110,6 +1124,19 @@ export function viewOf(tr: Transcript): SessionView {
   return fold.view();
 }
 
+// The statuses of a session at work, as the engine counts them (busy in internal/engine).
+const AT_WORK = ["running", "waiting_permission", "queued"];
+
+// turnRuns says whether a turn of the session in view runs, also to a viewer that holds
+// only the session's end, from firstSeq on, and reads no more of it, as the phone does
+// (GUI-052). The start of a turn with more events than that is not among them, and while
+// no turn's end is either, they cannot say. Then the last status they have counts, or else
+// rowStatus, the one the list of sessions gives.
+export function turnRuns(view: SessionView, firstSeq: number, rowStatus: string | undefined): boolean {
+  if (view.running || firstSeq <= 1 || view.panel.turns > 0) return view.running;
+  return AT_WORK.includes(view.status ?? rowStatus ?? "");
+}
+
 // hookFailedText says why a request reached the user although the mode or a rule
 // might have allowed it: a guard hook did not answer (EXT-005).
 export function hookFailedText(why: string): string {
@@ -1165,6 +1192,16 @@ export function lineDiff(oldText: string, newText: string, context = 2): DiffLin
   for (let i = start; i < endB; i++) out.push({ sign: "+", text: b[i] });
   for (let i = endA; i < Math.min(a.length, endA + context); i++) out.push({ sign: " ", text: a[i] });
   return out;
+}
+
+// shownDiff is lineDiff as a card draws it, to be read before the change is allowed: what
+// hides in a line or turns it round shows as what it is (visibleText). The carriage
+// returns of Windows line endings are not marked, which would be one on every line, unless
+// a line without one stands beside them and the change may be about that.
+export function shownDiff(oldText: string, newText: string): DiffLine[] {
+  const windows = ![oldText, newText].some((text) => /(^|[^\r])\n/.test(text));
+  const read = (text: string) => (windows ? text.replace(/\r\n/g, "\n") : text);
+  return lineDiff(read(oldText), read(newText)).map((l) => ({ sign: l.sign, text: visibleText(l.text) }));
 }
 
 // ---- Right panel (GUI-001) ----

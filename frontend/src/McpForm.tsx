@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { list, t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
@@ -80,7 +81,7 @@ export function McpFormView({ form, state, idPrefix = "form" }: { form: McpFormR
       </p>
       {form.url && (
         <p>
-          {tNodes("mcp.ask.openUrl", { url: <code>{form.url}</code>, send: t("approval.send") })}
+          {tNodes("mcp.ask.openUrl", { url: <code>{visibleCommand(form.url)}</code>, send: t("approval.send") })}
         </p>
       )}
       {fields.map((f) => {

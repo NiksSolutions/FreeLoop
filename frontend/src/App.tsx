@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
-import { screenName } from "./a11y.ts";
+import { screenName, visibleCommand } from "./a11y.ts";
 import { ariaKeys, bindingOf, keyLabel, pressed, setBindings } from "./shortcuts.ts";
 import { onSettings, settingsSaver } from "./settingsSaver.ts";
 import { isMac, otherKey, primaryKey, primaryOnly } from "./platform.ts";
@@ -434,7 +434,7 @@ export default function App() {
     try {
       const check = await EngineService.MergeRisks(run.sessionId);
       const risky = check.files ?? [];
-      if (!(await ask(risky.length > 0 ? t("diff.merge.risky", { files: risky.join("\n") }) : t("board.merge.ask", { branch: run.branch, project: b.projectName })))) return undefined;
+      if (!(await ask(risky.length > 0 ? t("diff.merge.risky", { files: risky.map(visibleCommand).join("\n") }) : t("board.merge.ask", { branch: run.branch, project: b.projectName })))) return undefined;
       const r = await EngineService.MergeWorktree(run.sessionId, risky.length > 0 ? check.commit : "");
       return t("board.merge.done", { branch: r.branch, into: r.into });
     } finally {

@@ -2443,16 +2443,20 @@ await step("a second key or click right after the first answers only one request
   const toggle = named(".session-actions button", "Panel", activePane());
   if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
   (await until("the Approvals tab", () => document.querySelector(".panel-tabs .tab-approvals"))).click();
-  const places = { "in the conversation": ".conversation .approval-buttons button.primary", "in the panel": ".panel-pending button.primary" };
+  // The first request is for a file to write, whose change the panel does not show: there
+  // the button that answers it is Deny.
+  const places = { "in the conversation": ".conversation .approval-buttons button.primary", "in the panel": ".panel-pending button.danger" };
   const early = Object.values(places).map((button) => earlyClick(() => document.querySelector(button)));
   await ask("Check alpha");
   for (const [i, [place, button]] of Object.entries(places).entries()) {
-    const allow = await until(`the request ${place}`, () => document.querySelector(button), 5000);
+    const answer = await until(`the request ${place}`, () => document.querySelector(button), 5000);
     const request = document.querySelector(".conversation .approval").dataset.request;
-    allow.dispatchEvent(early[i]());
+    answer.dispatchEvent(early[i]());
     await sleep(500);
     check(`a click made as a request comes does not answer it ${place}`, document.querySelector(".conversation .approval")?.dataset.request === request, document.querySelector(".conversation").textContent.slice(-160));
   }
+  const row = document.querySelector(".panel-pending");
+  check("the panel shows the way to a file to write, and does not offer to allow it", withText("button", "Show the request", row) && !withText("button", "Allow once", row), row.textContent.slice(0, 160));
   await ask("Check beta");
   document.activeElement?.blur();
   (await until("Needs attention", () => document.querySelector(".attention-link"), 8000)).click();

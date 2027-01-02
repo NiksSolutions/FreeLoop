@@ -124,7 +124,7 @@ export function Palette({ items, onClose }: { items: PaletteItem[]; onClose: () 
                     onMouseMove={() => i !== pick && setPick(i)}
                     onClick={() => run(item)}
                   >
-                    <span className="palette-title">{item.title}</span>
+                    <span className={item.whole ? "palette-title palette-title-whole" : "palette-title"}>{item.title}</span>
                     {item.detail && <span className="palette-detail">{item.detail}</span>}
                     {item.shortcut && (
                       <kbd className="palette-shortcut" aria-hidden="true">

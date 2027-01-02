@@ -1,6 +1,8 @@
+import { visibleText } from "./a11y.ts";
+
 // parseDiff turns git's unified diff for one file into rows to render, with
-// old and new line numbers (GUI-005). This module has no runtime imports so
-// `node --test` can run it directly.
+// old and new line numbers (GUI-005). Nothing this module imports needs the
+// window, so `node --test` can run it directly.
 
 export interface DiffRow {
   kind: "meta" | "hunk" | "add" | "del" | "ctx";
@@ -37,6 +39,17 @@ export function parseDiff(text: string): DiffRow[] {
     else rows.push({ kind: "ctx", text: line.slice(1), oldNo: oldNo++, newNo: newNo++ });
   }
   return rows.filter((r) => r.kind !== "meta" || !/^(diff --git|index |--- |\+\+\+ )/.test(r.text));
+}
+
+// shownRows is each row's text as the Diff tab draws it, where a change is read before it
+// is committed or merged: what hides in a line or turns it round shows as what it is, as
+// on the card that asks (shownDiff). Where every line ends as on Windows, the carriage
+// returns are not marked, which would be one on every line; a last line without an end
+// says nothing of the others.
+export function shownRows(rows: readonly DiffRow[]): string[] {
+  const endless = (i: number) => rows[i + 1]?.kind === "meta" && rows[i + 1].text.startsWith("\\");
+  const windows = rows.every((r, i) => r.kind === "meta" || r.kind === "hunk" || endless(i) || r.text.endsWith("\r"));
+  return rows.map((r, i) => visibleText(windows && !endless(i) ? r.text.replace(/\r$/, "") : r.text));
 }
 
 // diffStats counts added and deleted lines.

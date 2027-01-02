@@ -1,8 +1,9 @@
+import { visibleCommand } from "./a11y.ts";
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { chord, primaryKey } from "./platform.ts";
 import { ask } from "./ask.ts";
 import { EngineService, type ChangedFile, type Changes, type FileDiff, type Session } from "./api.ts";
-import { diffStats, parseDiff, type DiffRow } from "./diff.ts";
+import { diffStats, parseDiff, shownRows, type DiffRow } from "./diff.ts";
 import { anchor, locate, reviewMessage, type ReviewComment } from "./review.ts";
 import { newest } from "./newest.ts";
 import { useKept } from "./useKept.ts";
@@ -177,7 +178,7 @@ export default memo(function DiffPanel({ session, gitKey, agentEdits, onReview, 
                   act(
                     EngineService.MergeRisks(session.id).then(async (check) => {
                       const list = check.files ?? [];
-                      if (list.length > 0 && !(await ask(t("diff.merge.risky", { files: list.join("\n") })))) return;
+                      if (list.length > 0 && !(await ask(t("diff.merge.risky", { files: list.map(visibleCommand).join("\n") })))) return;
                       // What was confirmed is that commit's files: the engine merges it alone.
                       const r = await EngineService.MergeWorktree(session.id, list.length > 0 ? check.commit : "");
                       setMerged(r.message);
@@ -323,6 +324,7 @@ function FileRow({ file, sessionId, open, version, edit, busy, onToggle, onStage
   }, [open, version, sessionId, file.path, latest]);
 
   const rows = useMemo(() => (diff ? parseDiff(diff.diff) : []), [diff]);
+  const shown = useMemo(() => shownRows(rows), [rows]);
   const stats = diffStats(rows);
   // Each comment at its line in the current diff; one whose line changed
   // since is listed above the diff.
@@ -441,7 +443,7 @@ function FileRow({ file, sessionId, open, version, edit, busy, onToggle, onStage
                       <DiffNo row={r} side="new" onComment={commentable(r) ? () => startWriting(i) : undefined} />
                       <span className="diff-text">
                         {r.kind === "add" ? "+" : r.kind === "del" ? "-" : r.kind === "ctx" ? " " : ""}
-                        {r.text}
+                        {shown[i]}
                       </span>
                     </div>
                     {(placed.get(i) ?? []).map((c) => (

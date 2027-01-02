@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { secretStore } from "./platform.ts";
 import { ask } from "./ask.ts";
@@ -68,7 +69,7 @@ export default function Providers({ providers, onChanged, onError, agents, defau
     const before = providers.find((p) => p.id === form.id);
     if (before?.hasKey && !form.apiKey && keyMoves(before.baseUrl, form.baseUrl === preset?.baseUrl ? "" : form.baseUrl)) {
       const question = form.baseUrl
-        ? t("providers.ask.moveKey", { name: before.name, address: form.baseUrl })
+        ? t("providers.ask.moveKey", { name: before.name, address: visibleCommand(form.baseUrl) })
         : t("providers.ask.moveKeyDefault", { name: before.name });
       if (!(await ask(question))) return;
     }
@@ -135,8 +136,8 @@ export default function Providers({ providers, onChanged, onError, agents, defau
                   <button
                     onClick={async () => {
                       const question = p.baseUrl
-                        ? t("providers.ask.confirmAddress", { name: p.name, address: p.baseUrl })
-                        : t("providers.ask.confirmAddressDefault", { name: p.name });
+                        ? t("providers.ask.confirmAddress", { name: visibleCommand(p.name), address: visibleCommand(p.baseUrl) })
+                        : t("providers.ask.confirmAddressDefault", { name: visibleCommand(p.name) });
                       if (!(await ask(question))) return;
                       EngineService.ConfirmProviderAddress(p.id).then(onChanged).catch(onError);
                     }}

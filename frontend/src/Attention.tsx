@@ -1,4 +1,4 @@
-import { visibleCommand } from "./a11y.ts";
+import { visibleCommand, visibleText } from "./a11y.ts";
 import { optionLabel, formLabel } from "./shortcuts.ts";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { EngineService, type AttentionItem, type PermissionRequest } from "./api.ts";
@@ -228,13 +228,13 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
       </div>
       <AskedBy asker={req.subagent} />
       {req.command && <code className="attention-command">{visibleCommand(req.command)}</code>}
-      {req.detail && <p className="approval-detail">{req.detail}</p>}
+      {req.detail && <p className="approval-detail">{visibleText(req.detail)}</p>}
       {req.paths?.map((p) => (
         <code key={p} className="attention-command">
           <PathText path={p} />
         </code>
       ))}
-      {req.hookFailed && <p className="warn-text">{hookFailedText(req.hookFailed)}</p>}
+      {req.hookFailed && <p className="warn-text">{visibleCommand(hookFailedText(req.hookFailed))}</p>}
       {noRuleNote(req.noRule, scope) && <p className="muted">{noRuleNote(req.noRule, scope)}</p>}
       {edit && (
         <div className="diff">
@@ -245,7 +245,7 @@ export function RequestView({ req, current, onOpen, onError }: { req: Permission
       {req.input && !commandSaysAll(req) && (
         <details>
           <summary className="muted">{t("attention.input")}</summary>
-          <pre className="tool-input">{JSON.stringify(req.input, null, 2)}</pre>
+          <pre className="tool-input">{visibleText(JSON.stringify(req.input, null, 2))}</pre>
         </details>
       )}
       {req.form && <McpFormView form={req.form} state={mcpForm} idPrefix={`form-${req.requestId}`} />}

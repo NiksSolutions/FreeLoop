@@ -55,7 +55,8 @@ export function requestOf(item: Extract<Item, { kind: "tool" }>): PhoneRequest |
 export function asks(req: PhoneRequest): { change?: { sign: string; text: string }[]; input?: string } {
   if (commandSaysAll(req)) return {};
   const edit = proposedEdit(req.kind, req.input) ?? req.change;
-  const given = !!req.input && typeof req.input === "object" && Object.keys(req.input).length > 0;
+  // An agent may give its call's input as any JSON, a plain text among it.
+  const given = !!req.input && (typeof req.input !== "object" || Object.keys(req.input).length > 0);
   return {
     change: edit && lineDiff(edit.oldText, edit.newText).map((l) => ({ sign: l.sign, text: visibleText(l.text) })),
     input: given ? visibleText(JSON.stringify(req.input, null, 2)) : undefined,

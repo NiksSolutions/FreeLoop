@@ -260,4 +260,6 @@ test("glass turns off for reduced transparency and keeps text readable", () => {
 
 test("a text shown with its lines keeps them, and shows what hides", () => {
   assert.equal(visibleText("a\tb\r\nc\u200b\u202ed\re"), "a\tb\nc⟦U+200B⟧⟦U+202E⟧d⟦U+000D⟧e");
+  // A call's input on its card: JSON writes a newline out, and leaves these as they are.
+  assert.equal(visibleText(JSON.stringify({ path: "a\u202eb", text: "x\ny" }, null, 2)), '{\n  "path": "a⟦U+202E⟧b",\n  "text": "x\\ny"\n}');
 });

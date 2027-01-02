@@ -13,8 +13,14 @@ export interface PaletteItem {
   detail?: string;
   // A keyboard shortcut that does the same, shown as a hint.
   shortcut?: string;
+  // The title is read before it is chosen, such as a command to allow, so all of it shows,
+  // on more lines than one if it takes them.
+  whole?: boolean;
   run: () => void;
 }
+
+// The longest command the palette offers to allow (rowAnswers): a few lines of it.
+export const COMMAND_ROOM = 200;
 
 // score rates how well query matches text, 0 for no match: the whole text,
 // then its start, then the start of a word, then anywhere, then the

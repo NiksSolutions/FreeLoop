@@ -48,12 +48,16 @@ test("a request on the phone shows what it would allow", () => {
   assert.match(tool.input ?? "", /"to": "a@example.com"/);
   // A command says itself; a call with no arguments has none to show.
   assert.deepEqual(asks({ ...req, tool: "shell", command: "ls", input: { command: "ls" } }), {});
+  // One that is given more than its command shows what.
+  assert.match(asks({ ...req, tool: "acp:execute", kind: "execute", command: "ls", input: { command: "ls", cwd: "/etc" } }).input ?? "", /"cwd": "\/etc"/);
   // A command that is not all there is to its call, as the request says.
   assert.deepEqual(asks({ ...req, tool: "shell", kind: "execute", command: "create", detail: "it may do more", input: { command: "create", path: "a" } }), {
     change: undefined,
     input: '{\n  "command": "create",\n  "path": "a"\n}',
   });
   assert.deepEqual(asks({ ...req, kind: "other", input: {} }), { change: undefined, input: undefined });
+  // An agent need not give its arguments as an object.
+  assert.equal(asks({ ...req, kind: "other", input: "delete everything" }).input, '"delete everything"');
 });
 
 test("a request in the phone's conversation shows what the summary's does", () => {

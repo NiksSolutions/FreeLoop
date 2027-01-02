@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { optimizerCounts, apply, awaitingDecision, buildView as foldOnce, emptyTranscript, transcriptFrom, viewOf, withEarlier, type SessionView, type Transcript, HELD_BY, hookFailedText, lineDiff, noRuleNote, ownInOrder, panelData, splitMissed, toolRuns, type Item, type TranscriptEvent } from "./transcript.ts";
+import { optimizerCounts, apply, awaitingDecision, buildView as foldOnce, emptyTranscript, transcriptFrom, viewOf, withEarlier, type SessionView, type Transcript, HELD_BY, hookFailedText, lineDiff, noRuleNote, ownInOrder, panelData, shownDiff, splitMissed, toolRuns, turnRuns, type Item, type TranscriptEvent } from "./transcript.ts";
 import { setLanguage } from "./i18n.ts";
 
 // stepped folds events the way a window gets them: in batches through apply, the view
@@ -168,6 +168,16 @@ test("lineDiff trims common lines to context", () => {
   const d = lineDiff("a\nb\nc\nd\ne\nf", "a\nb\nc\nX\ne\nf", 1);
   assert.deepEqual(d.map((l) => l.sign + l.text), [" c", "-d", "+X", " e"]);
   assert.deepEqual(lineDiff("", "new\n").map((l) => l.sign + l.text), ["+new"]);
+});
+
+test("a card's diff shows what a line hides, and no mark for Windows line endings", () => {
+  const shown = (oldText: string, newText: string) => shownDiff(oldText, newText).map((l) => l.sign + l.text);
+  assert.deepEqual(shown("a\n", "a\nif (ok\u202e) \u200bx\n"), [" a", "+if (ok⟦U+202E⟧) ⟦U+200B⟧x"]);
+  assert.deepEqual(shown("a\r\nb\r\n", "a\r\nc\td\r\n"), [" a", "-b", "+c\td"]);
+  assert.deepEqual(shown("", "one\r\ntwo"), ["+one", "+two"]);
+  // A change of the line endings themselves is not hidden, nor a return within a line.
+  assert.deepEqual(shown("a\n", "a\r\n"), ["-a", "+a⟦U+000D⟧"]);
+  assert.deepEqual(shown("", "rm x\recho\r\n"), ["+rm x⟦U+000D⟧echo"]);
 });
 
 test("buildView keeps the latest git state", () => {
@@ -952,6 +962,31 @@ test("a session running before its turn starts shows as running", () => {
   assert.equal(buildView([at(1, "session_status", { status: "running" }), at(2, "session_status", { status: "error" })]).running, false);
 });
 
+// GUI-052: the phone holds a session's last 2,000 events and reads no more, so Stop must
+// not hang on the start of a turn that has more of them.
+test("a turn longer than the end a viewer holds still shows as running", () => {
+  const chunk = (seq: number) => at(seq, "agent_message_chunk", { content: { type: "text", text: "." } });
+  const events = [at(1, "session_status", { status: "running" }), at(2, "turn_started", {}), ...Array.from({ length: 3000 }, (_, i) => chunk(i + 3))];
+  const end = events.slice(-2000);
+  const held = apply(transcriptFrom(end[0].seq), end).transcript;
+  const runs = (rowStatus?: string, ...later: TranscriptEvent[]) => {
+    const tr = apply(held, later).transcript;
+    return turnRuns(viewOf(tr), tr.firstSeq, rowStatus);
+  };
+  assert.equal(viewOf(held).running, false, "its start is not among what is held");
+  for (const status of ["running", "waiting_permission", "queued"]) assert.equal(runs(status), true, status);
+  for (const status of ["idle", "error", "archived", undefined]) assert.equal(runs(status), false, status);
+  // What the events say goes before the row, which comes a moment later.
+  const next = held.lastSeq + 1;
+  assert.equal(runs("idle", at(next, "session_status", { status: "waiting_permission" })), true);
+  assert.equal(runs("running", at(next, "session_status", { status: "error" })), false);
+  assert.equal(runs("running", at(next, "turn_ended", { stopReason: "end_turn" })), false);
+  assert.equal(runs("idle", at(next, "turn_ended", { stopReason: "end_turn" }), at(next + 1, "turn_started", {})), true);
+  // A session held whole goes by its events alone.
+  assert.equal(turnRuns(viewOf(apply(emptyTranscript, events).transcript), 1, "idle"), true);
+  assert.equal(turnRuns(viewOf(emptyTranscript), 1, "running"), false);
+});
+
 // Issue 081: the engine's marker for events it could not deliver is taken out of a
 // batch, and said.
 test("splitMissed takes out the marker of events the window missed", () => {
@@ -1069,6 +1104,35 @@ test("the change in a tool call's first report shows, until an update brings ano
   const early = at(1, "permission_requested", { requestId: "r1", toolCallId: "g1", kind: "edit", title: "Edit a.go", input, options: askOptions });
   const joined = buildView([early, at(2, "tool_call", { toolCallId: "g1", title: "Edit a.go", kind: "edit" })]).items[0] as any;
   assert.deepEqual([joined.input, joined.content, awaitingDecision(joined)], [input, [], true]);
+
+  // And so does what only the request says of a call reported without it, whichever came
+  // first. What the report said of the call is not taken back.
+  for (const rawInput of [undefined, {}]) {
+    const bare = at(1, "tool_call", { toolCallId: "g1", title: "Edit a.go", kind: "edit", rawInput });
+    assert.deepEqual((buildView([bare, { ...early, seq: 2 }]).items[0] as any).input, input);
+    assert.deepEqual((buildView([early, { ...bare, seq: 2 }]).items[0] as any).input, input);
+  }
+  const more = { ...input, replace_all: true };
+  const said = at(1, "tool_call", { toolCallId: "g1", title: "Edit a.go", kind: "edit", rawInput: more });
+  assert.deepEqual((buildView([said, { ...early, seq: 2 }]).items[0] as any).input, more);
+});
+
+// GUI-006: a request may say more of a call than its report, such as a way out of the
+// agent's own sandbox, or something else. The card has all that either says, and the
+// request's word where they contradict each other, since that is what was judged.
+test("a waiting card shows what was asked where the call's report says less or another thing", () => {
+  const report = { command: "make", cwd: "/p" };
+  const call = at(1, "tool_call", { toolCallId: "c1", title: "make", kind: "execute", rawInput: report });
+  const asked = at(2, "permission_requested", { requestId: "r1", toolCallId: "c1", kind: "execute", title: "make", command: "make all", input: { command: "make all", outside: true }, options: askOptions });
+  const again = (seq: number) => at(seq, "tool_call_update", { toolCallId: "c1", rawInput: report });
+  const input = (...events: TranscriptEvent[]) => (buildView(events).items[0] as any).input;
+  const both = { command: "make all", cwd: "/p", outside: true };
+  assert.deepEqual(input(call, asked), both);
+  assert.deepEqual(input({ ...asked, seq: 1 }, { ...call, seq: 2 }), both);
+  // A report while it waits takes none of it back; after the answer it counts as any other.
+  assert.deepEqual(input(call, asked, again(3)), both);
+  const answered = at(3, "permission_decided", { requestId: "r1", toolCallId: "c1", outcome: "allowed", actor: "user" });
+  assert.deepEqual(input(call, asked, answered, again(4)), report);
 });
 
 // Issue 107: the first item stayed waiting for good, since the answer went to the

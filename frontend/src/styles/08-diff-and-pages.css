@@ -1033,6 +1033,14 @@ ul.unpriced {
   white-space: nowrap;
 }
 
+/* A command to allow is read in its row before it is allowed (GUI-006): all of it shows,
+   on as many lines as it takes. */
+.palette-title-whole {
+  max-width: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .palette-detail {
   flex: 1 1 0;
   min-width: 0;

@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ask } from "./ask.ts";
 import { autoSaved, pageTitle, waitingNames, waitingOf, type GeneralPage } from "./settings.ts";
@@ -91,7 +92,7 @@ function RestorePreview({ preview, onRestore, onCancel }: { preview: ConfigPrevi
           <p className="error-text">{t("settings.restore.gone")}</p>
           <ul>
             {gone.map((g) => (
-              <li key={g}>{g}</li>
+              <li key={g}>{visibleCommand(g)}</li>
             ))}
           </ul>
         </>
@@ -103,8 +104,8 @@ function RestorePreview({ preview, onRestore, onCancel }: { preview: ConfigPrevi
             {addresses.map((a) => (
               <li key={a.what}>
                 {a.from
-                  ? tNodes("settings.restore.addressChanged", { what: a.what, from: <code>{a.from}</code>, to: <code>{a.to}</code> })
-                  : tNodes("settings.restore.addressNew", { what: a.what, to: <code>{a.to}</code> })}
+                  ? tNodes("settings.restore.addressChanged", { what: visibleCommand(a.what), from: <code>{visibleCommand(a.from)}</code>, to: <code>{visibleCommand(a.to)}</code> })
+                  : tNodes("settings.restore.addressNew", { what: visibleCommand(a.what), to: <code>{visibleCommand(a.to)}</code> })}
               </li>
             ))}
           </ul>
@@ -119,7 +120,7 @@ function RestorePreview({ preview, onRestore, onCancel }: { preview: ConfigPrevi
                 <h5>{g.title}</h5>
                 <ul>
                   {g.items.map((c, i) => (
-                    <li key={i}>{tNodes("pending.item", { what: pendingLabel(c), source: c.source, runs: <code>{c.runs}</code> })}</li>
+                    <li key={i}>{tNodes("pending.item", { what: pendingLabel(c), source: visibleCommand(c.source), runs: <code>{visibleCommand(c.runs)}</code> })}</li>
                   ))}
                 </ul>
               </div>

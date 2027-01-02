@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { t, type PlainKey } from "./i18n.ts";
 
 // What waits for approval in the app's files (SET-005), for reading: by what it
@@ -33,10 +34,12 @@ const KINDS: Record<string, PlainKey> = {
   address: "pending.kind.address",
 };
 
+// pendingLabel is drawn as it is. An event the app does not know stands as its file
+// names it, with what hides in the name to be seen (visibleCommand).
 export function pendingLabel(c: { kind: string; event: string }): string {
   if (c.kind === "hook") {
     const event = EVENTS.find((e) => e.id === c.event);
-    return t("pending.kind.hook", { event: event ? t(event.label) : c.event });
+    return t("pending.kind.hook", { event: event ? t(event.label) : visibleCommand(c.event) });
   }
   return t(KINDS[c.kind] ?? "pending.kind.setting");
 }

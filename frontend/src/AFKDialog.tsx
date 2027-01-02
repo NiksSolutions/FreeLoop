@@ -272,7 +272,7 @@ export default function AFKDialog({ root, workflowId, profiles, fromSession, onC
                 {extra.map((c) => (
                   <label key={c} className="row">
                     <input type="checkbox" checked onChange={() => setExtra(extra.filter((x) => x !== c))} />
-                    <code>{c}</code>
+                    <code>{visibleCommand(c)}</code>
                     <span className="muted">{t("afk.dialog.yours")}</span>
                   </label>
                 ))}

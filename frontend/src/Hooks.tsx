@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { t } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
@@ -58,7 +59,7 @@ export function PendingCommands({ version, onSaved, onError }: { version: unknow
             <h4>{g.title}</h4>
             {g.items.map((c) => (
               <div className="row pending-row" key={c.fingerprint + c.source}>
-                <span>{tNodes("pending.item", { what: pendingLabel(c), source: c.source, runs: <code>{c.runs}</code> })}</span>
+                <span>{tNodes("pending.item", { what: pendingLabel(c), source: visibleCommand(c.source), runs: <code>{visibleCommand(c.runs)}</code> })}</span>
                 <button type="button" onClick={() => approve(c)}>
                   {t("pending.approve")}
                 </button>

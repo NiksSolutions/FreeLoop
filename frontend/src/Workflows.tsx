@@ -1,3 +1,4 @@
+import { visibleCommand } from "./a11y.ts";
 import { useEffect, useEffectEvent, useState } from "react";
 import { EngineService, modeName, type Config, type WorkflowSkill, type WorkflowStatus } from "./api.ts";
 import { stageAction } from "./workflows.ts";
@@ -210,7 +211,7 @@ export default function Workflows({ config, version, onSaved, onError }: Props) 
                     commands: (w.afk.commands ?? []).map((c, i) => (
                       <span key={c}>
                         {i > 0 && ", "}
-                        <code>{c}</code>
+                        <code>{visibleCommand(c)}</code>
                       </span>
                     )),
                   })}
