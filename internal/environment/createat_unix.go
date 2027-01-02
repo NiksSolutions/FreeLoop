@@ -90,6 +90,15 @@ func createNoFollow(real string, newMode os.FileMode) (*os.File, error) {
 	return file, nil
 }
 
+// renameIn renames a file in the open folder dir, wherever its path leads by now.
+func renameIn(dir *os.File, from, to string) error {
+	fd := int(dir.Fd())
+	if err := unix.Renameat(fd, from, fd, to); err != nil {
+		return &os.LinkError{Op: "rename", Old: filepath.Join(dir.Name(), from), New: filepath.Join(dir.Name(), to), Err: err}
+	}
+	return nil
+}
+
 // openDirAt opens the folder name in the folder dirfd, failing if it is a
 // symbolic link or not a folder.
 func openDirAt(dirfd int, name string) (int, error) {

@@ -139,7 +139,10 @@ func (b Bubblewrap) noPastaReason() string {
 // host's (--config-net) and every port is forwarded both ways: -t auto and -u auto
 // offer what the command listens on to the host, the Run button's dev server, and
 // -T auto and -U auto give it the host's loopback. Its name server is pasta's,
-// which passes lookups to the host's (--dns-forward, resolverMounts).
+// which passes lookups to the host's (--dns-forward, resolverMounts). auto can leave no
+// port out in that version, so the user's own commands can take the place of a server
+// of this computer that is down, which macOS's sandbox refuses them
+// (Confinement.NoListen). The agent's commands cannot: they offer the host nothing.
 //
 // That version will not start without a default route, so offline the sandbox
 // keeps its own loopback; and it warns on the command's output about a family with

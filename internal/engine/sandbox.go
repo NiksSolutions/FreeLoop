@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -136,7 +137,6 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 		NoAccess:   e.broker.Policy().NeverRead(),
 		ReadAlways: []string{filepath.Join(environment.Canonical(e.dataDir), config.SkillsDir)},
 		Network:    environment.Network(cmp.Or(cfg.Sandbox.Network, string(environment.NetworkLocalhost))),
-		NoListen:   e.localModelPorts(),
 	}
 	// The sandbox still lets commands reach only this computer; the listed hosts are
 	// through a proxy here, which refuses the rest (ENV-010).
@@ -220,8 +220,11 @@ func (e *Engine) sandboxEnv(ctx context.Context, ses session.Session, cfg config
 			Names: goneBy(), Aside: e.boxAsideDir(sid),
 			Say: func(message string) { e.emit(sid, event.Notice, event.NoticeData{Message: message}) },
 			Live: func(c *environment.Confinement) {
-				// The folders the user added, from the next command on (issue 096).
+				// The folders the user added, from the next command on (issue 096), and linked
+				// packages.
 				added.apply(c)
+				// A phone, or a model server, may have been set up since the last command.
+				c.NoListen = e.keptPorts()
 				// Of rules that cannot be read the broker asks about every command.
 				e.sandboxDenies(sid, root, c)
 			},
@@ -388,9 +391,14 @@ type addedSandbox struct {
 	mu      sync.Mutex
 	folders []string
 	add     environment.Confinement
+	// linked are the packages that other projects have too, in all folders the commands
+	// write, once looked says that they were looked for.
+	linked []environment.LinkedPackages
+	looked bool
 }
 
-// apply adds to c what the session's added folders give, as they are now.
+// apply adds to c what the session's added folders give, as they are now, and the linked
+// packages in them and in those c has already, as they were when the sandbox was set up.
 func (a *addedSandbox) apply(c *environment.Confinement) {
 	folders := a.e.addedFolders(a.sid)
 	a.mu.Lock()
@@ -405,7 +413,7 @@ func (a *addedSandbox) apply(c *environment.Confinement) {
 			add.Write = append(add.Write, host.Root())
 			a.e.protectFolder(context.Background(), host, &add, true)
 		}
-		a.folders, a.add = slices.Clone(folders), add
+		a.folders, a.add, a.looked = slices.Clone(folders), add, false
 	}
 	c.Write = append(c.Write, a.add.Write...)
 	c.Protected = append(c.Protected, a.add.Protected...)
@@ -414,6 +422,64 @@ func (a *addedSandbox) apply(c *environment.Confinement) {
 	c.Repositories = append(c.Repositories, a.add.Repositories...)
 	c.NoMove = append(c.NoMove, a.add.NoMove...)
 	c.NoMovePatterns = append(c.NoMovePatterns, a.add.NoMovePatterns...)
+	// A look through all folders at every command would take too long.
+	if !a.looked {
+		var all bool
+		a.linked, all = c.FindLinked()
+		a.looked = true
+		if len(a.linked) > 0 {
+			a.e.tellLinked(a.sid, c.Write[0], a.linked, all)
+		}
+	}
+	c.Linked = a.linked
+}
+
+// tellLinked says in session sid, once, which installed packages its sandbox has read-only as
+// other projects have their files too, and how to have them written there. root is the
+// session's folder, and all says that the look for them got everywhere.
+func (e *Engine) tellLinked(sid, root string, linked []environment.LinkedPackages, all bool) {
+	named := func(p string) string {
+		if rel, err := filepath.Rel(root, p); err == nil && filepath.IsLocal(rel) {
+			return rel
+		}
+		return p
+	}
+	var which []string
+	whole := false
+	for _, l := range linked {
+		switch {
+		case l.Whole:
+			which, whole = append(which, "all of "+named(l.In)), true
+		case len(l.ReadOnly) > 2:
+			which = append(which, "packages in "+named(l.In))
+		default:
+			for _, p := range l.ReadOnly {
+				which = append(which, named(p))
+			}
+		}
+	}
+	if n := len(which); n > 5 {
+		which = append(which[:4], fmt.Sprintf("%d more", n-4))
+	}
+	message := "Some installed packages are read-only in the sandbox: " + strings.Join(which, ", ") + ". Their files are hard links into a store that your other projects share, so a change here would be one there too. The agent can use these packages, and not update or remove them."
+	if whole {
+		message += " There are so many that a whole folder is read-only. Tools can still write the caches they keep in a node_modules, such as .cache and .vite."
+	}
+	if !all {
+		message += " FreeLoop did not get through all folders, so others may not be read-only."
+	}
+	message += " To change that, delete the folder with the packages in a terminal outside the sandbox and install them once as copies: pnpm install --package-import-method copy, bun install --backend copyfile, or uv sync --link-mode copy. It counts from the agent's next start."
+	// Each start of the agent sets the sandbox up again. A transcript that cannot be read has
+	// it said twice, which is better than not at all.
+	said := false
+	e.store.ScanBack(context.Background(), sid, func(ev event.Event) bool {
+		var n event.NoticeData
+		said = ev.Type == event.Notice && json.Unmarshal(ev.Data, &n) == nil && n.Message == message
+		return said
+	})
+	if !said {
+		e.emit(sid, event.Notice, event.NoticeData{Message: message})
+	}
 }
 
 // protectFolder keeps from confined commands, in a folder they may write, what
@@ -539,6 +605,25 @@ func (e *Engine) gitProtected(ctx context.Context, host *environment.Local, c *e
 		out = append(out, filepath.Join(root, ".git"))
 	}
 	return out
+}
+
+// keptPorts are the ports of this computer that no sandboxed command may listen on: the
+// model servers', and, once the user set up a phone, the one the app answers phones on
+// (GUI-052). Tailscale passes their requests, each with the phone's key, on to that port
+// whoever listens there, and the app itself does not while it is turned off for phones, in
+// local-only mode, or waiting for the user's approval.
+func (e *Engine) keptPorts() []int {
+	ports := e.localModelPorts()
+	remote := e.Config().Remote
+	// A list of phones that cannot be read may have one.
+	phones, err := config.LoadDevices(e.dataDir)
+	if !remote.Enabled && remote.Host == "" && len(phones) == 0 && err == nil {
+		return ports
+	}
+	if port := remote.RemotePort(); !slices.Contains(ports, port) {
+		ports = append(ports, port)
+	}
+	return ports
 }
 
 // localModelPorts are the ports of the model servers on this computer that the user's

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -26,6 +27,13 @@ import (
 // Whose doing something was, the files tell themselves: the system notes when one was changed
 // or moved, and no program can set that. What a program does that hides from FreeLoop and lives
 // on after its command is seen by the next look, if there is one.
+//
+// What was there when a command started, Linux's sandbox keeps by mounts, and one goes with its
+// file when something outside replaces that, as git config does with .git/config. A command that
+// still runs can write the new file then. A box's keeper mounts it again (box/mount.py). Here
+// nothing prevents that, and nobody can tell afterwards whose doing a change was: a command is
+// the same user as they are themselves. So what became of git's settings is told, and not undone,
+// as it may be the user's own (uncovered).
 
 const (
 	// lookSlack is how far the system's idea of when a file changed may be off.
@@ -37,6 +45,9 @@ const (
 type lookover struct {
 	l *Local
 	k *keeper
+	// byMount says that the sandbox keeps what is read-only by mounts, as Linux's does, and not
+	// by its name.
+	byMount bool
 
 	// looking is held while it looks. there is what had a name that matters when it last did,
 	// from when looked is.
@@ -65,7 +76,7 @@ type sighting struct {
 
 func newLookover(l *Local, o *SandboxOptions) *lookover {
 	opts := &BoxOptions{Names: o.Names, Aside: o.Aside}
-	return &lookover{l: l, there: map[string]sighting{}, k: &keeper{
+	return &lookover{l: l, byMount: runtime.GOOS == "linux", there: map[string]sighting{}, k: &keeper{
 		d: &Docker{host: l, opts: DockerOptions{Root: l.root, Box: opts}}, b: &box{what: "sandbox", say: o.Say}, o: opts,
 		told: map[string]bool{}, over: true, wake: make(chan struct{}, 1),
 	}}
@@ -90,14 +101,25 @@ func (w *lookover) learns(c Confinement) (inPlace []string) {
 			more.Confinement.Write = append(more.Confinement.Write, dir)
 		}
 	}
+	w.mu.Lock()
+	quiet := w.since.IsZero()
+	w.mu.Unlock()
+	if quiet {
+		// Nothing ran in the sandbox since the last look, so what there is now is the user's.
+		k.kept = nil
+	}
+	if quiet || len(more.Confinement.Write) > 0 {
+		for _, p := range c.Protected {
+			if fi, err := identified(os.Lstat(p)); err == nil && !k.isMount(p) {
+				m := &keptMount{boxMount: boxMount{at: p, file: !fi.IsDir(), is: fi}}
+				k.refresh(m) // what it is to have is what it has now
+				k.kept = append(k.kept, m)
+			}
+		}
+	}
 	if len(more.Confinement.Write) > 0 {
 		k.o.Confinement.Write = append(k.o.Confinement.Write, more.Confinement.Write...)
 		k.o.Confinement.Repositories = c.Repositories
-		for _, p := range c.Protected {
-			if fi, err := identified(os.Lstat(p)); err == nil && !k.isMount(p) {
-				k.kept = append(k.kept, &keptMount{boxMount: boxMount{at: p, file: !fi.IsDir(), is: fi}})
-			}
-		}
 		for _, dir := range c.Repositories {
 			k.repository(dir, "", false)
 		}
@@ -259,11 +281,53 @@ func (w *lookover) look() {
 			k.takeOut(at, inSandbox+" made %s, "+why)
 		}
 	}
+	if w.byMount {
+		w.uncovered(ctx)
+	}
 	for _, f := range k.why {
 		k.say(strings.ToUpper(f.text[:1]) + f.text[1:] + ".")
 	}
 	k.why = nil
 	k.tellsNew()
+}
+
+// uncovered tells of what was read-only for the commands and is not as it was before them, where
+// that can have git run a program: it may have lost its mount to a change of the user's, and a
+// command have written the rest. It says so, keeps the file as it was beside, and takes what is
+// there as the user's from now on.
+func (w *lookover) uncovered(ctx context.Context) {
+	k := w.k
+	for _, m := range k.kept {
+		lost := k.refresh(m)
+		if !k.writable(m.at) {
+			continue // the user's alone
+		}
+		why := ""
+		switch {
+		case m.changed():
+			m.doubt = true
+			if why = k.doubtful(ctx, m); ctx.Err() != nil {
+				why = k.short(m.at) + " changed, and FreeLoop could not look at it in time"
+			}
+			if why == "" && !k.gitsOwn(m.at) {
+				k.isNew(m.at) // settings that git's own include, or instructions
+			}
+		case lost && FoldPath(filepath.Base(m.at)) == "hooks" && k.gitsOwn(m.at):
+			if hook := aHook(m.at); hook != "" {
+				why = k.short(m.at) + " was replaced and has " + hook + ", and FreeLoop cannot tell whether that was you or the agent"
+			}
+		}
+		if why != "" {
+			why += ". If it was not you, undo it before you use Git there"
+			if m.good != nil {
+				if at, err := k.keepAside(m.at, m.good); err == nil {
+					why += ": the file as it was is " + at
+				}
+			}
+			k.finds(m.at, why)
+		}
+		m.good, m.doubt = m.fresh, false
+	}
 }
 
 // changed is when p came to be there as it is: for a file when it was changed itself, and for a

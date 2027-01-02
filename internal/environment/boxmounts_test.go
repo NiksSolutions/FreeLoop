@@ -47,7 +47,7 @@ func shown(t *testing.T, base string, c Confinement) []string {
 	var out []string
 	for _, m := range ms {
 		rel, _ := filepath.Rel(base, m.at)
-		how := map[bool]string{true: "rw", false: "ro"}[m.write]
+		how := map[bool]string{true: "rw", false: "ro"}[m.write && !m.linked]
 		if m.from != "" {
 			how = m.from
 		}
@@ -137,6 +137,47 @@ func TestBoxMountsOfAWorktree(t *testing.T) {
 	}
 }
 
+// Installed packages that other projects have too are read-only in a box, tools go on with their
+// caches among them, and the folders above them keep their place. The watch and the keeper do
+// not look after all that: it can be 100,000 files.
+func TestBoxMountsOfLinkedPackages(t *testing.T) {
+	base := boxTree(t, "p/.git/config", "p/node_modules/.pnpm/", "p/web/node_modules/a/", "p/web/node_modules/.vite/", "p/lib/node_modules/b/", "p/lib/.env")
+	at := func(p string) string { return filepath.Join(base, filepath.FromSlash(p)) }
+	c := Confinement{
+		Write: []string{at("p")}, NoMove: []string{at("p/.git")}, Protected: []string{at("p/.git/config")}, NoAccess: []string{at("p/lib/.env")},
+		Linked: []LinkedPackages{
+			{In: at("p/node_modules"), ReadOnly: []string{at("p/node_modules/.pnpm")}},
+			{In: at("p/web/node_modules"), Whole: true, ReadOnly: []string{at("p/web/node_modules")}, Caches: []string{at("p/web/node_modules/.vite")}},
+			{In: at("p/lib/node_modules"), ReadOnly: []string{at("p/lib/node_modules/b"), at("p/lib/node_modules/gone")}},
+		},
+	}
+	want := []string{
+		"rw p", "rw p/.git", "ro p/.git/config", "rw p/lib", "EMPTY p/lib/.env", "rw p/lib/node_modules", "ro p/lib/node_modules/b", "rw p/node_modules", "ro p/node_modules/.pnpm",
+		"rw p/web", "ro p/web/node_modules", "rw p/web/node_modules/.vite",
+	}
+	if got := shown(t, base, c); !slices.Equal(got, want) {
+		t.Errorf("a box has\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	mounts, err := c.boxMounts("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := gitKeeper(t, at("p"))
+	g.o.Confinement = c
+	if watch := g.d.boxWatch(g.o, mounts); len(watch.Held) != 0 {
+		t.Errorf("the watch goes into %q", watch.Held)
+	}
+	g.b.given, g.b.unguarded = make(chan []byte, 8), make(chan struct{})
+	var kept []string
+	for _, m := range newKeeper(g.d, g.b, g.o, "", mounts, swept{}).kept {
+		rel, _ := filepath.Rel(base, m.at)
+		kept = append(kept, filepath.ToSlash(rel))
+	}
+	if want := []string{"p/.git", "p/.git/config", "p/lib", "p/lib/.env"}; !slices.Equal(kept, want) {
+		t.Errorf("the keeper looks after %q, want %q", kept, want)
+	}
+}
+
 func TestBoxMountArg(t *testing.T) {
 	inside := func(p string) string { return "/in" + p }
 	for _, c := range []struct {
@@ -146,6 +187,7 @@ func TestBoxMountArg(t *testing.T) {
 		{boxMount{at: "/a b", write: true}, `type=bind,src=/a b,dst=/in/a b`},
 		{boxMount{at: `/a,"b"`}, `type=bind,"src=/a,""b""","dst=/in/a,""b""",readonly`},
 		{boxMount{at: "/a", from: "/empty"}, `type=bind,src=/empty,dst=/in/a,readonly`},
+		{boxMount{at: "/a", write: true, linked: true}, `type=bind,src=/a,dst=/in/a,readonly`},
 	} {
 		if got := c.m.arg(inside); got != c.want {
 			t.Errorf("%+v: %s, want %s", c.m, got, c.want)

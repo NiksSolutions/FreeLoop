@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -1100,6 +1101,42 @@ func TestLocalModelPorts(t *testing.T) {
 	e.mu.Unlock()
 	if got := e.localModelPorts(); !slices.Equal(got, []int{11434, 1234, 9000}) {
 		t.Errorf("ports = %v", got)
+	}
+}
+
+// GUI-052: phones reach the app's port through Tailscale, which passes their requests on,
+// each with the phone's key, while the app does not listen there too. So once a phone was
+// set up, no sandboxed command may take the port, from the next command on.
+func TestSandboxKeepsThePhonesPort(t *testing.T) {
+	t.Parallel()
+	e, env, _, _ := sandboxedProject(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	listens := func(r config.Remote) bool {
+		e.mu.Lock()
+		e.cfg.Remote = r
+		e.mu.Unlock()
+		_, code := inSandbox(t, env, fmt.Sprintf(`python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", %d)); s.listen(1)'`, port))
+		return code == 0
+	}
+	if !listens(config.Remote{Port: port}) {
+		t.Error("a command cannot listen on the port although no phone was set up")
+	}
+	if listens(config.Remote{Port: port, Enabled: true}) {
+		t.Error("turned on: a command took the port")
+	}
+	if listens(config.Remote{Port: port, Host: "laptop.tail1234.ts.net"}) {
+		t.Error("turned off again: a command took the port")
+	}
+	if err := config.SaveDevices(e.dataDir, []config.Device{{ID: "dev_1", Name: "Phone"}}); err != nil {
+		t.Fatal(err)
+	}
+	if listens(config.Remote{Port: port}) {
+		t.Error("turned off with a phone still paired: a command took the port")
 	}
 }
 

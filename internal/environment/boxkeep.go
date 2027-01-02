@@ -190,6 +190,9 @@ func newKeeper(d *Docker, b *box, o *BoxOptions, image string, mounts []boxMount
 	k.took.sweep = before.took
 	c := o.Confinement
 	for _, m := range mounts {
+		if m.unwatched {
+			continue
+		}
 		root := slices.Contains(c.Write, m.at)
 		if root {
 			k.roots = append(k.roots, m)

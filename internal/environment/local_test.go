@@ -762,6 +762,29 @@ func TestGrepCanLeaveOutSecretFiles(t *testing.T) {
 	}
 }
 
+// What a search is told to hide counts neither toward its limit nor among the files left
+// out for a secret's name, so nothing that comes back tells that it is there (SEC-002).
+func TestASearchHidesFiles(t *testing.T) {
+	l := newTest(t, nil)
+	for _, p := range []string{"a/.env", "a/1.txt", "a/2.txt", "b/.env", "b/1.txt", "b/2.txt"} {
+		l.FS().WriteFile(p, []byte("needle\nneedle\n"))
+	}
+	ctx := context.Background()
+	hide := Hide(func(p string) bool { return strings.HasPrefix(p, "a/") })
+	got, err := l.FS().Glob(ctx, ".", "**/*.txt", 2, hide)
+	if err != nil || strings.Join(got, ",") != "b/1.txt,b/2.txt" {
+		t.Errorf("Glob = %v, %v", got, err)
+	}
+	var left []string
+	m, err := l.FS().Grep(ctx, ".", "needle", "", false, 3, hide, SkipSecrets(&left))
+	if err != nil || len(m) != 3 || slices.ContainsFunc(m, func(x Match) bool { return strings.HasPrefix(x.Path, "a/") }) {
+		t.Errorf("Grep = %+v, %v", m, err)
+	}
+	if strings.Join(left, ",") != "b/.env" {
+		t.Errorf("left out = %v", left)
+	}
+}
+
 // SES-019: a file attached to a message is copied into the project streamed, through
 // both sides' guards, and refused over its limit with nothing left behind.
 func TestCopyFrom(t *testing.T) {

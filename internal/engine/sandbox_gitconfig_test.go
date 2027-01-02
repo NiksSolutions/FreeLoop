@@ -7,12 +7,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
 	"github.com/FinanceNik/Freeloop/internal/environment"
+	"github.com/FinanceNik/Freeloop/internal/event"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 	"github.com/FinanceNik/Freeloop/internal/session"
 )
@@ -136,5 +138,82 @@ func TestSandboxGitConfigStaysWithConfinedCommands(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(elsewhere, "gitconfig")); err == nil {
 		t.Error("the copy of the git config was written through the link")
+	}
+}
+
+// linkedConfiner is passConfiner, and notes the linked packages each command came with.
+type linkedConfiner struct {
+	had [][]environment.LinkedPackages
+}
+
+func (l *linkedConfiner) Confine(c environment.Confinement, argv []string) ([]string, error) {
+	l.had = append(l.had, c.Linked)
+	return argv, nil
+}
+
+// ENV-009: installed packages whose files other projects have too are read-only for every
+// command in the sandbox, and the user is told of them once in a session, however often its
+// agent starts.
+func TestSandboxTellsOfLinkedPackagesOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	home := environment.Canonical(t.TempDir())
+	repo, stored := filepath.Join(home, "code", "repo"), filepath.Join(home, "store", "a")
+	packages := filepath.Join(repo, "node_modules", ".pnpm")
+	installed := filepath.Join(packages, "a@1", "node_modules", "a")
+	for _, d := range []string{installed, filepath.Dir(stored)} {
+		os.MkdirAll(d, 0o755)
+	}
+	os.WriteFile(stored, []byte("{}"), 0o644)
+	if err := os.Link(stored, filepath.Join(installed, "package.json")); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "init", "-q")
+	confiner := &linkedConfiner{}
+	e, err := Open(Options{DataDir: filepath.Join(home, "data"), Secrets: secrets.NewMemory(), Home: home, Confiner: confiner, WatchInterval: -1, Dev: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	e.loginMu.Lock()
+	e.loginRead, e.loginEnv = true, map[string]string{}
+	e.loginMu.Unlock()
+	ses, err := e.CreateSession(ctx, CreateSessionRequest{ProjectRoot: repo, ProviderID: DemoProviderID, Mode: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Environment{ID: "sandboxed", Kind: "local", Sandbox: &config.Sandbox{Enabled: true}}
+	for range 2 {
+		env, done, err := e.sandboxEnv(ctx, ses, cfg, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if _, err := env.Exec(ctx, environment.ExecSpec{Command: "true", Timeout: 20 * time.Second}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		done()
+	}
+	if len(confiner.had) != 4 {
+		t.Errorf("%d commands were confined, want 4", len(confiner.had))
+	}
+	for _, linked := range confiner.had {
+		if len(linked) != 1 || !slices.Equal(linked[0].ReadOnly, []string{packages}) {
+			t.Errorf("a command came with %+v, want %s", linked, packages)
+		}
+	}
+	evs, err := e.Events(ctx, ses.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := 0
+	for _, ev := range evs {
+		if ev.Type == event.Notice && strings.Contains(string(ev.Data), "read-only in the sandbox: "+filepath.Join("node_modules", ".pnpm")+".") {
+			told++
+		}
+	}
+	if told != 1 {
+		t.Errorf("the user was told %d times, want once", told)
 	}
 }

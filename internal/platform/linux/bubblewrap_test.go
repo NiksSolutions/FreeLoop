@@ -307,6 +307,87 @@ func TestTheSandboxKeepsFilesInTheirPlace(t *testing.T) {
 	}
 }
 
+// ENV-009: what a command writes to a file that a package manager linked into a store, it writes
+// for every project that has the package. So it cannot, by no name of the file's in here, and
+// not after moving the folder either, while a tool goes on with its cache among the packages.
+func TestTheSandboxKeepsLinkedPackages(t *testing.T) {
+	home, project, run := sandboxed(t)
+	stored := filepath.Join(home, "store", "index.js")
+	packages := filepath.Join(project, "web", "node_modules")
+	for _, d := range []string{filepath.Dir(stored), filepath.Join(packages, "linked"), filepath.Join(packages, "copied")} {
+		os.MkdirAll(d, 0o755)
+	}
+	os.WriteFile(stored, []byte("shared"), 0o644)
+	os.WriteFile(filepath.Join(packages, "copied", "index.js"), []byte("own"), 0o644)
+	if err := os.Link(stored, filepath.Join(packages, "linked", "index.js")); err != nil {
+		t.Fatal(err)
+	}
+	c := base(home, project)
+	c.Linked, _ = c.FindLinked()
+	for _, step := range []struct {
+		name, script string
+		ok           bool
+	}{
+		{"a linked package is read", "grep shared web/node_modules/linked/index.js", true},
+		{"and not written", "echo x >> web/node_modules/linked/index.js", false},
+		{"nor by another name", "ln web/node_modules/linked/index.js mine.js && echo x >> mine.js", false},
+		{"nor removed", "rm -rf web/node_modules/linked", false},
+		{"its folder stays", "mv web/node_modules web/other", false},
+		{"and the one above", "mv web other", false},
+		{"one that was copied is written", "echo x >> web/node_modules/copied/index.js", true},
+		{"a tool makes its cache", "mkdir -p web/node_modules/.vite && echo x > web/node_modules/.vite/a", true},
+	} {
+		if out, err := run(c, step.script); (err == nil) != step.ok {
+			t.Errorf("%s: err = %v, output %q", step.name, err, out)
+		}
+	}
+	if b, _ := os.ReadFile(stored); string(b) != "shared" {
+		t.Errorf("the store has %q", b)
+	}
+}
+
+// The order of the mounts for that, without bubblewrap: each folder above a package before the
+// ones in it, the session's own among them, then the packages, then the caches in a folder that
+// is read-only as a whole.
+func TestLinkedPackagesAreMounted(t *testing.T) {
+	project, _ := filepath.EvalSymlinks(t.TempDir())
+	at := func(p string) string { return filepath.Join(project, filepath.FromSlash(p)) }
+	for _, d := range []string{"web/node_modules/@s/a", "web/app", "node_modules/.vite", "conf"} {
+		os.MkdirAll(at(d), 0o755)
+	}
+	c := environment.Confinement{Home: "/home/x", Write: []string{at("web/app"), project}, NoMove: []string{at("conf")}, Linked: []environment.LinkedPackages{
+		{In: at("web/node_modules"), ReadOnly: []string{at("web/node_modules/@s/a"), at("web/node_modules/gone")}},
+		{In: at("node_modules"), Whole: true, ReadOnly: []string{at("node_modules")}, Caches: []string{at("node_modules/.vite")}},
+	}}
+	mounts := func() (out []string) {
+		t.Helper()
+		args, err := bubblewrapArgs(c, netPlan{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, a := range args {
+			if (a == "--bind" || a == "--ro-bind") && within(args[i+1], project) {
+				rel, _ := filepath.Rel(project, args[i+1])
+				out = append(out, strings.TrimPrefix(a, "--")+" "+rel)
+			}
+		}
+		return out
+	}
+	want := []string{
+		"bind .", "bind web/app", "bind conf", "bind web", "bind web/node_modules", "bind web/app", "bind web/node_modules/@s",
+		"ro-bind web/node_modules/@s/a", "ro-bind node_modules", "bind node_modules/.vite",
+	}
+	if got := mounts(); !slices.Equal(got, want) {
+		t.Errorf("mounts\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	c.ReadOnly = true
+	for _, m := range mounts() {
+		if strings.HasPrefix(m, "bind") {
+			t.Errorf("plan mode can write %s", m)
+		}
+	}
+}
+
 func TestTheSandboxHidesWhatADenyRuleCovers(t *testing.T) {
 	home, project, run := sandboxed(t)
 	os.WriteFile(filepath.Join(project, ".env"), []byte("TOKEN=secret"), 0o600)

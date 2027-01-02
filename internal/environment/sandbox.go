@@ -71,6 +71,11 @@ type Confinement struct {
 	// Installed are the names of the folders package managers unpack other people's
 	// code into, which ships files with those names (InstalledDirs).
 	Installed []string
+	// Linked are the installed packages under Write whose files every other project that
+	// uses them has too (FindLinked), and are never written for that. The folders above
+	// them keep their place (AboveLinked). They are not among Protected, as nothing looks
+	// after them: no program goes by them, and one can hold 100,000 files.
+	Linked []LinkedPackages
 	// NoMove are folders whose contents can change but which cannot themselves be
 	// renamed or removed: protecting .git/config means nothing if .git can be moved
 	// aside, edited and moved back. NoMovePatterns are the same as regular
@@ -95,7 +100,9 @@ type Confinement struct {
 	// NoListen are ports no command may listen on: those of the model servers on this
 	// computer that sessions send prompts to, whose place a command could take while
 	// the server is down, reading other sessions' prompts and answering them (security
-	// audit, 2026-12-14).
+	// audit, 2026-12-14), and the one phones reach the app on, whose requests bring their
+	// key (2027-01-01). Seatbelt holds commands to it. Bubblewrap's listen in a network of
+	// their own, which offers this computer nothing but with NetworkAll (pastaArgs).
 	NoListen []int
 	ReadOnly bool
 	// Certificates lets commands ask the system to verify TLS certificates, as
@@ -135,7 +142,8 @@ type SandboxOptions struct {
 	NetworkEnv map[string]string
 	// Reach says in words where commands can connect, for the agent.
 	Reach string
-	// Live adds what can change during a session: the deny rules.
+	// Live adds what can change during a session: the deny rules, the folders the user
+	// added with the linked packages in all of them, and the ports no command may listen on.
 	Live func(*Confinement)
 	// Probe is a path a confined command must not be able to create.
 	Probe string

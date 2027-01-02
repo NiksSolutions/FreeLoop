@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -251,7 +252,7 @@ func (l *Local) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	select {
 	case waitErr = <-done:
 	case <-ctx.Done():
-		killProcessGroup(cmd)
+		endProcessGroup(cmd, spec.Grace)
 		waitErr = <-done
 	}
 	res := ExecResult{Output: out.String(), Truncated: out.truncated, Duration: time.Since(start)}
@@ -552,6 +553,17 @@ func openExact(abs string) (*os.File, error) {
 	return openNoFollow(abs, os.O_RDONLY|syscall.O_NONBLOCK)
 }
 
+// renameNoFollow gives the file at from the name to in the same folder. Like createNoFollow it
+// goes through no link on the way there, also one put in place since the file was made.
+func renameNoFollow(from, to string) error {
+	dir, err := openExact(filepath.Dir(to))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return renameIn(dir, filepath.Base(from), filepath.Base(to))
+}
+
 func (f *localFS) ReadFile(p string) ([]byte, error) {
 	file, err := f.open(p)
 	if err != nil {
@@ -694,10 +706,17 @@ func (f *localFS) writeFrom(p string, r io.Reader, newMode os.FileMode, discard 
 	if err := device(real); err != nil {
 		return 0, err
 	}
+	// A package manager's hard link into its store is one file with that of every other
+	// project, and written here it would change in all of them. The project gets a file of
+	// its own in its place (ENV-009).
+	to := real
+	if fi, err := os.Lstat(real); err == nil && fi.Mode().Perm()&0o200 != 0 && linkedPackage(real) {
+		to, newMode, discard = real+"-"+rand.Text(), fi.Mode().Perm(), true
+	}
 	afterCheck()
 	// A link put in place since the check, here or in a folder on the way, is not
 	// followed, and no folder is made through one.
-	file, err := createNoFollow(real, newMode)
+	file, err := createNoFollow(to, newMode)
 	if err != nil {
 		if errors.Is(err, errNotRegular) {
 			return 0, fmt.Errorf("%s is not a regular file", p)
@@ -708,8 +727,11 @@ func (f *localFS) writeFrom(p string, r io.Reader, newMode os.FileMode, discard 
 	if cerr := file.Close(); err == nil {
 		err = cerr
 	}
+	if err == nil && to != real {
+		err = renameNoFollow(to, real)
+	}
 	if err != nil && discard {
-		os.Remove(real)
+		os.Remove(to)
 	}
 	return n, err
 }
@@ -812,14 +834,17 @@ func (root exactFS) Open(name string) (fs.File, error) {
 	return file, nil
 }
 
-func (f *localFS) Glob(ctx context.Context, dir, pattern string, limit int) ([]string, error) {
+func (f *localFS) Glob(ctx context.Context, dir, pattern string, limit int, opts ...SearchOption) ([]string, error) {
 	if _, err := path.Match(strings.ReplaceAll(pattern, "**", "*"), ""); err != nil {
 		return nil, fmt.Errorf("bad pattern %q: %w", pattern, err)
 	}
+	cfg := searchWith(opts)
 	var out []string
 	err := f.walk(ctx, dir, func(abs, rel string) bool {
 		if MatchGlob(pattern, rel) {
-			out = append(out, f.env.rel(abs))
+			if shown := f.env.rel(abs); !cfg.hides(shown) {
+				out = append(out, shown)
+			}
 		}
 		return limit > 0 && len(out) >= limit
 	})
@@ -827,11 +852,8 @@ func (f *localFS) Glob(ctx context.Context, dir, pattern string, limit int) ([]s
 	return out, err
 }
 
-func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCase bool, limit int, opts ...GrepOption) ([]Match, error) {
-	var cfg grepConfig
-	for _, o := range opts {
-		o(&cfg)
-	}
+func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCase bool, limit int, opts ...SearchOption) ([]Match, error) {
+	cfg := searchWith(opts)
 	if ignoreCase {
 		expr = "(?i)" + expr
 	}
@@ -847,7 +869,9 @@ func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCas
 		}
 		if cfg.secrets != nil {
 			if shown := f.env.rel(abs); SecretPath(filepath.ToSlash(shown)) {
-				*cfg.secrets = append(*cfg.secrets, shown)
+				if !cfg.hides(shown) {
+					*cfg.secrets = append(*cfg.secrets, shown)
+				}
 				return false
 			}
 		}
@@ -857,6 +881,7 @@ func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCas
 		}
 		defer file.Close()
 		lines.Reset(file)
+		found := false
 		for n := 1; ; {
 			// One longer than the buffer, as in a minified file, comes in parts.
 			line, more, err := lines.ReadLine()
@@ -870,6 +895,11 @@ func (f *localFS) Grep(ctx context.Context, dir, expr, include string, ignoreCas
 				return false // binary
 			}
 			if re.Match(line) {
+				// Asked at a file's first match, not of every file: the answer resolves links.
+				if !found && cfg.hides(f.env.rel(abs)) {
+					return false
+				}
+				found = true
 				text := string(line)
 				if len(text) > 500 {
 					text = text[:500] + "…"

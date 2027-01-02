@@ -23,6 +23,9 @@ import (
 // maxToolOutput caps what one tool result sends to the model.
 const maxToolOutput = 30_000
 
+// maxResults is how many files glob lists and matches grep shows, at most.
+const maxResults = 200
+
 // tool is one built-in tool.
 type tool struct {
 	spec     provider.ToolSpec
@@ -244,15 +247,14 @@ func globTool() *tool {
 			in.Path = cmp.Or(in.Path, ".")
 			abs := s.env.Resolve(in.Path)
 			return &call{title: "Find " + in.Pattern, paths: []string{abs}, run: func(ctx context.Context, _ permission.Decision) (result, error) {
-				paths, err := environment.Judged(s.env.FS()).Glob(ctx, abs, in.Pattern, 200)
+				paths, err := environment.Judged(s.env.FS()).Glob(ctx, abs, in.Pattern, maxResults+1, environment.Hide(s.hidden()))
 				if err != nil {
 					return result{}, err
 				}
-				paths = slices.DeleteFunc(paths, s.hidden())
 				if len(paths) == 0 {
 					return result{text: "No files matched."}, nil
 				}
-				return result{text: strings.Join(paths, "\n")}, nil
+				return result{text: listed(paths, "files", "a more exact pattern or a path")}, nil
 			}}, nil
 		}, "pattern"),
 	}
@@ -263,6 +265,23 @@ func globTool() *tool {
 func (s *session) hidden() func(p string) bool {
 	denied := s.p.Broker.Hidden(s.p.SessionID, s.env.Root())
 	return func(p string) bool { return denied(s.env.Resolve(p)) }
+}
+
+// listed is what a search found, one to a line: maxResults of them, or fewer when they are
+// long, with room left for what is said after them. A search asks for one more than it
+// shows, so the model hears when there is more and how to narrow the search, and does not
+// take a part for the whole; how many more, the search does not know.
+func listed(found []string, what, narrower string) string {
+	n, size := 0, 0
+	for n < len(found) && n < maxResults && size+len(found[n]) < maxToolOutput-2000 {
+		size += len(found[n]) + 1
+		n++
+	}
+	text := strings.Join(found[:n], "\n")
+	if n < len(found) {
+		text += fmt.Sprintf("\n[Only %d %s are shown; there are more. Narrow the search with %s.]", n, what, narrower)
+	}
+	return text
 }
 
 func grepTool() *tool {
@@ -294,24 +313,25 @@ func grepTool() *tool {
 			}
 			return &call{title: "Search for " + in.Pattern, paths: paths, run: func(ctx context.Context, d permission.Decision) (result, error) {
 				var left []string
-				var opts []environment.GrepOption
+				opts := []environment.SearchOption{environment.Hide(s.hidden())}
 				// A rule that allows every search and bypass mode are the user's choice of
 				// no questions; anything else only decided about what was named.
 				if !named && d.Actor != permission.ActorRule && d.Actor != permission.ActorMode {
 					opts = append(opts, environment.SkipSecrets(&left))
 				}
-				matches, err := environment.Judged(s.env.FS()).Grep(ctx, abs, in.Pattern, in.Include, in.IgnoreCase, 200, opts...)
+				matches, err := environment.Judged(s.env.FS()).Grep(ctx, abs, in.Pattern, in.Include, in.IgnoreCase, maxResults+1, opts...)
 				if err != nil {
 					return result{}, err
 				}
-				hidden := s.hidden()
-				matches = slices.DeleteFunc(matches, func(m environment.Match) bool { return hidden(m.Path) })
-				var sb strings.Builder
+				var lines []string
 				for _, m := range matches {
-					fmt.Fprintf(&sb, "%s:%d: %s\n", m.Path, m.Line, m.Text)
+					lines = append(lines, fmt.Sprintf("%s:%d: %s", m.Path, m.Line, m.Text))
 				}
-				if sb.Len() == 0 {
+				var sb strings.Builder
+				if len(lines) == 0 {
 					sb.WriteString("No matches.\n")
+				} else {
+					sb.WriteString(listed(lines, "matches", "a more exact pattern, a path or an include") + "\n")
 				}
 				if len(left) > 0 {
 					shown := left[:min(len(left), 10)]

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -121,6 +122,14 @@ func killProcessGroup(cmd *exec.Cmd) {
 	}
 	cmd.Process.Kill()
 }
+
+// endProcessGroup ends the command and everything it started at once, whatever grace it was
+// to have: Windows has no SIGTERM, and the Ctrl+Break a console program could tidy up on
+// reaches only those that share the sender's console, while the app has none and starts its
+// commands without a window of their own. So all a command that changes a repository gets
+// here is its longer limit; then its job ends, as it does when the app quits, and the lock
+// or the half-made worktree git leaves stays for the engine to find (restoreWorktree).
+func endProcessGroup(cmd *exec.Cmd, _ time.Duration) { killProcessGroup(cmd) }
 
 // signalOf is always empty: Windows has no signals.
 func signalOf(*os.ProcessState) string { return "" }

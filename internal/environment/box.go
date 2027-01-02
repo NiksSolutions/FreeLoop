@@ -691,7 +691,7 @@ func (d *Docker) checkBox(ctx context.Context, run []string, mounts []boxMount, 
 	for _, m := range mounts {
 		if m.from != "" {
 			closed = append(closed, d.Inside(m.at))
-		} else if !m.write {
+		} else if !m.write || m.linked {
 			args = append(args, d.Inside(m.at))
 		}
 	}

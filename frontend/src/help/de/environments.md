@@ -30,10 +30,12 @@ Um das zu verhindern, in der Umgebung **Befehle und Agenten dürfen den eigenen 
 
 ## Sandbox
 
-In der Sandbox kann ein Befehl nur im Projekt schreiben und außerhalb wenig lesen. Deshalb laufen Befehle ohne Rückfrage, und Verbotsregeln haben weiterhin Vorrang. Lässt sich die Sandbox nicht anwenden, läuft nichts. Woraus sie besteht, hängt vom Agenten ab:
+In der Sandbox kann ein Befehl nur im Projekt schreiben und außerhalb wenig lesen. Deshalb laufen Befehle ohne Rückfrage, und Verbotsregeln haben weiterhin Vorrang: Nur bei einem Befehl, der vor ihnen verbergen kann, was er ausführt, wird gefragt. Lässt sich die Sandbox nicht anwenden, läuft nichts. Woraus sie besteht, hängt vom Agenten ab:
 
 - **Der eingebaute Agent** lässt FreeLoop seine Befehle ausführen. Sie laufen {{unter der macOS-Sandbox|ebenfalls in einem Container, denn Windows hat keine Sandbox, die FreeLoop nutzen kann|unter bubblewrap (siehe Fehlerbehebung, falls es nicht startet)}}.
 - **Jeder andere Agent**, etwa Claude Code oder Codex CLI, führt seine Befehle selbst aus. FreeLoop macht für die Sitzung einen Docker-Container und startet den Agenten darin.
+
+Installierte Pakete, die pnpm, Bun oder uv aus einem Speicher verlinkt hat, den sich alle Projekte teilen, sind in der Sandbox schreibgeschützt, denn eine Änderung daran träfe jedes Projekt. Die Unterhaltung sagt, welche es sind und wie sie sich als Kopien installieren lassen.
 
 ### Agenten im Container
 
@@ -104,10 +106,12 @@ Vorher einmal in einem Terminal `ssh` zu diesem Host ausführen und seinen Finge
 
 Der anderen Maschine wird nicht vertraut:
 
-- Geheimnisse, Dateien, die unter eine Verbotsregel fallen, und was das Projekt ignoriert, werden nicht dorthin kopiert.
+- Geheimnisse, Dateien, die unter eine Verbotsregel fallen, was das Projekt ignoriert und die Dateien von Git-Submodulen werden nicht dorthin kopiert.
 - Nur reguläre Dateien kommen zurück. Einstellungen, nach denen dieser Computer oder ein Agent handeln würde, etwa `.git`, `.claude` und `AGENTS.md`, kommen nicht zurück.
 - Andere Änderungen kommen sehr wohl zurück, daher vor dem Ausführen von irgendetwas den Diff lesen.
 - Der Code sowie die Variablen und Geheimnisse dieser Umgebung gehen an diese Maschine.
+
+Wenn die Verbindung abbricht oder ein Befehl mehr ändert, als auf einmal zurückkommt, macht der nächste Befehl damit weiter. Startet die Sitzung neu, bevor alles hier ist, bleibt die alte Arbeitskopie auf der Maschine liegen, und eine Meldung sagt, wo.
 
 Nur eine Maschine nehmen, deren Verlust verkraftbar ist. Bisher funktioniert eine SSH-Umgebung nur mit dem eingebauten Agenten.
 

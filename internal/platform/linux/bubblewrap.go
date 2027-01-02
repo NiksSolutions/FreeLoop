@@ -39,7 +39,11 @@ var maxPatternWalk = 200_000
 //     network. network says how each reaches this computer's loopback.
 //
 // What it cannot do is protect a path that does not exist when the command starts:
-// only existing paths can be mounted read-only.
+// only existing paths can be mounted read-only. Nor does a mount outlast its file. When
+// something outside replaces one, as git config does with .git/config, the kernel takes
+// the mount off in here too, and a command that still runs can write the new file, or read
+// one that was hidden. The next command has its mounts again, and of what became of git's
+// settings meanwhile the user is told (environment.lookover).
 type Bubblewrap struct {
 	// noPasta leaves pasta out even where it is installed, for tests of the
 	// sandbox without it.
@@ -163,9 +167,32 @@ func bubblewrapArgs(c environment.Confinement, n netPlan) ([]string, error) {
 	if c.ReadOnly {
 		bind = "--ro-bind"
 	}
-	for _, p := range append(slices.Clone(c.NoMove), walked.NoMove...) {
+	stay := slices.Concat(c.NoMove, walked.NoMove, c.AboveLinked())
+	// A folder to write that is in one of these is mounted once more, and outer ones come
+	// first: one mounted later is on top of those in it.
+	for _, p := range c.Write {
+		if slices.ContainsFunc(stay, func(s string) bool { return p != s && within(p, s) }) {
+			stay = append(stay, p)
+		}
+	}
+	slices.SortStableFunc(stay, func(x, y string) int { return depth(x) - depth(y) })
+	for _, p := range stay {
 		if isDir(p) {
 			a = append(a, bind, p, p)
+		}
+	}
+	// Installed packages that other projects have too, and on top of a whole folder of them the
+	// caches that tools keep in there.
+	for _, l := range c.Linked {
+		for _, p := range l.ReadOnly {
+			if environment.Exists(p) {
+				a = append(a, "--ro-bind", p, p)
+			}
+		}
+		for _, p := range l.Caches {
+			if isDir(p) {
+				a = append(a, bind, p, p)
+			}
 		}
 	}
 	// Never written: read-only on top of the project.

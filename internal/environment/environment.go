@@ -88,9 +88,16 @@ type ExecSpec struct {
 	RequestEnv map[string]string
 	// Timeout defaults to DefaultTimeout and is capped at MaxTimeout, or at Longest
 	// when that is more: a time the user set for a command of their own (a project's
-	// check, HRN-024), never one an agent asks for.
+	// check, HRN-024), or the app's for one of its own, never one an agent asks for.
 	Timeout time.Duration
 	Longest time.Duration
+	// Grace, when set, has a command whose time is up, or whose caller gave up, asked to
+	// end first, with all it started, and killed only when it still runs after that long.
+	// It is for the app's own git where it changes a repository (SES-010): killed at once,
+	// git leaves its lock files and half a worktree. Everything else is killed at once.
+	// Windows cannot ask (endProcessGroup). Docker and SSH environments leave it out of
+	// what they start on this computer, so there it changes nothing.
+	Grace time.Duration
 	// MaxOutput caps the combined output kept, in bytes. Default 30 KB.
 	MaxOutput int
 	// Stdin, when set, is the command's standard input.
@@ -142,16 +149,37 @@ const (
 	DefaultMaxOutput = 30 * 1024
 )
 
-// GrepOption changes what a search looks at.
-type GrepOption func(*grepConfig)
+// SearchOption changes what Glob and Grep show.
+type SearchOption func(*searchConfig)
 
-type grepConfig struct{ secrets *[]string }
+type searchConfig struct {
+	secrets *[]string
+	hidden  func(path string) bool
+}
 
-// SkipSecrets leaves out the files whose names say they hold secrets (SecretPath) and
-// appends their paths, as they are met, to *left, so a search over a folder shows what
+func searchWith(opts []SearchOption) searchConfig {
+	var c searchConfig
+	for _, o := range opts {
+		o(&c)
+	}
+	return c
+}
+
+// hides reports whether the file at path, as a result names it, is one Hide leaves out.
+func (c searchConfig) hides(path string) bool { return c.hidden != nil && c.hidden(path) }
+
+// SkipSecrets has Grep leave out the files whose names say they hold secrets (SecretPath)
+// and append their paths, as they are met, to *left, so a search over a folder shows what
 // the user's yes to a search covered and says what it did not.
-func SkipSecrets(left *[]string) GrepOption {
-	return func(c *grepConfig) { c.secrets = left }
+func SkipSecrets(left *[]string) SearchOption {
+	return func(c *searchConfig) { c.secrets = left }
+}
+
+// Hide leaves out the files hidden says yes to, by their paths as results name them. They
+// count neither toward the limit nor among those SkipSecrets left out, so nothing that
+// comes back tells that they are there.
+func Hide(hidden func(path string) bool) SearchOption {
+	return func(c *searchConfig) { c.hidden = hidden }
 }
 
 // FileSystem is a session's view of files. Paths may be relative to Root.
@@ -163,11 +191,11 @@ type FileSystem interface {
 	ReadDir(path string) ([]FileInfo, error)
 	// Glob matches pattern (with ** for any depth) under dir and returns
 	// paths relative to Root, sorted, at most limit.
-	Glob(ctx context.Context, dir, pattern string, limit int) ([]string, error)
+	Glob(ctx context.Context, dir, pattern string, limit int, opts ...SearchOption) ([]string, error)
 	// Grep searches files under dir whose relative path matches include (all
 	// files when empty) for the regular expression and returns at most limit
 	// matches.
-	Grep(ctx context.Context, dir, expr, include string, ignoreCase bool, limit int, opts ...GrepOption) ([]Match, error)
+	Grep(ctx context.Context, dir, expr, include string, ignoreCase bool, limit int, opts ...SearchOption) ([]Match, error)
 }
 
 // FileInfo describes one file or directory.

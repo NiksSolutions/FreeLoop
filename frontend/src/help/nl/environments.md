@@ -30,10 +30,12 @@ Om dat te voorkomen, in de omgeving **Opdrachten en agents mogen de eigen SSH-ag
 
 ## Sandbox
 
-In de sandbox kan een opdracht alleen in het project schrijven en daarbuiten weinig lezen. Daarom draaien opdrachten zonder te vragen, en gaan weigerregels nog steeds voor. Als de sandbox niet kan worden toegepast, draait er niets. Waaruit ze bestaat, hangt van de agent af:
+In de sandbox kan een opdracht alleen in het project schrijven en daarbuiten weinig lezen. Daarom draaien opdrachten zonder te vragen, en gaan weigerregels nog steeds voor: alleen bij een opdracht die voor hen kan verbergen wat ze uitvoert, wordt gevraagd. Als de sandbox niet kan worden toegepast, draait er niets. Waaruit ze bestaat, hangt van de agent af:
 
 - **De ingebouwde agent** laat FreeLoop zijn opdrachten uitvoeren. Ze draaien {{onder de macOS-sandbox|ook in een container, want Windows heeft geen sandbox die FreeLoop kan gebruiken|onder bubblewrap (zie Problemen oplossen als het niet start)}}.
 - **Elke andere agent**, zoals Claude Code of Codex CLI, voert zijn opdrachten zelf uit. FreeLoop maakt voor de sessie een Docker-container en start de agent daarin.
+
+Geïnstalleerde pakketten die pnpm, Bun of uv heeft gekoppeld vanuit een opslag die alle projecten delen, zijn in de sandbox alleen-lezen, want een wijziging eraan zou elk project raken. Het gesprek zegt welke het zijn en hoe ze als kopieën te installeren zijn.
 
 ### Agents in een container
 
@@ -104,10 +106,12 @@ Eerst één keer in een terminal `ssh` naar die host uitvoeren en de vingerafdru
 
 De andere machine wordt niet vertrouwd:
 
-- Geheimen, bestanden die onder een weigerregel vallen en wat het project negeert, worden er niet naartoe gekopieerd.
+- Geheimen, bestanden die onder een weigerregel vallen, wat het project negeert en de bestanden van git-submodules worden er niet naartoe gekopieerd.
 - Alleen gewone bestanden komen terug. Instellingen waarnaar deze computer of een agent zou handelen, zoals `.git`, `.claude` en `AGENTS.md`, komen niet terug.
 - Andere wijzigingen komen wel terug, dus de diff lezen voordat er iets wordt uitgevoerd.
 - De code, en de variabelen en geheimen van deze omgeving, gaan naar die machine.
+
+Als de verbinding wegvalt of een opdracht meer wijzigt dan in één keer terugkomt, gaat de volgende opdracht ermee verder. Start de sessie opnieuw voordat alles hier is, dan blijft de oude werkkopie op die machine staan, en een melding zegt waar.
 
 Alleen een machine gebruiken die gemist kan worden. Voorlopig werkt een SSH-omgeving alleen met de ingebouwde agent.
 

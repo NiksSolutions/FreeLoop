@@ -28,6 +28,11 @@ type boxMount struct {
 	write bool
 	// file says it is no folder.
 	file bool
+	// linked says that at holds installed packages whose files other projects have too
+	// (Confinement.Linked), which the box has read-only. write is true all the same, or the watch
+	// would go into every folder in there. unwatched is a mount that is there for such packages
+	// alone: nothing looks after it, as no program goes by what it is of.
+	linked, unwatched bool
 	// is what was there when the mounts were worked out, identified.
 	is os.FileInfo
 }
@@ -159,6 +164,31 @@ func (c Confinement) boxMounts(closed, empty string) ([]boxMount, error) {
 			}
 		}
 	}
+	// Packages that other projects have too, the caches among them, which Docker mounts on top,
+	// and the folders above them, to keep their place.
+	forLinked := func(p string, linked bool) {
+		p, fi, ok := real(p)
+		if !ok || slices.Contains(c.Write, p) || covered(p, false) {
+			return
+		}
+		m, there := at[p]
+		if !there {
+			m = boxMount{at: p, write: true, file: !fi.IsDir(), is: fi, unwatched: true}
+		}
+		m.linked = m.linked || linked
+		at[p] = m
+	}
+	for _, l := range c.Linked {
+		for _, p := range l.ReadOnly {
+			forLinked(p, true)
+		}
+		for _, p := range l.Caches {
+			forLinked(p, false)
+		}
+	}
+	for _, p := range c.AboveLinked() {
+		forLinked(p, false)
+	}
 	var out []boxMount
 	for p, m := range at {
 		// One that is only to keep its place does so in a read-only one, and as a mount of its
@@ -209,7 +239,7 @@ func (m boxMount) arg(inside func(string) string) string {
 		from = m.at
 	}
 	fields := []string{"type=bind", "src=" + from, "dst=" + inside(m.at)}
-	if !m.write {
+	if !m.write || m.linked {
 		fields = append(fields, "readonly")
 	}
 	for i, f := range fields {

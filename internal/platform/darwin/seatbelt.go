@@ -117,6 +117,17 @@ func SeatbeltProfile(c environment.Confinement) (string, error) {
 	}
 	if !c.ReadOnly {
 		w("(allow file-write* %s)", paths("subpath", c.Write))
+		// Installed packages that other projects have too. Removing one is refused with the
+		// rest: that is also how a file gets to a path where it could be written.
+		for _, l := range c.Linked {
+			w("(deny file-write* %s %s)", paths("literal", l.ReadOnly), paths("subpath", l.ReadOnly))
+			if len(l.Caches) > 0 {
+				w("(allow file-write* %s)", paths("subpath", l.Caches))
+			}
+		}
+		if up := c.AboveLinked(); len(up) > 0 {
+			w("(deny file-write-unlink %s)", paths("literal", up))
+		}
 	}
 	if len(c.Protected) > 0 {
 		w("(deny file-write* %s %s)", paths("literal", c.Protected), paths("subpath", c.Protected))
@@ -180,6 +191,15 @@ func SeatbeltProfile(c environment.Confinement) (string, error) {
 	if up := ancestors(c.Home, readable); len(up) > 0 {
 		w("(allow file-read-metadata %s)", paths("literal", up))
 	}
+	// Terminals have names anyone can open, the windows the user types in among them: a
+	// command could read what goes in there and write escape sequences to the screen. So
+	// by its name it opens only one that was made in its sandbox (script, expect, a test
+	// suite), which the system marks with this extension, as Codex's profile has it. The
+	// terminal the app gives a command is made outside: it works through what the command
+	// was started with and /dev/tty. What a terminal is stays readable, as programs ask
+	// that of their own all the time (fstat).
+	w("(deny file-read-data file-write* (regex #\"^/dev/ttys[0-9]+\"))")
+	w("(allow file-read* file-write* (require-all (regex #\"^/dev/ttys[0-9]+\") (extension \"com.apple.sandbox.pty\")))")
 	if len(c.NoAccess) > 0 {
 		w("(deny file-read* file-write* %s)", paths("subpath", c.NoAccess))
 	}

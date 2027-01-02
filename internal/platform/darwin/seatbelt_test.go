@@ -5,6 +5,7 @@ package darwin
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/netguard"
@@ -253,6 +256,63 @@ func TestSeatbeltNoListen(t *testing.T) {
 	}
 }
 
+// A command keeps off the terminals that are not its own, such as the one the user types
+// in: it could read what goes in there and write to the screen. A program that makes a
+// terminal for itself goes on working, and so does a command in one the app gave it
+// (2027-01-01).
+func TestSeatbeltTerminals(t *testing.T) {
+	f := sandboxed(t, nil)
+	keys, other, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The keyboard's side goes first: macOS does not close a terminal whose output is
+	// still unread while that side is open.
+	defer other.Close()
+	defer keys.Close()
+	for _, command := range []string{"head -n 1 < " + other.Name(), "printf x > " + other.Name()} {
+		// A line for the sandboxed one too: let in, it reads that and does not wait.
+		if _, err := keys.WriteString("typed\ntyped\n"); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("/bin/sh", "-c", command).CombinedOutput(); err != nil {
+			t.Fatalf("the control cannot do it either: %s: %v: %s", command, err, out)
+		}
+		if out, code := f.run(t, command); code == 0 {
+			t.Errorf("%s: was allowed: %s", command, out)
+		}
+	}
+
+	const byName = `echo x > "$(tty)" && echo yes > opened`
+	own := []string{
+		`script -q /dev/null sh -c '` + byName + `'; grep yes opened && rm opened`,
+		`python3 -I -c 'import os; m, s = os.openpty(); f = os.open(os.ttyname(s), os.O_RDWR | os.O_NOCTTY); os.write(f, b"x"); assert os.read(m, 1) == b"x"'`,
+	}
+	if _, code := f.run(t, "expect -c 'exit 0'"); code == 0 {
+		own = append(own, `expect -c 'spawn sh -c {`+byName+`}; expect eof'; grep yes opened && rm opened`)
+	}
+	for _, command := range own {
+		if out, code := f.run(t, command); code != 0 {
+			t.Errorf("%s: exit %d: %s", command, code, out)
+		}
+	}
+
+	spec := environment.TerminalSpec{Argv: []string{"/bin/sh", "-c", `tty && read line < /dev/tty && echo "got $line" > /dev/tty`}}
+	if err := f.env.ConfineTerminal(&spec, environment.NetworkLocalhost); err != nil {
+		t.Fatal(err)
+	}
+	term, err := f.env.OpenTerminal(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	defer time.AfterFunc(30*time.Second, func() { term.Close() }).Stop()
+	io.WriteString(term, "typed\n")
+	if out, _ := io.ReadAll(term); !strings.Contains(string(out), "got typed") {
+		t.Errorf("a command in a terminal of the app's: %s", out)
+	}
+}
+
 // Plan mode: it can look at the project, and writes only temp files.
 func TestSeatbeltReadOnly(t *testing.T) {
 	f := sandboxed(t, nil)
@@ -363,6 +423,59 @@ func TestSeatbeltNoMove(t *testing.T) {
 	}
 	if !strings.Contains(mustProfile(t, environment.Confinement{Home: "/h", Write: []string{"/h/p"}, NoMovePatterns: []string{"^/h/p/x$"}}), `(deny file-write-unlink (regex #"^/h/p/x$"))`) {
 		t.Error("a pattern was left out")
+	}
+}
+
+// ENV-009: what a command writes to a file that a package manager linked into a store, it writes
+// for every project that has the package. So it cannot, by no name of the file's, and not after
+// moving the folder either, while a tool goes on with its cache among the packages.
+func TestSeatbeltKeepsLinkedPackages(t *testing.T) {
+	var stored string
+	f := sandboxed(t, func(c *environment.Confinement) {
+		stored = filepath.Join(c.Home, "store", "index.js")
+		web, lib := filepath.Join(c.Write[0], "web", "node_modules"), filepath.Join(c.Write[0], "lib", "node_modules")
+		for _, d := range []string{filepath.Dir(stored), filepath.Join(web, "linked"), filepath.Join(web, "copied"), filepath.Join(lib, "linked"), filepath.Join(lib, ".vite")} {
+			os.MkdirAll(d, 0o755)
+		}
+		os.WriteFile(stored, []byte("shared"), 0o644)
+		os.WriteFile(filepath.Join(web, "copied", "index.js"), []byte("own"), 0o644)
+		for _, dir := range []string{web, lib} {
+			if err := os.Link(stored, filepath.Join(dir, "linked", "index.js")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.Linked = []environment.LinkedPackages{
+			{In: web, ReadOnly: []string{filepath.Join(web, "linked")}},
+			{In: lib, Whole: true, ReadOnly: []string{lib}, Caches: []string{filepath.Join(lib, ".vite")}},
+		}
+	})
+	for _, command := range []string{
+		"echo x >> web/node_modules/linked/index.js",
+		"echo x >> web/NODE_MODULES/linked/index.js",
+		"echo x >> lib/node_modules/linked/index.js",
+		"ln web/node_modules/linked/index.js mine.js && echo x >> mine.js",
+		"mv web/node_modules/linked/index.js mine.js && echo x >> mine.js",
+		"mv web/node_modules web/other && echo x >> web/other/linked/index.js",
+		"mv web other && echo x >> other/node_modules/linked/index.js",
+		"mkdir lib/node_modules/.cache",
+	} {
+		if out, code := f.run(t, command); code == 0 {
+			t.Errorf("%s: was allowed: %s", command, out)
+		}
+	}
+	if b, _ := os.ReadFile(stored); string(b) != "shared" {
+		t.Errorf("the store has %q", b)
+	}
+	for _, command := range []string{
+		"grep shared web/node_modules/linked/index.js",
+		"echo x >> web/node_modules/copied/index.js",
+		"mkdir web/node_modules/.vite && echo x > web/node_modules/.vite/a",
+		"echo x > lib/node_modules/.vite/a",
+		"mkdir web/src && mv web/src web/source",
+	} {
+		if out, code := f.run(t, command); code != 0 {
+			t.Errorf("%s: exit %d: %s", command, code, out)
+		}
 	}
 }
 

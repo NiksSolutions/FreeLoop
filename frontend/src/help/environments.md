@@ -30,10 +30,12 @@ To prevent it, clear **Commands and agents can use my SSH agent** in the environ
 
 ## Sandbox
 
-In the sandbox a command can only write in the project, and read little outside it. So commands run without asking you, and deny rules still win. If the sandbox can't be applied, nothing runs. What it is made of depends on the agent:
+In the sandbox a command can only write in the project, and read little outside it. So commands run without asking you, and deny rules still win: only a command that may hide from them what it runs asks. If the sandbox can't be applied, nothing runs. What it is made of depends on the agent:
 
 - **The built-in agent** has FreeLoop run its commands. They run under {{the macOS sandbox|a container too, as Windows has no sandbox FreeLoop can use|bubblewrap (see Troubleshooting if it won't start)}}.
 - **Every other agent**, such as Claude Code or Codex CLI, runs its commands itself. FreeLoop makes a Docker container for the session and starts the agent in it.
+
+Installed packages that pnpm, Bun or uv linked from a store all your projects share are read-only in the sandbox, as a change to one would reach every project. The conversation says which they are and how to install them as copies.
 
 ### Agents in a container
 
@@ -104,10 +106,12 @@ Run `ssh` to it once in a terminal and check its fingerprint, because FreeLoop d
 
 The other machine is not trusted:
 
-- Secrets, files a deny rule covers and what the project ignores are not copied there.
+- Secrets, files a deny rule covers, what the project ignores and the files of git submodules are not copied there.
 - Only regular files come back. Settings your computer or an agent would act on, such as `.git`, `.claude` and `AGENTS.md`, do not.
 - Other changes do come back, so read the diff before you run anything.
 - Your code, and this environment's variables and secrets, go to that machine.
+
+When the connection drops, or a command changes more than comes back at once, the next command goes on with it. If the session starts again before everything is here, the old working copy stays on that machine, and a message says where.
 
 Use a machine you can afford to lose. So far an SSH environment works with the built-in agent only.
 

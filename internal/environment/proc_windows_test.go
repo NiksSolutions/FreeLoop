@@ -3,6 +3,7 @@ package environment
 import (
 	"os/exec"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -29,4 +30,15 @@ func TestAGroupHoldsItsNumber(t *testing.T) {
 	}
 	windows.CloseHandle(h)
 	releaseGroup(pid)
+}
+
+// SES-010: nothing on Windows asks a command to end, so one with a grace is not waited for:
+// it ends when its time is up, as any other.
+func TestAGraceIsNotWaitedFor(t *testing.T) {
+	l := newTest(t, nil)
+	start := time.Now()
+	res, err := l.Exec(t.Context(), ExecSpec{Argv: []string{"ping", "-n", "300", "127.0.0.1"}, Timeout: time.Second, Grace: 5 * time.Minute})
+	if err != nil || !res.TimedOut || time.Since(start) > time.Minute {
+		t.Errorf("ended after %s: %+v, %v", time.Since(start), res, err)
+	}
 }

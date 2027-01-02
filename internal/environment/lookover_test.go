@@ -176,6 +176,59 @@ func TestSandboxLooksOverWhatCommandsLeave(t *testing.T) {
 	}
 }
 
+// ENV-009: what Linux's sandbox has read-only loses that when something outside replaces it, as
+// git config does, and a command that still runs can write it then. Of git's settings the user is
+// told what can have git run a program, as nobody can tell whose doing it was: nothing is undone,
+// and the file as it was is kept (2027-01-01).
+func TestSandboxTellsOfGitsSettings(t *testing.T) {
+	// The commands do here what one can once the mount is gone.
+	const settings = "git config core.fsmonitor evil"
+	l := lookedAfter(t, map[string]string{".git/hooks/": ""})
+	l.look.byMount = true
+	at := filepath.Join(l.root, ".git", "config")
+	quiet := func(what, told string) {
+		t.Helper()
+		if told != "" {
+			t.Errorf("%s: the user was told %q", what, told)
+		}
+	}
+	quiet("a setting that runs nothing", l.does(t, "git config branch.main.remote origin"))
+	if out, err := exec.Command("git", "-C", l.root, "config", "core.hooksPath", ".husky/_").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	quiet("the user's own, with no command running", l.does(t, "true"))
+
+	was, err := os.ReadFile(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := l.does(t, settings)
+	if !strings.Contains(told, ".git/config has a new setting that can have git run a program (core.fsmonitor), and FreeLoop cannot tell whether that was you or the agent") {
+		t.Errorf("the user was told %q", told)
+	}
+	if now, err := os.ReadFile(at); err != nil || !strings.Contains(string(now), "evil") {
+		t.Errorf("it was undone, and may be the user's: %q %v", now, err)
+	}
+	kept, _ := filepath.Glob(filepath.Join(l.aside, "*", "was-config"))
+	if len(kept) != 1 || !strings.Contains(told, kept[0]) {
+		t.Fatalf("kept as it was are %q, and the user was told %q", kept, told)
+	}
+	if b, err := os.ReadFile(kept[0]); err != nil || string(b) != string(was) {
+		t.Errorf("kept is %q, want %q: %v", b, was, err)
+	}
+	quiet("the same again", l.does(t, "true"))
+
+	told = l.does(t, "mv .git/hooks .git/were && mkdir .git/hooks && touch .git/hooks/post-checkout")
+	if !strings.Contains(told, ".git/hooks was replaced and has the hook post-checkout") || !Exists(filepath.Join(l.root, ".git", "hooks", "post-checkout")) {
+		t.Errorf("of a hook the user was told %q", told)
+	}
+
+	// A sandbox that goes by names, as the Mac's, holds all along, so there it is the user's.
+	l = lookedAfter(t, nil)
+	l.look.byMount = false
+	quiet("where no command gets to it", l.does(t, settings))
+}
+
 // A folder with a repository in it is not to be moved, as another could be put in its place,
 // and one with instructions may be.
 func TestSandboxKeepsRepositoriesInPlace(t *testing.T) {

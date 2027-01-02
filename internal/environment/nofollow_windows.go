@@ -94,6 +94,12 @@ func createNoFollow(real string, newMode os.FileMode) (*os.File, error) {
 	return file, nil
 }
 
+// renameIn renames a file in the open folder dir. While that is open here, neither it nor a
+// folder it is in can be moved, and so none of them swapped for a junction.
+func renameIn(dir *os.File, from, to string) error {
+	return os.Rename(filepath.Join(dir.Name(), from), filepath.Join(dir.Name(), to))
+}
+
 // sameFinalPath fails unless the open file h is at want, letter case aside. A drive
 // mapped to a network share or made with subst has a final path on the share or
 // folder it stands for, so want is also tried with its drive spelled that way.
