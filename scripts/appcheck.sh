@@ -336,6 +336,7 @@ if grep -q 'helpersAtOnce: 3' "$FREELOOP_HOME/config.yaml"; then
   echo "ok    the helpers' cap is in config.yaml" >> "$OUT/results.txt"
 else
   echo "FAIL  the helpers' cap is in config.yaml" >> "$OUT/results.txt"
+  status=1
 fi
 # The code's weight left Light reached the file, and the text's, put back to Regular, left it.
 if grep -q 'codeWeight: 300' "$FREELOOP_HOME/config.yaml" && ! grep -q 'textWeight' "$FREELOOP_HOME/config.yaml"; then
