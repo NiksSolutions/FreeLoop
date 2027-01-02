@@ -197,9 +197,10 @@ func SeatbeltProfile(c environment.Confinement) (string, error) {
 	// suite), which the system marks with this extension, as Codex's profile has it. The
 	// terminal the app gives a command is made outside: it works through what the command
 	// was started with and /dev/tty. What a terminal is stays readable, as programs ask
-	// that of their own all the time (fstat).
+	// that of their own all the time (fstat). The two rules name the same operations: a
+	// rule for file-read-data goes before a later one for file-read*.
 	w("(deny file-read-data file-write* (regex #\"^/dev/ttys[0-9]+\"))")
-	w("(allow file-read* file-write* (require-all (regex #\"^/dev/ttys[0-9]+\") (extension \"com.apple.sandbox.pty\")))")
+	w("(allow file-read-data file-write* (require-all (regex #\"^/dev/ttys[0-9]+\") (extension \"com.apple.sandbox.pty\")))")
 	if len(c.NoAccess) > 0 {
 		w("(deny file-read* file-write* %s)", paths("subpath", c.NoAccess))
 	}
