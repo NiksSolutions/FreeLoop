@@ -138,7 +138,7 @@ await step("the footer's icons line up, with Settings at the lower right", async
   check("each layout icon is under the one above it", top.every((e, i) => Math.abs(centre(e) - centre(layout[i])) <= 1), `${top.map(centre)} vs ${layout.map(centre)}`);
   const settings = document.querySelector(".footer-row .settings-link").getBoundingClientRect();
   const row = document.querySelector(".footer-row").getBoundingClientRect();
-  check("Settings is at the right end of the bottom row, after the layout icons", settings.left >= layout.at(-1).getBoundingClientRect().right &&Math.abs(settings.right - row.right) <= 2, `${settings.left}-${settings.right} in ${row.right}`);
+  check("Settings is at the right end of the bottom row, after the layout icons", settings.left >= layout.at(-1).getBoundingClientRect().right && Math.abs(settings.right - row.right) <= 2, `${settings.left}-${settings.right} in ${row.right}`);
   const help = document.querySelector(".footer-help").getBoundingClientRect();
   check("Help is right over Settings", Math.abs(help.right - settings.right) <= 1 && help.bottom <= settings.top, JSON.stringify([help.right, settings.right]));
   const cost = document.querySelector(".footer-cost")?.getBoundingClientRect();
@@ -2140,6 +2140,9 @@ await step("three sessions stand side by side in columns", async () => {
     document.querySelector('.layout-switch button[aria-label="3 panes"]').click();
     await soon("the other three panes keep the sessions, two stacked", () => titles() === before && boxes()[2].top > boxes()[1].top + 50, () => `${titles()}; ${JSON.stringify(boxes())}`);
   } finally {
+    // The arrows left the keyboard in a message box, where a later step's focus() would
+    // change nothing and so choose no pane.
+    document.activeElement?.blur();
     if (innerWidth !== wide) await window.webkit.messageHandlers.resize.postMessage([wide, tall]);
     openSession("Check alpha");
     await sleep(100);
