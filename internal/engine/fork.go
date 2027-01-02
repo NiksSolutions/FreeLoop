@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"time"
 
 	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/event"
@@ -137,7 +136,7 @@ func (e *Engine) ForkSession(ctx context.Context, sid string, seq int64) (ForkRe
 	}
 	if environment.IsDir(e.checkpointStore(sid)) {
 		if host, err := e.localEnv(src.WorkRoot(), nil); err == nil {
-			gitRunOver(ctx, host, time.Minute, "file", "clone", "--quiet", "--bare", e.checkpointStore(sid), e.checkpointStore(fork.ID))
+			gitRunOver(ctx, host, gitWriteLimit, "file", "clone", "--quiet", "--bare", e.checkpointStore(sid), e.checkpointStore(fork.ID))
 		}
 	}
 	e.emit(fork.ID, event.SessionStatus, event.SessionStatusData{Status: string(session.StatusIdle)})

@@ -285,6 +285,10 @@ func (e *Engine) startRuntime(ctx context.Context, sid string) (*runtime, error)
 	if err != nil {
 		return nil, err
 	}
+	// An agent in half a checkout would take the missing files for deleted ones (SES-010).
+	if err := e.wholeWorktree(ctx, ses); err != nil {
+		return nil, err
+	}
 	e.startSessionServers(prof)
 	effort := sessionEffort(ses, prof)
 	host, vars, err := e.hostEnv(ses, envCfg)
@@ -1094,8 +1098,9 @@ func (e *Engine) setMode(sid string, m, now permission.Mode) {
 }
 
 // unattendedRefusal says why a session's auto or bypass mode does not hold. Auto needs
-// an agent with such a mode and a project the user trusts: an agent's own mode acts
-// out of the broker's sight, as bypass does on such an agent.
+// an agent with such a mode, a project the user trusts and rules that can be read: an
+// agent's own mode acts out of the broker's sight, as bypass does on such an agent, so the
+// broker cannot ask for everything there as it does while they cannot be (SEC-002).
 func (e *Engine) unattendedRefusal(ses session.Session) error {
 	if permission.Mode(ses.Mode) == permission.ModeBypass {
 		return e.bypassRefusal(ses.ProjectID)
@@ -1109,6 +1114,9 @@ func (e *Engine) unattendedRefusal(ses session.Session) error {
 	}
 	if !e.trusted(ses.ProjectID) {
 		return errors.New("auto mode is not available in a project you have not trusted")
+	}
+	if _, err := e.rules.Rules(ses.ID); err != nil {
+		return fmt.Errorf("auto mode needs rules that can be read: %w", err)
 	}
 	return nil
 }

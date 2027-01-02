@@ -8,7 +8,9 @@ import (
 	goruntime "runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/provider/scripted"
 )
 
@@ -237,6 +239,42 @@ func TestDiffPanelRefusesCommandConfig(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("the filter ran")
+	}
+}
+
+// recordingEnv keeps the last command it was given and runs none. It is no local one, whose
+// git on Windows is first asked for the system's settings (systemGitOf).
+type recordingEnv struct {
+	environment.Environment
+	spec environment.ExecSpec
+}
+
+func (r *recordingEnv) Kind() environment.Kind { return environment.KindDocker }
+
+func (r *recordingEnv) Exec(_ context.Context, spec environment.ExecSpec) (environment.ExecResult, error) {
+	r.spec = spec
+	return environment.ExecResult{}, nil
+}
+
+// SES-010: a git that only reads is killed after its 30 seconds. One that changes a
+// repository has much longer, and is asked to end before it is killed.
+func TestGitThatWritesIsNotKilledLikeOneThatReads(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	env := &recordingEnv{}
+	for _, c := range []struct {
+		name                    string
+		run                     func()
+		timeout, longest, grace time.Duration
+	}{
+		{"a read", func() { gitOK(ctx, env, "diff") }, 30 * time.Second, 30 * time.Second, 0},
+		{"a write", func() { gitWrite(ctx, env, "commit") }, gitWriteLimit, gitWriteLimit, gitGrace},
+		{"a clone", func() { gitRunOver(ctx, env, time.Minute, "file", "clone") }, time.Minute, time.Minute, gitGrace},
+	} {
+		c.run()
+		if s := env.spec; s.Timeout != c.timeout || s.Longest != c.longest || s.Grace != c.grace {
+			t.Errorf("%s: %s, at most %s, grace %s", c.name, s.Timeout, s.Longest, s.Grace)
+		}
 	}
 }
 

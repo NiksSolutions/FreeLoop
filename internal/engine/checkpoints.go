@@ -53,9 +53,11 @@ func (e *Engine) shadowGit(ctx context.Context, host *environment.Local, sid str
 	return e.shadowGitWith(ctx, host, sid, timeout, nil, args...)
 }
 
-// shadowGitWith is shadowGit with more in git's environment.
+// shadowGitWith is shadowGit with more in git's environment. Nearly all it runs changes
+// the store or the folder, so it is asked to end before it is killed, whether its time is
+// up or Stop cuts it off; the few that read catch no signal and end as fast as killed.
 func (e *Engine) shadowGitWith(ctx context.Context, host *environment.Local, sid string, timeout time.Duration, more map[string]string, args ...string) (string, error) {
-	res, err := gitRunWith(ctx, host, timeout, more, append(e.shadowBase(sid, host), args...)...)
+	res, err := gitRunWith(ctx, host, timeout, gitGrace, more, append(e.shadowBase(sid, host), args...)...)
 	if err != nil {
 		return "", err
 	}
@@ -80,7 +82,7 @@ func (e *Engine) snapshotExclusions(ctx context.Context, host *environment.Local
 	ignored := ""
 	// check-ignore refuses to run with git's paths read literally, and these are the
 	// app's own (see gitEnv).
-	res, err := gitRunWith(ctx, host, 30*time.Second, gitPatterns, append(e.shadowBase(sid, host), append([]string{"check-ignore", "--"}, folders...)...)...)
+	res, err := gitRunWith(ctx, host, 30*time.Second, 0, gitPatterns, append(e.shadowBase(sid, host), append([]string{"check-ignore", "--"}, folders...)...)...)
 	// It exits 0 with some ignored and 1 with none.
 	if err == nil && res.ExitCode == 0 {
 		ignored = res.Output
@@ -101,7 +103,7 @@ var snapshotHook func(ctx context.Context, store string)
 // snapshot commits the folder's current state and returns the commit.
 func (e *Engine) snapshot(ctx context.Context, host *environment.Local, sid, message string) (string, error) {
 	if !environment.IsDir(e.checkpointStore(sid)) {
-		if _, err := gitRun(ctx, host, "init", "-q", "--bare", e.checkpointStore(sid)); err != nil {
+		if _, err := gitWrite(ctx, host, "init", "-q", "--bare", e.checkpointStore(sid)); err != nil {
 			return "", err
 		}
 	}
@@ -415,7 +417,9 @@ func (e *Engine) Rewind(ctx context.Context, sid string, seq int64) error {
 			return errSharedTurn(o.Title)
 		}
 	}
-	if _, err := e.shadowGit(ctx, r.host, sid, checkpointTimeout, "read-tree", "--reset", "-u", cp.Commit); err != nil {
+	// It writes the user's files, and cut off it leaves some as they were and some restored,
+	// so it has more time than a snapshot, which a prompt waits for.
+	if _, err := e.shadowGit(ctx, r.host, sid, gitWriteLimit, "read-tree", "--reset", "-u", cp.Commit); err != nil {
 		return fmt.Errorf("restore the files: %w", err)
 	}
 	d := event.RewindData{CheckpointSeq: seq, Commit: cp.Commit, Saved: saved}

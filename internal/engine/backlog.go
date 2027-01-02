@@ -337,7 +337,7 @@ func addBacklogFile(ctx context.Context, env environment.Environment, rel string
 		return fmt.Errorf("%w (%s is still there: %v)", err, rel, uerr)
 	}
 	// Its folder may be ignored, which is one reason git takes no file there.
-	if _, uerr := gitOK(undo, env, "clean", "--force", "-x", "--quiet", "--", rel); uerr != nil {
+	if _, uerr := gitWrite(undo, env, "clean", "--force", "-x", "--quiet", "--", rel); uerr != nil {
 		return fmt.Errorf("%w (%s is still there: %v)", err, rel, uerr)
 	}
 	return err

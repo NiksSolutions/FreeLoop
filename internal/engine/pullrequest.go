@@ -58,7 +58,8 @@ type PullRequestText struct {
 	Body  string `json:"body"`
 }
 
-// prTimeout bounds the push and the gh call; both talk to the network.
+// prTimeout bounds the gh call, which talks to the network. The push before it has the
+// limit of the app's other git writes (gitWriteLimit).
 const prTimeout = 2 * time.Minute
 
 var branchName = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
@@ -249,7 +250,7 @@ func (e *Engine) CreatePullRequest(ctx context.Context, req CreatePullRequestReq
 	// Hooks do not run (safeGit), so a pre-push hook cannot either; the ext
 	// and fd transports would run a program the remote's URL names. On Windows
 	// the push signs in through the system's Git Credential Manager (systemGit).
-	res, err := gitRunOver(ctx, env, prTimeout, "https:http:ssh:git:file", "-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "push", "--porcelain", "--set-upstream", info.Remote, "HEAD:refs/heads/"+info.Branch)
+	res, err := gitRunOver(ctx, env, gitWriteLimit, "https:http:ssh:git:file", "-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "push", "--porcelain", "--set-upstream", info.Remote, "HEAD:refs/heads/"+info.Branch)
 	if err != nil {
 		return event.PullRequestData{}, err
 	}

@@ -53,18 +53,35 @@ type Changes struct {
 	Blocked string `json:"blocked,omitempty"`
 }
 
+const (
+	// gitWriteLimit is how long a command that changes a repository may take. A signed
+	// commit waits for a person to type a passphrase or to touch a key, and the files of a
+	// large repository take many minutes to write to a slow disk, or with a virus scanner
+	// looking at each. It is only there to end a git that hangs, which the loop that runs
+	// the schedules and the AFK runs would otherwise wait for without end.
+	gitWriteLimit = 20 * time.Minute
+	// gitGrace is how long such a command then has to end by itself, as also when the app
+	// quits: git takes its lock files away at once, a large unfinished worktree in a few
+	// seconds. It leaves the rest of quitting some of its 8 seconds (shutdownLimit).
+	gitGrace = 5 * time.Second
+)
+
+// gitRun runs git for a command that only reads, which is killed once its 30 seconds are
+// up; gitWrite is for the others.
 func gitRun(ctx context.Context, env environment.Environment, args ...string) (environment.ExecResult, error) {
-	return gitRunWith(ctx, env, 30*time.Second, nil, args...)
+	return gitRunWith(ctx, env, 30*time.Second, 0, nil, args...)
 }
 
 // gitRunOver is gitRun for the few commands that must reach a repository, over
-// the transports listed: a colon-separated GIT_ALLOW_PROTOCOL, never ext or fd.
+// the transports listed: a colon-separated GIT_ALLOW_PROTOCOL, never ext or fd. Each
+// changes one, so it is asked to end before it is killed.
 func gitRunOver(ctx context.Context, env environment.Environment, timeout time.Duration, transports string, args ...string) (environment.ExecResult, error) {
-	return gitRunWith(ctx, env, timeout, map[string]string{"GIT_ALLOW_PROTOCOL": transports}, args...)
+	return gitRunWith(ctx, env, timeout, gitGrace, map[string]string{"GIT_ALLOW_PROTOCOL": transports}, args...)
 }
 
-// gitRunWith is gitRun with more in git's environment.
-func gitRunWith(ctx context.Context, env environment.Environment, timeout time.Duration, more map[string]string, args ...string) (environment.ExecResult, error) {
+// gitRunWith is gitRun with a limit, a grace after it (ExecSpec.Grace) and more in git's
+// environment.
+func gitRunWith(ctx context.Context, env environment.Environment, timeout, grace time.Duration, more map[string]string, args ...string) (environment.ExecResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	vars := map[string]string{"GIT_EDITOR": "true"}
@@ -74,6 +91,8 @@ func gitRunWith(ctx context.Context, env environment.Environment, timeout time.D
 		Env:       gitEnvFor(env, vars),
 		MaxOutput: 1 << 20,
 		Timeout:   timeout,
+		Longest:   timeout,
+		Grace:     grace,
 	})
 	if err == nil && res.TimedOut {
 		err = errors.New("git timed out")
@@ -81,17 +100,35 @@ func gitRunWith(ctx context.Context, env environment.Environment, timeout time.D
 	return res, err
 }
 
-// gitOK runs git and turns a non-zero exit into an error carrying git's
-// message.
+// gitOK runs git for a command that only reads, and turns a non-zero exit into an error
+// carrying git's message.
 func gitOK(ctx context.Context, env environment.Environment, args ...string) (string, error) {
 	res, err := gitRun(ctx, env, args...)
+	return gitAnswer(args[0], res, err)
+}
+
+// gitWrite is gitOK for a command that changes a repository or its files. Killed halfway,
+// git leaves an index.lock that stops the commands after it, or half a checkout (SES-010),
+// so it gets gitWriteLimit and is asked to end first.
+func gitWrite(ctx context.Context, env environment.Environment, args ...string) (string, error) {
+	return gitWriteWith(ctx, env, nil, args...)
+}
+
+// gitWriteWith is gitWrite with more in git's environment.
+func gitWriteWith(ctx context.Context, env environment.Environment, more map[string]string, args ...string) (string, error) {
+	res, err := gitRunWith(ctx, env, gitWriteLimit, gitGrace, more, args...)
+	return gitAnswer(args[0], res, err)
+}
+
+// gitAnswer is what a git command said, or why it failed.
+func gitAnswer(command string, res environment.ExecResult, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
 	if res.ExitCode != 0 {
 		msg := strings.TrimSpace(res.Output)
 		if msg == "" {
-			msg = fmt.Sprintf("git %s failed", args[0])
+			msg = fmt.Sprintf("git %s failed", command)
 		}
 		return "", errors.New(msg)
 	}
@@ -110,6 +147,9 @@ func (e *Engine) sessionGit(ctx context.Context, sid string) (environment.Enviro
 	}
 	if !environment.IsDir(ses.WorkRoot()) {
 		return nil, ses, missingRoot(ses)
+	}
+	if err := e.wholeWorktree(ctx, ses); err != nil {
+		return nil, ses, err
 	}
 	env, err := e.localEnv(ses.WorkRoot(), nil)
 	return env, ses, err
@@ -358,7 +398,7 @@ func (e *Engine) StageFiles(ctx context.Context, sid string, paths []string, sta
 			args = append([]string{"rm", "--cached", "--quiet", "--"}, paths...)
 		}
 	}
-	_, err = gitOK(ctx, env, args...)
+	_, err = gitWrite(ctx, env, args...)
 	e.gitChanged(sid)
 	return err
 }
@@ -380,7 +420,7 @@ func (e *Engine) Commit(ctx context.Context, sid, message string) (string, error
 		return "", errors.New(why)
 	}
 	before, _ := git(ctx, env, "rev-parse", "--verify", "--quiet", "HEAD")
-	if _, err := gitOK(ctx, env, "commit", "--quiet", "--cleanup=strip", "-m", message); err != nil {
+	if _, err := gitWrite(ctx, env, "commit", "--quiet", "--cleanup=strip", "-m", message); err != nil {
 		return "", err
 	}
 	head, _ := git(ctx, env, "rev-parse", "HEAD")
@@ -402,16 +442,16 @@ func (e *Engine) DiscardFile(ctx context.Context, sid, path string) error {
 	_, inHead := git(ctx, env, "cat-file", "-e", "HEAD:"+path)
 	switch {
 	case f.Status == "untracked":
-		_, err = gitOK(ctx, env, "clean", "--force", "--quiet", "--", path)
+		_, err = gitWrite(ctx, env, "clean", "--force", "--quiet", "--", path)
 	case !inHead:
-		_, err = gitOK(ctx, env, "rm", "--force", "--quiet", "--", path)
+		_, err = gitWrite(ctx, env, "rm", "--force", "--quiet", "--", path)
 	default:
 		// Restoring writes what HEAD holds, outside any sandbox. A confined agent
 		// can commit a file it may not write, and this would write it for it.
 		if actedOnFile(path) && e.sessionConfined(ctx, sid) {
 			return fmt.Errorf("%s is a file the app or your tools act on, and a confined session may have committed what is in it, so it is not restored from here. Check it, then restore it in a terminal", path)
 		}
-		_, err = gitOK(ctx, env, "checkout", "HEAD", "--", path)
+		_, err = gitWrite(ctx, env, "checkout", "HEAD", "--", path)
 	}
 	e.gitChanged(sid)
 	return err
