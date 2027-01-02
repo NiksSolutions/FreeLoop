@@ -100,9 +100,14 @@ func TestReadShell(t *testing.T) {
 		{line: `a>b 2>c d2>e {f}>g h<<<"i j"`, want: []string{`[a] [>b] [2>c] [d2] [>e] [{f}>g] [h] [<<<"i j"]`}},
 		{line: "a <<X b\nit's\nX\nc", want: []string{`[a] [<<X] [b] [c]`}},
 		// Arithmetic only when the two parentheses close together.
-		{line: `a $((b c) ) $((d); (e)) $(( (f + 1) * (g) ))`, want: []string{`[(b] [c)]`, `[(d);] [(e)]`, `[a] [$((b c) )] [$((d); (e))] [$(( (f + 1) * (g) ))]`}},
+		{line: `a $((b c) ) $((d); (e)) $(( (f + 1) * (g) ))`, want: []string{`[b] [c]`, `[d] [;] [e]`, `[a] [$((b c) )] [$((d); (e))] [$(( (f + 1) * (g) ))]`}},
 		// Between case … in and its esac a ) ends no substitution.
-		{line: `a "$(case b in c) d;; (e) f esac;; esac; g)" h`, want: []string{`[case] [b] [in] [c] [d;;] [(e)] [f] [esac;;] [esac;] [g]`, `[a] ["$(case b in c) d;; (e) f esac;; esac; g)"] [h]`}},
+		{line: `a "$(case b in c) d;; (e) f esac;; esac; g)" h`, want: []string{`[case] [b] [in] [d] [f] [esac] [esac] [;] [g]`, `[a] ["$(case b in c) d;; (e) f esac;; esac; g)"] [h]`}},
+		// A command begins after a keyword, a function's () and a (, whatever is between them.
+		{line: `f (){ a; }; if b; then(c); fi`, want: []string{`[f] [{] [a;] [}] [;] [if] [b;] [then] [c] [;] [fi]`}},
+		{line: `a &>f b >&2 c>|d`, want: []string{`[a] [>f] [b] [>&2] [c] [>d]`}},
+		{line: "# a \\\nb", want: []string{`[b]`}},
+		{line: "a <<\n", want: []string{`[a] [<<]`}, lost: true},
 		{line: `a "b`, want: []string{`[a] ["b]`}, lost: true},
 		{line: `a $(b c`, want: []string{`[b] [c]`, `[a] [$(b c]`}, lost: true},
 		{line: "a <<X\nb", want: []string{`[a] [<<X] [b]`}, lost: true},

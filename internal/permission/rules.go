@@ -163,8 +163,8 @@ func exactForm(cmd string) string { return strings.TrimSpace(blanks.ReplaceAllSt
 // value, which must not be read as the command. env's -S is read on its own (envSplit),
 // and launchers.go says what else stands before the command of some.
 var wrappers = map[string]string{
-	"env": "uCPLU", "command": "", "exec": "a", "nohup": "", "time": "fo", "builtin": "", "nice": "n", "sudo": "ughpCrtUD", "doas": "uC",
-	"ionice": "cnp", "stdbuf": "ioe", "caffeinate": "tw", "xargs": "EILPdnsJR", "watch": "n", "timeout": "ks",
+	"env": "uCPLUa", "command": "", "exec": "a", "nohup": "", "time": "fo", "builtin": "", "nice": "n", "sudo": "ughpCrtUDTR", "doas": "uC",
+	"ionice": "cnp", "stdbuf": "ioe", "caffeinate": "tw", "xargs": "EILPdnsJRaS", "watch": "n", "timeout": "ks",
 	// zsh's precommand modifiers, which run what follows them, and its repeat, which
 	// runs it a number of times.
 	"noglob": "", "nocorrect": "", "-": "", "repeat": "",
@@ -200,14 +200,16 @@ var shellValued = []string{"rcfile", "init-file", "emulate", "debug", "debug-out
 // which no rule sees: with neither -c nor a script, with -s, or with - where the script
 // would be (echo 'git push' | sh, sh <<< …). The options that take a value (-o, +o, -O,
 // +O, --rcfile) are skipped with it, so bash -O extglob -c 'git push' runs git push. A
-// script runs its own lines, as a Makefile does.
-func shellLine(shell string, words []string) (line string, fromInput bool) {
+// script runs its own lines, as a Makefile does, and is the word it is given for one.
+func shellLine(shell string, words []string) (line, script string, fromInput bool) {
 	command, stdin := false, false
 	i := 0
 options:
 	for ; i < len(words); i++ {
 		w := literal(words[i])
 		switch {
+		case strings.ContainsAny(w, "$`"):
+			break options // what it is shows only when it runs
 		case w == "--" || w == "-":
 			i++
 			break options
@@ -215,11 +217,11 @@ options:
 			name, value, attached := strings.Cut(w[2:], "=")
 			switch {
 			case (name == "command" || name == "init-command") && attached:
-				return value + " " + literal(strings.Join(words[i+1:], " ")), false
+				return value + " " + literal(strings.Join(words[i+1:], " ")), "", false
 			case name == "command" || name == "init-command":
 				command = true
 			case name == "version" || name == "help":
-				return "", false
+				return "", "", false
 			case slices.Contains(shellValued, name) && !attached:
 				i++
 			}
@@ -233,11 +235,12 @@ options:
 	}
 	switch {
 	case command:
-		return literal(strings.Join(words[min(i, len(words)):], " ")), false
+		// Without a line, xargs gives it one: echo 'git push' | xargs -0 sh -c.
+		return literal(strings.Join(words[min(i, len(words)):], " ")), "", i >= len(words)
 	case stdin || i >= len(words):
-		return "", true
+		return "", "", true
 	}
-	return "", false
+	return "", words[i], false
 }
 
 // envSplit reads env's -S (--split-string), which splits the string after it into the
@@ -265,8 +268,9 @@ var redirection = regexp.MustCompile(`^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})?(?:
 
 // withoutRedirections takes the redirections out of a command's words, with their
 // targets, as the shell does before it runs it, wherever they stand: </dev/null git
-// push, 2>&1 git push and git 2>/dev/null push all run git push.
-func withoutRedirections(words []string) []string {
+// push, 2>&1 git push and git 2>/dev/null push all run git push. In words of the shell
+// reader (whole) a target is one word.
+func withoutRedirections(words []string, whole bool) []string {
 	var out []string
 	for i := 0; i < len(words); i++ {
 		m := redirection.FindStringSubmatch(words[i])
@@ -274,9 +278,13 @@ func withoutRedirections(words []string) []string {
 		case m == nil:
 			out = append(out, words[i])
 		case m[1] != "":
-			i = wordEnd(words, i, m[1])
+			if !whole {
+				i = wordEnd(words, i, m[1])
+			}
 		case i+1 < len(words):
-			i = wordEnd(words, i+1, words[i+1])
+			if i++; !whole {
+				i = wordEnd(words, i, words[i])
+			}
 		}
 	}
 	return out
@@ -345,12 +353,16 @@ func programName(word string) string {
 
 // programNames are the names a raw program word can run as: as the shell reads it,
 // where a backslash escapes, and, when it has one, as Windows reads it, where a
-// backslash separates folders ('C:\Git\cmd\git.exe').
+// backslash separates folders ('C:\Git\cmd\git.exe'). Inside quotes a backslash escapes no
+// letter, so there that name comes first, and what follows is read as git's options.
 func programNames(raw string) []string {
 	names := []string{programName(strings.TrimPrefix(unquoted(raw), "="))}
 	if i := strings.LastIndex(raw, `\`); i >= 0 {
 		if alt := programName(unquoted(raw[i+1:])); alt != "" && alt != names[0] {
 			names = append(names, alt)
+			if (strings.Count(raw[:i], `"`)+strings.Count(raw[:i], "'"))%2 == 1 {
+				slices.Reverse(names)
+			}
 		}
 	}
 	return names
@@ -523,40 +535,49 @@ func simpleCommands(cmd string) []string {
 // compared with those, so nothing that only a rule allows may go ahead while one could
 // apply (SEC-003).
 func commandsOf(cmd string) (out, unseen []string) {
-	return commandsAfter(cmd, 0, false, false)
+	out, unseen, _ = commandsAfter(cmd, 0, false, false)
+	return out, unseen
 }
 
 // commandsAfter is commandsOf for a line that runs where a GIT_CONFIG_ variable may be
 // set already (configured), by the line that runs it, or one whose quotes were taken off
-// (bare), of which only the cut reading says anything.
-func commandsAfter(cmd string, depth int, configured, bare bool) (out, unseen []string) {
-	cmd = joinLines(cmd)
-	t := takenApart{depth: depth, bare: bare, quotedOperator: quotedOperator(cmd), followed: map[string]bool{}}
-	r := reading{cut: segments(cmd)}
+// (bare), of which only the cut reading says anything. built are the line's commands with
+// what shows only when it runs as a pattern (asPattern), for mayBe, and "" for one that may
+// run another than it seems.
+//
+// What is unseen or built is for the shell's own reading to say. The line cut at every
+// operator has commands in it that are none, of a text in quotes or a comment, and only adds
+// what a rule may name.
+func commandsAfter(cmd string, depth int, configured, bare bool) (out, unseen, built []string) {
+	joined := joinLines(cmd)
+	t := takenApart{depth: depth, bare: bare, quotedOperator: quotedOperator(joined), followed: map[string]bool{}}
+	r := reading{cut: segments(joined)}
 	if !bare {
 		r = read(cmd)
 	}
-	if r.deep {
+	if r.unsure {
 		t.unseen = append(t.unseen, "")
 	}
 	// A substitution runs where it stands, which is not kept here, so one on a line
 	// that sets a GIT_CONFIG_ variable anywhere counts as after it.
-	subs := substitution.FindAllStringSubmatch(cmd, -1)
-	afterConfig := configured || len(subs)+len(r.inner) > 0 && setsGitConfig(strings.Fields(cmd))
+	subs := substitution.FindAllStringSubmatch(joined, -1)
+	afterConfig := configured || len(subs)+len(r.inner)+len(r.sh) > 0 && setsGitConfig(strings.Fields(joined))
+	for _, segs := range r.inner {
+		t.take(segs, afterConfig, true)
+	}
+	t.take(r.whole, configured, true)
+	t.take(r.sh, afterConfig, true)
+	unseen, built = t.unseen, t.built
 	for _, m := range subs {
 		t.follow(m[1]+m[2], afterConfig)
 	}
-	for _, segs := range r.inner {
-		t.take(segs, afterConfig)
-	}
-	t.take(r.cut, configured)
-	t.take(r.whole, configured)
-	return t.out, t.unseen
+	t.take(r.cut, configured, false)
+	return t.out, unseen, built
 }
 
 // takenApart is what commandsAfter found in a line so far.
 type takenApart struct {
-	out, unseen          []string
+	out, unseen, built   []string
 	depth                int
 	bare, quotedOperator bool
 	// followed are the lines it ran that were read, with or without a GIT_CONFIG_ variable
@@ -579,17 +600,36 @@ func (t *takenApart) follow(line string, configured bool) {
 		t.unseen = append(t.unseen, "")
 		return
 	}
-	out, unseen := commandsAfter(line, t.depth+1, configured, t.bare)
-	t.out, t.unseen = append(t.out, out...), append(t.unseen, unseen...)
+	out, unseen, built := commandsAfter(line, t.depth+1, configured, t.bare)
+	t.out, t.unseen, t.built = append(t.out, out...), append(t.unseen, unseen...), append(t.built, built...)
 }
 
-// take adds the commands of segments, which run one after the other.
-func (t *takenApart) take(segs []string, configured bool) {
+// runsValue is a word that sets what a shell runs, or runs for another name: bash's BASH_ENV
+// and PS4 with a substitution in them, and the tables of its and zsh's aliases, functions and
+// programs, as in aliases[p]='git push' and aliases=(p 'git push').
+var runsValue = regexp.MustCompile("(?s)^(?:(?:BASH_ENV|PS4)=.*(?:[$<]\\(|`|/dev/(?:stdin|fd/)|/proc/)|" +
+	"(?:BASH_ALIASES|BASH_CMDS|aliases|galiases|saliases|functions|commands)(?:\\[.*\\]\\+?=|\\+?=\\())")
+
+// take adds the commands of segments, which run one after the other. In those of the shell
+// reader (whole) each word is one field, and a parenthesis in one is part of it.
+func (t *takenApart) take(segs []string, configured, whole bool) {
 	for _, seg := range segs {
-		seg = strings.Trim(seg, "(){} \t'\"")
-		fields := withoutRedirections(strings.Fields(seg))
-		for i, w := range fields {
-			fields[i] = withoutClosedGroup(w)
+		if !whole {
+			seg = strings.Trim(seg, "(){} \t'\"")
+		}
+		fields := withoutRedirections(strings.Fields(seg), whole)
+		if !whole {
+			for i, w := range fields {
+				fields[i] = withoutClosedGroup(w)
+			}
+		} else if n := len(fields) - 1; n >= 0 && strings.Count(fields[n], "}") > strings.Count(fields[n], "{") {
+			// zsh ends a group at a } wherever it stands: { git push }, { git push}.
+			if fields[n] = strings.TrimSuffix(fields[n], "}"); fields[n] == "" {
+				fields = fields[:n]
+			}
+		}
+		if slices.ContainsFunc(fields, func(w string) bool { return runsValue.MatchString(shown(unquoted(w))) }) {
+			t.unseen = append(t.unseen, "")
 		}
 		// A GIT_CONFIG_ variable set on the line, exported (export, declare -x) or
 		// assigned again once it was, reaches every git after it, not only the one it
@@ -598,11 +638,15 @@ func (t *takenApart) take(segs []string, configured bool) {
 		// env -S splits a string into the command it runs, and a GIT_CONFIG_ variable
 		// before git may give it an alias.
 		envS, gitConfig := false, configured
+		// all are the command's words with its launchers, which begin at launched; by is the
+		// last of them, and given the number of the one that gives it words of its input.
+		all, launched, by, given := fields, -1, "", 0
 		wrapped := 0
 		for len(fields) > 0 {
 			// A subshell or a group after a keyword or a launcher: ! (git push),
 			// time { git push; }, if (git push); then (found by fuzzing on 2026-11-20).
-			if g := strings.TrimLeft(fields[0], "({"); g != fields[0] {
+			// A { the shell reader left in a longer word is a brace's: {git,push}.
+			if g := strings.TrimLeft(fields[0], "({"); g != fields[0] && (!whole || g == "") {
 				if fields[0] = g; g == "" {
 					fields = fields[1:]
 				}
@@ -632,19 +676,25 @@ func (t *takenApart) take(segs []string, configured bool) {
 				// bash's and zsh's coproc runs the command after it, or the group after the
 				// name it gives it: coproc p { git push; }.
 				fields = fields[1:]
-				if len(fields) > 1 && strings.ContainsAny(fields[1][:1], "({") {
+				if len(fields) > 1 && strings.IndexAny(fields[1], "({") == 0 {
 					fields = fields[1:]
+				} else if len(fields) > 1 && slices.Contains([]string{"if", "while", "until", "for", "select"}, fields[1]) {
+					t.unseen = append(t.unseen, "")
 				}
 			case slices.Contains(keywords, f):
 				fields = fields[1:]
+			case whole && (f == "for" || f == "select" || f == "function") && slices.ContainsFunc(fields, opensBody):
+				// The shell reader cuts a body off, but not behind a redirection or zsh's
+				// repeat: >f for x do git push; done.
+				fields = fields[slices.IndexFunc(fields, opensBody)+1:]
 			case f == "function" && len(fields) > 1:
 				fields = fields[2:] // function f { git push; }: the body is read as commands
-			case strings.Index(fields[0], "()") > 0 && shown(fields[0]) == fields[0]:
+			case !whole && strings.Index(fields[0], "()") > 0 && shown(fields[0]) == fields[0]:
 				// f() { git push; } and f(){ … }: so is this one's.
 				if fields[0] = fields[0][strings.Index(fields[0], "()")+2:]; fields[0] == "" {
 					fields = fields[1:]
 				}
-			case strings.Contains(f, "=") && !strings.HasPrefix(f, "="):
+			case whole && assigns(fields[0], by) || !whole && strings.Index(f, "=") > 0:
 				gitConfig = gitConfig || strings.HasPrefix(f, "GIT_CONFIG")
 				fields = fields[1:] // VAR=value
 			case wrapper || runs != nil:
@@ -656,11 +706,17 @@ func (t *takenApart) take(segs []string, configured bool) {
 				} else if wrapped == maxWrappers+1 {
 					t.unseen = append(t.unseen, "")
 				}
+				if launched < 0 {
+					launched = len(all) - len(fields)
+				}
+				by = plainWrapper(name)
 				if fields = fields[1:]; runs != nil {
 					fields = runs
 					continue
 				}
-				name = plainWrapper(name)
+				if name = by; name == "xargs" || name == "parallel" {
+					given = wrapped
+				}
 				// A line of its own: script -c 'git push', flock /tmp/l -c 'git push'.
 				if line, ok := optionLine(name, fields); ok {
 					t.follow(line, gitConfig)
@@ -670,7 +726,7 @@ func (t *takenApart) take(segs []string, configured bool) {
 				// Wrapper options such as env -i, and those with a value, such as
 				// env -u NAME, sudo -u root and env -iu NAME, where the value is the rest
 				// of the word or else the next word. repeat has none: its count is next.
-				shell := slices.Contains(inputRunners, name)
+				shell, mark := slices.Contains(inputRunners, name), ""
 				for len(fields) > 0 && strings.HasPrefix(fields[0], "-") && name != "repeat" {
 					opt := fields[0]
 					shell = shell || startsShell(name, opt)
@@ -683,9 +739,16 @@ func (t *takenApart) take(segs []string, configured bool) {
 						break
 					}
 					fields = fields[1:]
+					if m := inputMark(opt, fields); m != "" && given == wrapped {
+						mark = strings.Map(held, literal(m))
+					}
 					if len(fields) > 0 && takesNext(opt, valued, wordOptions[name]) {
 						fields = fields[1:]
 					}
+				}
+				// Whatever stands for the input, it is {} from here: xargs -I % git %.
+				for i := 0; mark != "" && i < len(fields); i++ {
+					fields[i] = strings.ReplaceAll(fields[i], mark, "{}")
 				}
 				fields = skipOperands(name, fields)
 				// parallel ::: 'git push' runs the words after the :::, each as a line.
@@ -703,7 +766,15 @@ func (t *takenApart) take(segs []string, configured bool) {
 			}
 		}
 	done:
+		// timeout $t git push: with a blank in t, the program is another.
+		if whole && launched >= 0 && slices.ContainsFunc(all[launched:len(all)-len(fields)], shifts) {
+			t.built = append(t.built, "")
+		}
 		if len(fields) == 0 {
+			if given > 0 && wrapped > given {
+				// The input says what this launcher runs: echo git push | xargs env.
+				t.unseen = append(t.unseen, "")
+			}
 			continue
 		}
 		raw := slices.Clone(fields)
@@ -723,29 +794,54 @@ func (t *takenApart) take(segs []string, configured bool) {
 			sub, renamed = gitSubcommand(raw, fields)
 			renamed = renamed || gitConfig
 		}
+		// A word of their input follows what xargs and parallel run, before parallel's own.
+		args := raw
+		if given > 0 {
+			if i := slices.IndexFunc(raw, func(w string) bool { return strings.HasPrefix(w, ":::") }); i > 0 {
+				args = raw[:i]
+			}
+			args = append(slices.Clone(args), "{}")
+			sub = min(sub, len(args)-1)
+		}
 		switch {
 		case strings.ContainsAny(raw[0], "$`{}") || (strings.ContainsAny(raw[0], "*?[") && raw[0] != "[" && raw[0] != "[["):
 			// A glob or a brace in the program word is expanded to the program that runs.
 			t.unseen = append(t.unseen, "")
-		case fields[0] == "alias" && slices.ContainsFunc(fields[1:], func(w string) bool { return strings.Contains(w, "=") }):
-			// An alias defined on the line may rename what runs after it.
+		case wrapped > 0 && strings.HasPrefix(fields[0], "-"), strings.HasPrefix(raw[0], "~") && !strings.Contains(raw[0], "/"):
+			// An option the launcher has and nobody here knows, and zsh's g=/usr/bin/git; ~g push.
+			t.unseen = append(t.unseen, "")
+		case (fields[0] == "alias" || fields[0] == "hash") && slices.ContainsFunc(fields[1:], func(w string) bool {
+			return strings.Contains(w, "=") || fields[0] == "hash" && strings.HasPrefix(w, "-") && strings.Contains(w, "p")
+		}):
+			// An alias defined on the line may rename what runs after it, and so may hash -p.
 			t.unseen = append(t.unseen, "")
 		case envS && slices.ContainsFunc(raw, func(w string) bool { return strings.Contains(w, `\`) }):
 			// env -S reads escapes of its own: env -S 'git\_push' runs git push.
 			t.unseen = append(t.unseen, "")
 		case renamed:
 			t.unseen = append(t.unseen, fields[0])
-		case sub < len(raw) && strings.ContainsAny(raw[sub], "$`"):
+		case sub < len(args) && strings.ContainsAny(args[sub], "$`"):
 			t.unseen = append(t.unseen, fields[0])
-		case sub < len(raw) && strings.ContainsAny(raw[sub], "*?[{"):
+		case sub < len(args) && strings.ContainsAny(args[sub], "*?[{"):
 			// A glob or a brace may spell the subcommand: git pu*h runs git push. Which
 			// words it may spell is for hidesFromDenyRules to say (mayExpand).
-			t.unseen = append(t.unseen, fields[0]+" "+fields[sub])
+			t.unseen = append(t.unseen, fields[0]+" "+shown(unquoted(args[sub])))
+		}
+		if whole {
+			words := []string{fields[0]}
+			if slices.ContainsFunc(raw[1:min(sub, len(raw))], shifts) {
+				words = append(words, "*")
+			}
+			for _, w := range args[min(sub, len(args)):] {
+				pattern, _ := asPattern(w)
+				words = append(words, pattern)
+			}
+			t.built = append(t.built, strings.Join(words, " "))
 		}
 		// What takes a line as one word, as env -S 'git push' and watch 'git push' do, has it
 		// where the program is.
-		if program != raw[0] && strings.ContainsAny(raw[0][:1], `'"`) {
-			t.follow(literal(program)+" "+strings.Join(raw[1:], " "), gitConfig)
+		if line := literal(program); program != raw[0] && line != program {
+			t.follow(line+" "+strings.Join(raw[1:], " "), gitConfig)
 		}
 		simple := strings.Join(fields, " ")
 		t.out = append(t.out, simple)
@@ -755,13 +851,39 @@ func (t *takenApart) take(segs []string, configured bool) {
 		if g := withoutGitOptions(fields); g != "" {
 			t.out = append(t.out, g)
 		}
-		if slices.Contains(shells, fields[0]) {
-			line, fromInput := shellLine(fields[0], raw[1:])
+		// script is the word a shell reads its commands from, or that may be its -c, and what
+		// may be the run of uv run.
+		script := ""
+		switch r := runners[fields[0]]; {
+		case slices.Contains(shells, fields[0]):
+			line, file, fromInput := shellLine(fields[0], raw[1:])
+			script = file
 			if fromInput {
 				t.unseen = append(t.unseen, "")
 			}
 			if line != "" {
 				t.follow(line, gitConfig)
+				if slices.Contains([]string{"fish", "csh", "tcsh"}, fields[0]) {
+					// Their lines are read as sh's, and have words of their own: and git push.
+					t.built = append(t.built, "")
+				}
+			}
+		case (fields[0] == "." || fields[0] == "source") && len(raw) > 1:
+			script = raw[1]
+		case r.subs != nil:
+			if rest := r.skipOptions(raw[1:]); len(rest) > 1 || len(rest) == 1 && shifts(rest[0]) {
+				script = rest[0]
+			}
+		}
+		switch file := literal(script); {
+		case ownInput.MatchString(file):
+			t.unseen = append(t.unseen, "")
+		case unsaid.MatchString(file):
+			t.built = append(t.built, "")
+			if t.depth < maxDepth {
+				rest := raw[slices.Index(raw, script)+1:]
+				line, _, _ := commandsAfter(literal(strings.Join(rest, " ")), t.depth+1, gitConfig, t.bare)
+				t.out = append(t.out, line...)
 			}
 		}
 		// find runs the command after -exec and the like, up to ; or +, and with {} as
@@ -799,7 +921,11 @@ func (t *takenApart) take(segs []string, configured bool) {
 				first, end = trapLine(fields)
 			}
 			t.follow(literal(strings.Join(raw[first:end], " ")), gitConfig)
-			t.follow(strings.Join(fields[first:end], " "), gitConfig)
+			if t.depth < maxDepth {
+				// Without its quotes it is no line a shell reads, so it hides nothing either.
+				bare, _, _ := commandsAfter(strings.Join(fields[first:end], " "), t.depth+1, gitConfig, true)
+				t.out = append(t.out, bare...)
+			}
 		}
 		// Windows' interpreters run their line too: cmd /c and PowerShell's -Command
 		// are read as sh -c is, and what they hide from the rules is unseen.
@@ -822,6 +948,96 @@ func (t *takenApart) take(segs []string, configured bool) {
 	}
 }
 
+var (
+	// ownInput is what a shell reads instead of a file with its commands: what a process
+	// substitution says, or its input. An option here is one nobody knows.
+	ownInput = regexp.MustCompile(`^(?:[<=]\(|/dev/(?:stdin|fd/)|/proc/|-)`)
+	// unsaid is a word built when the line runs that does not end like a file's name, as
+	// "$HOME/.cargo/env" does.
+	unsaid = regexp.MustCompile("(?s)^(?:\\$[\\w@*]*|\\$.*[)}]|`.*`)[^/.]*$")
+)
+
+// opensBody reports the word a loop's or a function's commands begin after.
+func opensBody(word string) bool { return word == "do" || word == "{" }
+
+// assigns reports a word that sets a variable for the command after it, as a shell reads one,
+// or the launcher before it: env takes any with a = in it, and sudo any but a path. So
+// /opt/a=b/git is a program, and so is $x=1, which a shell does not read as one.
+func assigns(word, launcher string) bool {
+	f := unquoted(word)
+	switch {
+	case assignment.MatchString(f):
+		return true
+	case strings.Index(f, "=") < 1 || shifts(word):
+		return false
+	}
+	return launcher == "env" || launcher == "sudo" && f[0] != '/'
+}
+
+// asPattern is a word as a pattern of what it may be once the line runs: a * for what a
+// variable or a substitution says, its own wildcards and braces, and any in quotes held
+// (shown). several says that it may be no word, or more than one: a pattern of files, "$@", or
+// a variable outside quotes, which a shell cuts at its blanks, so that anything may follow.
+func asPattern(word string) (pattern string, several bool) {
+	r := shellReader{text: []rune(shown(word))}
+	var out strings.Builder
+	for quoted := false; r.at < len(r.text); {
+		from, c := r.at, r.text[r.at]
+		if c == '"' {
+			quoted = !quoted
+			r.at++
+			continue
+		}
+		r.piece(0, quoted)
+		switch {
+		case c == '$' || c == '`':
+			if r.at == from+1 && r.at < len(r.text) {
+				// piece leaves a variable's name where it is.
+				if strings.ContainsRune("#?$!@*-", r.text[r.at]) {
+					r.at++
+				} else {
+					for r.at < len(r.text) && strings.ContainsRune(flagLetters+"_0123456789", r.text[r.at]) {
+						r.at++
+					}
+				}
+			}
+			out.WriteByte('*')
+			if !quoted || slices.Contains(r.text[from:r.at], '@') {
+				return out.String() + " *", true
+			}
+			if r.at < len(r.text) && strings.ContainsRune(":[", r.text[r.at]) {
+				return out.String(), several // zsh reads on: "$x:t", "$x[1]"
+			}
+		case !quoted && strings.ContainsRune("*?[{", c):
+			out.WriteRune(c)
+			// {} is no brace: find and xargs put one word there.
+			several = several || c != '{' || r.at == len(r.text) || r.text[r.at] != '}'
+		default:
+			said := string(r.text[from:r.at])
+			if c == '\\' || c == '\'' && !quoted {
+				said = literal(said)
+			}
+			for _, s := range said {
+				if strings.ContainsRune(`*?[{\`, s) {
+					out.WriteRune(heldAt + s)
+				} else {
+					out.WriteRune(held(s))
+				}
+			}
+		}
+	}
+	return out.String(), several
+}
+
+// shifts reports a word of a launcher's, or one of git's own options, after which another word
+// may be the command than it seems: it may be several words, or none, or an option whose
+// letter shows only when the line runs.
+func shifts(word string) bool {
+	pattern, several := asPattern(word)
+	option, _, _ := strings.Cut(pattern, "=")
+	return several || strings.HasPrefix(option, "-") && strings.Contains(option, "*")
+}
+
 // setsGitConfig reports a word that assigns a GIT_CONFIG_ variable, wherever it stands:
 // before a program, after env, export, declare -x or readonly.
 func setsGitConfig(words []string) bool {
@@ -838,12 +1054,14 @@ func shellDenyRule(r Rule) bool {
 }
 
 // hidesFromDenyRules reports a line that may run what a shell deny rule names without
-// showing it: a program built when it runs or read from a shell's input ("$a push",
-// "echo git push | sh"), or the subcommand of a program a rule names, built, renamed or
+// showing it. unseen: a program built when it runs or read from a shell's input ("$a push",
+// "echo git push | sh"), the subcommand of a program a rule names, built, renamed or
 // spelled by a glob that may be the rule's word ("git $sub", "git -c alias.p=push p",
-// "git pu*h"). No line at all hides everything: an execute request whose client could
-// not read its command, such as an external agent's in a shape it does not know.
-func hidesFromDenyRules(rules []Rule, cmd string) bool {
+// "git pu*h"), or a line that shells may read in another way. hidden: that, or another word
+// that may be one the rule names, a flag among them (rm -f "$x"). No line at all hides
+// everything: an execute request whose client could not read its command, such as an external
+// agent's in a shape it does not know.
+func hidesFromDenyRules(rules []Rule, cmd string) (unseen, hidden bool) {
 	var patterns [][]string
 	for _, r := range rules {
 		if f := strings.Fields(denyPattern(r.Command)); shellDenyRule(r) && len(f) > 0 {
@@ -851,17 +1069,66 @@ func hidesFromDenyRules(rules []Rule, cmd string) bool {
 		}
 	}
 	if len(patterns) == 0 {
-		return false
+		return false, false
 	}
 	if strings.TrimSpace(cmd) == "" {
-		return true
+		return true, true
 	}
-	_, unseen := commandsOf(cmd)
-	return slices.ContainsFunc(unseen, func(u string) bool {
+	_, programs, built := commandsAfter(cmd, 0, false, false)
+	unseen = slices.ContainsFunc(programs, func(u string) bool {
 		program, glob, globbed := strings.Cut(u, " ")
 		return u == "" || slices.ContainsFunc(patterns, func(f []string) bool {
 			return f[0] == program && (!globbed || len(f) < 2 || mayExpand(glob, f[1]))
 		})
+	})
+	hidden = unseen || slices.ContainsFunc(built, func(c string) bool {
+		words := strings.Fields(c)
+		return len(words) == 0 || slices.ContainsFunc(patterns, func(f []string) bool { return mayBe(f, words) })
+	})
+	return unseen, hidden
+}
+
+// mayBe reports whether a command, its words as asPattern writes them, may be one rule names
+// once what it builds is known: rm -f * may be rm -f -r x, and git * log git push log. A rule
+// that names flags finds them anywhere, so there only the other words keep their places, as in
+// floatingFlagsMatch. An exact rule names a command with nothing more.
+func mayBe(rule, words []string) bool {
+	if rule[0] != words[0] || rule[0] == "*" {
+		return false
+	}
+	exact := rule[len(rule)-1] != "*"
+	if !exact {
+		rule = rule[:len(rule)-1]
+	}
+	built := func(w string) bool { return strings.ContainsAny(w, "*?[{") }
+	// To path.Match no * is a /, which a variable may well say.
+	could := func(w, named string) bool {
+		return built(w) && mayExpand(strings.ReplaceAll(w, "/", "|"), strings.ReplaceAll(named, "/", "|"))
+	}
+	names, flags := splitFlags(rule)
+	if slices.Contains(rule, "--") {
+		flags = append(flags, "--")
+	}
+	have := words
+	if len(flags) > 0 {
+		have, _ = splitFlags(words)
+	}
+	for i := 1; i < len(names); i++ {
+		if i >= len(have) {
+			return false
+		}
+		if built(have[i]) || shown(have[i]) != names[i] {
+			return could(have[i], names[i])
+		}
+	}
+	if exact && len(have) > len(names) {
+		return !slices.ContainsFunc(have[len(names):], func(w string) bool { return !built(w) })
+	}
+	if i := slices.Index(words, "--"); i > 0 {
+		words = words[:i]
+	}
+	return slices.ContainsFunc(words[1:], func(w string) bool {
+		return slices.ContainsFunc(flags, func(flag string) bool { return could(w, flag) })
 	})
 }
 
@@ -871,9 +1138,16 @@ const flagLetters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 // mayExpand reports whether a word with a glob or a brace in it may become word, a deny
 // rule's word after its program, once the shell expands it: pu*h may be push, and * or
 // -?f may be -rf, a cluster of flags read as a set (flagSetMatches), while *.o may be
-// neither. A brace may be anything.
+// neither. A brace may be anything, but {} only the name of a file, which find and xargs
+// put there, and no flag.
 func mayExpand(glob, word string) bool {
-	if word == "*" || strings.Contains(glob, "{") {
+	if word == "*" {
+		return true
+	}
+	if rest := strings.ReplaceAll(glob, "{}", ""); rest != glob && flagWord(word) && !strings.ContainsAny(rest, "-*?[{") {
+		return false
+	}
+	if strings.Contains(glob, "{") {
 		return true
 	}
 	if ok, err := path.Match(glob, word); ok || err != nil {
@@ -1184,7 +1458,7 @@ func (r Rule) matchCommand(cmd string) bool {
 		pattern := denyPattern(r.Command)
 		commands := simpleCommands(cmd)
 		if u := unquotedLine(cmd); u != cmd {
-			bare, _ := commandsAfter(u, 0, false, true)
+			bare, _, _ := commandsAfter(u, 0, false, true)
 			commands = append(commands, bare...)
 		}
 		return slices.ContainsFunc(commands, func(s string) bool {

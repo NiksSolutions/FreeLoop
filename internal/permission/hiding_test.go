@@ -75,6 +75,31 @@ func TestAShellDenyRuleHoldsWhereNothingElseAsks(t *testing.T) {
 			"direnv exec . git push", "mise exec node@20 -- git push", "mise x -c 'git push'", "op run --env-file .env -- git push", "setsid uv run flock /tmp/l git push",
 			// A shell alias or function defined on the line.
 			"alias p='git push'\np origin", "alias p=git; p push", "f() { git push; }; f", "f(){ git push; }; f", "function f { git push; }; f",
+			// Since 2027-01-01 a $, a ( or a \ alone does not ask in the sandbox any more, so the
+			// reader has to see what these run, or say that it does not. A program or a
+			// subcommand that only the shell puts together:
+			"{git,push}", "${x:=git} push", "$'git' push", `git $"push"`, "$x=1 push", "x=-c; bash $x 'git push'", "uv $x git push", "g=/usr/bin/git; ~g push",
+			// Redirections, groups, functions and branches written the other ways a shell takes.
+			"git &>/dev/null push", ">|f git push", "git 2>|f push", `echo \>& git push`, "f (){ git push; }; f", "f( ) { git push; }; f",
+			"case x in (x)git push;; esac", "if true; then(git push); fi", "{ ls } always { git push }", `{ git -C "/a b" push} always { ls }`,
+			"for x do git push; done", "for x y do git push; done", ">f for x do git push; done", "coproc p while git push; do :; done",
+			// A comment does not go on behind a \, and what runs inside something that does not.
+			"# x \\\ngit push", "a `b \\`git push\\``", "cat <<EOF\n$(git push $(a))\nEOF", "echo $(( $(git push) ))", "[[ -n $(git push) ]] && ls",
+			`echo *(e:'git push':)`, "echo ${ git push; }", `echo "${x@P}"`,
+			// A test, arithmetic, a redirection or one text to bash and zsh, and a command to the sh
+			// of a container or another machine (beyondSh).
+			"x='git push'; [[ a || $x ]]", "x='git push'; [[ -n a && ! $x ]]", "x='git push'; (($x))", "x='git push'; ((a || $x))",
+			"x='git push'; ls &>/dev/null $x", `x='git push'; echo $'a\'; $x #'`,
+			// A \ before a line break is nothing to a shell, whatever it parts.
+			"git &\\\n>/dev/null push", "x='git push'; cat <\\\n<EOF\n'\nEOF\n$x #'", "echo \"$\\\n(git push $(a))\"",
+			// What a shell reads instead of a file, or runs for another name.
+			". <(echo git push)", "source /dev/stdin <<< 'git push'", "bash <(echo git push) x", "bash /dev/stdin <<< 'git push'", "bash <<'EOF'\ngit push\nEOF",
+			"BASH_ENV=<(echo git push) bash -c :", "aliases[p]='git push'; p", "functions[f]='git push'; f", "hash -p /usr/bin/git g; g push",
+			"mapfile -C 'git push' -c 1 a", "emulate sh -c 'git push'",
+			// A launcher whose input has the command, or an option of which was taken for it.
+			"echo push | xargs git", "echo push | xargs -I% git %", "echo git push | xargs env", "echo git push | xargs sh -c", "parallel git ::: push",
+			"find . -exec git {} \\;", "env --chdir . git push", "sudo --user me git push", "timeout --signal KILL 5 git push", `watch git\ -C\ x\ push`,
+			"/tmp/a=b/git push", `"C:\Program Files\Git\cmd\git.exe" -C x push`,
 		}},
 	} {
 		rules := fixedRules{
@@ -162,6 +187,17 @@ func TestLinesThatHideNothingStillRun(t *testing.T) {
 		"arch", "arch -arm64 git status", "xcrun --find git", "gtimeout 5 git status", "chrt -p 42", "parallel gofmt -l ::: a b", "ssh-agent", "sudo -v", "sudo -u i ls",
 		"trap cleanup EXIT", "trap - EXIT", "trap '' INT", "su -c 'git status'", "npx eslint -c curl src", "npm run build -- -c curl", "npm ci",
 		"uv pip install curl", "uv run pytest -k curl", "uv sync", "poetry add curl", "pnpm install", "op read op://a/b", "op run --env-file .env", "mise use curl",
+		// What agents write all day, each of which asked in the sandbox until 2027-01-01 for a
+		// $, a <, a (, a { or a \ in it, whatever the rule.
+		"go test ./... 2>&1 | tail -50", "npm test > out.txt 2>&1", "make -j$(nproc) &> build.log", "git log --oneline main..HEAD | wc -l",
+		"git commit -m \"$(cat <<'EOF'\nfix: a thing\n\n- one (two)\nEOF\n)\"", "cat > f <<'EOF'\nit's $HOME\nEOF", "python3 - <<'EOF'\nprint(\"a\")\nEOF",
+		`grep "a\|b" file`, `sed -i 's|$HOME|x|' f`, `awk -F'|' '{ print $2 }' f`, `jq '.[] | [.a, .b] | @tsv' f.json`, `git log --format='%h (%an)' -n 5`,
+		"FOO=$(date) make", `echo "$HOME"`, `x=$((a + 1)); echo $x`, `ls -la | head -20; echo "exit: $?"`, `test -z "$(gofmt -l .)" && echo clean`,
+		`cd "$(git rev-parse --show-toplevel)" && npm test`, "git diff $base...HEAD -- '*.ts'", `git -C "$dir" status`, `. "$NVM_DIR/nvm.sh"`,
+		"(cd sub && go build ./...)", "{ echo a; echo b; } > f", "if [ -f go.mod ]; then go vet ./...; fi", `[[ "$a" == b* || -z $c ]] && echo ok`,
+		`for f in *.go; do gofmt -l "$f"; done`, "for i in {1..3}; do echo $i; done", "for ((i=0; i<3; i++)); do echo $i; done", `while read -r l; do echo "$l"; done < f`,
+		`case "$1" in start) echo a;; *) echo b;; esac`, "find . -name '*.o' -exec rm {} \\;", "git ls-files | xargs rm -f", `rm -f "$tmp/x.o"`, `rm -f -- "$f"`,
+		`[[ -f go.mod && -n "$x" ]] && go vet ./...`, `if [[ "$a" =~ ^(x|y)$ ]]; then echo ok; fi`, "((i++)); echo $i", `npm test &> "$log"`, `git commit -m $'fix: it\'s done'`,
 	} {
 		for _, m := range modesToTry {
 			if m.mode == ModeBypass || m.contained != "" {
@@ -176,6 +212,55 @@ func TestLinesThatHideNothingStillRun(t *testing.T) {
 	// `*` may spell -rf, which the rule on rm names, while *.o cannot.
 	if d, decided := b.evaluate(Context{Mode: ModeBypass, Root: root}, shellReq("rm *")); !decided || d.Outcome != Denied {
 		t.Errorf("rm * in bypass mode: %+v, %v", d, decided)
+	}
+}
+
+// Under the deny rules people have, bypass mode refuses no everyday line whose program and
+// subcommand can be read, for it has no one to ask. The sandbox has, and asks where a variable
+// may be the word or the flag a rule names, and only there (SEC-002, ENV-012; 2027-01-01).
+func TestASandboxAsksOnlyWhereAWordMayBeTheRules(t *testing.T) {
+	home := environment.Canonical(t.TempDir())
+	root := filepath.Join(home, "repo")
+	b := NewBroker(NewPolicy(home, filepath.Join(home, "data")), nil)
+	b.SetRules(fixedRules{
+		{Effect: Deny, Tool: "shell", Command: "git push *", Scope: ScopeGlobal},
+		{Effect: Deny, Tool: "shell", Command: "rm -rf *", Scope: ScopeGlobal},
+		{Effect: Deny, Tool: "shell", Command: "npm publish *", Scope: ScopeGlobal},
+		{Effect: Deny, Tool: "shell", Command: "sudo *", Scope: ScopeGlobal},
+	}, nil)
+	for _, c := range []struct {
+		line string
+		asks bool // in the sandbox
+	}{
+		{"git commit -m \"$(cat <<'EOF'\nfix: the page's title\n\n- a list (with this)\n- `code` and $more\n\nCo-Authored-By: A B <a@b.c>\nEOF\n)\"", false},
+		{`cd "$(git rev-parse --show-toplevel)" && npm test`, false},
+		{`for f in *.go; do gofmt -l "$f"; done`, false},
+		{`git -C "$dir" log --oneline | head -5`, false},
+		{"git diff $base...HEAD -- '*.ts'", false},
+		{`npm run "$script"`, false},
+		{"find . -name '*.o' -delete", false},
+		{"python3 - <<'EOF'\nimport os\nprint(os.environ[\"HOME\"])\nEOF", false},
+		{`docker run --rm -v "$PWD":/w img make test`, false},
+		// The variable may be -r, or push and what follows it.
+		{`tmp=$(mktemp) && make > "$tmp" 2>&1; rm -f "$tmp"`, true},
+		{`rm -f "$x"`, true},
+		{"git -C $dir log --oneline | head -5", true},
+		{"git -C $dir status", true},
+		// Or the program that timeout starts, and the -c of bash.
+		{"timeout $t npm test", true},
+		{`bash "$script" "$arg"`, true},
+	} {
+		for _, m := range modesToTry {
+			if m.mode != ModeBypass && m.contained == "" {
+				continue
+			}
+			req := shellReq(c.line)
+			req.Contained = m.contained
+			d, decided := b.evaluate(Context{Mode: m.mode, Root: root}, req)
+			if asks := c.asks && m.mode != ModeBypass; decided == asks || decided && d.Outcome != Allowed {
+				t.Errorf("%q in %s mode (%s): %+v, %v", c.line, m.mode, m.contained, d, decided)
+			}
+		}
 	}
 }
 

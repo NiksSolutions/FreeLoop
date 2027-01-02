@@ -132,7 +132,7 @@ func TestASandboxAsksAboutExpansionsWhenARuleCouldBeHidden(t *testing.T) {
 	rules := fixedRules{{Effect: Deny, Tool: "shell", Command: "rm *", Scope: ScopeGlobal}}
 	b.SetRules(rules, nil)
 	pc := Context{Mode: ModeAsk, Root: filepath.Join(home, "repo")}
-	for line, wantDecided := range map[string]bool{"ls -la": true, `eval "$(cat run.sh)"`: false, "a=rm; $a x": false} {
+	for line, wantDecided := range map[string]bool{"ls -la": true, "go test ./... 2>&1 | tail -50": true, `eval "$(cat run.sh)"`: false, "a=rm; $a x": false} {
 		_, decided := b.evaluate(pc, Request{Tool: "shell", Kind: KindExecute, Command: line, Contained: ContainedProject})
 		if decided != wantDecided {
 			t.Errorf("%q: decided = %v", line, decided)

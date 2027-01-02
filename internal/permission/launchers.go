@@ -36,6 +36,15 @@ var wordOptions = map[string][]string{
 		"--host", "--machine", "--service-type", "--on-active", "--on-calendar"},
 	"parallel": {"--jobs", "--max-procs", "--max-args", "--max-lines", "--max-chars", "--arg-file", "--colsep", "--delay", "--delimiter", "--env",
 		"--halt", "--joblog", "--load", "--memfree", "--results", "--retries", "--sshlogin", "--tagstring", "--timeout", "--tmpdir", "--workdir"},
+	// The long names of letters in wrappers: without them the program of env --chdir . git push
+	// was the . (2027-01-01).
+	"env": {"--unset", "--chdir", "--argv0"},
+	"sudo": {"--user", "--group", "--host", "--prompt", "--close-from", "--role", "--type", "--other-user", "--chdir", "--chroot",
+		"--command-timeout"},
+	"nice": {"--adjustment"}, "time": {"--format", "--output"}, "timeout": {"--kill-after", "--signal"}, "stdbuf": {"--input", "--output", "--error"},
+	"ionice": {"--class", "--classdata", "--pid"}, "watch": {"--interval"}, "strace": {"--output", "--user", "--attach", "--env"}, "ltrace": {"--output"},
+	"xargs":   {"--max-args", "--max-procs", "--max-chars", "--delimiter", "--arg-file", "--process-slot-var"},
+	"unshare": {"--root", "--wd", "--setuid", "--setgid", "--propagation", "--setgroups", "--map-user", "--map-group"},
 }
 
 // operands is how many words stand between a launcher's options and its command: the
@@ -93,6 +102,8 @@ var lineOptions = map[string]lineOption{
 	"mise": {letter: 'c', long: "command", subs: []string{"exec", "x"}, after: -1},
 	"nix":  {letter: 'c', long: "command", subs: []string{"develop", "shell"}, after: -1}, "nix-shell": {long: "run command", after: -1},
 	"git": {letter: 'x', long: "exec", subs: []string{"rebase"}, after: -1},
+	// The shells' own: bash's callbacks, and zsh's emulate sh -c.
+	"mapfile": {letter: 'C', after: -1}, "readarray": {letter: 'C', after: -1}, "compgen": {letter: 'C', after: -1}, "emulate": {letter: 'c', after: -1},
 }
 
 // optionLine returns the line program name is given with its lineOption among words, and
@@ -218,6 +229,23 @@ func (r runner) skipOptions(words []string) []string {
 		}
 	}
 	return words
+}
+
+// inputMark is what xargs and parallel put their input in the place of, when opt, or the first
+// of the words after it, names it: -I %, -I%, -J %, -i% and --replace=%.
+func inputMark(opt string, words []string) string {
+	if strings.HasPrefix(opt, "--") {
+		_, mark, _ := strings.Cut(opt, "--replace=")
+		return mark
+	}
+	switch i := strings.IndexAny(opt, "iIJ"); {
+	case i < 0:
+		return ""
+	case i == len(opt)-1 && opt[i] != 'i' && len(words) > 0:
+		return words[0]
+	default:
+		return opt[i+1:]
+	}
 }
 
 // takesNext reports an option whose value is the word after it: a cluster that ends in a

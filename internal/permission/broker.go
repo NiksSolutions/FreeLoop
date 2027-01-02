@@ -613,16 +613,20 @@ func (b *Broker) decide(pc Context, req Request, rules []Rule, rulesErr error) (
 	rewrittenHidesPath := req.Kind == KindExecute && req.RewrittenReadOnly && !rewrittenReadOnly
 
 	// A command whose program or subcommand is built when it runs, renamed, or read from
-	// a shell's input cannot be compared with a deny rule that might apply to it, nor can
-	// a request that does not say its command (issue 079), so no allow rule approves it,
-	// and bypass mode refuses it: bypass asks no one, and a deny rule wins at every scope
+	// a shell's input cannot be compared with a deny rule that might apply to it (unseen),
+	// nor can a request that does not say its command (issue 079), so no allow rule approves
+	// it, and bypass mode refuses it: bypass asks no one, and a deny rule wins at every scope
 	// (SEC-003).
-	unseen := req.Kind == KindExecute && hidesFromDenyRules(rules, req.Command)
+	//
 	// The sandbox needs no approval, so nothing but a shell deny rule stands between the
-	// model and a command there, and the rule reads a line that may hide its command:
-	// unseen, or in an expansion. While such a rule could apply, the user decides, in
-	// plan mode's read-only sandbox too (issue 068).
-	hidden := unseen || (req.Kind == KindExecute && !plain(req.Command) && slices.ContainsFunc(rules, shellDenyRule))
+	// model and a command there. While such a rule could apply to what the line does not
+	// say, a flag or another word of the rule's in a variable too (hidden), the user decides,
+	// in plan mode's read-only sandbox as well (issue 068). Bypass mode refuses none of those:
+	// it would stop every rm -f "$x" under deny rm -rf *, and has no one to ask.
+	unseen, hidden := false, false
+	if req.Kind == KindExecute {
+		unseen, hidden = hidesFromDenyRules(rules, req.Command)
+	}
 	// The same for an external agent's call that does not say which tool it uses, while a
 	// deny rule for an MCP tool could mean it.
 	unnamed := req.ToolUnsaid && slices.ContainsFunc(rules, DeniesSomeMCPTool)

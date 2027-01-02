@@ -120,7 +120,9 @@ func FuzzDenyRuleHoldsThroughWrappers(f *testing.F) {
 
 // SEC-003: no rule and no command makes the rules or the broker panic.
 func FuzzRulesNeverPanic(f *testing.F) {
-	for _, seed := range [][2]string{{"git push *", "git push origin"}, {"rm -rf *", `bash -c "rm -rf /"`}, {"*", "powershell -enc ZwBpAHQA"}, {"git *", "cmd /c \"g^it push\""}, {"[", "'unterminated"}} {
+	for _, seed := range [][2]string{{"git push *", "git push origin"}, {"rm -rf *", `bash -c "rm -rf /"`}, {"*", "powershell -enc ZwBpAHQA"}, {"git *", "cmd /c \"g^it push\""}, {"[", "'unterminated"},
+		// Both did, until 2027-01-01: a << that nothing ends, and a ) alone after coproc's word.
+		{"git push *", "cat <<\n"}, {"git push *", "coproc x ) y"}} {
 		f.Add(seed[0], seed[1])
 	}
 	home := environment.Canonical(f.TempDir())
