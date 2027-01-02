@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -352,6 +355,165 @@ func TestStopDoesNotWaitForAHungCall(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Error("the call to a stopped server went on")
+	}
+}
+
+// MCP-003: a server that never answers does not hold the turn for good: the call ends at its
+// limit and says so, and the server takes the next one.
+func TestACallThatIsNeverAnsweredEnds(t *testing.T) {
+	hung := make(chan struct{})
+	srv := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
+		s := testServer()
+		sdk.AddTool(s, &sdk.Tool{Name: "wait", Description: "Never answers."},
+			func(ctx context.Context, req *sdk.CallToolRequest, in echoIn) (*sdk.CallToolResult, echoOut, error) {
+				select {
+				case <-hung:
+				case <-ctx.Done():
+				}
+				return nil, echoOut{}, ctx.Err()
+			})
+		return s
+	}, nil))
+	// The handler goes before the server, which waits for it.
+	defer func() {
+		close(hung)
+		srv.Close()
+	}()
+	m := New(nil)
+	defer m.StopAll()
+	if err := m.Start(context.Background(), Launch{Config: config.MCPServer{ID: "slow", Transport: "http", URL: srv.URL}}); err != nil {
+		t.Fatal(err)
+	}
+	m.callLimit = 200 * time.Millisecond
+	if err := endedCall(t, m, "slow", "wait"); err == nil || !strings.Contains(err.Error(), "slow did not answer in 200ms") {
+		t.Errorf("a call that is never answered = %v", err)
+	}
+	m.callLimit = CallTimeout
+	if res, err := m.Call(context.Background(), "slow", "echo", []byte(`{"text":"hi"}`)); err != nil || !strings.HasPrefix(res.Text, "hi") {
+		t.Errorf("the next call = %+v, %v", res, err)
+	}
+}
+
+// endedCall is the error of a call that has to end by itself.
+func endedCall(t *testing.T, m *Manager, id, tool string) error {
+	t.Helper()
+	ended := make(chan error, 1)
+	go func() {
+		_, err := m.Call(context.Background(), id, tool, []byte(`{"text":"x"}`))
+		ended <- err
+	}()
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(10 * time.Second):
+		t.Fatal("the call went on")
+		return nil
+	}
+}
+
+// clogged starts servers that stop reading once full is set, as one does that hangs: what
+// is written to them then blocks until free is closed.
+type clogged struct {
+	environment.Spawner
+	full atomic.Bool
+	free chan struct{}
+}
+
+func (c *clogged) Spawn(ctx context.Context, spec environment.SpawnSpec) (environment.Process, error) {
+	p, err := c.Spawner.Spawn(ctx, spec)
+	if err != nil {
+		return nil, err
+	}
+	return cloggedProcess{Process: p, c: c}, nil
+}
+
+type cloggedProcess struct {
+	environment.Process
+	c *clogged
+}
+
+func (p cloggedProcess) Stdin() io.WriteCloser {
+	return cloggedPipe{WriteCloser: p.Process.Stdin(), c: p.c}
+}
+
+type cloggedPipe struct {
+	io.WriteCloser
+	c *clogged
+}
+
+func (w cloggedPipe) Write(b []byte) (int, error) {
+	if w.c.full.Load() {
+		<-w.c.free
+		return 0, io.ErrClosedPipe
+	}
+	return w.WriteCloser.Write(b)
+}
+
+// MCP-003: the limit holds too when the server has stopped reading, so that the call itself
+// cannot be written.
+func TestACallToAServerThatStoppedReadingEnds(t *testing.T) {
+	env, err := environment.NewLocal(environment.LocalOptions{Root: t.TempDir(), Guard: allow{}, Shell: []string{"sh", "-c"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &clogged{Spawner: env, free: make(chan struct{})}
+	m := New(c)
+	defer m.StopAll()
+	defer close(c.free)
+	exe, _ := os.Executable()
+	if err := m.Start(context.Background(), Launch{Config: config.MCPServer{ID: "test", Transport: "stdio", Command: exe, Env: map[string]string{"FREELOOP_MCP_TEST_SERVER": "1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	c.full.Store(true)
+	m.callLimit = 200 * time.Millisecond
+	if err := endedCall(t, m, "test", "echo"); err == nil || !strings.Contains(err.Error(), "did not answer in 200ms") {
+		t.Errorf("a call that cannot be written = %v", err)
+	}
+}
+
+// MCP-003, MCP-008: the time the user takes to answer what the server asks does not count
+// toward its call's limit; the server's own does, before the question and after it. An
+// older server's question does not say which call it is for, so it stops the clocks of all
+// in flight; any other question leaves another call's going, which may be an unattended
+// run's.
+func TestAQuestionStopsItsCallsClock(t *testing.T) {
+	for name, older := range map[string]bool{"on its call": false, "from an older server": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				m := New(nil)
+				s := &server{clocks: map[*callClock]bool{}}
+				m.servers["s"] = s
+				user := Asker(func(context.Context, string, Elicitation) (Answer, error) {
+					time.Sleep(time.Hour)
+					return Answer{Action: "accept"}, nil
+				})
+				call, done := m.limited(WithAsker(context.Background(), user), s)
+				defer done()
+				other, otherDone := m.limited(context.Background(), s)
+				defer otherDone()
+				asked := call
+				if older {
+					asked, s.asker = context.Background(), &user
+				}
+
+				time.Sleep(CallTimeout / 2)
+				res, err := m.elicit("s")(asked, &sdk.ElicitRequest{Params: &sdk.ElicitParams{Message: "Which one?"}})
+				if err != nil || res.Action != "accept" {
+					t.Fatalf("answer = %+v, %v", res, err)
+				}
+				if ended := errors.Is(context.Cause(other), errNoAnswer); ended == older {
+					t.Errorf("the other call ended during the question: %v", ended)
+				}
+				time.Sleep(CallTimeout/2 - time.Second)
+				if call.Err() != nil {
+					t.Fatal("the time the user took counted")
+				}
+				time.Sleep(2 * time.Second)
+				if !errors.Is(context.Cause(call), errNoAnswer) {
+					t.Errorf("past the limit the call ended with %v", context.Cause(call))
+				}
+			})
+		})
 	}
 }
 

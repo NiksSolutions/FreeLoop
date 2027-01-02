@@ -1351,6 +1351,8 @@ export const en = {
   "panel.approvals.nothing": "Nothing is waiting.",
   // Opens a question's card in the conversation, where it is answered.
   "panel.approvals.answer": "Answer…",
+  // Opens any other request's card there, when the row does not show all that it asks.
+  "panel.approvals.show": "Show the request",
   "panel.approvals.allowOnce": "Allow once",
   // Declines to answer an agent's question.
   "panel.approvals.decline": "Decline",
@@ -3256,9 +3258,12 @@ export const en = {
   "mcp.importedFrom": "Imported from {source}",
   // {protocol} is the MCP revision the server speaks, such as 2025-06-18.
   "mcp.tools": { one: "{count} tool · protocol {protocol}", other: "{count} tools · protocol {protocol}" },
-  "mcp.signInNeeded": "This server wants you to sign in. Sign in opens its page in your browser.",
-  "mcp.signInWaiting": "Waiting for the sign-in in your browser.",
+  "mcp.signInNeeded": "This server wants you to sign in. Sign in opens its page in your browser; a page on another site is named here first.",
+  // {host}, {server} and {page} are hosts, such as accounts.google.com.
+  "mcp.signInWaiting": "Waiting for the sign-in at {host} in your browser.",
   "mcp.signInAgain": "Open the page again",
+  "mcp.signInElsewhere": "To sign in, the server at {server} sends you to {page}. What you allow there goes to the server at {server}.",
+  "mcp.signInOpen": "Open the page",
   "mcp.approve.title": "Approve before it runs.",
   "mcp.approve.connect": "It will connect to:",
   "mcp.approve.run": "It will run:",

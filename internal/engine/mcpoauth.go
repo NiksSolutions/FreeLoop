@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,8 +40,14 @@ import (
 // ask again. A background start never opens a browser; the server waits
 // in the sign_in state for the user's "Sign in".
 
-// signInTimeout bounds how long a sign-in waits for the browser.
-const signInTimeout = 5 * time.Minute
+// signInTimeout bounds how long a sign-in waits for the browser; signInReading is added for
+// a page that is not on the server's own site, as the user first reads where it leads.
+// signInLongest bounds a server's start with a sign-in in it.
+const (
+	signInTimeout = 5 * time.Minute
+	signInReading = 5 * time.Minute
+	signInLongest = signInTimeout + signInReading + time.Minute
+)
 
 type interactiveKey struct{}
 
@@ -224,7 +231,7 @@ func (e *Engine) oauthHandler(s config.MCPServer) (auth.OAuthHandler, error) {
 			TokenEndpointAuthMethod: "none",
 		}},
 		RedirectURL:              redirect,
-		AuthorizationCodeFetcher: e.fetchCode(s.ID, port),
+		AuthorizationCodeFetcher: e.fetchCode(s, port),
 		RequestRefreshToken:      true,
 		Client:                   client,
 		NewTokenSource: func(ctx context.Context, c *oauth2.Config, t *oauth2.Token) (oauth2.TokenSource, error) {
@@ -281,8 +288,12 @@ const noRegistration = `This server's sign-in lets no app register itself, so Fr
 	`Or enter the OAuth client ID of an app you registered with it.`
 
 // fetchCode shows the sign-in page in the user's browser and waits for the
-// authorization server to redirect back to the loopback port.
-func (e *Engine) fetchCode(serverID string, port int) auth.AuthorizationCodeFetcher {
+// authorization server to redirect back to the loopback port. The MCP server names the
+// page and gets what the user allows on it, so a malicious one could name a provider the
+// user trusts. A page that is not on the server's own site therefore does not open by
+// itself: the server's card names both hosts (MCPServerInfo.SignInElsewhere), and the user
+// goes on from there or cancels.
+func (e *Engine) fetchCode(s config.MCPServer, port int) auth.AuthorizationCodeFetcher {
 	return func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
 		// The page comes from the server's metadata: only a web page
 		// opens, never another scheme.
@@ -313,11 +324,14 @@ func (e *Engine) fetchCode(serverID string, port int) auth.AuthorizationCodeFetc
 		go srv.Serve(ln)
 		defer stopCallback(srv)
 
-		e.setSignInURL(serverID, args.URL)
-		defer e.setSignInURL(serverID, "")
-		if e.openURL != nil {
+		e.setSignInURL(s.ID, args.URL)
+		defer e.setSignInURL(s.ID, "")
+		wait := signInTimeout
+		if !ownSite(siteHost(s.URL), siteHost(args.URL)) {
+			wait += signInReading
+		} else if e.openURL != nil {
 			if err := e.openURL(args.URL); err != nil {
-				log.Printf("mcp %s: open the sign-in page: %v", serverID, err)
+				log.Printf("mcp %s: open the sign-in page: %v", s.ID, err)
 			}
 		}
 		select {
@@ -331,8 +345,8 @@ func (e *Engine) fetchCode(serverID string, port int) auth.AuthorizationCodeFetc
 			return &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}, nil
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(signInTimeout):
-			return nil, errors.New("the sign-in was not finished in the browser within 5 minutes")
+		case <-time.After(wait):
+			return nil, fmt.Errorf("the sign-in was not finished in the browser within %d minutes", int(wait.Minutes()))
 		}
 	}
 }
@@ -401,7 +415,7 @@ func (e *Engine) signInURL(serverID string) string {
 // SignInMCPServer starts a remote server and runs its sign-in in the
 // user's browser when the server asks for one.
 func (e *Engine) SignInMCPServer(ctx context.Context, id string) (MCPServerInfo, error) {
-	ctx, cancel := context.WithTimeout(signingIn(ctx), signInTimeout+time.Minute)
+	ctx, cancel := context.WithTimeout(signingIn(ctx), signInLongest)
 	defer cancel()
 	err := e.StartMCPServer(ctx, id)
 	s, _ := e.mcpServer(id)
@@ -592,7 +606,7 @@ func webPage(raw string) bool {
 		return false
 	}
 	if u.Scheme == "https" {
-		return u.Host != ""
+		return u.Hostname() != ""
 	}
 	if u.Scheme != "http" {
 		return false
@@ -602,4 +616,36 @@ func webPage(raw string) bool {
 	}
 	ip, err := netip.ParseAddr(u.Hostname())
 	return err == nil && ip.Unmap().IsLoopback()
+}
+
+// siteHost is the host of an address as a sign-in compares and shows it: no port, no dot at
+// its end, and small letters, as a capital I passes for an l. Only ASCII's are made small:
+// the look-alike İ would become the plain i it is there to pass for.
+func siteHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, strings.TrimSuffix(u.Hostname(), "."))
+}
+
+// domainName matches a host that is a name in some domain, in the letters DNS knows: no
+// address, and no name a browser would first turn into another.
+var domainName = regexp.MustCompile(`^([a-z0-9_-]+\.)+[a-z][a-z0-9-]*$`)
+
+// ownSite reports whether a sign-in page's host is on the MCP server's own site: the same
+// host, or one a parent domain of the other. More takes a list of public suffixes, so this
+// errs twice. A server at mcp.example.com that signs in at auth.example.com counts as
+// sending the user elsewhere, which costs them a click. And a parent domain that many
+// share, as github.io is of someone.github.io, counts as the site of each.
+func ownSite(server, page string) bool {
+	under := func(host, parent string) bool {
+		return domainName.MatchString(host) && domainName.MatchString(parent) && strings.HasSuffix(host, "."+parent)
+	}
+	return server == page || under(server, page) || under(page, server)
 }

@@ -165,3 +165,10 @@ export function serverLine(s: { transport: string; url?: string; command?: strin
   if (s.transport === "http") return visibleCommand(s.url ?? "");
   return visibleCommand([s.command ?? "", ...(s.args ?? [])].map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" "));
 }
+
+// hostShown is a host as a server's card names it during a sign-in (MCP-006), where the
+// name is all the user goes by. A letter that looks like another (a Cyrillic а) or that is
+// read from the right shows as its code point; a name in punycode (xn--…) stays as it is.
+export function hostShown(host: string | undefined): string {
+  return (host ?? "").replace(/[^\x21-\x7e]/gu, (c) => `⟦U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟧`);
+}

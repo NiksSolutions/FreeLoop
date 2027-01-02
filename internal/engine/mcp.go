@@ -49,6 +49,12 @@ type MCPServerInfo struct {
 	// is the page a sign-in in progress waits on (MCP-006).
 	SignedIn  bool   `json:"signedIn"`
 	SignInURL string `json:"signInUrl,omitempty"`
+	// Beside SignInURL: the host of that page, and the server's, which gets what the user
+	// allows there. SignInElsewhere says that the page is not on the server's own site, so
+	// that it has not opened and waits for the user to go on to it from the card.
+	SignInHost      string `json:"signInHost,omitempty"`
+	ServerHost      string `json:"serverHost,omitempty"`
+	SignInElsewhere bool   `json:"signInElsewhere,omitempty"`
 }
 
 func (e *Engine) loadMCP() {
@@ -116,6 +122,10 @@ func (e *Engine) mcpInfo(s config.MCPServer) MCPServerInfo {
 		MCPServer: s, SecretNames: slices.Sorted(maps.Keys(s.Secrets)), Status: st, ToolNames: mcpToolNames(s.ID, tools),
 		NeedsApproval: !e.mcpApproved(s), Fingerprint: s.Fingerprint(), Warning: mcp.Warning(s),
 		SignInURL: e.signInURL(s.ID),
+	}
+	if info.SignInURL != "" {
+		info.SignInHost, info.ServerHost = siteHost(info.SignInURL), siteHost(s.URL)
+		info.SignInElsewhere = !ownSite(info.ServerHost, info.SignInHost)
 	}
 	if s.Transport == "http" {
 		_, info.SignedIn = e.loadOAuth(s)
@@ -323,12 +333,17 @@ func (e *Engine) StartMCPServer(ctx context.Context, id string) error {
 		return err
 	}
 	if isSigningIn(ctx) {
-		l.Timeout = signInTimeout + time.Minute
+		l.Timeout = signInLongest
 	}
 	err = e.mcp.Start(ctx, l)
 	// Waiting for the user's sign-in is a state the server shows, not a
 	// failure of the start.
 	if err != nil && e.mcp.Status(id).State == mcp.SignIn {
+		return nil
+	}
+	// Nor is a sign-in the user ended, as with Cancel on the server's card: it was
+	// stopped, and shows that.
+	if err != nil && isSigningIn(ctx) && e.mcp.Status(id).State == mcp.Stopped {
 		return nil
 	}
 	return err

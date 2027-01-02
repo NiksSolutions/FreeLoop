@@ -3,6 +3,8 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -63,10 +65,35 @@ func (m *Manager) elicit(id string) func(context.Context, *sdk.ElicitRequest) (*
 		if req.Params.RequestedSchema != nil {
 			e.Schema, _ = json.Marshal(req.Params.RequestedSchema)
 		}
+		defer m.holdClocks(ctx, id)()
 		ans, err := a(ctx, id, e)
 		if err != nil {
 			return &sdk.ElicitResult{Action: "cancel"}, nil
 		}
 		return &sdk.ElicitResult{Action: ans.Action, Content: ans.Content}, nil
+	}
+}
+
+// holdClocks stops the clock of the call that a question came on ctx for until release is
+// called, or those of every call in flight on the server when ctx is none's: an older
+// server does not say which call it asks for.
+func (m *Manager) holdClocks(ctx context.Context, id string) (release func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var held []*callClock
+	if c, ok := ctx.Value(clockKey{}).(*callClock); ok {
+		held = append(held, c)
+	} else if s, ok := m.servers[id]; ok {
+		held = slices.Collect(maps.Keys(s.clocks))
+	}
+	for _, c := range held {
+		c.hold()
+	}
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		for _, c := range held {
+			c.release()
+		}
 	}
 }

@@ -51,7 +51,7 @@ A new server shows **needs approval** and the exact command or URL it would run.
 
 ![Two MCP servers waiting for approval](mcp)
 
-A remote server that wants OAuth shows **needs sign-in**. Click **Sign in…** and finish in your browser. Tokens stay in {{the macOS Keychain|Windows Credential Manager|the system keyring}}, and **Sign out** removes them.
+A remote server that wants OAuth shows **needs sign-in**. Click **Sign in…** and finish in your browser. When the sign-in page is on another site than the server, as is common, the server's card names both first, since what you allow there goes to the server. **Open the page** goes on, and **Cancel** ends the sign-in. Tokens stay in {{the macOS Keychain|Windows Credential Manager|the system keyring}}, and **Sign out** removes them.
 
 > Servers run with your privileges. Commands that fetch packages, such as `npx`, carry a warning, so pin a version where you can.
 

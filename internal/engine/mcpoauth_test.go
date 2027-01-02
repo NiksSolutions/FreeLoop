@@ -46,6 +46,8 @@ type fakeOAuth struct {
 	redirects  []string
 	// noDCR has the server register no clients, as GitHub's sign-in does.
 	noDCR bool
+	// authorize is the sign-in page the server names, when it is not its own.
+	authorize string
 }
 
 func newFakeOAuth(t *testing.T) *fakeOAuth {
@@ -80,6 +82,9 @@ func newFakeOAuth(t *testing.T) *fakeOAuth {
 		}
 		if f.noDCR {
 			delete(meta, "registration_endpoint")
+		}
+		if f.authorize != "" {
+			meta["authorization_endpoint"] = f.authorize
 		}
 		f.mu.Unlock()
 		writeJSON(w, 200, meta)
@@ -375,9 +380,52 @@ func TestSignInPageScheme(t *testing.T) {
 	for raw, want := range map[string]bool{
 		"https://auth.example.com/authorize?x=1": true, "http://127.0.0.1:9/authorize": true, "http://localhost/a": true,
 		"http://auth.example.com/authorize": false, "file:///etc/passwd": false, "javascript:alert(1)": false, "x-app://open": false, "https:///nohost": false,
+		"https://:443/nohost": false,
 	} {
 		if got := webPage(raw); got != want {
 			t.Errorf("webPage(%q) = %v", raw, got)
+		}
+	}
+}
+
+// MCP-006: a sign-in page is on the server's own site when its host is the server's, or one
+// is a parent domain of the other; what only looks so is not.
+func TestOwnSite(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		server, page string
+		own          bool
+	}{
+		{"https://mcp.example.com/mcp", "https://mcp.example.com/authorize", true},
+		{"https://mcp.example.com/mcp", "https://user@MCP.Example.com.:8443/authorize", true},
+		{"https://mcp.example.com/mcp", "https://example.com/login", true},
+		{"https://example.com/mcp", "https://login.example.com/", true},
+		{"http://127.0.0.1:3000/mcp", "http://127.0.0.1:9000/authorize", true},
+		// Another site, though the first pair may have one owner, which takes more to tell.
+		{"https://mcp.example.com/mcp", "https://auth.example.com/", false},
+		{"https://evil.example/mcp", "https://accounts.google.com/", false},
+		{"https://notexample.com/mcp", "https://example.com/", false},
+		{"https://example.com.evil.net/mcp", "https://example.com/", false},
+		// Nobody's domain, and the end of an address, which is an address too.
+		{"https://example.com/mcp", "https://com/", false},
+		{"https://1.2.3.4/mcp", "https://3.4/", false},
+		// An İ, whose small letter is a plain i, and a slash that a browser may take for one.
+		{"https://github.com/mcp", "https://g\u0130thub.com/", false},
+		{"https://evil.example/mcp", "https://github.com\uff0f.evil.example/", false},
+	} {
+		if got := ownSite(siteHost(c.server), siteHost(c.page)); got != c.own {
+			t.Errorf("a server at %s with a sign-in at %s: own site %v, want %v", c.server, c.page, got, c.own)
+		}
+	}
+	for raw, want := range map[string]string{
+		"https://x@Accounts.Google.com:443/o/oauth2?next=evil": "accounts.google.com",
+		"https://accounts.google.com@evil.example/":            "evil.example",
+		"https://xn--ggle-55da.com/":                           "xn--ggle-55da.com",
+		"https://[2001:db8::1]:8443/":                          "2001:db8::1",
+		"https://g\u0130thub.com/":                             "g\u0130thub.com",
+	} {
+		if got := siteHost(raw); got != want {
+			t.Errorf("siteHost(%q) = %q, want %q", raw, got, want)
 		}
 	}
 }
@@ -386,6 +434,78 @@ func TestSignInPageScheme(t *testing.T) {
 func server(e *Engine) config.MCPServer {
 	s, _ := e.mcpServer("remote")
 	return s
+}
+
+// MCP-006: a sign-in page that is not on the server's own site does not open by itself: a
+// malicious server can name a provider the user trusts, and gets what they allow there.
+// The server's card names both hosts, and the user cancels, which is no failure, or goes on.
+func TestASignInElsewhereWaitsForTheUser(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFakeOAuth(t)
+	defer f.srv.Close()
+	const elsewhere = "https://accounts.example.net"
+	f.mu.Lock()
+	f.authorize = elsewhere + "/authorize"
+	f.mu.Unlock()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	e.SetOpenURL(func(u string) error {
+		t.Errorf("%s opened by itself", u)
+		return nil
+	})
+	info, err := e.SaveMCPServer(SaveMCPServerRequest{Server: config.MCPServer{ID: "remote", Name: "Remote", Transport: "http", URL: f.srv.URL + "/mcp", Enabled: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ApproveMCPServer(ctx, "remote", info.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	type outcome struct {
+		info MCPServerInfo
+		err  error
+	}
+	// signIn clicks Sign in and returns the server's card once it says where the page is.
+	signIn := func() (MCPServerInfo, <-chan outcome) {
+		t.Helper()
+		done := make(chan outcome, 1)
+		go func() {
+			info, err := e.SignInMCPServer(ctx, "remote")
+			done <- outcome{info, err}
+		}()
+		until(t, "the sign-in to wait for the user", func() bool { return e.signInURL("remote") != "" })
+		return e.ListMCPServers()[0], done
+	}
+	ended := func(done <-chan outcome) outcome {
+		t.Helper()
+		select {
+		case got := <-done:
+			return got
+		case <-time.After(testWait):
+			t.Fatal("the sign-in kept waiting")
+			return outcome{}
+		}
+	}
+
+	card, done := signIn()
+	if !card.SignInElsewhere || card.SignInHost != "accounts.example.net" || card.ServerHost != "127.0.0.1" {
+		t.Errorf("the card = %+v", card)
+	}
+	e.StopMCPServer("remote")
+	if got := ended(done); got.err != nil || got.info.Status.State != mcp.Stopped || got.info.SignedIn {
+		t.Errorf("cancelled: %+v, %v", got.info, got.err)
+	}
+	until(t, "the cancelled sign-in to be gone", func() bool { return e.signInURL("remote") == "" })
+
+	// The user goes on, signs in there and is sent back.
+	card, done = signIn()
+	opened := 0
+	if err := f.browser(&opened)(strings.Replace(card.SignInURL, elsewhere, f.srv.URL, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := ended(done); got.err != nil || got.info.Status.State != mcp.Running || !got.info.SignedIn || got.info.SignInElsewhere || got.info.SignInHost != "" {
+		t.Errorf("gone on: %+v, %v", got.info, got.err)
+	}
 }
 
 // Signing out while a sign-in waits on the browser ends the wait: nothing
@@ -404,8 +524,14 @@ func TestSignOutEndsAWaitingSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.ApproveMCPServer(ctx, "remote", info.Fingerprint)
-	done := make(chan error, 1)
-	go func() { _, err := e.SignInMCPServer(ctx, "remote"); done <- err }()
+	done := make(chan MCPServerInfo, 1)
+	go func() {
+		info, err := e.SignInMCPServer(ctx, "remote")
+		if err != nil {
+			t.Errorf("a sign-in the user ended counts as a failure: %v", err)
+		}
+		done <- info
+	}()
 	select {
 	case <-opened:
 	case <-time.After(10 * time.Second):
@@ -415,9 +541,9 @@ func TestSignOutEndsAWaitingSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	select {
-	case err := <-done:
-		if err == nil {
-			t.Error("the sign-in succeeded after the sign-out")
+	case info := <-done:
+		if info.Status.State != mcp.Stopped || info.SignedIn {
+			t.Errorf("the sign-in went on after the sign-out: %+v", info)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the sign-in kept waiting after the sign-out")
@@ -436,6 +562,7 @@ func TestSignInCallbackIgnoresStrangers(t *testing.T) {
 	t.Parallel()
 	e := openTest(t, t.TempDir())
 	defer e.Close()
+	remote := config.MCPServer{ID: "remote", Transport: "http", URL: "https://auth.example.com/mcp"}
 	const state = "the-state"
 	run := func(t *testing.T, requests []string, wantStatus []int) (*auth.AuthorizationResult, error) {
 		port, err := freeLoopbackPort()
@@ -461,7 +588,7 @@ func TestSignInCallbackIgnoresStrangers(t *testing.T) {
 		})
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return e.fetchCode("remote", port)(ctx, &auth.AuthorizationArgs{URL: "https://auth.example.com/authorize?state=" + state})
+		return e.fetchCode(remote, port)(ctx, &auth.AuthorizationArgs{URL: "https://auth.example.com/authorize?state=" + state})
 	}
 
 	t.Run("strangers then the redirect", func(t *testing.T) {
@@ -500,7 +627,7 @@ func TestSignInCallbackIgnoresStrangers(t *testing.T) {
 		})
 		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 		defer cancel()
-		if res, err := e.fetchCode("remote", port)(ctx, &auth.AuthorizationArgs{URL: "https://auth.example.com/authorize?state=" + state}); err == nil {
+		if res, err := e.fetchCode(remote, port)(ctx, &auth.AuthorizationArgs{URL: "https://auth.example.com/authorize?state=" + state}); err == nil {
 			t.Fatalf("a wrong state ended the sign-in: %+v", res)
 		} else if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("err = %v, want the wait to run until its deadline", err)

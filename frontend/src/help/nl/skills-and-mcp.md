@@ -51,7 +51,7 @@ Een nieuwe server toont **goedkeuring nodig** en precies de opdracht of URL die 
 
 ![Twee MCP-servers die op goedkeuring wachten](mcp)
 
-Een server op afstand die OAuth wil, toont **aanmelding nodig**. Op **Aanmelden…** klikken en de aanmelding in de browser afronden. Tokens blijven in {{de macOS-sleutelhanger|Windows Referentiebeheer|de sleutelbos van het systeem}}, en **Afmelden** verwijdert ze.
+Een server op afstand die OAuth wil, toont **aanmelding nodig**. Op **Aanmelden…** klikken en de aanmelding in de browser afronden. Staat de aanmeldpagina op een andere site dan de server, wat vaak voorkomt, dan noemt de kaart van de server eerst beide, want wat daar wordt toegestaan, gaat naar de server. **Pagina openen** gaat verder, en **Annuleren** beëindigt de aanmelding. Tokens blijven in {{de macOS-sleutelhanger|Windows Referentiebeheer|de sleutelbos van het systeem}}, en **Afmelden** verwijdert ze.
 
 > Servers draaien met de rechten van de ingelogde gebruiker. Opdrachten die pakketten ophalen, zoals `npx`, krijgen een waarschuwing; waar mogelijk een versie vastzetten.
 

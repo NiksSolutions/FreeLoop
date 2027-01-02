@@ -51,7 +51,7 @@ Ein neuer Server zeigt **Freigabe nötig** und genau den Befehl oder die URL, di
 
 ![Zwei MCP-Server, die auf Freigabe warten](mcp)
 
-Ein entfernter Server, der OAuth verlangt, zeigt **Anmeldung nötig**. **Anmelden…** wählen und die Anmeldung im Browser abschließen. Die Token bleiben in {{dem macOS-Schlüsselbund|der Windows-Anmeldeinformationsverwaltung|dem Schlüsselbund des Systems}}, und **Abmelden** entfernt sie.
+Ein entfernter Server, der OAuth verlangt, zeigt **Anmeldung nötig**. **Anmelden…** wählen und die Anmeldung im Browser abschließen. Liegt die Anmeldeseite auf einer anderen Website als der Server, was oft vorkommt, nennt die Karte des Servers zuerst beide, denn was dort erlaubt wird, geht an den Server. **Seite öffnen** führt weiter, und **Abbrechen** beendet die Anmeldung. Die Token bleiben in {{dem macOS-Schlüsselbund|der Windows-Anmeldeinformationsverwaltung|dem Schlüsselbund des Systems}}, und **Abmelden** entfernt sie.
 
 > Server laufen mit den Rechten des angemeldeten Benutzers. Befehle, die Pakete herunterladen, etwa `npx`, tragen eine Warnung; wo möglich, eine Version festlegen.
 

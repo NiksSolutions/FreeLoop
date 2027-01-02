@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { added, MCP_SUGGESTIONS, registryValues, SECRET_NAME, secretsToSave, serverLine } from "./mcpSuggestions.ts";
+import { added, hostShown, MCP_SUGGESTIONS, registryValues, SECRET_NAME, secretsToSave, serverLine } from "./mcpSuggestions.ts";
 
 test("every suggestion is complete, secure and pinned", () => {
   assert.equal(new Set(MCP_SUGGESTIONS.map((s) => s.id)).size, MCP_SUGGESTIONS.length);
@@ -62,4 +62,19 @@ test("a server's address and command show their hidden characters", () => {
   assert.equal(serverLine({ transport: "http", url: "https://a\u200B.example.com/mcp" }), "https://a⟦U+200B⟧.example.com/mcp");
   assert.equal(serverLine({ transport: "stdio", command: "npx", args: ["-y", "@acme/mcp@1.0.0", "a b"] }), 'npx -y @acme/mcp@1.0.0 "a b"');
   assert.equal(serverLine({ transport: "stdio", command: "npx", args: ["\u202Eabc"] }), "npx ⟦U+202E⟧abc");
+});
+
+test("a sign-in's host cannot pass for another", () => {
+  assert.equal(hostShown("accounts.google.com"), "accounts.google.com");
+  assert.equal(hostShown("2001:db8::1"), "2001:db8::1");
+  assert.equal(hostShown("xn--ggle-55da.com"), "xn--ggle-55da.com");
+  // Cyrillic letters, an invisible one, a full-width slash, one that turns the order round.
+  assert.equal(hostShown("g\u043E\u043Egle.com"), "g⟦U+043E⟧⟦U+043E⟧gle.com");
+  assert.equal(hostShown("git\u200Bhub.com"), "git⟦U+200B⟧hub.com");
+  assert.equal(hostShown("github.com\uFF0F.evil.example"), "github.com⟦U+FF0F⟧.evil.example");
+  assert.equal(hostShown("\u202Emoc.elgoog"), "⟦U+202E⟧moc.elgoog");
+  assert.equal(hostShown("\u05D0\u05D1.com"), "⟦U+05D0⟧⟦U+05D1⟧.com");
+  // One letter of two UTF-16 units is one code point.
+  assert.equal(hostShown("\u{1D41A}pple.com"), "⟦U+1D41A⟧pple.com");
+  assert.equal(hostShown(undefined), "");
 });

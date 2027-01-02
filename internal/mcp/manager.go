@@ -12,10 +12,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -43,6 +45,11 @@ const (
 // ConnectTimeout bounds starting a server and listing its tools; MCP-001
 // asks for tools within 5 s, local package installs can take longer.
 const ConnectTimeout = 60 * time.Second
+
+// CallTimeout is how long a server has to answer a call: as long as a shell command may run
+// at most, since a server that never answers would hold an unattended run for good. The time
+// the user takes to answer what the server asks meanwhile does not count (callClock).
+const CallTimeout = environment.MaxTimeout
 
 // Tool is one tool a server offers.
 type Tool struct {
@@ -87,7 +94,9 @@ type server struct {
 	// asker is the call in flight on the server just now, which an
 	// older server's elicitation/create goes to (MCP-008); with calls
 	// from several sessions at once, the latest.
-	asker       *Asker
+	asker *Asker
+	// clocks are those of the calls in flight on the server.
+	clocks      map[*callClock]bool
 	fingerprint string
 	// address is an HTTP server's URL, cleaned out of its errors.
 	address string
@@ -102,6 +111,8 @@ type server struct {
 // Manager is safe for concurrent use.
 type Manager struct {
 	spawner environment.Spawner
+	// callLimit is CallTimeout, which tests shorten.
+	callLimit time.Duration
 
 	mu      sync.Mutex
 	servers map[string]*server
@@ -109,7 +120,7 @@ type Manager struct {
 
 // New returns a manager that starts stdio servers through spawner.
 func New(spawner environment.Spawner) *Manager {
-	return &Manager{spawner: spawner, servers: map[string]*server{}}
+	return &Manager{spawner: spawner, callLimit: CallTimeout, servers: map[string]*server{}}
 }
 
 // Start starts the server, or does nothing when it already runs with the
@@ -127,7 +138,7 @@ func (m *Manager) Start(ctx context.Context, l Launch) error {
 	m.Stop(id)
 
 	runCtx, cancel := context.WithCancel(context.Background())
-	s := &server{fingerprint: fp, address: l.Config.URL, ctx: runCtx, cancel: cancel, status: Status{ID: id, State: Starting, Tools: []Tool{}}}
+	s := &server{fingerprint: fp, address: l.Config.URL, ctx: runCtx, cancel: cancel, clocks: map[*callClock]bool{}, status: Status{ID: id, State: Starting, Tools: []Tool{}}}
 	m.mu.Lock()
 	m.servers[id] = s
 	m.mu.Unlock()
@@ -315,7 +326,59 @@ type Result struct {
 	IsError bool
 }
 
-// Call runs a tool on a running server.
+// errNoAnswer ends the context of a call the server did not answer in time.
+var errNoAnswer = errors.New("the server did not answer in time")
+
+// callClock is the time a call has left. It stands still while the user answers a question
+// the server asks (MCP-008), which takes as long as it takes. Manager.mu guards it.
+type callClock struct {
+	left  time.Duration
+	since time.Time
+	timer *time.Timer
+	up    func()
+	// holds counts what keeps it still: each question open, and the call's end.
+	holds int
+}
+
+func (c *callClock) run() {
+	c.since = time.Now()
+	c.timer = time.AfterFunc(c.left, c.up)
+}
+
+func (c *callClock) hold() {
+	if c.holds++; c.holds == 1 {
+		c.timer.Stop()
+		c.left -= time.Since(c.since)
+	}
+}
+
+func (c *callClock) release() {
+	if c.holds--; c.holds == 0 {
+		c.run()
+	}
+}
+
+type clockKey struct{}
+
+// limited is ctx for a call to s: it ends with errNoAnswer once the call has had its time,
+// and carries the call's clock, for holdClocks.
+func (m *Manager) limited(ctx context.Context, s *server) (context.Context, func()) {
+	ctx, end := context.WithCancelCause(ctx)
+	c := &callClock{left: m.callLimit, up: func() { end(errNoAnswer) }}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.clocks[c] = true
+	c.run()
+	return context.WithValue(ctx, clockKey{}, c), func() {
+		end(nil)
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(s.clocks, c)
+		c.hold() // for good
+	}
+}
+
+// Call runs a tool on a running server, which has CallTimeout to answer.
 func (m *Manager) Call(ctx context.Context, id, tool string, args json.RawMessage) (Result, error) {
 	s, _, err := m.running(id)
 	if err != nil {
@@ -323,6 +386,8 @@ func (m *Manager) Call(ctx context.Context, id, tool string, args json.RawMessag
 	}
 	ctx, stop := untilStopped(ctx, s.ctx)
 	defer stop()
+	ctx, done := m.limited(ctx, s)
+	defer done()
 	var arguments any = map[string]any{}
 	if len(args) > 0 && string(args) != "null" {
 		arguments = args
@@ -342,11 +407,36 @@ func (m *Manager) Call(ctx context.Context, id, tool string, args json.RawMessag
 			m.mu.Unlock()
 		}()
 	}
-	res, err := s.session.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: arguments})
-	if err != nil {
-		return Result{}, m.clean(id, err)
+	type reply struct {
+		res *sdk.CallToolResult
+		err error
 	}
-	return Result{Text: render(res), IsError: res.IsError}, nil
+	replied := make(chan reply, 1)
+	// On a goroutine of its own, so that the limit and Stop hold whatever the server does:
+	// writing to one that has stopped reading blocks, and no context ends that.
+	go func() {
+		defer func() {
+			if v := recover(); v != nil {
+				log.Printf("mcp %s: a call panicked: %v\n%s", id, v, debug.Stack())
+				replied <- reply{err: fmt.Errorf("the call failed unexpectedly: %v", v)}
+			}
+		}()
+		res, err := s.session.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: arguments})
+		replied <- reply{res: res, err: err}
+	}()
+	var got reply
+	select {
+	case got = <-replied:
+	case <-ctx.Done():
+		got.err = ctx.Err()
+	}
+	if got.err != nil {
+		if errors.Is(context.Cause(ctx), errNoAnswer) {
+			return Result{}, fmt.Errorf("the MCP server %s did not answer in %s, so FreeLoop stopped waiting; the call may have taken effect all the same, so check before you repeat it", id, m.callLimit)
+		}
+		return Result{}, m.clean(id, got.err)
+	}
+	return Result{Text: render(got.res), IsError: got.res.IsError}, nil
 }
 
 // render turns a tool result's content into text; media become a note.

@@ -5,7 +5,7 @@ import { ask } from "./ask.ts";
 import { Browser } from "@wailsio/runtime";
 import { EngineService, type MCPServer, type MCPServerInfo, type RegistryOption, type RegistryServer } from "./api.ts";
 import McpRegistry from "./McpRegistry.tsx";
-import { added as alreadyAdded, AUTH_HEADER, MCP_SUGGESTIONS, registryValues, secretsToSave, serverLine, type McpSuggestion } from "./mcpSuggestions.ts";
+import { added as alreadyAdded, AUTH_HEADER, hostShown, MCP_SUGGESTIONS, registryValues, secretsToSave, serverLine, type McpSuggestion } from "./mcpSuggestions.ts";
 import { t, type PlainKey } from "./i18n.ts";
 import { tNodes } from "./i18nNodes.tsx";
 import { SaveRow } from "./SaveRow.tsx";
@@ -14,7 +14,8 @@ import { SaveRow } from "./SaveRow.tsx";
 // endpoints in mcp.yaml. A server runs only after the user approves exactly
 // what it runs; any change asks again. Secrets go to the system's secret store. A remote
 // server that wants OAuth waits for "Sign in", which opens the server's
-// sign-in page in the browser (MCP-006).
+// sign-in page in the browser; one that is not on the server's own site only opens from
+// here, after the user has read where it leads and what gets the sign-in (MCP-006).
 
 interface Props {
   configVersion: number;
@@ -156,12 +157,13 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
   useEffect(() => {
     loadNow();
   }, [configVersion]);
-  // Starting servers change state in the background.
+  // Starting servers change state in the background, and so does one the user acts on: a
+  // sign-in says where its page is while the call that runs it still waits.
   useEffect(() => {
-    if (!servers.some((s) => s.status.state === "starting")) return;
+    if (!busy && !servers.some((s) => s.status.state === "starting")) return;
     const timer = setTimeout(() => loadNow(), 1000);
     return () => clearTimeout(timer);
-  }, [servers]);
+  }, [servers, busy]);
 
   const run = (id: string, p: Promise<unknown>) => {
     setBusy(id);
@@ -351,9 +353,23 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
               )}
               {s.status.error && s.status.state !== "sign_in" && <div className="error-text">{s.status.error}</div>}
               {s.status.state === "sign_in" && busy !== s.id && <div className="muted">{t("mcp.signInNeeded")}</div>}
-              {s.signInUrl && (
+              {s.signInUrl && s.signInElsewhere && (
+                <div className="banner" role="status">
+                  {tNodes("mcp.signInElsewhere", {
+                    server: <code className="mcp-cmd">{hostShown(s.serverHost)}</code>,
+                    page: <code className="mcp-cmd">{hostShown(s.signInHost)}</code>,
+                  })}
+                  <div className="row">
+                    <button className="primary" onClick={() => Browser.OpenURL(s.signInUrl!).catch(onError)}>
+                      {t("mcp.signInOpen")}
+                    </button>
+                    <button onClick={() => run(s.id, EngineService.StopMCPServer(s.id))}>{t("common.cancel")}</button>
+                  </div>
+                </div>
+              )}
+              {s.signInUrl && !s.signInElsewhere && (
                 <div className="muted">
-                  {t("mcp.signInWaiting")}{" "}
+                  {tNodes("mcp.signInWaiting", { host: <code className="mcp-cmd">{hostShown(s.signInHost)}</code> })}{" "}
                   <a
                     href={s.signInUrl}
                     onClick={(e) => {
@@ -383,12 +399,12 @@ export default function MCP({ configVersion, onImport, onError }: Props) {
               )}
             </div>
             <div className="mcp-actions">
-              {!s.needsApproval && s.status.state === "sign_in" && (
-                <button className="primary" disabled={busy === s.id} onClick={() => run(s.id, EngineService.SignInMCPServer(s.id))}>
-                  {busy === s.id ? t("mcp.signingIn") : t("mcp.signIn")}
+              {!s.needsApproval && (s.status.state === "sign_in" || s.signInUrl) && (
+                <button className="primary" disabled={busy === s.id || !!s.signInUrl} onClick={() => run(s.id, EngineService.SignInMCPServer(s.id))}>
+                  {busy === s.id || s.signInUrl ? t("mcp.signingIn") : t("mcp.signIn")}
                 </button>
               )}
-              {!s.needsApproval && s.status.state !== "running" && s.status.state !== "sign_in" && (
+              {!s.needsApproval && !s.signInUrl && s.status.state !== "running" && s.status.state !== "sign_in" && (
                 <button disabled={busy === s.id} onClick={() => run(s.id, EngineService.StartMCPServer(s.id))}>
                   {busy === s.id ? t("mcp.starting") : t("mcp.start")}
                 </button>
