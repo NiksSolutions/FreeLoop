@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,7 +63,9 @@ func (e *Engine) sshOptionsFor(ses session.Session, cfg config.Environment, vars
 		ControlDir: e.sshDir(), ConfigFile: e.sshConfig,
 		Allowed:   func() error { return e.sshAllowed(cfg) },
 		ListFiles: func(ctx context.Context) ([]string, error) { return projectFiles(ctx, host) },
-		Ignored:   func(ctx context.Context, paths []string) ([]string, error) { return ignoredFiles(ctx, host, paths) },
+		Ignored: func(ctx context.Context, paths []string) (ignored, submodule []string, err error) {
+			return ignoredFiles(ctx, host, paths)
+		},
 		Denied: func() (read, write func(string) bool) {
 			noRead, noWrite := e.broker.ReadDenied(ses.ID, root), e.broker.WriteDenied(ses.ID, root)
 			return func(p string) bool { return noRead(rel(p)) }, func(p string) bool { return noWrite(rel(p)) }
@@ -185,15 +188,61 @@ func inRepository(ctx context.Context, host *environment.Local) (bool, error) {
 	return false, fmt.Errorf("git cannot read the project: %s", strings.TrimSpace(res.Stderr))
 }
 
-// ignoredFiles returns those of paths the project here ignores.
-func ignoredFiles(ctx context.Context, host *environment.Local, paths []string) ([]string, error) {
+// ignoredFiles returns those of paths the project here ignores, and those in a submodule,
+// where git refuses to judge one, for all the others too.
+func ignoredFiles(ctx context.Context, host *environment.Local, paths []string) (ignored, inside []string, err error) {
 	repo, err := inRepository(ctx, host)
+	if err != nil || !repo {
+		return nil, nil, err
+	}
+	ignored, err = checkIgnore(ctx, host, paths)
+	if err == nil {
+		return ignored, nil, nil
+	}
+	// Looked for only now: that lists the whole index.
+	dirs, serr := submodules(ctx, host)
+	if serr != nil {
+		return nil, nil, err
+	}
+	var others []string
+	for _, p := range paths {
+		if slices.ContainsFunc(dirs, func(dir string) bool { return strings.HasPrefix(p, dir+"/") }) {
+			inside = append(inside, p)
+		} else {
+			others = append(others, p)
+		}
+	}
+	switch {
+	case len(inside) == 0:
+		return nil, nil, err // it failed for another reason
+	case len(others) == 0:
+		return nil, inside, nil
+	}
+	ignored, err = checkIgnore(ctx, host, others)
+	return ignored, inside, err
+}
+
+// submodules lists the folders the project's index has as repositories of their own.
+func submodules(ctx context.Context, host *environment.Local) ([]string, error) {
+	argv := gitArgv(host, "ls-files", "--stage", "-z")
+	res, err := host.Exec(ctx, environment.ExecSpec{Argv: argv, Env: gitEnvFor(host, nil), Timeout: time.Minute, MaxOutput: 128 << 20, SeparateStderr: true})
 	if err != nil {
 		return nil, err
 	}
-	if !repo {
-		return nil, nil
+	if res.TimedOut || res.Truncated || res.ExitCode != 0 {
+		return nil, fmt.Errorf("git cannot list the project's submodules: %s", strings.TrimSpace(res.Stderr))
 	}
+	var dirs []string
+	for _, entry := range splitNul(res.Output) {
+		if _, dir, ok := strings.Cut(entry, "\t"); ok && strings.HasPrefix(entry, "160000 ") {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs, nil
+}
+
+// checkIgnore asks git which of paths, in a repository, its ignore rules cover.
+func checkIgnore(ctx context.Context, host *environment.Local, paths []string) ([]string, error) {
 	// A name is only a name: a file called :(bogus) is otherwise a pathspec git dies on,
 	// and check-ignore has no literal mode: it refuses to run with GIT_LITERAL_PATHSPECS,
 	// so it gets gitPatterns. With ./ in front a name is read as a path.

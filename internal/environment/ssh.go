@@ -108,9 +108,11 @@ type SSHOptions struct {
 	// ListFiles lists the project's files to send, relative to Root: what git tracks or
 	// would track, so what the project ignores stays here.
 	ListFiles func(ctx context.Context) ([]string, error)
-	// Ignored returns those of paths the project ignores, which are not brought back.
-	// An error brings nothing back, since what it would have kept out could run here.
-	Ignored func(ctx context.Context, paths []string) ([]string, error)
+	// Ignored returns those of paths the project ignores, which are not brought back, and
+	// those in a submodule, which are not either, and are told: it is a repository of its own,
+	// and ListFiles does not go into one. An error brings nothing back, since what it would
+	// have kept out could run here.
+	Ignored func(ctx context.Context, paths []string) (ignored, submodule []string, err error)
 	// Denied is asked before a copy decides what crosses, and returns tests for the paths a
 	// deny rule covers: read those that must not leave this computer, write those that must
 	// not change from over there.
@@ -346,7 +348,10 @@ func assignLine(name, value string, export bool) string {
 }
 
 // prepareScript makes the session's folder only its owner can enter, and prints where
-// it is and what the machine has.
+// it is, what the machine has, and what state/back says of the copy in it: new for an empty
+// one, start when only a start has put files there, back when all of it had come back at that
+// time, and open when a command ran since or there is nothing to tell by. It also says whether
+// two names that differ in case are one there, and names the copies earlier starts kept.
 const prepareScript = `umask 077
 cd || exit 3
 mkdir -p "$1" || exit 3
@@ -363,10 +368,38 @@ done
 if find state -cnewer state/m0 -prune >/dev/null 2>&1; then c=cnewer; else c=newer; fi
 if command -v git >/dev/null 2>&1; then g=git; else g=none; fi
 if [ -e state/setup-done ]; then d=done; else d=new; fi
-printf '%s\n%s\n%s\n%s\n' "$c" "$g" "$d" "$(pwd -P)"`
+if [ -s state/back ]; then k=start
+elif [ -e state/back ]; then k=back
+elif rmdir work 2>/dev/null; then mkdir work || exit 3; k=new
+else k=open; fi
+if [ -d STATE ]; then n=folds; else n=keeps; fi
+o=
+for f in work-*; do if [ -d "$f" ]; then o="$o $f"; fi; done
+printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$c" "$g" "$d" "$k" "$n" "$o" "$(pwd -P)"`
+
+// keptCopy is the name of a copy a start kept, by when it did.
+var keptCopy = regexp.MustCompile(`^work-[0-9]{8}-[0-9]{6}$`)
+
+// beginScript comes before a start writes to the copy. With a name in $2 it keeps the copy
+// that is there under it: one mv, so wherever a connection drops or the app ends, the copy is
+// whole in one of two places. What was set up in it went with it. From then on only a start
+// writes here, which the word in state/back says, so one that is cut short leaves nothing to
+// keep.
+const beginScript = `umask 077
+cd "$1" || exit 3
+if [ -n "$2" ]; then
+  if [ -e "$2" ] || [ -L "$2" ]; then echo "$2 is already there" >&2; exit 4; fi
+  rm -f state/setup-done && mv work "$2" && mkdir work || exit 3
+fi
+rm -f state/back-*
+echo start > state/back`
 
 // Start connects, prepares the working copy and brings it up to date. It returns what
 // it did, for the transcript.
+//
+// The project here is what counts at a start, so what follows makes the copy there the same.
+// Work in it that never came back would go with that, and it is nowhere else. So a copy is
+// used again only when all of it is known to have come back, and any other is kept.
 func (s *SSH) Start(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -382,13 +415,13 @@ func (s *SSH) Start(ctx context.Context) (string, error) {
 	}
 	s.noteMaster(ctx)
 	lines := strings.Split(strings.TrimSpace(res.Output), "\n")
-	if len(lines) < 4 {
+	if len(lines) < 7 {
 		return "", errors.New("the other machine did not answer as expected")
 	}
 	// What the other machine says is not trusted to be a path. Startup files may also
 	// print first, so this reads from the end.
-	lines = lines[len(lines)-4:]
-	base := lines[3]
+	lines = lines[len(lines)-7:]
+	base := lines[6]
 	if !strings.HasPrefix(base, "/") || !ValidRemoteDir(base) || path.Base(base) != "freeloop-"+s.opts.SessionID {
 		return "", fmt.Errorf("the other machine named %q as the session's folder, which is not used", base)
 	}
@@ -398,8 +431,25 @@ func (s *SSH) Start(ctx context.Context) (string, error) {
 	if lines[0] == "cnewer" {
 		s.newerFlag = "-cnewer"
 	}
+	s.foldsThere = lines[4] == "folds"
 	var did []string
 	did = append(did, "connected to "+s.opts.Host)
+	kept := slices.DeleteFunc(strings.Fields(lines[5]), func(name string) bool { return !keptCopy.MatchString(name) })
+	aside := ""
+	if lines[3] == "open" || lines[3] == "back" && !s.allBack(ctx) {
+		aside = "work-" + time.Now().Format("20060102-150405")
+	}
+	if err := s.script(ctx, 30*time.Second, nil, beginScript, base, aside); err != nil {
+		if aside != "" {
+			// Only the answer may be lost, and the copy has its new name.
+			err = fmt.Errorf("keep the last working copy on %s as %s/%s: %w", s.opts.Host, base, aside, err)
+		}
+		return strings.Join(did, ", "), err
+	}
+	if aside != "" {
+		kept = append(kept, aside)
+		s.notify(fmt.Sprintf("Some of what changed on %s may not have come back here. The working copy it is in was kept there as %s/%s, and the session goes on in a fresh one. Take from it what is missing here, then delete it. Deleting the session deletes it too.", s.opts.Host, base, aside))
+	}
 	if err := s.push(ctx); err != nil {
 		return strings.Join(did, ", "), fmt.Errorf("copy the project to %s: %w", s.opts.Host, err)
 	}
@@ -413,8 +463,8 @@ func (s *SSH) Start(ctx context.Context) (string, error) {
 	if lines[1] == "git" {
 		s.initGit(ctx)
 	}
-	if s.opts.Setup != "" && lines[2] != "done" {
-		out, err := s.run(ctx, ExecSpec{Command: s.opts.Setup, Timeout: MaxTimeout, MaxOutput: 64 << 10})
+	if s.opts.Setup != "" && (lines[2] != "done" || aside != "") {
+		out, err := s.run(ctx, ExecSpec{Command: s.opts.Setup, Timeout: MaxTimeout, MaxOutput: 64 << 10}, false)
 		if err != nil || out.ExitCode != 0 {
 			return strings.Join(did, ", "), fmt.Errorf("the setup command failed: %s", lastLines(out.Output, 6))
 		}
@@ -424,10 +474,17 @@ func (s *SSH) Start(ctx context.Context) (string, error) {
 		did = append(did, "ran the setup command")
 	}
 	if s.opts.Health != "" {
-		out, err := s.run(ctx, ExecSpec{Command: s.opts.Health, Timeout: 2 * time.Minute})
+		out, err := s.run(ctx, ExecSpec{Command: s.opts.Health, Timeout: 2 * time.Minute}, false)
 		if err != nil || out.ExitCode != 0 {
 			return strings.Join(did, ", "), fmt.Errorf("the environment is unhealthy: %s", lastLines(out.Output, 6))
 		}
+	}
+	// From now on what changes over there is the session's work.
+	if err := s.script(ctx, 30*time.Second, nil, `: > "$1/back"`, s.state); err != nil {
+		return strings.Join(did, ", "), err
+	}
+	if len(kept) > 0 {
+		did = append(did, fmt.Sprintf("keeps earlier copies in %s: %s", base, listed(kept)))
 	}
 	return strings.Join(did, ", "), nil
 }
@@ -468,6 +525,10 @@ func (s *SSH) script(ctx context.Context, timeout time.Duration, stdin []byte, s
 // line at a time, so what follows stays for the command: read takes no more than a
 // line. It runs under timeout where there is one, so a deadline holds when the
 // connection does not.
+//
+// With $4 the command may write: state/back goes before it starts, and the command does not
+// run when it cannot, or the next start would take the copy for one that is all back. What
+// would become back goes first, so that a settleScript that arrives late cannot restore it.
 const execScript = `IFS= read -r __fl_n || exit 125
 __fl_i=0
 while [ "$__fl_i" -lt "$__fl_n" ]; do
@@ -475,7 +536,8 @@ while [ "$__fl_i" -lt "$__fl_n" ]; do
   eval "$__fl_l"
   __fl_i=$((__fl_i+1))
 done
-: > "$1/m1"
+[ -d "$1" ] || exit 125
+if [ -n "$4" ]; then rm -f "$1"/back-* "$1/back" || exit 125; fi
 cd "$__fl_cwd" || exit 125
 echo "$$" > "$1/run-$2"
 if command -v timeout >/dev/null 2>&1; then timeout -s KILL "$3" sh -lc "$__fl_cmd"; else sh -lc "$__fl_cmd"; fi
@@ -504,19 +566,28 @@ func (s *SSH) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	if err := s.allowed(); err != nil {
 		return ExecResult{}, err
 	}
+	var notes []string
 	if !spec.ReadOnly {
+		if s.owed {
+			// What a command left there and no pull has brought comes first. The push would
+			// write over a file changed on both sides with no one told. Another failure is for
+			// the pull after the command to tell.
+			notes, _ = s.pull(ctx)
+			s.notify(notes...)
+		}
 		if err := s.push(ctx); err != nil {
 			return ExecResult{}, fmt.Errorf("bring the working copy on %s up to date: %w", s.opts.Host, err)
 		}
+		s.owed = true
 	}
-	res, err := s.run(ctx, spec)
-	if err != nil || spec.ReadOnly {
+	res, err := s.run(ctx, spec, !spec.ReadOnly)
+	if spec.ReadOnly || err != nil && ctx.Err() == nil {
 		return res, err
 	}
 	// What a stopped command changed still comes back, or the two copies would differ
 	// with no one knowing. A stop gets a little time for that, not the whole limit: a
 	// machine that stalls must not hold the session.
-	pullCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), syncTimeout)
+	pullCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	stopped := context.AfterFunc(ctx, func() {
 		select {
@@ -526,18 +597,22 @@ func (s *SSH) Exec(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 		}
 	})
 	defer stopped()
-	notes, pullErr := s.pull(pullCtx)
+	after, pullErr := s.pull(pullCtx)
 	if pullErr != nil {
-		notes = append(notes, fmt.Sprintf("What the command changed on %s could not be brought back: %v", s.opts.Host, pullErr))
+		after = append(after, fmt.Sprintf("What the command changed on %s could not be brought back: %v. It is still there, and the next command tries again.", s.opts.Host, pullErr))
 	}
-	if len(notes) > 0 {
-		said := strings.Join(notes, "\n")
-		if s.opts.Notify != nil {
-			s.opts.Notify(said)
-		}
-		res.Output = strings.TrimRight(res.Output, "\n") + "\n[FreeLoop] " + said
+	s.notify(after...)
+	if notes = append(notes, after...); len(notes) > 0 {
+		res.Output = strings.TrimRight(res.Output, "\n") + "\n[FreeLoop] " + strings.Join(notes, "\n")
 	}
-	return res, nil
+	return res, err
+}
+
+// notify tells the user.
+func (s *SSH) notify(messages ...string) {
+	if len(messages) > 0 && s.opts.Notify != nil {
+		s.opts.Notify(strings.Join(messages, "\n"))
+	}
 }
 
 func (s *SSH) allowed() error {
@@ -547,8 +622,9 @@ func (s *SSH) allowed() error {
 	return s.opts.Allowed()
 }
 
-// run runs one command over there, with no sync.
-func (s *SSH) run(ctx context.Context, spec ExecSpec) (ExecResult, error) {
+// run runs one command over there, with no sync. writes says that what it leaves there is
+// work, which has to come back before a start may use the copy again.
+func (s *SSH) run(ctx context.Context, spec ExecSpec, writes bool) (ExecResult, error) {
 	timeout := spec.timeout()
 	cwd, err := s.remoteCwd(spec.Cwd)
 	if err != nil {
@@ -577,8 +653,11 @@ func (s *SSH) run(ctx context.Context, spec ExecSpec) (ExecResult, error) {
 	}
 	stdin := []byte(fmt.Sprintf("%d\n%s\n", len(lines), strings.Join(lines, "\n")))
 	stdin = append(stdin, spec.Stdin...)
-	id := newExecID()
-	res, err := s.host.Exec(ctx, ExecSpec{Argv: s.sshArgv(execScript, s.state, id, fmt.Sprint(int(timeout.Seconds()))), Cwd: "/",
+	id, mark := newExecID(), ""
+	if writes {
+		mark = "writes"
+	}
+	res, err := s.host.Exec(ctx, ExecSpec{Argv: s.sshArgv(execScript, s.state, id, fmt.Sprint(int(timeout.Seconds())), mark), Cwd: "/",
 		Timeout: timeout + 5*time.Second, Longest: timeout + 5*time.Second, MaxOutput: spec.MaxOutput, Stdin: stdin, SeparateStderr: spec.SeparateStderr, Live: spec.Live})
 	// Ending ssh here leaves the command running there.
 	if ctx.Err() != nil || res.TimedOut {
