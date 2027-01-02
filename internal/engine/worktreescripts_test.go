@@ -254,6 +254,50 @@ func approveWorktreeScripts(t *testing.T, e *Engine) {
 	}
 }
 
+// SES-016: a worktree.yaml that is there and cannot be read applies in nothing and says why,
+// in the project's scripts and in the trust prompt, and waits for no approval. Without the
+// file there is nothing to say.
+func TestWorktreeScriptsThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := openTest(t, t.TempDir())
+	defer e.Close()
+	root := t.TempDir()
+	file := filepath.Join(root, ProjectDir, config.WorktreeFileName)
+	if err := os.MkdirAll(file, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	said := func() bool {
+		t.Helper()
+		st, err := e.ProjectSettings(ctx, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(st.Issues, func(i config.Issue) bool { return i.File == ProjectDir+"/"+config.WorktreeFileName })
+	}
+	if !said() {
+		t.Error("the trust prompt does not say that the file cannot be read")
+	}
+	p, err := e.SetProjectTrust(ctx, root, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.ProjectScripts(ctx, p.ID)
+	if want := ProjectDir + "/" + config.WorktreeFileName + " cannot be read: it is a folder, not a file"; err != nil || info.RepoError != want || !info.Effective.Empty() || info.RepoWaiting {
+		t.Errorf("the project's scripts: %+v, %v, want %q", info, err, want)
+	}
+	if !said() || len(worktreeScriptsWaiting(e)) != 0 {
+		t.Errorf("once trusted the form says so: %v, and %+v wait", said(), worktreeScriptsWaiting(e))
+	}
+
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := e.ProjectScripts(ctx, p.ID); err != nil || info.RepoError != "" || said() {
+		t.Errorf("without the file: %+v, %v", info, err)
+	}
+}
+
 // SEC-003, SEC-006, SES-016 (issue 064): trusting a project approves its worktree
 // scripts as they are, its copy list included, as it does its hooks. Scripts changed
 // since, by a pull or a branch switch, run none of their commands and copy nothing; they

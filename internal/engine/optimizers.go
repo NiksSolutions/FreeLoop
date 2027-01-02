@@ -675,11 +675,18 @@ func mustSession(ctx context.Context, s *sessionOptimizer) string {
 // RefuseForAgent is why a deny rule refuses the command that session sid's external agent
 // is about to run, as call, or "" when none does. The agent's hook asks before every command,
 // whether or not the agent would ask: in its auto mode it asks nobody (SEC-002, issue 186).
-// The rules are those in force now, and read the command as they do any other.
+// The rules are those in force now, and read the command as they do any other. While they
+// cannot be read every command in auto mode is refused, since nobody would be asked about
+// one that a rule refuses; the mode itself ends at the session's next start.
 func (e *Engine) RefuseForAgent(ctx context.Context, sid, call, command string) (string, error) {
 	ses, err := e.store.GetSession(ctx, sid)
 	if err != nil {
 		return "", err
+	}
+	if permission.Mode(ses.Mode) == permission.ModeAuto {
+		if why := e.unattendedRefusal(ses); why != nil {
+			return why.Error(), nil
+		}
 	}
 	d, refused := e.broker.Refuse(cmp.Or(ses.Worktree, ses.ProjectRoot), permission.Request{
 		SessionID: sid, ToolCallID: call, Tool: "shell", Kind: permission.KindExecute, Command: command, External: true,

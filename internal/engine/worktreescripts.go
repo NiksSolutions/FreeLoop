@@ -102,15 +102,19 @@ type ProjectScriptsInfo struct {
 	RepoWaiting bool `json:"repoWaiting,omitempty"`
 }
 
-// repoScripts reads a project's .freeloop/worktree.yaml, if any.
+// repoScripts reads a project's .freeloop/worktree.yaml, if any. One that is there and
+// cannot be read has its reason (readProjectFile), as one with a mistake in it does.
 func (e *Engine) repoScripts(root string) (config.WorktreeScripts, error) {
-	env, err := e.localEnv(root, nil)
+	env, err := e.projectEnv(root)
 	if err != nil {
 		return config.WorktreeScripts{}, err
 	}
-	b, err := env.FS().ReadFile(path.Join(ProjectDir, config.WorktreeFileName))
+	b, err := readProjectFile(env, path.Join(ProjectDir, config.WorktreeFileName))
+	if environment.Missing(err) {
+		return config.WorktreeScripts{}, nil
+	}
 	if err != nil {
-		return config.WorktreeScripts{}, nil // no file
+		return config.WorktreeScripts{}, err
 	}
 	w, err := config.ParseWorktreeScripts(b)
 	if err != nil {
@@ -298,13 +302,21 @@ func (e *Engine) startSetup(ses session.Session) {
 	e.goSafely("a worktree's setup", func() {
 		ctx, cancel := context.WithTimeout(e.scheduleCtx, dockerStartTimeout+environment.MaxTimeout+time.Minute)
 		defer cancel()
-		err := e.runSetup(ctx, ses, scripts)
+		err := errSetupPanicked
+		e.safely("running a worktree's setup", func() { err = e.runSetup(ctx, ses, scripts) })
+		if errors.Is(err, errSetupPanicked) {
+			e.emit(ses.ID, event.WorktreeSetup, event.WorktreeSetupData{Status: "failed", Command: scripts.Setup, Error: err.Error()})
+		}
 		e.setups.mu.Lock()
 		run.err = err
 		e.setups.mu.Unlock()
 		close(run.done)
 	})
 }
+
+// errSetupPanicked is what a setup failed with that met a bug: whoever waits for it is told
+// (NFR-REL-007).
+var errSetupPanicked = errors.New("something went wrong inside FreeLoop, and the details are in its log")
 
 // runSetup does one setup and reports it.
 func (e *Engine) runSetup(ctx context.Context, ses session.Session, scripts config.WorktreeScripts) error {

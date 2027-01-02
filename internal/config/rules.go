@@ -34,13 +34,18 @@ func RuleFingerprint(where string, r permission.Rule) string {
 // errors, so callers can fail closed and refuse to overwrite the file.
 var ErrRulesInvalid = errors.New("rules.yaml has errors")
 
-// LoadRules reads rules.yaml from dir. A missing file has no rules. When the
-// file cannot be parsed or holds invalid rules, the valid rules come back
-// together with the issues and ErrRulesInvalid.
+// LoadRules reads rules.yaml from dir. A missing file has no rules; a link whose
+// target is missing, as when a folder of dotfiles was moved, is an error, or the
+// deny rules in it would lapse with nobody told (SEC-002). When the file cannot be
+// parsed or holds invalid rules, the valid rules come back together with the issues
+// and ErrRulesInvalid.
 func LoadRules(dir string) ([]permission.Rule, []Issue, error) {
 	path := filepath.Join(dir, RulesFileName)
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
+		if _, lerr := os.Lstat(path); lerr == nil {
+			return nil, nil, fmt.Errorf("config: %s is a link to something that is not there", path)
+		}
 		return nil, nil, nil
 	}
 	if err != nil {

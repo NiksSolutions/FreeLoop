@@ -27,6 +27,17 @@ func TestRulesRoundTrip(t *testing.T) {
 	}
 }
 
+// SEC-002: a rules.yaml that is a link to nothing is not a missing file, which has no rules.
+func TestARulesFileThatIsALinkToNothing(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Join(dir, "gone.yaml"), filepath.Join(dir, RulesFileName)); err != nil {
+		t.Skip("no link can be made here:", err)
+	}
+	if rules, _, err := LoadRules(dir); err == nil || errors.Is(err, ErrRulesInvalid) || rules != nil {
+		t.Errorf("rules %+v, %v", rules, err)
+	}
+}
+
 func TestInvalidRulesAreReported(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, RulesFileName), []byte("version: 1\nrules:\n  - {effect: allow, tool: shell, command: ls}\n  - {effect: perhaps, tool: shell}\n"), 0o600)

@@ -2,9 +2,11 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -162,5 +164,23 @@ func TestSkillsFromAFolderOfARepository(t *testing.T) {
 	}
 	if _, err := e.PreviewSkills(ctx, url+"#main:no/such"); err == nil || !strings.Contains(err.Error(), "no folder no/such") {
 		t.Errorf("a folder that is not there: %v", err)
+	}
+
+	// A folder with more than is read of one source is there, and says what is wrong with
+	// it. The skills in skills/ are found beside it all the same.
+	many := filepath.Join(repo, "many")
+	os.MkdirAll(many, 0o755)
+	for i := range maxSourceFiles + 1 {
+		if err := os.WriteFile(filepath.Join(many, strconv.Itoa(i)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, repo, "add", "-A")
+	gitIn(t, repo, "commit", "-qm", "many")
+	if _, err := e.PreviewSkills(ctx, url+"#main:many"); !errors.Is(err, errSourceLimit) {
+		t.Errorf("a folder with too many files: %v", err)
+	}
+	if c, err := e.PreviewSkills(ctx, url); err != nil || len(c) != 1 || c[0].Name != "audit" {
+		t.Errorf("a large repository alone = %+v, %v", c, err)
 	}
 }

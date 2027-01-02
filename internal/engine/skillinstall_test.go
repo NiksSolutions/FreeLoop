@@ -3,15 +3,19 @@ package engine
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/FinanceNik/Freeloop/internal/config"
+	"github.com/FinanceNik/Freeloop/internal/environment"
 	"github.com/FinanceNik/Freeloop/internal/secrets"
 )
 
@@ -137,6 +141,102 @@ func TestImportAndInstallSkills(t *testing.T) {
 	}
 	if list, _ := e.ListSkills(ctx, ""); len(list.Skills) != 1 {
 		t.Errorf("after remove = %+v", list.Skills)
+	}
+}
+
+// craftedZip holds n files that each unpack to size zeros, and states another size for them.
+func craftedZip(t *testing.T, n, size int, states uint64) []byte {
+	t.Helper()
+	var packed, buf bytes.Buffer
+	fw, err := flate.NewWriter(&packed, flate.BestSpeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fw.Write(make([]byte, size))
+	fw.Close()
+	w := zip.NewWriter(&buf)
+	for i := range n {
+		f, err := w.CreateRaw(&zip.FileHeader{Name: "s/" + strconv.Itoa(i), Method: zip.Deflate, CompressedSize64: uint64(packed.Len()), UncompressedSize64: states})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Write(packed.Bytes())
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// SKL-005: the sizes a zip states are its own word, so it is refused by what its files
+// unpack to. Sizes that overflow when they are added up once kept the total under its cap,
+// however much was read.
+func TestAZipIsRefusedByWhatItUnpacksTo(t *testing.T) {
+	t.Parallel()
+	// Each file is longer than what is read of one, so the zip reader never gets to its end,
+	// where it would compare the size with the one stated.
+	if files, err := unzip(craftedZip(t, 5, maxSkillBytes+2, 1<<63)); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("sizes that overflow: %d files unpacked, %v", len(files), err)
+	}
+	if files, err := unzip(craftedZip(t, 1, 1<<20, 10)); err == nil {
+		t.Errorf("a file larger than it states: %d files unpacked", len(files))
+	}
+}
+
+// fakeFile is a file's size as its folder lists it and as reading it finds it, which differ
+// for a link.
+type fakeFile struct{ listed, size int64 }
+
+// fakeFolder is a folder of such files, which counts those that are read.
+type fakeFolder struct {
+	files []fakeFile
+	body  []byte
+	read  int
+}
+
+func (f *fakeFolder) ReadDir(string) ([]environment.FileInfo, error) {
+	out := make([]environment.FileInfo, 0, len(f.files))
+	for i, file := range f.files {
+		out = append(out, environment.FileInfo{Name: strconv.Itoa(i), Size: file.listed})
+	}
+	return out, nil
+}
+
+func (f *fakeFolder) ReadFile(name string) ([]byte, error) {
+	i, err := strconv.Atoi(name)
+	if err != nil {
+		return nil, err
+	}
+	if f.files[i].size > environment.MaxReadBytes {
+		return nil, errors.New("files over 10 MB are not read")
+	}
+	f.read++
+	return f.body[:f.files[i].size], nil
+}
+
+// SKL-005, SKL-006: a folder or a repository has the same total as a zip, and a file that
+// does not fit in what is left of it is not read to find that out.
+func TestASourceIsReadUpToItsTotal(t *testing.T) {
+	t.Parallel()
+	const most = environment.MaxReadBytes
+	full := slices.Repeat([]fakeFile{{most, most}}, maxSourceBytes/most)
+	with := func(files []fakeFile, more ...fakeFile) []fakeFile { return slices.Concat(files, more) }
+	for _, c := range []struct {
+		name  string
+		files []fakeFile
+		read  int
+		err   error
+	}{
+		{"all there may be", full, len(full), nil},
+		{"one file more", with(full, fakeFile{1, 1}), len(full), errSourceLimit},
+		{"a link to a file that does not fit", with(full[1:], fakeFile{most / 2, most / 2}, fakeFile{20, most}), len(full) + 1, errSourceLimit},
+		{"with a file no one reads", with(full, fakeFile{maxSourceBytes * 2, maxSourceBytes * 2}), len(full), nil},
+		{"one file too many", slices.Repeat([]fakeFile{{}}, maxSourceFiles+1), maxSourceFiles, errSourceLimit},
+	} {
+		f := &fakeFolder{files: c.files, body: make([]byte, most)}
+		if err := collect(f, ".", map[string][]byte{}); !errors.Is(err, c.err) || f.read != c.read {
+			t.Errorf("%s: read %d files, %v; want %d, %v", c.name, f.read, err, c.read, c.err)
+		}
 	}
 }
 

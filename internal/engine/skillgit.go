@@ -118,7 +118,7 @@ func (e *Engine) readGit(g gitSource) ([]bundle, error) {
 		}
 	}
 	g.Commit = strings.TrimSpace(commit)
-	if _, err := gitOK(ctx, env, "-C", dir, "reset", "--quiet", "--hard", g.Commit); err != nil {
+	if _, err := gitWrite(ctx, env, "-C", dir, "reset", "--quiet", "--hard", g.Commit); err != nil {
 		return nil, fmt.Errorf("check out %s: %w", g.Commit, err)
 	}
 	ro, err := readOnlyEnv(dir)
@@ -128,7 +128,7 @@ func (e *Engine) readGit(g gitSource) ([]bundle, error) {
 	read := func(folder string) ([]bundle, error) {
 		files := map[string][]byte{}
 		if err := collect(ro.FS(), cmp.Or(folder, "."), files); err != nil {
-			if folder != "" {
+			if folder != "" && !errors.Is(err, errSourceLimit) {
 				return nil, fmt.Errorf("the repository has no folder %s at %s", folder, ref)
 			}
 			return nil, err

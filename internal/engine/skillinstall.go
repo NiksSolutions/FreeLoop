@@ -25,11 +25,17 @@ import (
 // app's skill store. The source, ~/.claude/skills included, is only read,
 // through an environment confined to it; nothing is ever written back.
 
-// Limits on what one skill may bring.
+// Limits on what one skill may bring, and on what is read of one source, which may hold
+// several.
 const (
-	maxSkillFiles = 500
-	maxSkillBytes = 20 << 20
+	maxSkillFiles  = 500
+	maxSkillBytes  = 20 << 20
+	maxSourceFiles = maxSkillFiles * 4
+	maxSourceBytes = maxSkillBytes * 4
 )
+
+// errSourceLimit refuses a folder or a repository that holds more than is read of one.
+var errSourceLimit = fmt.Errorf("the source is too large: at most %d files and %d MB are read; choose the folder of a single skill", maxSourceFiles, maxSourceBytes>>20)
 
 // SkillCandidate is a skill a source offers, as the preview shows it.
 type SkillCandidate struct {
@@ -116,8 +122,15 @@ func (e *Engine) readSource(src string) ([]bundle, error) {
 	return group(files, src)
 }
 
-// collect reads every file below dir, skipping dot files and folders.
+// collect reads every file below dir, skipping dot files and folders, and stops with
+// errSourceLimit at what is read of one source.
 func collect(fs skill.FS, dir string, into map[string][]byte) error {
+	left := int64(maxSourceBytes)
+	return collectUpTo(fs, dir, into, &left)
+}
+
+// collectUpTo is collect with left bytes still to read.
+func collectUpTo(fs skill.FS, dir string, into map[string][]byte, left *int64) error {
 	entries, err := fs.ReadDir(dir)
 	if err != nil {
 		return err
@@ -128,17 +141,26 @@ func collect(fs skill.FS, dir string, into map[string][]byte) error {
 		}
 		p := path.Join(dir, en.Name)
 		if en.IsDir {
-			if err := collect(fs, p, into); err != nil {
+			if err := collectUpTo(fs, p, into, left); err != nil {
 				return err
 			}
 			continue
 		}
-		if len(into) >= maxSkillFiles*4 {
-			return errors.New("the source has too many files")
+		if len(into) >= maxSourceFiles {
+			return errSourceLimit
+		}
+		// A file that does not fit is not read to find that out. One over MaxReadBytes
+		// never is, and counts for nothing.
+		if en.Size > *left && en.Size <= environment.MaxReadBytes {
+			return errSourceLimit
 		}
 		b, err := fs.ReadFile(p)
 		if err != nil {
-			continue // a special file or a link out of the source
+			continue // a special file, a link out of the source, or one over MaxReadBytes
+		}
+		// A link is listed with its own size, not that of the file it leads to.
+		if *left -= int64(len(b)); *left < 0 {
+			return errSourceLimit
 		}
 		into[p] = b
 	}
@@ -152,7 +174,10 @@ func unzip(b []byte) (map[string][]byte, error) {
 		return nil, fmt.Errorf("not a zip file: %w", err)
 	}
 	out := map[string][]byte{}
-	total := int64(0)
+	// A zip says itself how large its files are unpacked, and a crafted one lies. So what
+	// is read is counted, and no file is read further than it takes to see that it is too
+	// much.
+	left := int64(maxSourceBytes)
 	for _, f := range r.File {
 		name := path.Clean(strings.ReplaceAll(f.Name, "\\", "/"))
 		if f.FileInfo().IsDir() || strings.HasPrefix(path.Base(name), ".") || strings.HasPrefix(name, "__MACOSX/") {
@@ -164,18 +189,20 @@ func unzip(b []byte) (map[string][]byte, error) {
 		if !filepath.IsLocal(name) {
 			return nil, fmt.Errorf("the zip holds %q, which leaves the archive", f.Name)
 		}
-		total += int64(f.UncompressedSize64)
-		if total > maxSkillBytes*4 || len(out) >= maxSkillFiles*4 {
+		if len(out) >= maxSourceFiles {
 			return nil, errors.New("the zip is too large")
 		}
 		rc, err := f.Open()
 		if err != nil {
 			return nil, err
 		}
-		data, err := io.ReadAll(io.LimitReader(rc, maxSkillBytes+1))
+		data, err := io.ReadAll(io.LimitReader(rc, min(left, maxSkillBytes)+1))
 		rc.Close()
 		if err != nil {
 			return nil, err
+		}
+		if left -= int64(len(data)); left < 0 {
+			return nil, errors.New("the zip is too large")
 		}
 		out[name] = data
 	}

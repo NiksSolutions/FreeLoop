@@ -163,3 +163,41 @@ func TestTheAppsCheckOverridesTheProjects(t *testing.T) {
 		t.Errorf("a file with a mistake: %d checks, said %d times", len(got), countNotices(t, s, "has a mistake in it"))
 	}
 }
+
+// HRN-024, WFL-005: a check.yaml that is there and cannot be read is not a project without
+// a check. Its reason is shown, the session says once that none of it applies, and an issue
+// of an unattended run does not count without it. Without the file there is nothing to say.
+func TestACheckThatCannotBeReadIsNotNone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := builtinChecked(t, "")
+	ses, err := s.e.store.GetSession(ctx, s.sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(s.root, ProjectDir, config.CheckFileName)
+	if err := os.MkdirAll(file, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const why = "cannot be read: it is a folder, not a file"
+	info, err := s.e.ProjectCheck(ctx, ses.ProjectID)
+	if err != nil || info.RepoError != ProjectDir+"/"+config.CheckFileName+" "+why || !info.Effective.Unset() || info.RepoWaiting {
+		t.Errorf("the project's check: %+v, %v", info, err)
+	}
+	if _, fails, wait := s.e.checkHolds(ctx, config.AFKRun{}, s.sid); !strings.Contains(fails, why) || wait {
+		t.Errorf("for a run: fails %q, wait %v", fails, wait)
+	}
+	s.ask(t, "write notes.txt one")
+	s.ask(t, "write notes.txt two")
+	if got := s.checks(t); len(got) != 0 || countNotices(t, s, "cannot be read, so none of it applies: it is a folder, not a file") != 1 || countNotices(t, s, "mistake") != 0 {
+		t.Errorf("%d checks, and the session says %d times that it cannot be read, %d times that it has a mistake",
+			len(got), countNotices(t, s, "cannot be read"), countNotices(t, s, "mistake"))
+	}
+
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := s.e.ProjectCheck(ctx, ses.ProjectID); err != nil || info.RepoError != "" || info.held(s.root) != "" {
+		t.Errorf("without the file: %+v, %v", info, err)
+	}
+}

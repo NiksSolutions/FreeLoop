@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"maps"
 	"path"
@@ -73,8 +74,9 @@ type ProjectSettings struct {
 
 type projectConfig struct {
 	ProjectSettings
-	// rulesErr is set when .freeloop/rules.yaml has errors; the broker
-	// then fails closed for the project's sessions.
+	// rulesErr is set when .freeloop/rules.yaml has errors, and when a file that may hold
+	// deny rules or guard hooks is there and cannot be read; the broker then fails closed
+	// for the project's sessions.
 	rulesErr error
 	// settings is .freeloop/settings.yaml as read; only ProjectSettings
 	// turns it into a suggestion.
@@ -106,15 +108,91 @@ func (e *Engine) projectConfig(p session.Project) projectConfig {
 	return c
 }
 
+// unreadError says that a file of a project's .freeloop/ is there and cannot be read, and
+// why, in plain words.
+type unreadError struct{ file, why string }
+
+func (u *unreadError) Error() string { return u.file + " cannot be read: " + u.why }
+
+// issue is u as the new-session form shows it, after the file's name.
+func (u *unreadError) issue() config.Issue {
+	return config.Issue{File: u.file, Message: "cannot be read: " + u.why, Unreadable: true}
+}
+
+// projectEnv opens the project at root to read its .freeloop/. A folder that cannot be
+// opened is an unreadError, since nobody knows what it holds.
+func (e *Engine) projectEnv(root string) (*environment.Local, error) {
+	env, err := e.localEnv(root, nil)
+	switch {
+	case environment.Missing(err):
+		return nil, &unreadError{ProjectDir, "there is no folder at " + root}
+	case err != nil:
+		return nil, &unreadError{ProjectDir, "the project's folder cannot be opened: " + err.Error()}
+	}
+	return env, nil
+}
+
+// readProjectFile reads the file name of a project's .freeloop/. environment.Missing tells
+// by its error that the project has no such file; any other is an unreadError, for a file
+// that is there and cannot be read. One must not be taken for the other, or what the file
+// says, a deny rule or a guard hook among it, lapses with nobody told (SEC-002).
+func readProjectFile(env *environment.Local, name string) ([]byte, error) {
+	b, err := env.FS().ReadFile(name)
+	if err == nil {
+		return b, nil
+	}
+	if fi, serr := env.FS().Stat(name); serr == nil && fi.IsDir {
+		return nil, &unreadError{name, "it is a folder, not a file"}
+	}
+	return nil, whyUnread(env, name, "file", err)
+}
+
+// whyUnread tells apart what kept name, a file or folder (kind) of a project's .freeloop/,
+// from being read: it returns err when nothing of that name is there, else an unreadError.
+func whyUnread(env *environment.Local, name, kind string, err error) error {
+	keep := ", so keep the " + kind + " itself in the project"
+	switch {
+	case environment.Missing(err):
+		// A link whose target is not there, as with a shared folder that is not mounted,
+		// reads as if there were no file, and so does every file in a folder that is such
+		// a link.
+		for at := name; at != "."; at = path.Dir(at) {
+			if _, gone := env.FS().Stat(at); environment.Missing(gone) && environment.Exists(env.Resolve(at)) {
+				return &unreadError{name, at + " is a link to something that is not there" + keep}
+			}
+		}
+		return err
+	case !env.Contains(name):
+		return &unreadError{name, "it leads out of the project, to " + env.Resolve(name) + ", through a link" + keep}
+	case errors.Is(err, fs.ErrPermission):
+		return &unreadError{name, "FreeLoop has no permission to read it"}
+	}
+	return &unreadError{name, err.Error()}
+}
+
+// unread notes the error of reading one of the project's files, which is nothing to note
+// for a file that is not there. What one that cannot be read says is not known, so where
+// that may be a deny rule or a guard hook (guards) the broker fails closed until it can be.
+func (c *projectConfig) unread(err error, guards bool) {
+	u, ok := errors.AsType[*unreadError](err)
+	if !ok {
+		return
+	}
+	c.Issues = append(c.Issues, u.issue())
+	if guards && c.rulesErr == nil {
+		c.rulesErr = fmt.Errorf("%w; the project's sessions ask for everything until it can be read", err)
+	}
+}
+
 func readProjectConfig(e *Engine, p session.Project) projectConfig {
 	c := projectConfig{ProjectSettings: ProjectSettings{ProjectID: p.ID, Trusted: true, Profiles: []config.Profile{}, Rules: []permission.Rule{}, Hooks: []config.Hook{}, Issues: []config.Issue{}}, at: time.Now()}
-	env, err := e.localEnv(p.Root, nil)
-	if err != nil || !environment.IsDir(p.Root) {
+	env, err := e.projectEnv(p.Root)
+	if err != nil {
+		c.unread(err, true)
 		return c
 	}
-	fs := env.FS()
 	rulesFile := path.Join(ProjectDir, config.RulesFileName)
-	if b, err := fs.ReadFile(rulesFile); err == nil {
+	if b, err := readProjectFile(env, rulesFile); err == nil {
 		rules, issues, err := config.ParseRules(b, permission.ScopeProject, rulesFile)
 		c.Issues = append(c.Issues, issues...)
 		if err != nil {
@@ -127,33 +205,40 @@ func readProjectConfig(e *Engine, p session.Project) projectConfig {
 			}
 			c.Rules = append(c.Rules, r)
 		}
+	} else {
+		c.unread(err, true)
 	}
 	hooksFile := path.Join(ProjectDir, config.HooksFileName)
-	if b, err := fs.ReadFile(hooksFile); err == nil {
+	if b, err := readProjectFile(env, hooksFile); err == nil {
 		hooks, issues := config.ParseHooks(b, hooksFile)
 		c.Hooks = append(c.Hooks, hooks...)
 		c.Issues = append(c.Issues, issues...)
+	} else {
+		c.unread(err, true)
 	}
 	settingsFile := path.Join(ProjectDir, config.ProjectSettingsFileName)
-	if b, err := fs.ReadFile(settingsFile); err == nil {
+	if b, err := readProjectFile(env, settingsFile); err == nil {
 		var issues []config.Issue
 		c.settings, issues = config.ParseProjectSettings(b, settingsFile)
 		c.Issues = append(c.Issues, issues...)
+	} else {
+		c.unread(err, false)
 	}
+	var unread []error
 	dir := path.Join(ProjectDir, config.ProfilesDir)
-	entries, err := fs.ReadDir(dir)
+	entries, err := env.FS().ReadDir(dir)
 	if err != nil {
-		return c
+		unread = append(unread, whyUnread(env, dir, "folder", err))
 	}
 	for _, de := range entries {
 		id, ok := strings.CutSuffix(de.Name, ".yaml")
-		if !ok || de.IsDir {
+		if !ok {
 			continue
 		}
 		file := path.Join(dir, de.Name)
-		b, err := fs.ReadFile(file)
+		b, err := readProjectFile(env, file)
 		if err != nil {
-			c.Issues = append(c.Issues, config.Issue{File: file, Message: err.Error()})
+			unread = append(unread, err)
 			continue
 		}
 		prof, issue := config.ParseProjectProfile(id, b, builtin.ToolNames(), file)
@@ -162,6 +247,14 @@ func readProjectConfig(e *Engine, p session.Project) projectConfig {
 			continue
 		}
 		c.Profiles = append(c.Profiles, prof)
+	}
+	// A session on a profile that cannot be read fails closed by itself (scopedRules). The
+	// project's other sessions may lose their hooks with it: all of a project's hooks run as
+	// the one set that was approved, and without that profile's it is another, of which none
+	// runs (projecthooks.go).
+	hooked := len(projectHookSet(c)) > 0
+	for _, err := range unread {
+		c.unread(err, hooked)
 	}
 	return c
 }
@@ -178,22 +271,14 @@ func (e *Engine) ProjectSettings(ctx context.Context, root string) (ProjectSetti
 	if err != nil {
 		// Not a project yet: nothing applies, but the trust prompt shows
 		// what trusting would run.
-		empty.Hooks = e.previewHooks(environment.Canonical(root))
-		empty.Worktree, _ = e.repoScripts(environment.Canonical(root))
-		empty.Check, _ = e.repoCheck(environment.Canonical(root))
-		empty.AgentConfig = e.agentConfig(environment.Canonical(root))
-		empty.TrustDigest = trustDigest(empty)
+		e.previewCommands(&empty, environment.Canonical(root))
 		return empty, nil
 	}
 	pc := e.projectConfig(p)
 	s := pc.ProjectSettings
-	s.Hooks = e.previewHooks(p.Root)
-	s.Worktree, _ = e.repoScripts(p.Root)
-	s.Check, _ = e.repoCheck(p.Root)
-	s.AgentConfig = e.agentConfig(p.Root)
-	s.TrustDigest = trustDigest(s)
 	// The cached issues are shared; what is added here is this answer's own.
 	s.Issues = slices.Clip(s.Issues)
+	e.previewCommands(&s, p.Root)
 	var issue *config.Issue
 	if s.Environment, issue = e.suggestedEnvironment(p, pc.settings); issue != nil {
 		s.Issues = append(s.Issues, *issue)
@@ -372,30 +457,54 @@ func (e *Engine) agentConfig(root string) []AgentConfigFile {
 	return out
 }
 
+// previewCommands fills in what trusting the project at root lets run or try, as its files
+// are now, and the digest that names it. One of the files that cannot be read is an issue,
+// whether or not the project is trusted: what it holds cannot be shown.
+func (e *Engine) previewCommands(s *ProjectSettings, root string) {
+	hooks, errs := e.previewHooks(root)
+	worktree, worktreeErr := e.repoScripts(root)
+	check, checkErr := e.repoCheck(root)
+	s.Hooks, s.Worktree, s.Check, s.AgentConfig = hooks, worktree, check, e.agentConfig(root)
+	s.TrustDigest = trustDigest(*s)
+	for _, err := range append(errs, worktreeErr, checkErr) {
+		// Of its hooks a trusted project's settings say so already.
+		if u, ok := errors.AsType[*unreadError](err); ok && !slices.Contains(s.Issues, u.issue()) {
+			s.Issues = append(s.Issues, u.issue())
+		}
+	}
+}
+
 // previewHooks lists the hooks a project's .freeloop/ defines, in
 // .freeloop/hooks.yaml and its profiles, for the trust prompt and the
-// new-session form. Reading them shows them; only trust makes them run.
-func (e *Engine) previewHooks(root string) []config.Hook {
+// new-session form, with the errors of reading them. Reading them shows
+// them; only trust makes them run.
+func (e *Engine) previewHooks(root string) ([]config.Hook, []error) {
 	hooks := []config.Hook{}
-	env, err := e.localEnv(root, nil)
+	env, err := e.projectEnv(root)
 	if err != nil {
-		return hooks
+		return hooks, []error{err}
 	}
-	fs := env.FS()
+	var errs []error
 	file := path.Join(ProjectDir, config.HooksFileName)
-	if b, err := fs.ReadFile(file); err == nil {
+	if b, err := readProjectFile(env, file); err == nil {
 		h, _ := config.ParseHooks(b, file)
 		hooks = append(hooks, h...)
+	} else {
+		errs = append(errs, err)
 	}
 	dir := path.Join(ProjectDir, config.ProfilesDir)
-	entries, _ := fs.ReadDir(dir)
+	entries, err := env.FS().ReadDir(dir)
+	if err != nil {
+		errs = append(errs, whyUnread(env, dir, "folder", err))
+	}
 	for _, de := range entries {
 		id, ok := strings.CutSuffix(de.Name, ".yaml")
-		if !ok || de.IsDir {
+		if !ok {
 			continue
 		}
-		b, err := fs.ReadFile(path.Join(dir, de.Name))
+		b, err := readProjectFile(env, path.Join(dir, de.Name))
 		if err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		prof, issue := config.ParseProjectProfile(id, b, builtin.ToolNames(), path.Join(dir, de.Name))
@@ -407,7 +516,7 @@ func (e *Engine) previewHooks(root string) []config.Hook {
 			hooks = append(hooks, h)
 		}
 	}
-	return hooks
+	return hooks, errs
 }
 
 func trustDigest(s ProjectSettings) string {

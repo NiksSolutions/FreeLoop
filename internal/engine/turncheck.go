@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"path"
@@ -69,6 +70,9 @@ type ProjectCheckInfo struct {
 	RepoError string       `json:"repoError,omitempty"`
 	App       config.Check `json:"app"`
 	Effective config.Check `json:"effective"`
+	// unread is why the project's file cannot be read, when it is there; RepoError then
+	// says so with its name.
+	unread string
 	// RepoWaiting says the project's file differs from what was approved, so none of it
 	// applies until the user approves it in Settings.
 	RepoWaiting bool `json:"repoWaiting,omitempty"`
@@ -99,6 +103,9 @@ func (e *Engine) ProjectCheck(ctx context.Context, projectID string) (ProjectChe
 	repo, err := e.repoCheck(p.Root)
 	if err != nil {
 		info.RepoError = err.Error()
+		if u, ok := errors.AsType[*unreadError](err); ok {
+			info.unread = u.why
+		}
 	}
 	info.Repo = repo
 	if p.Trusted {
@@ -111,14 +118,16 @@ func (e *Engine) ProjectCheck(ctx context.Context, projectID string) (ProjectChe
 }
 
 // held says, as a sentence without its full stop, why a trusted project that has a check
-// of its own runs none: the file at root waits for approval, or has a mistake in it. ""
-// when a check runs or the project has none.
+// of its own runs none: the file at root waits for approval, cannot be read, or has a
+// mistake in it. "" when a check runs or the project has none.
 func (info ProjectCheckInfo) held(root string) string {
 	switch {
 	case !info.Trusted || !info.Effective.Empty():
 		return ""
 	case info.RepoWaiting && !info.Repo.Empty():
 		return "the check in " + checkFile(root) + " waits for your approval in Settings, Permissions"
+	case info.unread != "":
+		return "the check in " + checkFile(root) + " cannot be read: " + info.unread
 	case info.RepoError != "":
 		return "the project's check has a mistake in it (" + info.RepoError + ")"
 	}
@@ -126,15 +135,20 @@ func (info ProjectCheckInfo) held(root string) string {
 }
 
 // repoCheck reads a project's .freeloop/check.yaml, if any. One with a mistake in it is
-// none, with the reason: half a check is not what its author meant.
+// none, with the reason: half a check is not what its author meant. So is one that is
+// there and cannot be read (readProjectFile): without the reason it would pass for a
+// project that has no check.
 func (e *Engine) repoCheck(root string) (config.Check, error) {
-	env, err := e.localEnv(root, nil)
+	env, err := e.projectEnv(root)
 	if err != nil {
 		return config.Check{}, err
 	}
-	b, err := env.FS().ReadFile(path.Join(ProjectDir, config.CheckFileName))
+	b, err := readProjectFile(env, path.Join(ProjectDir, config.CheckFileName))
+	if environment.Missing(err) {
+		return config.Check{}, nil
+	}
 	if err != nil {
-		return config.Check{}, nil // no file
+		return config.Check{}, err
 	}
 	c, err := config.ParseCheck(b)
 	if err != nil {
@@ -250,6 +264,8 @@ func (e *Engine) sayCheckWaits(ctx context.Context, r *runtime) {
 	case info.RepoWaiting:
 		why = fmt.Sprintf("The check in %s is not the one approved when the project was trusted, so it does not run until you approve it as it is now in Settings, Permissions: %s",
 			checkFile(ses.ProjectRoot), capText(describeCheck(info.Repo)))
+	case info.unread != "":
+		why = fmt.Sprintf("The check in %s cannot be read, so none of it applies: %s", checkFile(ses.ProjectRoot), info.unread)
 	case info.RepoError != "":
 		why = fmt.Sprintf("The check in %s has a mistake in it, so none of it applies: %s", checkFile(ses.ProjectRoot), info.RepoError)
 	default:

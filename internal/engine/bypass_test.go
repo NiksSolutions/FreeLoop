@@ -193,6 +193,25 @@ func TestAutoNeedsAnAgentWithItAndATrustedProject(t *testing.T) {
 	if err := e.unattendedRefusal(without); err == nil {
 		t.Fatal("an agent without auto was allowed it")
 	}
+	// SEC-002: nor in a project whose rules cannot be read, since nobody is asked there about
+	// what one of them may refuse.
+	auto, err := e.store.CreateSession(ctx, session.Session{Title: "Auto", HarnessID: "agent", ProjectID: ses.ProjectID, ProjectRoot: ses.ProjectRoot, Mode: "auto"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why, err := e.RefuseForAgent(ctx, auto.ID, "toolu_1", "make"); err != nil || why != "" {
+		t.Errorf("a command in auto mode: %q, %v", why, err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ProjectDir, config.RulesFileName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	forgetProjects(e)
+	if err := e.unattendedRefusal(auto); err == nil || !strings.Contains(err.Error(), "rules that can be read") {
+		t.Errorf("a project whose rules cannot be read: %v", err)
+	}
+	if why, err := e.RefuseForAgent(ctx, auto.ID, "toolu_2", "make"); err != nil || !strings.Contains(why, "it is a folder, not a file") {
+		t.Errorf("a command in auto mode there: %q, %v", why, err)
+	}
 	if _, err := e.SetProjectTrust(ctx, root, false); err != nil {
 		t.Fatal(err)
 	}
