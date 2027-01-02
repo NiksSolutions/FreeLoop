@@ -451,11 +451,17 @@
 
 .panes[data-layout="2"],
 .panes[data-layout="3"],
+.panes[data-layout="columns"],
 .panes[data-layout="4"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding: 8px;
   background: var(--bg-app);
+}
+
+/* Three in a row, each the full height. */
+.panes[data-layout="columns"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .panes[data-layout="3"] > .pane[data-position="0"] {
@@ -534,6 +540,26 @@
   }
 }
 
+/* A pane as narrow as one of three columns: its title takes a line of its own, and the
+   marks stand below it, where they would otherwise run under the buttons. */
+@container (max-width: 400px) {
+  .pane-split .session-titleline {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .pane-split .session-titleline > h2,
+  .pane-split .session-titleline > form {
+    order: -1;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .pane-split .session-sub {
+    flex: 1 1 0;
+  }
+}
+
 .pane-empty ul {
   list-style: none;
   margin: 0 0 12px;
@@ -582,8 +608,11 @@
   color: var(--link);
 }
 
+/* In a sidebar dragged too narrow for all of them the icons take a second line, and
+   Settings keeps its place beside them. */
 .layout-switch {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }

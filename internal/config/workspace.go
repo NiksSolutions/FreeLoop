@@ -12,11 +12,13 @@ import (
 const WorkspaceFile = "workspace.json"
 
 // Workspace is the main window's layout: how many panes and which session
-// each shows ("" for an empty pane), and the active one.
+// each shows ("" for an empty pane), and the active one. ThreeColumns has three
+// panes stand as three columns rather than as one beside two stacked.
 type Workspace struct {
-	Layout int      `json:"layout"`
-	Panes  []string `json:"panes"`
-	Active int      `json:"active"`
+	Layout       int      `json:"layout"`
+	Panes        []string `json:"panes"`
+	Active       int      `json:"active"`
+	ThreeColumns bool     `json:"threeColumns,omitempty"`
 }
 
 // LoadWorkspace returns the saved workspace, or one empty pane.

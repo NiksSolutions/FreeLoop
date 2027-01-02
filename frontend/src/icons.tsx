@@ -143,6 +143,7 @@ const PATHS: Record<string, string> = {
   "panes-1": "M2.5 3.5h11v9h-11z",
   "panes-2": "M2.5 3.5h11v9h-11zM8 3.5v9",
   "panes-3": "M2.5 3.5h11v9h-11zM8 3.5v9M8 8h5.5",
+  "panes-columns": "M2.5 3.5h11v9h-11zM6.2 3.5v9M9.8 3.5v9",
   "panes-4": "M2.5 3.5h11v9h-11zM8 3.5v9M2.5 8h11",
   providers: "M8 2.5 13 5.25v5.5L8 13.5 3 10.75v-5.5L8 2.5ZM3 5.25 8 8l5-2.75M8 8v5.5",
   profiles: "M3 4h10M3 8h10M3 12h6",

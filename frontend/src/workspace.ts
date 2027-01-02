@@ -2,6 +2,8 @@
 // window, one per pane, one of them active. These functions hold the rules;
 // the view only renders them. A session is in at most one pane.
 
+import { PANE_ROOM } from "./sizes.ts";
+
 export type Layout = 1 | 2 | 3 | 4;
 
 export interface WorkspaceState {
@@ -9,6 +11,20 @@ export interface WorkspaceState {
   // One entry per pane: a session ID, or null for an empty pane.
   panes: (string | null)[];
   active: number;
+  // Three panes stand as three columns, not as one beside two stacked. Kept while there
+  // are more panes or fewer, so the next time there are three they stand as chosen.
+  threeColumns?: boolean;
+}
+
+// Arrangement is what the layout control offers: a number of panes, or three of them as
+// columns.
+export type Arrangement = Layout | "columns";
+
+export const ARRANGEMENTS: readonly Arrangement[] = [1, 2, 3, "columns", 4];
+
+// arrangementOf is how the panes stand now.
+export function arrangementOf(w: WorkspaceState): Arrangement {
+  return w.layout === 3 && w.threeColumns ? "columns" : w.layout;
 }
 
 // USAGE_PANE in a pane's place shows live usage there (GUI-023). Session IDs start
@@ -22,12 +38,14 @@ export function isSession(pane: string | null): pane is string {
 
 export const SINGLE: WorkspaceState = { layout: 1, panes: [null], active: 0 };
 
-// The narrowest a pane may get before the panes become tabs.
+// The narrowest a pane may get before the panes become tabs. Three columns may be as
+// narrow as their dividers let them (PANE_ROOM), or they would be tabs on most laptops.
 export const PANE_MIN_WIDTH = 420;
 
-// columns is how many panes stand side by side in a layout.
-export function columns(layout: Layout): number {
-  return layout === 1 ? 1 : 2;
+// columns is how many panes stand side by side.
+export function columns(w: WorkspaceState): 1 | 2 | 3 {
+  if (w.layout === 1) return 1;
+  return arrangementOf(w) === "columns" ? 3 : 2;
 }
 
 function clamp(n: number, max: number): number {
@@ -39,19 +57,23 @@ function clamp(n: number, max: number): number {
 export function setLayout(w: WorkspaceState, layout: Layout): WorkspaceState {
   if (layout === w.layout) return w;
   if (layout > w.layout) {
-    return { layout, panes: [...w.panes, ...Array(layout - w.panes.length).fill(null)], active: w.active };
+    return { ...w, layout, panes: [...w.panes, ...Array(layout - w.panes.length).fill(null)] };
   }
   const active = w.panes[w.active];
   const others = w.panes.filter((s, i) => s !== null && i !== w.active);
   const kept = [...(active ? [active] : []), ...others].slice(0, layout);
   const panes = [...kept, ...Array(layout - kept.length).fill(null)];
-  return { layout, panes, active: 0 };
+  return { ...w, layout, panes, active: 0 };
 }
 
 // chooseLayout is the layout control: a pane added this way is empty and
-// becomes active, so the next session opened goes into it.
-export function chooseLayout(w: WorkspaceState, layout: Layout): WorkspaceState {
-  const next = setLayout(w, layout);
+// becomes active, so the next session opened goes into it. Choosing one of the
+// two ways three panes stand also says how they stand from then on.
+export function chooseLayout(w: WorkspaceState, arrangement: Arrangement): WorkspaceState {
+  const layout = arrangement === "columns" ? 3 : arrangement;
+  const threeColumns = arrangement === "columns";
+  const stand = layout === 3 && threeColumns !== !!w.threeColumns ? { ...w, threeColumns } : w;
+  const next = setLayout(stand, layout);
   if (layout <= w.layout) return next;
   const empty = next.panes.indexOf(null);
   return empty >= 0 ? { ...next, active: empty } : next;
@@ -116,7 +138,7 @@ export function closePane(w: WorkspaceState, i: number): WorkspaceState {
   if (w.layout === 1) return { ...w, panes: [null] };
   const panes = w.panes.filter((_, j) => j !== i);
   const active = w.active > i ? w.active - 1 : w.active === i ? Math.min(i, panes.length - 1) : w.active;
-  return { layout: (w.layout - 1) as Layout, panes, active };
+  return { ...w, layout: (w.layout - 1) as Layout, panes, active };
 }
 
 export function focusPane(w: WorkspaceState, i: number): WorkspaceState {
@@ -141,11 +163,11 @@ const NEXT: Record<Exclude<Layout, 1>, Record<Direction, number[]>> = {
   4: { left: [1, 0, 3, 2], right: [1, 0, 3, 2], up: [2, 3, 0, 1], down: [2, 3, 0, 1] },
 };
 
-// movePane makes the pane in that direction active. Tabs stand in a row, so there
-// only left and right move.
+// movePane makes the pane in that direction active. Tabs stand in a row, as three
+// columns do, so there only left and right move.
 export function movePane(w: WorkspaceState, direction: Direction, tabs: boolean): WorkspaceState {
   if (w.layout === 1) return w;
-  if (tabs) return direction === "left" || direction === "right" ? cycle(w, direction === "right" ? 1 : -1) : w;
+  if (tabs || arrangementOf(w) === "columns") return direction === "left" || direction === "right" ? cycle(w, direction === "right" ? 1 : -1) : w;
   return focusPane(w, NEXT[w.layout][direction][w.active]);
 }
 
@@ -193,7 +215,7 @@ export function restore(saved: unknown): WorkspaceState {
     seen.add(s);
     return s;
   });
-  return { layout, panes, active: clamp(Number(v.active) || 0, layout) };
+  return { layout, panes, active: clamp(Number(v.active) || 0, layout), ...(v.threeColumns === true ? { threeColumns: true } : {}) };
 }
 
 // comeBack is the workspace as it was left, which the window learns a moment after it lists
@@ -205,7 +227,8 @@ export function comeBack(left: WorkspaceState, now: WorkspaceState): WorkspaceSt
 
 // tabbed reports whether the panes must become tabs in a workspace this wide.
 export function tabbed(w: WorkspaceState, width: number): boolean {
-  return w.layout > 1 && width > 0 && width < columns(w.layout) * PANE_MIN_WIDTH;
+  const across = columns(w);
+  return across > 1 && width > 0 && width < across * (across === 3 ? PANE_ROOM : PANE_MIN_WIDTH);
 }
 
 // withoutFailed is the workspace as it is saved: a pane whose view failed to draw is

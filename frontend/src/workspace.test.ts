@@ -1,8 +1,61 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterDelete, comeBack, paneScreen, withoutFailed, chooseLayout, closePane, cycle, focusPane, forget, gone, movePane, openFrom, openIn, placeIn, restore, setLayout, SINGLE, stableOrder, swapPanes, tabbed, type WorkspaceState, USAGE_PANE, isSession } from "./workspace.ts";
+import { afterDelete, ARRANGEMENTS, arrangementOf, columns, comeBack, paneScreen, withoutFailed, chooseLayout, closePane, cycle, focusPane, forget, gone, movePane, openFrom, openIn, placeIn, restore, setLayout, SINGLE, stableOrder, swapPanes, tabbed, type WorkspaceState, USAGE_PANE, isSession } from "./workspace.ts";
 
 const w = (layout: 1 | 2 | 3 | 4, panes: (string | null)[], active = 0): WorkspaceState => ({ layout, panes, active });
+// three is three panes as columns side by side.
+const three = (panes: (string | null)[], active = 0): WorkspaceState => ({ layout: 3, panes, active, threeColumns: true });
+
+test("three panes stand as columns or as one beside two stacked, whichever was chosen", () => {
+  assert.deepEqual(ARRANGEMENTS, [1, 2, 3, "columns", 4]);
+  assert.deepEqual(ARRANGEMENTS.map((a) => columns(chooseLayout(SINGLE, a))), [1, 2, 2, 3, 2]);
+  for (const a of ARRANGEMENTS) assert.equal(arrangementOf(chooseLayout(SINGLE, a)), a);
+  // From one session: two empty columns, the first of them next to be filled.
+  assert.deepEqual(chooseLayout(w(1, ["a"]), "columns"), three(["a", null, null], 1));
+  // From the other three: the same sessions in the same order, and the same one active.
+  assert.deepEqual(chooseLayout(w(3, ["a", "b", "c"], 2), "columns"), three(["a", "b", "c"], 2));
+  assert.equal(arrangementOf(chooseLayout(three(["a", "b", "c"], 2), 3)), 3);
+  assert.deepEqual(chooseLayout(three(["a", "b", "c"], 2), 3).panes, ["a", "b", "c"]);
+  // From four, the active one first, as in any smaller layout.
+  assert.deepEqual(chooseLayout(w(4, ["a", "b", "c", "d"], 3), "columns"), three(["d", "a", "b"], 0));
+});
+
+test("three columns come back after a pane was closed or added", () => {
+  const two = closePane(three(["a", "b", "c"], 1), 1);
+  assert.equal(columns(two), 2);
+  assert.equal(arrangementOf(two), 2);
+  assert.deepEqual(openIn(two, "d", "new"), three(["a", "c", "d"], 2));
+  const four = openIn(three(["a", "b", "c"]), "d", "new");
+  assert.equal(arrangementOf(four), 4);
+  assert.equal(arrangementOf(closePane(four, 3)), "columns");
+  // Opening, dropping and swapping sessions leave the columns as they are.
+  assert.deepEqual(placeIn(three(["a", null, "c"]), "b", 1), three(["a", "b", "c"], 1));
+  assert.deepEqual(swapPanes(three(["a", "b", "c"]), 0, 2), three(["c", "b", "a"], 2));
+  assert.deepEqual(forget(three(["a", "b", "c"]), (s) => s !== "b"), three(["a", null, "c"]));
+  assert.deepEqual(withoutFailed(three(["a", "b", "c"]), new Set(["c"])), three(["a", "b", null]));
+});
+
+test("saved columns are restored, and only when the file says so", () => {
+  assert.deepEqual(restore({ layout: 3, panes: ["a", "b", "c"], active: 1, threeColumns: true }), three(["a", "b", "c"], 1));
+  // Saved by a version without them, or edited by hand.
+  assert.deepEqual(restore({ layout: 3, panes: ["a", "b", "c"], active: 1 }), w(3, ["a", "b", "c"], 1));
+  assert.deepEqual(restore({ layout: 3, panes: ["a", "b", "c"], active: 1, threeColumns: "no" }), w(3, ["a", "b", "c"], 1));
+});
+
+test("three columns need less room each before they turn into tabs", () => {
+  // Beside the sidebar in the window the app opens with, 1200 px wide.
+  assert.equal(tabbed(three(["a", "b", "c"]), 936), false);
+  assert.equal(tabbed(three(["a", "b", "c"]), 899), true);
+  assert.equal(tabbed(w(3, ["a", "b", "c"]), 839), true);
+  assert.equal(tabbed(w(3, ["a", "b", "c"]), 840), false);
+});
+
+test("moving between three columns goes along the row and wraps around", () => {
+  const at = (active: number, d: "left" | "right" | "up" | "down") => movePane(three(["a", "b", "c"], active), d, false).active;
+  assert.deepEqual([at(0, "right"), at(1, "right"), at(2, "right")], [1, 2, 0]);
+  assert.deepEqual([at(0, "left"), at(1, "left"), at(2, "left")], [2, 0, 1]);
+  assert.deepEqual([at(1, "up"), at(1, "down")], [1, 1]);
+});
 
 test("a session opens in the active pane, or where it already is", () => {
   assert.deepEqual(openIn(SINGLE, "a", "active"), w(1, ["a"]));

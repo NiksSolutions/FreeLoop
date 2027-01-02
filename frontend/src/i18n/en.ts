@@ -575,6 +575,9 @@ export const en = {
   "sidebar.layout.panes": { one: "{count} pane", other: "{count} panes" },
   "sidebar.layout.oneSession": "One session",
   "sidebar.layout.sessions": { one: "{count} session side by side", other: "{count} sessions side by side" },
+  // The two ways three sessions stand.
+  "sidebar.layout.threeStacked": "3 sessions, one beside two stacked",
+  "sidebar.layout.threeColumns": "3 sessions side by side in columns",
   "sidebar.width": "Sidebar width",
   // A session row's menu.
   "sidebar.menu.label": "Actions for {title}",
@@ -604,6 +607,8 @@ export const en = {
 
   "workspace.panes": "Panes",
   "workspace.width": "Width of the panes",
+  // One of the two dividers between three columns; left and right are the panes' numbers.
+  "workspace.width.between": "Width of panes {left} and {right}",
   "workspace.pane": "Pane {number}: {title}",
   "workspace.empty": "Empty",
   "workspace.choose": "Choose a session for this pane",
@@ -633,6 +638,8 @@ export const en = {
   "app.textSize.now": "Text size {size}",
   "app.layout.onePane": "One pane",
   "app.layout.panesSideBySide": { one: "{count} pane side by side", other: "{count} panes side by side" },
+  "app.layout.threeStacked": "3 panes, one beside two stacked",
+  "app.layout.threeColumns": "3 panes side by side in columns",
   // The command palette's entries.
   "app.palette.workflow": "Start a workflow…",
   "app.palette.workflowDetail": "a new session with a workflow, at its first stage",
